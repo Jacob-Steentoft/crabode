@@ -355,6 +355,26 @@ impl FakeBroker {
         self.lock().retained.get(topic).cloned()
     }
 
+    /// Every retained message, sorted by topic.
+    #[must_use]
+    pub fn all_retained(&self) -> Vec<Publish> {
+        self.lock().retained.values().cloned().collect()
+    }
+
+    /// Makes the broker forget every retained message, as a broker without persistence does
+    /// when it restarts. Combine with [`drop_connection`](Self::drop_connection) to play a
+    /// restart.
+    pub fn forget_retained(&self) {
+        self.lock().retained.clear();
+    }
+
+    /// The retained payload of a topic read as JSON, if there is one and it is JSON. For
+    /// the discovery configs of entities.
+    #[must_use]
+    pub fn retained_json(&self, topic: &str) -> Option<serde_json::Value> {
+        serde_json::from_slice(&self.retained(topic)?.payload).ok()
+    }
+
     /// Every message the clients have published and nobody has [taken](Self::take_published)
     /// yet, oldest first. (A last will is not one of them: see
     /// [`delivered_wills`](Self::delivered_wills).)

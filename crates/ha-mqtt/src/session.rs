@@ -31,6 +31,14 @@ pub(crate) type Hook = Arc<dyn Fn(&ConnectInfo) -> Vec<Publish> + Send + Sync>;
 type PublishReply = oneshot::Sender<Result<(), PublishError>>;
 type SubscribeReply = oneshot::Sender<Result<(), SubscribeError>>;
 
+/// What a stream is sent: a message, or the mark that the retained messages of its
+/// subscription have all been delivered.
+#[derive(Debug)]
+pub(crate) enum Event {
+    Message(Message),
+    EndOfRetained,
+}
+
 /// What the handles ask the session task to do.
 pub(crate) enum Command {
     Publish {
@@ -40,7 +48,7 @@ pub(crate) enum Command {
     Subscribe {
         id: u64,
         filter: String,
-        events: mpsc::UnboundedSender<Message>,
+        events: mpsc::UnboundedSender<Event>,
         reply: SubscribeReply,
     },
     Unsubscribe {
@@ -94,7 +102,7 @@ enum Retained {
 
 struct StreamEntry {
     filter: String,
-    events: mpsc::UnboundedSender<Message>,
+    events: mpsc::UnboundedSender<Event>,
     retained: Retained,
     /// Waiting for the broker's acceptance.
     join: Option<SubscribeReply>,
@@ -655,6 +663,8 @@ impl Session {
                 for stream in self.streams.values_mut() {
                     if stream.retained == Retained::Fenced {
                         stream.retained = Retained::Done;
+                        // A stream that is gone does not need the mark.
+                        drop(stream.events.send(Event::EndOfRetained));
                     }
                 }
             }
@@ -725,7 +735,7 @@ impl Session {
             if message.retain && stream.retained == Retained::Done {
                 continue;
             }
-            if stream.events.send(message.clone()).is_err() {
+            if stream.events.send(Event::Message(message.clone())).is_err() {
                 closed.push(*id);
             }
         }

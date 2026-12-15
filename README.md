@@ -29,10 +29,13 @@ Status: early, nothing is published. What works:
 - the wall clock: `ha.now()` in Home Assistant's time zone, `ha.sleep_until(..)` and
   `ha.wait_for_time(time(9, 0, 0, 0))` (daylight saving handled), all testable on a clock the test sets;
 - a small persistent store: typed values by key in one JSON file that survives a crash;
-- `ha-mqtt`, the foundation for entities of the program's own: an MQTT 3.1.1 connection that reconnects by
-  itself (publish, subscriptions as streams that survive reconnects, a last will, a hook for every connection,
-  clean shutdown) and `FakeBroker` (feature `testing`) for tests on the paused clock. The entities on top of it
-  (discovery, typed sensors and selects) are not written yet.
+- `ha-mqtt`: an MQTT 3.1.1 connection that reconnects by itself (publish, subscriptions as streams that
+  survive reconnects, a last will, a hook for every connection, clean shutdown), `FakeBroker` (feature
+  `testing`) for tests on the paused clock, and the entities of the program's own on top of it (MQTT
+  discovery: typed sensors, switches, selects, numbers, buttons, texts and thermostats, state that is not
+  repeated, typed commands, state restored after a restart, availability, dry run);
+- `Ha::mqtt()` (feature `mqtt` of `ha-runtime`): those entities in each automation's own dry-run mode, on a
+  connection that the generations do not touch, with `offline` published at shutdown.
 
 An automation is an async function that is given an `Ha`:
 
@@ -47,8 +50,22 @@ async fn porch_light(ha: Ha) -> Result<(), BoxError> {
 }
 ```
 
-Not yet: sun waits, the entities of the program's own
-(discovery on top of `ha-mqtt`). Nothing has run against a real Home Assistant for longer than a test. See
+An automation can own entities too, here a select that Home Assistant can set and that remembers its
+option across restarts (needs the feature `mqtt`):
+
+```rust
+async fn porch_mode(ha: Ha) -> Result<(), BoxError> {
+    let mode = ha.mqtt()?.select("porch_mode", ["auto", "on", "off"]).name("Porch mode").declare().await?;
+    mode.set(&mode.restored().unwrap_or_else(|| "auto".into())).await?;
+    loop {
+        // The program decides what a command means, then says what the state is.
+        let chosen = mode.commands().next().await.ok_or("MQTT closed")?;
+        mode.set(&chosen).await?;
+    }
+}
+```
+
+Not yet: sun waits. Nothing has run against a real Home Assistant for longer than a test. See
 [docs/design.md](docs/design.md).
 
 ## Checks

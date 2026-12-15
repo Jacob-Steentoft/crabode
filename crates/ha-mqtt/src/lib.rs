@@ -3,9 +3,10 @@
 //!
 //! Home Assistant lets an outside program own real entities only through MQTT discovery. That
 //! needs a connection to the broker that outlives network breaks and broker restarts, because
-//! the entities do. This crate is that connection and nothing more: MQTT 3.1.1 over a byte
-//! stream, with publish, subscribe, a last will and reconnects. Discovery messages and
-//! typed entities are a layer above it.
+//! the entities do. This crate is that connection: MQTT 3.1.1 over a byte stream, with
+//! publish, subscribe, a last will and reconnects. On top of it, the [`entities`] module
+//! owns the entities themselves: discovery messages, typed sensors, selects and thermostats,
+//! their state and their commands.
 //!
 //! ```
 //! use std::time::Duration;
@@ -138,6 +139,15 @@
 //! tests here need to run on Tokio's paused clock, and the codec crates are unmaintained or
 //! pull in a whole framework. See `docs/design.md`.
 //!
+//! # Entities
+//!
+//! [`entities`] is the layer a program normally uses: [`entities::Entities`] declares typed
+//! entities (a select, a sensor, a thermostat, ...) by MQTT discovery, publishes their state,
+//! turns what Home Assistant sends into typed commands, and keeps the program's availability
+//! (`online` / the last will / `offline`). It is built on [`Client::on_connect`],
+//! [`Client::subscribe`] and [`Subscription::retained`], which are also the way to build
+//! something of your own.
+//!
 //! # Cargo features
 //!
 //! - `testing`: [`testing::FakeBroker`], a broker that speaks the real protocol in memory.
@@ -145,6 +155,7 @@
 //! See `docs/design.md` in the repository root.
 
 mod client;
+pub mod entities;
 mod error;
 mod options;
 mod packet;

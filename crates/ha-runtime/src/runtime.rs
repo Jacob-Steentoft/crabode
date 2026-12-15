@@ -276,6 +276,12 @@ pub enum RunError {
     /// The handlers for SIGTERM and Ctrl-C could not be installed. Nothing was started.
     #[error("could not install the signal handlers: {0}")]
     Signals(#[source] std::io::Error),
+    /// The MQTT client ended while the runtime was running, most likely because the broker
+    /// refused the credentials (which trying again cannot fix). Only with the cargo feature
+    /// `mqtt`.
+    #[cfg(feature = "mqtt")]
+    #[error("the MQTT connection ended: {0}")]
+    Mqtt(#[source] ha_mqtt::CloseReason),
 }
 
 /// The function of an automation, with its future and its error type erased.
@@ -315,9 +321,33 @@ pub struct RuntimeBuilder {
     call_limit_for: Vec<(String, CallLimit)>,
     store: Option<Store>,
     clock: Option<Clock>,
+    #[cfg(feature = "mqtt")]
+    mqtt: Option<ha_mqtt::entities::Entities>,
 }
 
 impl RuntimeBuilder {
+    /// Gives the automations entities of their own over MQTT ([`Ha::mqtt`]): the owner of
+    /// the entities, made with `Entities::builder(..).start(..)` (the will of the
+    /// availability must be in the client's options when it connects, which `start` does).
+    /// Only with the cargo feature `mqtt`.
+    ///
+    /// - The MQTT connection is the program's and lives as long as `run` does. A reconnect to
+    ///   Home Assistant restarts the automations and does not touch it; an automation that
+    ///   starts again declares its entities again.
+    /// - When the runtime shuts down (the signal, or `run_until`'s future) it publishes
+    ///   `offline` and disconnects cleanly, so that the entities show as unavailable.
+    /// - If the broker refuses the credentials, the client gives up (see `ha-mqtt`), and
+    ///   `run` ends with [`RunError::Mqtt`], like a rejected Home Assistant token: trying
+    ///   again would only fail again. Any other end of the MQTT client while the runtime runs
+    ///   ends it the same way. A broker that is merely away is waited for.
+    /// - The mode of an automation ([`dry_run`](Self::dry_run), [`dry_run_for`](Self::dry_run_for))
+    ///   decides whether what it publishes is sent.
+    #[cfg(feature = "mqtt")]
+    pub fn mqtt(mut self, entities: ha_mqtt::entities::Entities) -> Self {
+        self.mqtt = Some(entities);
+        self
+    }
+
     /// Connects to the Home Assistant at `url` with a long-lived access token. See
     /// [`Client::connect`] for the forms of the URL.
     ///
@@ -586,6 +616,8 @@ impl RuntimeBuilder {
             caller: OnceLock::new(),
             store: self.store.unwrap_or_else(Store::in_memory),
             clock,
+            #[cfg(feature = "mqtt")]
+            mqtt: self.mqtt,
         })
     }
 }
@@ -623,6 +655,8 @@ pub struct Runtime {
     caller: OnceLock<Caller>,
     store: Store,
     clock: Clock,
+    #[cfg(feature = "mqtt")]
+    mqtt: Option<ha_mqtt::entities::Entities>,
 }
 
 impl fmt::Debug for Runtime {
@@ -679,6 +713,8 @@ impl Runtime {
             call_limit_for: Vec::new(),
             store: None,
             clock: None,
+            #[cfg(feature = "mqtt")]
+            mqtt: None,
         }
     }
 
@@ -711,6 +747,47 @@ impl Runtime {
     ///
     /// Every other failure to connect is logged and tried again, for as long as it takes.
     pub async fn run_until<S: Future>(self, shutdown: S) -> Result<(), RunError> {
+        #[cfg(feature = "mqtt")]
+        if let Some(entities) = self.mqtt.clone() {
+            return self.run_with_mqtt(entities, shutdown).await;
+        }
+        self.run_loop(shutdown).await
+    }
+
+    /// `run_until` with an MQTT connection beside it: it ends the run if the client gives
+    /// up, and says `offline` when the run ends in any other way.
+    #[cfg(feature = "mqtt")]
+    async fn run_with_mqtt<S: Future>(
+        self,
+        entities: ha_mqtt::entities::Entities,
+        shutdown: S,
+    ) -> Result<(), RunError> {
+        let mut state = entities.watch_state();
+        let closed = async {
+            loop {
+                if let ha_mqtt::ConnectionState::Closed(reason) = &*state.borrow_and_update() {
+                    return reason.clone();
+                }
+                if state.changed().await.is_err() {
+                    return ha_mqtt::CloseReason::Abandoned;
+                }
+            }
+        };
+        let result = tokio::select! {
+            result = self.run_loop(shutdown) => result,
+            reason = closed => {
+                tracing::error!(%reason, "the MQTT connection ended; stopping");
+                return Err(RunError::Mqtt(reason));
+            }
+        };
+        // Whatever ended the run, the entities are not available any more.
+        if let Err(error) = entities.shutdown().await {
+            tracing::warn!(%error, "could not say offline over MQTT");
+        }
+        result
+    }
+
+    async fn run_loop<S: Future>(self, shutdown: S) -> Result<(), RunError> {
         let mut shutdown = pin!(shutdown);
         let mut failures = Failures::new(self.settings.reconnect);
         let mut generation: u64 = 0;
@@ -912,6 +989,19 @@ impl Runtime {
             clock: self.clock.clone(),
             callers,
             store: self.store.clone(),
+            #[cfg(feature = "mqtt")]
+            mqtt: self.mqtt.as_ref().map_or_else(HashMap::new, |entities| {
+                self.automations
+                    .iter()
+                    .zip(&self.modes)
+                    .map(|(automation, mode)| {
+                        (
+                            Arc::clone(&automation.name),
+                            entities.with_dry_run(*mode == Mode::DryRun),
+                        )
+                    })
+                    .collect()
+            }),
         });
         tracing::info!(
             generation = number,

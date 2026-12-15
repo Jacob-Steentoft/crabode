@@ -1,0 +1,623 @@
+//! Entities that the program owns, announced to Home Assistant by MQTT discovery.
+//!
+//! Home Assistant lets an outside program own real entities only through
+//! [MQTT discovery](https://www.home-assistant.io/integrations/mqtt/#mqtt-discovery): the
+//! program publishes a retained *config* message that describes an entity, publishes its
+//! *state* to a topic, and listens to a *command* topic. This module is that, on top of
+//! [`Client`]: an [`Entities`] owner and a typed builder per kind of entity ([`Sensor`],
+//! [`BinarySensor`], [`Switch`], [`Select`], [`Number`], [`Button`], [`Text`], [`Climate`]).
+//!
+//! ```
+//! use ha_mqtt::testing::FakeBroker;
+//! use ha_mqtt::entities::{Device, Entities};
+//! use ha_mqtt::Options;
+//!
+//! # tokio::runtime::Builder::new_current_thread().enable_time().start_paused(true).build().unwrap().block_on(async {
+//! # let broker = FakeBroker::new();
+//! // In a program: `Entities::builder("porch-automations").start(Tcp::new("localhost:1883"), options)`.
+//! let entities = Entities::builder("porch-automations")
+//!     .start(broker.connector(), Options::new("porch-automations"))?;
+//!
+//! let device = Device::new("porch-automations").name("Porch automations");
+//! let mode = entities
+//!     .select("porch_mode", ["auto", "on", "off"])
+//!     .name("Porch mode")
+//!     .device(device)
+//!     .declare()
+//!     .await?;
+//!
+//! // What Home Assistant sent the last time, if the broker kept it.
+//! let current = mode.restored().unwrap_or_else(|| "auto".to_string());
+//! mode.set(&current).await?;
+//!
+//! // A choice made in Home Assistant arrives as a command; the program decides what it means
+//! // and then says what the state is.
+//! let mut commands = mode.commands();
+//! broker.publish(ha_mqtt::Publish::text("porch-automations/porch_mode/set", "on"));
+//! let command = commands.next().await.expect("a command");
+//! assert_eq!(command, "on");
+//! mode.set(&command).await?;
+//! assert_eq!(broker.retained("porch-automations/porch_mode/state").unwrap().payload, b"on");
+//! # Ok::<(), Box<dyn std::error::Error>>(())
+//! # }).unwrap();
+//! ```
+//!
+//! # What this module does for you
+//!
+//! - **Availability.** One topic for the whole program (`<base>/status`, `online` and
+//!   `offline`). The last will says `offline`, so the entities show as *unavailable* when the
+//!   program is down; [`Entities::shutdown`] says it on a clean end. The will has to be given
+//!   when the connection is made, so [`EntitiesBuilder::start`] makes the client itself, with
+//!   the will added to the options ([`EntitiesBuilder::options`] and
+//!   [`EntitiesBuilder::attach`] are the two halves of it for a client that is made elsewhere).
+//! - **Everything again after a reconnect.** On every connection (the first and each
+//!   reconnect) it publishes `online`, then the discovery config of every declared entity and
+//!   the last state of each. A broker without persistence forgets its retained messages when
+//!   it restarts; this puts them back.
+//! - **State is not repeated.** `set` with the value that was published last sends nothing
+//!   (a loop that sets the same state does not flood the broker); `set_forced` sends anyway.
+//!   State is published retained at QoS 1.
+//! - **Commands are typed streams** ([`Commands`]). A payload that cannot be read as a
+//!   command is logged at warn level and skipped; the stream goes on. Nothing is echoed: the
+//!   program decides what a command means and then sets the state (or, for the plain "accept
+//!   it" case, calls `accept_commands()`). Commands that arrive as retained messages are
+//!   leftovers, not news, and are ignored.
+//! - **Restoring after a restart.** The retained state on the broker is the program's
+//!   memory: [`declare`](SelectBuilder::declare) reads what was retained on the state topic
+//!   before this declaration, and `restored()` of the handle returns it. It needs a broker
+//!   that kept its retained messages (Mosquitto with persistence, which is the default of
+//!   Home Assistant's add-on); after a broker that forgot them, `restored()` is `None`.
+//! - **Removing.** `remove().await` publishes the empty retained config (and clears the
+//!   retained state and attributes, so a later declaration does not bring back an old state), and Home Assistant
+//!   deletes the entity. Dropping a handle removes nothing.
+//!
+//! # Declaring twice
+//!
+//! Two live handles for one entity (the same discovery topic) are a mistake, because each
+//! would publish its own idea of the state, and the second `declare` returns
+//! [`DeclareError::AlreadyDeclared`]. A handle (with every clone of it and every
+//! [`Commands`]) that has been dropped lets go of the entity: declaring it again, as an
+//! automation does when the supervisor restarts it, simply works. The program remembers the
+//! last state, so the config is not published again if it has not changed, and the new handle
+//! gets the commands (the old stream is gone with the old handle).
+//!
+//! # Settings you can fix
+//!
+//! The defaults (topics `<base>/<object_id>/state`, `/set`, `/attributes`, unique id
+//! `<base>_<object_id>`, discovery topic `<prefix>/<component>/<object_id>/config`) are only
+//! defaults. An installation that already has entities must keep their unique ids and topics
+//! so that Home Assistant keeps their history, so every one of them can be set: the object id
+//! and node id of the discovery topic, the unique id, the state, command and availability
+//! topics (and for [`Climate`] every one of its topics). For what the typed builder does not
+//! cover, `.config("key", json)` adds a raw key to the config (it wins over the typed one) and
+//! [`Entities::declare_raw`] publishes any config as it is. The values are published as plain
+//! values: no `value_template`, unless you set one with `.config`.
+//!
+//! # Dry run
+//!
+//! [`Entities::with_dry_run`] gives a handle on which **every publish of an entity** (its
+//! config, its state, its attributes, its removal) is logged at info level, with the topic
+//! and the payload, and **not sent**. Subscriptions still work, so commands still arrive and
+//! the restored state is still read, which is how a new automation runs next to the thing it
+//! replaces without fighting it over the same topics. `set` behaves as if it had worked
+//! (and, like in live mode, logs only a changed value). The dry-run entities are kept apart
+//! from the live ones: they are not republished after a reconnect.
+//!
+//! The **availability** of the program (`online`, the last will, `offline`) is exempt: it
+//! belongs to the connection, not to an automation, and a program that is in dry run as a
+//! whole needs a base topic and a client id of its own, like a second copy of the store needs
+//! a file of its own.
+//!
+//! # No limit on publishing
+//!
+//! Unlike service calls in `ha-runtime`, publishing here has no rate limit. What protects the
+//! broker is that an unchanged state is not sent again.
+
+mod base;
+mod kinds;
+
+use std::collections::BTreeMap;
+use std::sync::{Arc, Mutex, MutexGuard, PoisonError, Weak};
+
+use serde_json::{Map, Value};
+
+use crate::{Client, Connect, Options, OptionsError, Publish, PublishError, QoS, SubscribeError};
+
+pub use self::base::RawEntity;
+pub use self::base::{Commands, Device, EntityCategory};
+pub use self::kinds::{
+    BinarySensor, BinarySensorBuilder, Button, ButtonBuilder, Climate, ClimateBuilder,
+    ClimateCommand, ClimateRestored, HvacAction, HvacMode, Number, NumberBuilder, NumberMode,
+    Select, SelectBuilder, Sensor, SensorBuilder, StateClass, Switch, SwitchBuilder, Text,
+    TextBuilder, TextMode,
+};
+
+pub(crate) use self::base::{Common, Spec};
+
+/// Why an entity could not be declared.
+#[derive(Debug, Clone, PartialEq, Eq, thiserror::Error)]
+#[non_exhaustive]
+pub enum DeclareError {
+    /// A live handle for this entity exists already (the same discovery topic). Drop it
+    /// first, or share it (handles can be cloned).
+    #[error("the entity {topic} is already declared and its handle is still in use")]
+    AlreadyDeclared {
+        /// The discovery config topic of the entity.
+        topic: String,
+    },
+    /// A setting is wrong (an object id with a space, an empty list of options, a topic with
+    /// a wildcard). Nothing was published.
+    #[error("invalid entity: {0}")]
+    Invalid(String),
+    /// A command topic or the retained state could not be subscribed to.
+    #[error("could not subscribe: {0}")]
+    Subscribe(#[from] SubscribeError),
+    /// The discovery config could not be published.
+    #[error("could not publish the discovery config: {0}")]
+    Publish(#[from] PublishError),
+}
+
+/// What the program publishes for the entities of one mode (live or dry run).
+#[derive(Default)]
+pub(crate) struct Registry {
+    pub(crate) entries: BTreeMap<String, Entry>,
+}
+
+/// What is known about one entity, kept for as long as the program runs.
+#[derive(Default)]
+pub(crate) struct Entry {
+    /// The config payload last declared. `None`: not declared yet, or removed.
+    pub(crate) config: Option<Vec<u8>>,
+    /// Whether a live handle has this entity.
+    pub(crate) claimed: bool,
+    /// The last payload per state topic (and attributes topic).
+    pub(crate) states: BTreeMap<String, Vec<u8>>,
+}
+
+pub(crate) struct Shared {
+    pub(crate) client: Client,
+    pub(crate) prefix: String,
+    pub(crate) base: String,
+    pub(crate) availability_topic: String,
+    pub(crate) online: String,
+    pub(crate) offline: String,
+    /// `[live, dry run]`.
+    registries: [Mutex<Registry>; 2],
+}
+
+impl Shared {
+    pub(crate) fn registry(&self, dry_run: bool) -> MutexGuard<'_, Registry> {
+        self.registries[usize::from(dry_run)]
+            .lock()
+            .unwrap_or_else(PoisonError::into_inner)
+    }
+
+    fn availability(&self, payload: &str) -> Publish {
+        Publish::text(&self.availability_topic, payload)
+            .qos(QoS::AtLeastOnce)
+            .retain(true)
+    }
+
+    /// What goes out on every connection: `online`, then every config, then every state.
+    fn on_connect(&self) -> Vec<Publish> {
+        let mut out = vec![self.availability(&self.online)];
+        let registry = self.registry(false);
+        for (topic, entry) in &registry.entries {
+            if let Some(config) = &entry.config {
+                out.push(retained(topic, config.clone()));
+            }
+        }
+        for entry in registry.entries.values() {
+            if entry.config.is_some() {
+                for (topic, payload) in &entry.states {
+                    out.push(retained(topic, payload.clone()));
+                }
+            }
+        }
+        out
+    }
+}
+
+/// A retained QoS 1 message: how config and state are published.
+pub(crate) fn retained(topic: &str, payload: Vec<u8>) -> Publish {
+    Publish::new(topic, payload)
+        .qos(QoS::AtLeastOnce)
+        .retain(true)
+}
+
+/// Settings for [`Entities`]. From [`Entities::builder`].
+#[derive(Debug, Clone)]
+pub struct EntitiesBuilder {
+    base: String,
+    prefix: String,
+    availability_topic: Option<String>,
+    online: String,
+    offline: String,
+}
+
+impl EntitiesBuilder {
+    /// The discovery prefix Home Assistant listens to. Default: `homeassistant`.
+    #[must_use]
+    pub fn discovery_prefix(mut self, prefix: impl Into<String>) -> Self {
+        self.prefix = prefix.into();
+        self
+    }
+
+    /// The availability topic of the whole program. Default: `<base>/status`.
+    #[must_use]
+    pub fn availability_topic(mut self, topic: impl Into<String>) -> Self {
+        self.availability_topic = Some(topic.into());
+        self
+    }
+
+    /// The payloads that mean available and not available. Default: `online` and `offline`
+    /// (which are also Home Assistant's defaults, so they are not written into the configs
+    /// unless changed).
+    #[must_use]
+    pub fn availability_payloads(
+        mut self,
+        online: impl Into<String>,
+        offline: impl Into<String>,
+    ) -> Self {
+        self.online = online.into();
+        self.offline = offline.into();
+        self
+    }
+
+    fn availability_topic_value(&self) -> String {
+        self.availability_topic
+            .clone()
+            .unwrap_or_else(|| format!("{}/status", self.base))
+    }
+
+    /// The last will: `offline` on the availability topic, retained, QoS 1. It must be
+    /// given when the connection is made, so it belongs in the [`Options`] of the client
+    /// ([`options`](Self::options) does that).
+    #[must_use]
+    pub fn will(&self) -> Publish {
+        Publish::text(self.availability_topic_value(), &self.offline)
+            .qos(QoS::AtLeastOnce)
+            .retain(true)
+    }
+
+    /// `options` with the last will of this program added (and any will they had replaced).
+    #[must_use]
+    pub fn options(&self, options: Options) -> Options {
+        options.will(self.will())
+    }
+
+    /// Starts the client with the will added to `options`, and returns the owner of the
+    /// entities. This is the way that is hard to get wrong.
+    ///
+    /// Must be called from within a Tokio runtime.
+    ///
+    /// # Errors
+    ///
+    /// When the options make no sense, see [`Client::start`].
+    pub fn start(
+        self,
+        connector: impl Connect,
+        options: Options,
+    ) -> Result<Entities, OptionsError> {
+        let client = Client::start(connector, self.options(options))?;
+        Ok(self.attach(client))
+    }
+
+    /// Makes the owner of the entities for a client that was started elsewhere with
+    /// [`options`](Self::options) (or with this will by hand). Without the will the entities
+    /// would stay *available* when the program is killed.
+    #[must_use]
+    pub fn attach(self, client: Client) -> Entities {
+        let shared = Arc::new(Shared {
+            availability_topic: self.availability_topic_value(),
+            client,
+            prefix: self.prefix,
+            base: self.base,
+            online: self.online,
+            offline: self.offline,
+            registries: [Mutex::default(), Mutex::default()],
+        });
+        let weak: Weak<Shared> = Arc::downgrade(&shared);
+        // A weak reference: the hook lives as long as the client, and a strong one would make
+        // the client keep itself alive.
+        shared.client.on_connect(move |_| {
+            weak.upgrade()
+                .map(|shared| shared.on_connect())
+                .unwrap_or_default()
+        });
+        Entities {
+            shared,
+            dry_run: false,
+        }
+    }
+}
+
+/// The owner of the entities a program declares, made from a [`Client`]. Cloning is cheap
+/// and every clone is the same owner (in the same mode). See the [module
+/// documentation](self).
+#[derive(Clone)]
+pub struct Entities {
+    pub(crate) shared: Arc<Shared>,
+    pub(crate) dry_run: bool,
+}
+
+impl std::fmt::Debug for Entities {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        f.debug_struct("Entities")
+            .field("base", &self.shared.base)
+            .field("discovery_prefix", &self.shared.prefix)
+            .field("dry_run", &self.dry_run)
+            .finish_non_exhaustive()
+    }
+}
+
+impl Entities {
+    /// Settings for the entities of the program whose topics start with `base_topic`
+    /// (`porch-automations`): the defaults for state and command topics are
+    /// `<base>/<object_id>/...` and the availability topic is `<base>/status`.
+    #[must_use]
+    pub fn builder(base_topic: impl Into<String>) -> EntitiesBuilder {
+        EntitiesBuilder {
+            base: base_topic.into().trim_end_matches('/').to_string(),
+            prefix: "homeassistant".to_string(),
+            availability_topic: None,
+            online: "online".to_string(),
+            offline: "offline".to_string(),
+        }
+    }
+
+    /// The same owner in dry-run or in live mode; see [Dry run](self#dry-run). The two
+    /// modes share the connection and keep their entities apart. Declare through the one
+    /// you want, and keep each handle with the mode it was made in.
+    ///
+    /// Dry run is **one way**: `with_dry_run(false)` on a dry-run view stays a dry-run view, so
+    /// that code which was only given a dry-run `Entities` (an automation in dry-run mode) cannot
+    /// make itself live. Only the owner that [`start`](EntitiesBuilder::start) or
+    /// [`attach`](EntitiesBuilder::attach) returned can.
+    #[must_use]
+    pub fn with_dry_run(&self, dry_run: bool) -> Self {
+        Self {
+            shared: Arc::clone(&self.shared),
+            dry_run: self.dry_run || dry_run,
+        }
+    }
+
+    /// Whether this handle only logs what it would publish.
+    #[must_use]
+    pub fn is_dry_run(&self) -> bool {
+        self.dry_run
+    }
+
+    /// The state of the connection underneath. (The client itself is not handed out: through
+    /// it a dry-run view could publish.)
+    #[must_use]
+    pub fn state(&self) -> crate::ConnectionState {
+        self.shared.client.state()
+    }
+
+    /// Follows the state of the connection, see [`Client::watch_state`].
+    #[must_use]
+    pub fn watch_state(&self) -> tokio::sync::watch::Receiver<crate::ConnectionState> {
+        self.shared.client.watch_state()
+    }
+
+    /// Waits until the connection to the broker is up, see [`Client::wait_connected`].
+    ///
+    /// # Errors
+    ///
+    /// The client has given up (a refused login) or has been shut down.
+    pub async fn wait_connected(&self) -> Result<(), crate::CloseReason> {
+        self.shared.client.wait_connected().await
+    }
+
+    /// The availability topic of the program.
+    #[must_use]
+    pub fn availability_topic(&self) -> &str {
+        &self.shared.availability_topic
+    }
+
+    /// The base topic.
+    #[must_use]
+    pub fn base_topic(&self) -> &str {
+        &self.shared.base
+    }
+
+    /// Says `offline`, disconnects cleanly (so the broker drops the will) and ends the
+    /// connection. Exempt from dry run, see [Dry run](self#dry-run), also on a dry-run view:
+    /// this is the program's own availability and connection. The runtime calls it when it
+    /// shuts down, so an automation has no reason to (it would end the connection for every
+    /// automation, in dry run or not). Every handle of an entity then fails with
+    /// [`PublishError::Closed`].
+    ///
+    /// # Errors
+    ///
+    /// The `offline` message could not be published (not connected, for one); the session
+    /// ends anyway.
+    pub async fn shutdown(&self) -> Result<(), PublishError> {
+        self.shared
+            .client
+            .shutdown(Some(self.shared.availability(&self.shared.offline)))
+            .await
+    }
+
+    /// A sensor: a text or a number that the program reports.
+    pub fn sensor(&self, object_id: impl Into<String>) -> SensorBuilder {
+        SensorBuilder::new(self, object_id.into())
+    }
+
+    /// A binary sensor: on or off, reported by the program.
+    pub fn binary_sensor(&self, object_id: impl Into<String>) -> BinarySensorBuilder {
+        BinarySensorBuilder::new(self, object_id.into())
+    }
+
+    /// A switch that Home Assistant can turn on and off.
+    pub fn switch(&self, object_id: impl Into<String>) -> SwitchBuilder {
+        SwitchBuilder::new(self, object_id.into())
+    }
+
+    /// A select with a fixed list of options.
+    pub fn select<I, S>(&self, object_id: impl Into<String>, options: I) -> SelectBuilder
+    where
+        I: IntoIterator<Item = S>,
+        S: Into<String>,
+    {
+        SelectBuilder::new(
+            self,
+            object_id.into(),
+            options.into_iter().map(Into::into).collect(),
+        )
+    }
+
+    /// A number that Home Assistant can set.
+    pub fn number(&self, object_id: impl Into<String>) -> NumberBuilder {
+        NumberBuilder::new(self, object_id.into())
+    }
+
+    /// A button that Home Assistant can press.
+    pub fn button(&self, object_id: impl Into<String>) -> ButtonBuilder {
+        ButtonBuilder::new(self, object_id.into())
+    }
+
+    /// A text that Home Assistant can set.
+    pub fn text(&self, object_id: impl Into<String>) -> TextBuilder {
+        TextBuilder::new(self, object_id.into())
+    }
+
+    /// A thermostat (a `climate` entity).
+    pub fn climate(&self, object_id: impl Into<String>) -> ClimateBuilder {
+        ClimateBuilder::new(self, object_id.into())
+    }
+
+    /// Declares an entity of any platform with a config exactly as given: nothing is added
+    /// (no name, no unique id, no availability: they are yours to write). The config is
+    /// published to `<prefix>/<component>/<object_id>/config`.
+    ///
+    /// The handle can publish to any topic and listen to any topic. Use it for what the
+    /// typed builders do not cover (a light, a cover, a device trigger).
+    ///
+    /// # Errors
+    ///
+    /// See [`DeclareError`].
+    pub async fn declare_raw(
+        &self,
+        component: &str,
+        object_id: &str,
+        config: Value,
+    ) -> Result<RawEntity, DeclareError> {
+        let mut common = Common::new(object_id.to_string());
+        common.raw = true;
+        let spec = Spec {
+            component: component.to_string(),
+            common,
+            config: match config {
+                Value::Object(map) => map,
+                _ => {
+                    return Err(DeclareError::Invalid(
+                        "the config must be a JSON object".into(),
+                    ));
+                }
+            },
+            state_topics: Vec::new(),
+            commands: Vec::new(),
+            attributes_topic: None,
+        };
+        let declared = self.declare_spec(spec).await?;
+        Ok(RawEntity::new(declared.core))
+    }
+
+    /// The default topic `<base>/<object_id>/<suffix>`.
+    pub(crate) fn default_topic(&self, object_id: &str, suffix: &str) -> String {
+        format!("{}/{object_id}/{suffix}", self.shared.base)
+    }
+
+    /// An object that nobody has to hold: the config with the settings every kind has.
+    pub(crate) fn common_config(&self, common: &Common, component: &str) -> Map<String, Value> {
+        let shared = &self.shared;
+        let mut map = Map::new();
+        match &common.name {
+            base::Name::Default => {
+                map.insert("name".into(), Value::String(title(&common.object_id)));
+            }
+            base::Name::Unnamed => {
+                map.insert("name".into(), Value::Null);
+            }
+            base::Name::Text(name) => {
+                map.insert("name".into(), Value::String(name.clone()));
+            }
+        }
+        let unique_id = common
+            .unique_id
+            .clone()
+            .unwrap_or_else(|| format!("{}_{}", shared.base.replace('/', "_"), common.object_id));
+        map.insert("unique_id".into(), Value::String(unique_id));
+        match &common.entity_id {
+            base::EntityId::Default => {
+                map.insert(
+                    "default_entity_id".into(),
+                    Value::String(format!("{component}.{}", common.object_id)),
+                );
+            }
+            base::EntityId::None => {}
+            base::EntityId::Text(id) => {
+                map.insert("default_entity_id".into(), Value::String(id.clone()));
+            }
+        }
+        map.insert(
+            "origin".into(),
+            Value::Object(Map::from_iter([(
+                "name".to_string(),
+                Value::String(shared.base.clone()),
+            )])),
+        );
+        match &common.availability {
+            base::Availability::Program => {
+                map.insert(
+                    "availability_topic".into(),
+                    Value::String(shared.availability_topic.clone()),
+                );
+                if shared.online != "online" {
+                    map.insert(
+                        "payload_available".into(),
+                        Value::String(shared.online.clone()),
+                    );
+                }
+                if shared.offline != "offline" {
+                    map.insert(
+                        "payload_not_available".into(),
+                        Value::String(shared.offline.clone()),
+                    );
+                }
+            }
+            base::Availability::Topic(topic) => {
+                map.insert("availability_topic".into(), Value::String(topic.clone()));
+            }
+            base::Availability::Never => {}
+        }
+        if let Some(device) = &common.device {
+            map.insert("device".into(), device.to_json());
+        }
+        if let Some(icon) = &common.icon {
+            map.insert("icon".into(), Value::String(icon.clone()));
+        }
+        if let Some(category) = common.category {
+            map.insert(
+                "entity_category".into(),
+                Value::String(category.as_str().into()),
+            );
+        }
+        if !common.enabled_by_default {
+            map.insert("enabled_by_default".into(), Value::Bool(false));
+        }
+        map
+    }
+}
+
+/// "porch_mode" as "Porch mode".
+fn title(object_id: &str) -> String {
+    let text = object_id.replace(['_', '-'], " ");
+    let mut chars = text.chars();
+    match chars.next() {
+        Some(first) => first.to_uppercase().chain(chars).collect(),
+        None => text,
+    }
+}

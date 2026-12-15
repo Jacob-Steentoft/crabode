@@ -85,7 +85,17 @@ pub(crate) struct Generation {
     pub(crate) callers: HashMap<Arc<str>, Caller>,
     /// The store of the runtime. It outlives the generations.
     pub(crate) store: Store,
+    /// The entities of each automation, in its own mode. The connection underneath is the
+    /// runtime's and does not change with the generations.
+    #[cfg(feature = "mqtt")]
+    pub(crate) mqtt: HashMap<Arc<str>, ha_mqtt::entities::Entities>,
 }
+
+/// [`Ha::mqtt`] was called, and the runtime was not given MQTT entities.
+#[cfg(feature = "mqtt")]
+#[derive(Debug, Clone, Copy, PartialEq, Eq, thiserror::Error)]
+#[error("this runtime has no MQTT: give the builder `.mqtt(entities)`")]
+pub struct MqttNotConfigured;
 
 /// The handle an automation works with: the states of Home Assistant, time, and tasks of
 /// its own.
@@ -385,6 +395,43 @@ impl Ha {
     #[must_use]
     pub fn is_dry_run(&self) -> bool {
         self.caller().is_dry_run()
+    }
+
+    /// The entities this automation may own (selects, sensors, thermostats, ...), over MQTT
+    /// discovery. See [`ha_mqtt::entities`] for what they are and how to declare them.
+    ///
+    /// The handle follows **this automation's** dry-run mode, exactly as its service calls
+    /// do: in dry-run mode every publish is logged and not sent (subscriptions still work),
+    /// so an automation in dry-run mode has no way to publish through it (the handle cannot be
+    /// made live again, and the client underneath is not reachable from it). The one exception
+    /// is the program's own availability (`online`, the last will, `offline` at shutdown): it
+    /// belongs to the connection, which the runtime owns, so a program with a dry-run
+    /// automation next to a live one still says `online`. Each automation's
+    /// entities are in the mode of that automation; declare an entity again at every start,
+    /// which is cheap and sends nothing if nothing changed.
+    ///
+    /// The MQTT connection belongs to the runtime and not to a generation: a reconnect to Home
+    /// Assistant restarts the automations but leaves the connection and the entities alone.
+    /// Commands that Home Assistant sends while an automation is not running (between its
+    /// end and its restart) are not kept: the handle is what subscribes to them.
+    /// There is no limit on publishing, unlike on service calls: what protects the broker is
+    /// that an unchanged state is not sent again.
+    ///
+    /// Only with the cargo feature `mqtt`.
+    ///
+    /// # Errors
+    ///
+    /// [`MqttNotConfigured`] if the runtime was built without
+    /// [`RuntimeBuilder::mqtt`](crate::runtime::RuntimeBuilder::mqtt): a mistake in the
+    /// program's setup, which `?` turns into the automation's error (it is logged and the
+    /// automation is restarted after its backoff, like any failure).
+    #[cfg(feature = "mqtt")]
+    pub fn mqtt(&self) -> Result<&ha_mqtt::entities::Entities, MqttNotConfigured> {
+        self.inner
+            .generation
+            .mqtt
+            .get(&self.inner.name)
+            .ok_or(MqttNotConfigured)
     }
 
     /// What sends the service calls of this automation: in its mode, under its call limit.

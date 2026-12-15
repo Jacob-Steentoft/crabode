@@ -380,6 +380,7 @@ name = "ha-mqtt"
 version = "0.0.0"
 dependencies = [
  "ha-mqtt",
+ "serde_json",
  "thiserror",
  "tokio",
  "tracing",
@@ -392,6 +393,7 @@ dependencies = [
  "futures-core",
  "futures-util",
  "ha-client",
+ "ha-mqtt",
  "ha-runtime",
  "jiff",
  "serde",

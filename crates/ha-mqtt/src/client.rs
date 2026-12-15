@@ -1,12 +1,13 @@
 //! The public handles: [`Client`], [`Subscription`] and [`ConnectionState`].
 
+use std::collections::VecDeque;
 use std::sync::Arc;
 use std::sync::atomic::{AtomicU64, Ordering};
 use std::time::Duration;
 
 use tokio::sync::{mpsc, oneshot, watch};
 
-use crate::session::{Command, Hook, Session};
+use crate::session::{Command, Event, Hook, Session};
 use crate::topic;
 use crate::transport::Connect;
 use crate::{
@@ -215,6 +216,9 @@ impl Client {
             filter: filter.clone(),
             events: receiver,
             commands: self.commands.clone(),
+            ahead: VecDeque::new(),
+            batch: Vec::new(),
+            retained_ended: false,
         };
         self.commands
             .send(Command::Subscribe {
@@ -310,8 +314,16 @@ impl Client {
 pub struct Subscription {
     id: u64,
     filter: String,
-    events: mpsc::UnboundedReceiver<Message>,
+    events: mpsc::UnboundedReceiver<Event>,
     commands: mpsc::UnboundedSender<Command>,
+    /// Live messages that arrived before the end of the retained ones, while
+    /// [`retained`](Self::retained) was reading.
+    ahead: VecDeque<Message>,
+    /// The retained messages that [`retained`](Self::retained) has read so far (kept in the
+    /// stream so that a cancelled call loses nothing).
+    batch: Vec<Message>,
+    /// Whether the end of the first batch of retained messages has gone by.
+    retained_ended: bool,
 }
 
 impl Subscription {
@@ -319,12 +331,55 @@ impl Subscription {
     ///
     /// Cancel-safe: a message is never lost by dropping this future.
     pub async fn next(&mut self) -> Option<Message> {
-        self.events.recv().await
+        loop {
+            if let Some(message) = self.ahead.pop_front() {
+                return Some(message);
+            }
+            match self.events.recv().await? {
+                Event::Message(message) => return Some(message),
+                Event::EndOfRetained => self.retained_ended = true,
+            }
+        }
     }
 
     /// The next message if there is one now.
     pub fn try_next(&mut self) -> Option<Message> {
-        self.events.try_recv().ok()
+        loop {
+            if let Some(message) = self.ahead.pop_front() {
+                return Some(message);
+            }
+            match self.events.try_recv().ok()? {
+                Event::Message(message) => return Some(message),
+                Event::EndOfRetained => self.retained_ended = true,
+            }
+        }
+    }
+
+    /// Waits until the broker has delivered the retained messages of this subscription, and
+    /// returns them (oldest first). This is how a program learns what was left on a topic
+    /// before it started: the retained state of an entity it owns, for example.
+    ///
+    /// The broker sends the retained messages right after it accepts the subscription and
+    /// says nothing when it is done; the client finds the end by pinging, because the broker
+    /// answers in order. So the answer is complete, also when there is nothing retained (an
+    /// empty list).
+    ///
+    /// Call it first, right after [`Client::subscribe`]. Messages that were published live in
+    /// the meantime are not lost: [`next`](Self::next) returns them afterwards. When the
+    /// first batch has already been passed by `next` (or by an earlier call) this returns
+    /// at once with an empty list. Also returns when the client closes.
+    ///
+    /// Cancel-safe.
+    pub async fn retained(&mut self) -> Vec<Message> {
+        while !self.retained_ended {
+            match self.events.recv().await {
+                Some(Event::Message(message)) if message.retain => self.batch.push(message),
+                Some(Event::Message(message)) => self.ahead.push_back(message),
+                Some(Event::EndOfRetained) => self.retained_ended = true,
+                None => break,
+            }
+        }
+        std::mem::take(&mut self.batch)
     }
 
     /// The filter this stream was made with.

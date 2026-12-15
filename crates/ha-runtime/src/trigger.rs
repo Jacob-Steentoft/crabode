@@ -175,7 +175,9 @@ impl Firing {
         self.text("platform")
     }
 
-    /// The `id` the trigger was given in its configuration, if it was given one.
+    /// The `id` of the trigger. One that was given in the configuration, or else the position of
+    /// the trigger in the list as text (`"0"` for the first and for a single one): Home Assistant
+    /// (2026.12) fills it in, so a trigger without an `id` does not give `None`.
     #[must_use]
     pub fn id(&self) -> Option<&str> {
         self.text("id")
@@ -194,7 +196,9 @@ impl Firing {
         self.text("description")
     }
 
-    /// Who or what caused the firing, if Home Assistant said.
+    /// Who or what caused the firing, if Home Assistant said. For a `state` trigger it is the
+    /// context of the change of state (the user whose service call changed it, in
+    /// `user_id`; `None` there for a change by an automation or a device).
     #[must_use]
     pub fn context(&self) -> Option<&Context> {
         self.context.as_ref()

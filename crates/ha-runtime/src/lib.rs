@@ -8,6 +8,11 @@
 //!   store and tasks of its own. Start reading there.
 //! - `testing` (cargo feature `testing`): `FakeHa`, a fake Home Assistant for testing
 //!   automations on Tokio's paused clock.
+//! - `Ha::mqtt` and `RuntimeBuilder::mqtt` (cargo feature `mqtt`, which depends on `ha-mqtt`):
+//!   entities of the program's own over MQTT discovery (a select per room, status sensors,
+//!   a thermostat), in each automation's own dry-run mode, on a connection that the
+//!   generations do not touch. Without the feature nothing of it exists and nothing
+//!   changes.
 //!
 //! the read side and what waits on it:
 //!

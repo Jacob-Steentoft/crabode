@@ -1131,3 +1131,53 @@ async fn packet_ids_wrap_around_and_are_not_reused_while_in_flight() {
     assert_eq!(broker.published().len(), 70_001);
     within(slow).await.unwrap().unwrap();
 }
+
+// ---- Where the retained messages end ----
+
+#[tokio::test(start_paused = true)]
+async fn retained_returns_what_was_retained_and_nothing_else() {
+    let broker = FakeBroker::new();
+    broker.publish(retained_state("r/1", "old"));
+    broker.publish(retained_state("r/2", "other"));
+    let client = connected(&broker).await;
+    let mut sub = within(client.subscribe("r/#")).await.unwrap();
+    let batch = within(sub.retained()).await;
+    let mut payloads: Vec<_> = batch.iter().map(|m| m.payload_str().unwrap()).collect();
+    payloads.sort_unstable();
+    assert_eq!(payloads, ["old", "other"]);
+    assert!(batch.iter().all(|m| m.retain));
+    // Calling it again has nothing more.
+    assert!(within(sub.retained()).await.is_empty());
+    // Live messages come through `next` as before.
+    broker.publish(Publish::text("r/3", "live"));
+    assert_eq!(
+        within(sub.next()).await.unwrap().payload_str(),
+        Some("live")
+    );
+}
+
+#[tokio::test(start_paused = true)]
+async fn retained_is_empty_when_nothing_is_retained() {
+    let broker = FakeBroker::new();
+    let client = connected(&broker).await;
+    let mut sub = within(client.subscribe("nothing/here")).await.unwrap();
+    assert!(within(sub.retained()).await.is_empty());
+}
+
+#[tokio::test(start_paused = true)]
+async fn a_live_message_that_beats_the_end_of_the_retained_ones_is_kept() {
+    let broker = FakeBroker::new();
+    broker.publish(retained_state("r/1", "old"));
+    let client = connected(&broker).await;
+    let mut sub = within(client.subscribe("r/#")).await.unwrap();
+    // Before anything is read, a live message arrives.
+    broker.publish(Publish::text("r/2", "live"));
+    broker.settle().await;
+    let batch = within(sub.retained()).await;
+    assert_eq!(batch.len(), 1);
+    assert_eq!(batch[0].payload_str(), Some("old"));
+    assert_eq!(
+        within(sub.next()).await.unwrap().payload_str(),
+        Some("live")
+    );
+}

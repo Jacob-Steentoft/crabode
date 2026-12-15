@@ -26,9 +26,9 @@ async fn porch_light(ha: Ha) -> Result<()> {
 | Crate | Contents |
 |---|---|
 | `ha-client` | The WebSocket protocol and nothing else: connect, authenticate, `call(type, json) -> Value`, `subscribe(type, json) -> stream`, coalesced frames, ping, typed errors. No reconnect policy. |
-| `ha-runtime` | Generations and supervisor, state cache, entity handles and per-domain state types, conditions and waits, timers, typed service calls, dry-run mode, a small persistent store. Feature `testing`: a fake Home Assistant with virtual time. |
+| `ha-runtime` | Generations and supervisor, state cache, entity handles and per-domain state types, conditions and waits, timers, typed service calls, dry-run mode, a small persistent store. Feature `testing`: a fake Home Assistant with virtual time. Feature `mqtt`: `RuntimeBuilder::mqtt` and `Ha::mqtt`, the program's own entities (below). |
 | `ha-codegen` | Library and CLI. `fetch` writes a schema snapshot (JSON); `generate` turns a snapshot into Rust. |
-| `ha-mqtt` | An MQTT 3.1.1 connection that survives its own connections: publish, subscribe as streams, a last will, reconnect with backoff, a hook for every (re)connect, clean shutdown. Feature `testing`: a fake broker that speaks the protocol over an in-memory stream. This is the foundation only; the entities themselves (discovery payloads, typed sensor/select/climate builders, integration with `ha-runtime`'s `Ha`: declare, set state, receive commands as a stream) are the next layer on top of it, not written yet. |
+| `ha-mqtt` | An MQTT 3.1.1 connection that survives its own connections: publish, subscribe as streams, a last will, reconnect with backoff, a hook for every (re)connect, clean shutdown; and on top of it `entities`: discovery, typed sensor / binary sensor / switch / select / number / button / text / climate builders and handles, state, typed commands, restored state, availability, dry run. Feature `testing`: a fake broker that speaks the protocol over an in-memory stream. |
 
 ## Client
 
@@ -45,8 +45,8 @@ async fn porch_light(ha: Ha) -> Result<()> {
 
 Home Assistant lets an outside program own real entities only through MQTT discovery, and entities outlive
 any one connection, so `ha-mqtt` is a connection that outlives connections (`Client::start(connector,
-options)`; the task that owns the socket starts at once, `wait_connected` waits for it). This is the
-foundation; discovery and typed entities are written on top of its API.
+options)`; the task that owns the socket starts at once, `wait_connected` waits for it). The entities
+(below) are written on top of its API.
 
 - **No dependency for the protocol.** MQTT 3.1.1, QoS 0 and 1, plain TCP (`Tcp`) or any stream: a `Connect`
   opens the byte stream, and TLS is a `Connect` that wraps one (nothing built in, so the default build has
@@ -99,6 +99,62 @@ foundation; discovery and typed entities are written on top of its API.
 - **Queues have no limit,** like `ha-client`: what bounds them is the callers (calls wait for their answer),
   and the queue of waiting state is one per topic.
 
+**Entities of the program's own** (`ha_mqtt::entities`, implemented). Home Assistant has no other way to
+give an outside program real entities (a mode select per room, status sensors, the thermostats of a heating
+bridge), and they must show as unavailable when the program is down.
+
+- *The owner.* `Entities::builder("porch-automations")` (the base topic; options: discovery prefix, availability
+  topic and payloads) `.start(connector, options)` makes the client **with the last will added to the options**
+  (`<base>/status` = `offline`, retained, QoS 1), because a will can only be given when connecting; `.options(..)`
+  plus `.attach(client)` are the two halves for a client made elsewhere. A hook (`on_connect`, holding only a
+  weak reference, so that the client does not keep itself alive) publishes, on every connection, `online`, then
+  the config of every declared entity, then the last state of each: a broker without persistence forgets its
+  retained messages when it restarts, and this puts them back. `shutdown()` publishes `offline` and disconnects
+  cleanly (so the will is dropped).
+- *Kinds.* `sensor`, `binary_sensor`, `switch`, `select`, `number`, `button`, `text`, `climate`, each a builder
+  with `declare().await` that returns a handle. All have name, unique id, icon, entity category, enabled by
+  default, a `Device` (identifiers, name, manufacturer, model, sw version, suggested area, via device) and
+  optional JSON attributes. The config keys were checked against Home Assistant's pages for MQTT discovery and
+  for each platform (`sensor`, `binary_sensor`, `switch`, `select`, `number`, `button`, `text`, `climate`).
+  Values are plain payloads (no `value_template`). The config is JSON with sorted keys, so it is the same
+  bytes every time, which is how "unchanged" is decided. The entity id is suggested with `default_entity_id`
+  (`select.porch_mode`), the object id of the discovery topic being only a topic.
+- *State.* `set(value)` publishes retained at QoS 1 and **sends nothing if it is the value published last**
+  (so a loop that sets the same state does not flood the broker); `set_forced` and `resend` send anyway. The last
+  value is recorded before the publish (the reconnect hook republishes from the record) and rolled back if the
+  message certainly did not go out. A state set while disconnected waits for the connection, the newest per
+  topic winning, which is the rule of `ha-mqtt` for retained QoS 1. NaN and infinities are refused.
+- *Commands.* `commands()` is a `Commands<C>` of the kind's type (`bool` for a switch, the option for a select,
+  `f64`, text, `()` for a button press, `ClimateCommand` for a thermostat). A payload that cannot be read (not
+  text, not one of the options or modes, not a number) is logged at warn level and skipped; the stream never
+  ends because of it. Retained commands (a leftover someone published with the retain flag) are ignored.
+  Nothing is echoed: the program decides what a command means and calls `set`; `accept_commands().await` is
+  the one-line "take whatever is commanded". Clones of `Commands` share one stream.
+- *Restoring.* `declare` subscribes to the state topic and reads what was retained *before* the declaration
+  (`Subscription::retained()`: the client tells where the retained messages end, with the ping that the broker
+  answers after them), and the handle's `restored()` returns it typed (`Option<String>` for a select, which is
+  `None` if the option is gone from the list; `ClimateRestored` for a thermostat). The retained state is the
+  program's memory, so this needs a broker that kept its retained messages. The restored value counts as the
+  last published, so setting the same one sends nothing.
+- *Full control.* Every topic (state, command, the eight of a thermostat, availability, attributes), the object
+  id and node id of the discovery topic and the unique id can be set, so that an existing installation keeps its
+  history; `.config(key, json)` adds or replaces a raw key, `.without_config(key)` leaves one out, `no_availability()`
+  and `no_entity_id()` write none, and `declare_raw(component, object_id, config)` publishes a config exactly as given.
+- *Removing and declaring again.* `remove()` publishes the empty retained config and then clears the retained state and attributes (found with the real
+  Home Assistant: without that, an entity declared again came back with its old state). Dropping a handle removes
+  nothing. A second `declare` of an entity whose handle (or a clone, or its `Commands`) is alive is
+  `DeclareError::AlreadyDeclared`: two live handles would each publish their own idea of the state. After the
+  handle is dropped it simply works (a restarted automation): the program remembers the last state and the
+  config, so an unchanged config is not published again, and the new handle gets the commands.
+- *Dry run.* `with_dry_run(true)` gives a view that logs every publish of an entity (config, state, attributes,
+  removal) at info level with topic and payload, and sends nothing; subscriptions and restored state still work, and
+  `set` behaves as if it had worked. Live and dry-run entities are kept apart (a dry-run entity is not republished
+  after a reconnect, and an entity may be declared in both). Dry run is one way: `with_dry_run(false)` on a dry-run view stays dry, and `Ha::mqtt` does not hand out the client. The program's own availability is exempt: it belongs
+  to the connection and not to an automation, so a program that is wholly a dry-run twin needs a base topic and a
+  client id of its own.
+- *No rate limit.* Unlike service calls, publishing has none. The protection is that an unchanged state is not
+  sent again.
+
 `ha_mqtt::testing::FakeBroker` (feature `testing`) is a broker over `tokio::io::duplex`, so every test runs on
 the paused clock: wrong password and "not authorized" (`require_credentials`, `refuse_logins_with`), refused
 subscriptions, retained messages (an empty one deletes), wildcards with the `$` rule, QoS 0/1 with
@@ -113,6 +169,19 @@ raw client, so what it says on the wire is checked independently of the client. 
 Mosquitto) found three places where the fake and the real broker differed: a wrong password is answered with
 "not authorized" (5), not "bad credentials" (4); a message is sent once per matching subscription, not once per
 client; and Mosquitto 2.1 closes the connection on a packet over 2 MiB. The first two are now what the fake does.
+
+The entities were also tried against a real Home Assistant 2026.12.2 with a real Mosquitto 2.1, both throwaway in
+containers (`crates/ha-runtime/tests/real_home_assistant.rs`, ignored tests, run only when `HA_TEST_URL` and the broker
+are named; both addresses are refused unless they are on `127.0.0.1` and not on port 8123 or 1883). It covers every kind
+(declare, name, device, state, attributes, the services, the typed command), availability (clean shutdown, last will after
+a cut connection, coming back with the state), restoring, removing, dry run (also through the runtime) and the order of what
+is sent after a reconnect (`online`, the configs, the states; Home Assistant was fine with it). Home Assistant logged no
+warning about any config. What differed from the fake-based tests and from the documentation summaries: Home Assistant adds
+the preset `none` to the list and sends it when someone picks it (the program now reads and sets `none`); `remove()` left
+the retained state behind, so a declared-again entity came back with its old state (it now clears it); Home Assistant itself
+refuses a number outside min/max, an option that is not in the list and a text that does not match the pattern, before the
+program hears anything; `select_next` and `toggle` work from the state Home Assistant has (nothing is echoed); a sensor's
+`set(19)` shows as `19`, and a climate with `precision` 0.1 rounds `20.25` to `20.2`.
 
 ## Runtime
 
@@ -367,6 +436,19 @@ mode, and `RuntimeBuilder::store(Store::open(path)?)` gives the file; without it
 is one base caller, made from the first with the new connection in every generation, so the program's own calls
 are remembered across reconnects; each automation gets a clone of it in its own mode and under its own limit.
 
+**The program's own entities (implemented, cargo feature `mqtt`).** `RuntimeBuilder::mqtt(entities)` takes the owner
+described under MQTT; `ha.mqtt()` returns it for this automation, in **this automation's** dry-run mode (the
+runtime keeps one view per automation, made with `Entities::with_dry_run`, the same way it makes a `Caller` per
+automation), so an automation in dry run has no way to publish through it. The MQTT connection belongs to the
+runtime, not to a generation: a reconnect to Home Assistant restarts the automations and leaves the session
+alone, and an automation that starts again (new generation, or restarted by the supervisor) declares its
+entities again, which sends nothing new and keeps delivering commands. When the runtime shuts down it
+publishes `offline` and disconnects cleanly. If the client ends while the runtime runs (the broker refused the
+credentials, which is fatal for `ha-mqtt`), `run` ends with `RunError::Mqtt`, like a rejected token; a broker
+that is only away is waited for. Without `.mqtt(..)` the call `ha.mqtt()` is an `Err(MqttNotConfigured)`, not a
+panic: it is a mistake in the program's setup, and `?` puts it into the log like any failure of an automation. Without
+the feature the method does not exist. There is no call limit for MQTT.
+
 **Escape hatches.** Raw `call` and `subscribe` (`ha.client()`), `render_template`.
 
 **Triggers of Home Assistant as a stream (implemented).** What only Home Assistant's own trigger engine knows (a
@@ -375,7 +457,10 @@ device trigger such as `samsungtv.turn_on`, a `webhook`, an `event`, a `zone`, a
 trigger or a list, as in an automation; `ha.triggers_with_variables` adds `variables`) and returns a `Triggers`
 once Home Assistant has accepted the subscription. `triggers.next().await` is the next `Firing`: the `variables`
 Home Assistant sends (with `trigger`: `platform`, `entity_id`, `description`, `id` have accessors, `get` reads any
-other field) and the context if there is one. Like the waits, `next` never returns once the generation has ended;
+other field) and the context if there is one. Tried against a real Home Assistant (2026.12, `crates/ha-runtime/tests/real_home_assistant.rs`):
+a `state` trigger gives `platform: "state"`, `entity_id`, `description: "state of input_boolean.test_flag"`, `from_state` and
+`to_state` (whole states), `for`, `attribute`, `alias` (null) and an `id` that is the position as text (`"0"`) when the
+configuration has none; the context is the one of the change of state. Like the waits, `next` never returns once the generation has ended;
 `next_or_end` and the `Stream` impl return `None` instead. Dropping the stream unsubscribes. A firing is an edge,
 and only a live one, like a `Change`: what fired while the program was not subscribed (before the subscription,
 or while it was disconnected) is never replayed, so an automation reads what matters as a state. The command needs
@@ -597,7 +682,13 @@ camera::PORCH.snapshot("/config/www/porch.jpg");
 ## Testing
 
 - `ha-client` is tested against a real WebSocket server running inside the test.
-- `ha-mqtt`'s `testing` feature provides `FakeBroker` (see MQTT), the same idea for the broker.
+- `ha-mqtt`'s `testing` feature provides `FakeBroker` (see MQTT), the same idea for the broker. For entities it
+  also has `retained_json` (a retained config as JSON), `all_retained` and `forget_retained` (a restart of a broker
+  without persistence: combine with `drop_connection`). The tests of the entities check the config of every kind
+  byte for byte, availability, state that is not repeated, commands including malformed ones, restored state,
+  republishing after a broker restart, custom topics, removal, declaring twice, and dry run. The runtime's tests
+  (`tests/mqtt.rs`, feature `mqtt`) use `FakeHa` and `FakeBroker` together: one live and one dry-run automation,
+  a new generation, an automation restarted by the supervisor, shutdown and a refused login.
 - `ha-runtime`'s `testing` feature provides `FakeHa`, which speaks the same protocol over an in-memory
   connection, so an automation under test runs through the real code path: `set_state` / `remove` (several in
   one frame with `batch`), restored-only entities, recorded `call_service` calls with a scriptable answer or a
