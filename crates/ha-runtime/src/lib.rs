@@ -109,11 +109,16 @@ pub mod condition;
 pub mod cooldown;
 pub mod entity;
 mod error;
+pub mod ha;
 pub mod ids;
 pub mod live;
+pub mod runtime;
 pub mod service;
 pub mod state;
 pub mod store;
+mod tasks;
+#[cfg(feature = "testing")]
+pub mod testing;
 pub mod wait;
 
 pub use cache::{Change, StateCache, StateView};
@@ -122,9 +127,11 @@ pub use condition::Condition;
 pub use cooldown::Cooldown;
 pub use entity::{Entity, EntityId, GenericEntity};
 pub use error::Error;
+pub use ha::Ha;
 pub use ids::{AreaId, FloorId, LabelId};
 pub use jiff::Timestamp;
 pub use live::LiveStates;
+pub use runtime::Runtime;
 pub use state::{RawState, Reading};
 pub use store::{Store, StoreError};
 pub use wait::Wait;

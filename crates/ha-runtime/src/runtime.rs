@@ -1,0 +1,1005 @@
+//! The [`Runtime`]: connects to Home Assistant, runs the automations, and starts them
+//! afresh whenever the connection had to be made again.
+//!
+//! ```no_run
+//! use ha_runtime::runtime::{BoxError, Runtime};
+//! use ha_runtime::Ha;
+//!
+//! async fn porch_light(ha: Ha) -> Result<(), BoxError> {
+//!     // …
+//!     # let _ = ha;
+//!     Ok(())
+//! }
+//!
+//! # async fn example() -> Result<(), BoxError> {
+//! let token = std::env::var("HA_TOKEN")?;
+//! Runtime::builder()
+//!     .connect_to("http://homeassistant.local:8123", token)
+//!     .automation("porch_light", porch_light)
+//!     .build()?
+//!     .run() // until SIGTERM or Ctrl-C
+//!     .await?;
+//! # Ok(())
+//! # }
+//! ```
+//!
+//! # Generations
+//!
+//! A *generation* is the lifetime of one connection. The runtime connects and
+//! authenticates, waits until Home Assistant has finished starting (its state is
+//! `RUNNING`), takes the full snapshot of the states ([`LiveStates`]), and only then calls
+//! the function of every automation, each with a fresh [`Ha`].
+//!
+//! When the state feed ends, for whatever reason (the connection is lost, Home Assistant
+//! closes it or restarts, the heartbeat gets no answer, an event cannot be applied), the
+//! generation is over: every automation and every task it [spawned](Ha::spawn) is
+//! cancelled, the runtime waits until all of them are gone and the connection is closed,
+//! and only then connects again, after a [backoff](Backoff), and starts the next
+//! generation. Two generations never overlap.
+//!
+//! # The supervisor
+//!
+//! An automation that returns an error or panics is logged and started again from its
+//! function after a [backoff](Backoff) (the tasks it spawned are cancelled first); the
+//! other automations are not disturbed. An automation that returns `Ok(())` is finished
+//! for this generation, and is started again in the next one.
+//!
+//! Catching a panic needs the default `panic = "unwind"`; with `panic = "abort"` a panic
+//! in an automation ends the program.
+//!
+//! # Logging
+//!
+//! Through the [`tracing`](https://docs.rs/tracing) crate: the start and the end of each
+//! generation with the reason, and the start, finish, error, panic and restart of each
+//! automation, with the fields `automation` and `generation`. An automation and its tasks
+//! run inside a span `automation` with the fields `name` and `generation`, so what they log
+//! themselves carries both. The access token is never logged.
+
+use std::collections::BTreeSet;
+use std::fmt;
+use std::future::Future;
+use std::panic::AssertUnwindSafe;
+use std::pin::{Pin, pin};
+use std::sync::Arc;
+use std::time::Duration;
+
+use futures_util::FutureExt;
+use ha_client::{CallError, Client, ClientOptions, ConnectError, Subscription};
+use serde_json::{Value, json};
+use tokio::time::Instant;
+use tracing::Instrument;
+
+use crate::ha::{Generation, Ha, panic_message};
+use crate::live::LiveStates;
+use crate::tasks::Tasks;
+
+/// The error an automation may return: any error type converts into it with `?`.
+pub type BoxError = Box<dyn std::error::Error + Send + Sync + 'static>;
+
+/// The future of [`Connector::connect`].
+pub type ConnectFuture<'a> =
+    Pin<Box<dyn Future<Output = Result<Client, ConnectError>> + Send + 'a>>;
+
+/// How the runtime gets a connection, every time it needs a new one.
+///
+/// [`RuntimeBuilder::connect_to`] is the connector for a real Home Assistant, and
+/// `FakeHa::connector` (cargo feature `testing`) the one for tests. Implement this to
+/// connect some other way (over a byte stream of your own with
+/// [`Client::connect_over`], say). A closure `Fn() -> impl Future<Output = Result<Client,
+/// ConnectError>>` is a connector too.
+///
+/// A connector that returns [`ConnectError::AuthInvalid`], [`ConnectError::InvalidUrl`],
+/// [`ConnectError::InvalidOptions`] or [`ConnectError::TlsNotEnabled`] ends the runtime:
+/// see [`Runtime::run_until`].
+pub trait Connector: Send + Sync + 'static {
+    /// Connects and authenticates. Called once per attempt; the runtime does the waiting
+    /// between attempts and gives up on an attempt after
+    /// [`RuntimeBuilder::connect_timeout`].
+    fn connect(&self) -> ConnectFuture<'_>;
+}
+
+impl<F, Fut> Connector for F
+where
+    F: Fn() -> Fut + Send + Sync + 'static,
+    Fut: Future<Output = Result<Client, ConnectError>> + Send + 'static,
+{
+    fn connect(&self) -> ConnectFuture<'_> {
+        Box::pin(self())
+    }
+}
+
+/// Connects to a Home Assistant server by its URL.
+struct UrlConnector {
+    url: String,
+    token: String,
+    options: ClientOptions,
+}
+
+impl Connector for UrlConnector {
+    fn connect(&self) -> ConnectFuture<'_> {
+        Box::pin(Client::connect_with(
+            &self.url,
+            &self.token,
+            self.options.clone(),
+        ))
+    }
+}
+
+/// How long to wait before trying again, growing with every failure in a row.
+///
+/// The first wait is [`initial`](Self::initial), and each one after it is twice the one
+/// before, up to [`max`](Self::max). There is no random part: the waits are the same every
+/// time.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct Backoff {
+    /// The wait after the first failure.
+    pub initial: Duration,
+    /// The longest wait.
+    pub max: Duration,
+    /// How long things have to go well before the next failure counts as a first one
+    /// again: a generation that lasted this long, or an automation that ran this long.
+    pub reset_after: Duration,
+}
+
+impl Backoff {
+    /// The backoff between connection attempts unless
+    /// [`RuntimeBuilder::reconnect_backoff`] sets another: 1 s, doubling up to 60 s; a
+    /// generation that lasted 60 s starts it over.
+    pub const RECONNECT: Self = Self::new(Duration::from_secs(1), Duration::from_secs(60));
+
+    /// The backoff before a failed automation is started again unless
+    /// [`RuntimeBuilder::restart_backoff`] sets another: 1 s, doubling up to 5 minutes; an
+    /// automation that ran for 5 minutes starts it over.
+    pub const RESTART: Self = Self::new(Duration::from_secs(1), Duration::from_secs(300));
+
+    /// From `initial`, doubling up to `max`, and starting over after things went well for
+    /// `max`.
+    #[must_use]
+    pub const fn new(initial: Duration, max: Duration) -> Self {
+        Self {
+            initial,
+            max,
+            reset_after: max,
+        }
+    }
+
+    /// Sets [`reset_after`](Self::reset_after).
+    #[must_use]
+    pub const fn with_reset_after(mut self, reset_after: Duration) -> Self {
+        self.reset_after = reset_after;
+        self
+    }
+
+    /// The wait after this many failures in a row (1: the first failure).
+    #[must_use]
+    pub fn delay(&self, failures: u32) -> Duration {
+        let doubled = 1_u32
+            .checked_shl(failures.saturating_sub(1))
+            .and_then(|factor| self.initial.checked_mul(factor));
+        match doubled {
+            Some(delay) if delay < self.max => delay,
+            _ => self.max,
+        }
+    }
+
+    fn check(&self, setting: &'static str) -> Result<(), BuildError> {
+        let reason = if self.initial.is_zero() {
+            "the initial wait must not be zero"
+        } else if self.max < self.initial {
+            "the longest wait must not be shorter than the initial one"
+        } else {
+            return Ok(());
+        };
+        Err(BuildError::InvalidSetting { setting, reason })
+    }
+}
+
+/// Counts failures in a row for one [`Backoff`].
+#[derive(Debug)]
+struct Failures {
+    backoff: Backoff,
+    in_a_row: u32,
+}
+
+impl Failures {
+    fn new(backoff: Backoff) -> Self {
+        Self {
+            backoff,
+            in_a_row: 0,
+        }
+    }
+
+    /// Records a failure after things went well for `went_well`, and returns the wait.
+    fn failed_after(&mut self, went_well: Duration) -> Duration {
+        if went_well >= self.backoff.reset_after {
+            self.in_a_row = 0;
+        }
+        self.in_a_row = self.in_a_row.saturating_add(1);
+        self.backoff.delay(self.in_a_row)
+    }
+}
+
+/// Why [`RuntimeBuilder::build`] refused.
+#[derive(Debug, Clone, PartialEq, Eq, thiserror::Error)]
+#[non_exhaustive]
+pub enum BuildError {
+    /// Neither [`RuntimeBuilder::connect_to`] nor [`RuntimeBuilder::connector`] was called.
+    #[error("the runtime was not told how to connect: call `connect_to` or `connector`")]
+    NoConnection,
+    /// Two automations were registered with the same name.
+    #[error("two automations are called `{name}`")]
+    DuplicateAutomation {
+        /// The name.
+        name: String,
+    },
+    /// A setting makes no sense.
+    #[error("invalid {setting}: {reason}")]
+    InvalidSetting {
+        /// Which setting.
+        setting: &'static str,
+        /// What is wrong with it.
+        reason: &'static str,
+    },
+}
+
+/// Why [`Runtime::run`] or [`Runtime::run_until`] gave up.
+#[derive(Debug, thiserror::Error)]
+#[non_exhaustive]
+pub enum RunError {
+    /// Connecting failed in a way that trying again cannot fix: Home Assistant rejected
+    /// the access token, or the URL or the settings are wrong. One attempt was made.
+    #[error("cannot connect to Home Assistant, and trying again would not help: {0}")]
+    Connect(#[source] ConnectError),
+    /// The handlers for SIGTERM and Ctrl-C could not be installed. Nothing was started.
+    #[error("could not install the signal handlers: {0}")]
+    Signals(#[source] std::io::Error),
+}
+
+/// The function of an automation, with its future and its error type erased.
+type Factory = Box<dyn Fn(Ha) -> AutomationFuture + Send + Sync>;
+type AutomationFuture = Pin<Box<dyn Future<Output = Result<(), BoxError>> + Send>>;
+
+struct Automation {
+    name: Arc<str>,
+    factory: Factory,
+}
+
+/// How to connect, as the builder was told.
+enum Connection {
+    Url { url: String, token: String },
+    Custom(Arc<dyn Connector>),
+}
+
+/// The settings that are plain values.
+#[derive(Debug, Clone, Copy)]
+struct Settings {
+    reconnect: Backoff,
+    restart: Backoff,
+    connect_timeout: Duration,
+    startup_poll_interval: Duration,
+}
+
+/// Builds a [`Runtime`]. From [`Runtime::builder`].
+#[must_use]
+pub struct RuntimeBuilder {
+    connection: Option<Connection>,
+    client_options: ClientOptions,
+    automations: Vec<Automation>,
+    settings: Settings,
+}
+
+impl RuntimeBuilder {
+    /// Connects to the Home Assistant at `url` with a long-lived access token. See
+    /// [`Client::connect`] for the forms of the URL.
+    ///
+    /// The token is kept in memory for reconnecting, and is never logged.
+    pub fn connect_to(mut self, url: impl Into<String>, token: impl Into<String>) -> Self {
+        self.connection = Some(Connection::Url {
+            url: url.into(),
+            token: token.into(),
+        });
+        self
+    }
+
+    /// Connects through `connector` instead of to a URL. See [`Connector`].
+    pub fn connector(mut self, connector: impl Connector) -> Self {
+        self.connection = Some(Connection::Custom(Arc::new(connector)));
+        self
+    }
+
+    /// The settings of the connections made by [`connect_to`](Self::connect_to) (the
+    /// heartbeat, the largest message). A [`connector`](Self::connector) has its own.
+    pub fn client_options(mut self, options: ClientOptions) -> Self {
+        self.client_options = options;
+        self
+    }
+
+    /// Registers an automation: a name, for the logs, and the function that is called
+    /// with a fresh [`Ha`] every time the automation is started.
+    ///
+    /// The function is called once per generation, and again after the automation
+    /// returned an error or panicked. Returning `Ok(())` ends the automation until the
+    /// next generation. The error can be of any type that converts into [`BoxError`].
+    pub fn automation<F, Fut, E>(mut self, name: impl Into<String>, automation: F) -> Self
+    where
+        F: Fn(Ha) -> Fut + Send + Sync + 'static,
+        Fut: Future<Output = Result<(), E>> + Send + 'static,
+        E: Into<BoxError>,
+    {
+        let factory: Factory = Box::new(move |ha| {
+            let run = automation(ha);
+            Box::pin(async move { run.await.map_err(Into::into) })
+        });
+        self.automations.push(Automation {
+            name: name.into().into(),
+            factory,
+        });
+        self
+    }
+
+    /// The waits between connection attempts. Default: [`Backoff::RECONNECT`].
+    ///
+    /// The first attempt of a runtime is made at once. After a generation has ended the
+    /// runtime waits before it connects again, the initial wait if the generation lasted
+    /// [`reset_after`](Backoff::reset_after) or longer.
+    pub fn reconnect_backoff(mut self, backoff: Backoff) -> Self {
+        self.settings.reconnect = backoff;
+        self
+    }
+
+    /// The waits before an automation that failed is started again. Default:
+    /// [`Backoff::RESTART`]. Each automation has its own count, and every generation
+    /// starts it from zero.
+    pub fn restart_backoff(mut self, backoff: Backoff) -> Self {
+        self.settings.restart = backoff;
+        self
+    }
+
+    /// How long one connection attempt (connecting and authenticating) may take before
+    /// it counts as failed. Default: 30 seconds.
+    pub fn connect_timeout(mut self, timeout: Duration) -> Self {
+        self.settings.connect_timeout = timeout;
+        self
+    }
+
+    /// While Home Assistant is still starting: how often to ask whether it is done.
+    /// Default: 5 seconds.
+    ///
+    /// The runtime also subscribes to the event that Home Assistant fires when it has
+    /// started, so with an administrator's token it does not depend on this. Other tokens
+    /// are not allowed that subscription.
+    pub fn startup_poll_interval(mut self, interval: Duration) -> Self {
+        self.settings.startup_poll_interval = interval;
+        self
+    }
+
+    /// Checks the settings and builds the runtime. Nothing is connected yet.
+    ///
+    /// # Errors
+    ///
+    /// If it was not told how to connect, two automations have the same name, or a
+    /// setting makes no sense (a wait of zero).
+    pub fn build(self) -> Result<Runtime, BuildError> {
+        let connector: Arc<dyn Connector> = match self.connection {
+            None => return Err(BuildError::NoConnection),
+            Some(Connection::Custom(connector)) => connector,
+            Some(Connection::Url { url, token }) => Arc::new(UrlConnector {
+                url,
+                token,
+                options: self.client_options,
+            }),
+        };
+        let mut names = BTreeSet::new();
+        for automation in &self.automations {
+            if !names.insert(&*automation.name) {
+                return Err(BuildError::DuplicateAutomation {
+                    name: automation.name.to_string(),
+                });
+            }
+        }
+        let settings = self.settings;
+        settings.reconnect.check("reconnect backoff")?;
+        settings.restart.check("restart backoff")?;
+        for (setting, value) in [
+            ("connect timeout", settings.connect_timeout),
+            ("startup poll interval", settings.startup_poll_interval),
+        ] {
+            if value.is_zero() {
+                return Err(BuildError::InvalidSetting {
+                    setting,
+                    reason: "it must not be zero",
+                });
+            }
+        }
+        Ok(Runtime {
+            connector,
+            automations: self.automations.into(),
+            settings,
+        })
+    }
+}
+
+impl fmt::Debug for RuntimeBuilder {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        // Not the connection: it holds the token.
+        f.debug_struct("RuntimeBuilder")
+            .field("automations", &names(&self.automations))
+            .field("settings", &self.settings)
+            .finish_non_exhaustive()
+    }
+}
+
+fn names(automations: &[Automation]) -> Vec<&str> {
+    automations
+        .iter()
+        .map(|automation| &*automation.name)
+        .collect()
+}
+
+/// Runs automations against one Home Assistant. See the [module documentation](self).
+pub struct Runtime {
+    connector: Arc<dyn Connector>,
+    automations: Arc<[Automation]>,
+    settings: Settings,
+}
+
+impl fmt::Debug for Runtime {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        f.debug_struct("Runtime")
+            .field("automations", &names(&self.automations))
+            .field("settings", &self.settings)
+            .finish_non_exhaustive()
+    }
+}
+
+/// How one connection ended, as far as the loop in [`Runtime::run_until`] cares.
+enum Outcome {
+    /// The shutdown future resolved.
+    Shutdown,
+    /// No generation came of it.
+    Failed,
+    /// A generation ran, for this long.
+    Ended { lasted: Duration },
+}
+
+/// What Home Assistant says about itself in `get_config`, as far as it is used.
+struct CoreConfig {
+    time_zone: Option<String>,
+}
+
+/// Why a connection did not get as far as a generation. Every case is tried again.
+#[derive(Debug, thiserror::Error)]
+enum SetupError {
+    #[error("asking Home Assistant for its state failed: {0}")]
+    Config(#[source] CallError),
+    #[error("Home Assistant's answer to `get_config` has no `state`")]
+    NoState,
+    #[error("{0}")]
+    States(#[source] crate::Error),
+}
+
+impl Runtime {
+    /// Starts building a runtime.
+    pub fn builder() -> RuntimeBuilder {
+        RuntimeBuilder {
+            connection: None,
+            client_options: ClientOptions::default(),
+            automations: Vec::new(),
+            settings: Settings {
+                reconnect: Backoff::RECONNECT,
+                restart: Backoff::RESTART,
+                connect_timeout: Duration::from_secs(30),
+                startup_poll_interval: Duration::from_secs(5),
+            },
+        }
+    }
+
+    /// Runs until the process is told to stop: SIGTERM or SIGINT (Ctrl-C) on Unix,
+    /// Ctrl-C elsewhere. Otherwise like [`run_until`](Self::run_until).
+    ///
+    /// # Errors
+    ///
+    /// As [`run_until`](Self::run_until), and if the signal handlers cannot be installed.
+    pub async fn run(self) -> Result<(), RunError> {
+        let signal = signals::install().map_err(RunError::Signals)?;
+        self.run_until(signal).await
+    }
+
+    /// Runs the automations until `shutdown` resolves, reconnecting for as long as it
+    /// takes. See the [module documentation](self).
+    ///
+    /// When `shutdown` resolves, every automation and every task is cancelled, the
+    /// connection is closed, and this returns `Ok(())`. Dropping the returned future
+    /// stops everything as well, without waiting for it.
+    ///
+    /// # Errors
+    ///
+    /// If Home Assistant rejects the access token ([`ConnectError::AuthInvalid`]), or the
+    /// URL or the client settings are wrong ([`ConnectError::InvalidUrl`],
+    /// [`ConnectError::InvalidOptions`], [`ConnectError::TlsNotEnabled`]). These are not
+    /// tried again: the answer would be the same, and Home Assistant counts and reports
+    /// failed logins and can ban the address they come from. This also ends a runtime
+    /// that has been running, when its token is rejected on a reconnect.
+    ///
+    /// Every other failure to connect is logged and tried again, for as long as it takes.
+    pub async fn run_until<S: Future>(self, shutdown: S) -> Result<(), RunError> {
+        let mut shutdown = pin!(shutdown);
+        let mut failures = Failures::new(self.settings.reconnect);
+        let mut generation: u64 = 0;
+        loop {
+            let connecting =
+                tokio::time::timeout(self.settings.connect_timeout, self.connector.connect());
+            let connected = tokio::select! {
+                biased;
+                _ = shutdown.as_mut() => return Ok(()),
+                connected = connecting => connected,
+            };
+            let outcome = match connected {
+                Ok(Ok(client)) => {
+                    let outcome = self
+                        .on_connection(&client, &mut generation, shutdown.as_mut())
+                        .await;
+                    // Whatever happened: nothing is sent over this connection any more.
+                    client.close();
+                    client.closed().await;
+                    outcome
+                }
+                Ok(Err(error)) if is_final(&error) => {
+                    tracing::error!(%error, "cannot connect to Home Assistant; giving up");
+                    return Err(RunError::Connect(error));
+                }
+                Ok(Err(error)) => {
+                    tracing::warn!(%error, "could not connect to Home Assistant");
+                    Outcome::Failed
+                }
+                Err(_) => {
+                    tracing::warn!(
+                        timeout = ?self.settings.connect_timeout,
+                        "connecting to Home Assistant took too long",
+                    );
+                    Outcome::Failed
+                }
+            };
+            let delay = match outcome {
+                Outcome::Shutdown => return Ok(()),
+                Outcome::Failed => failures.failed_after(Duration::ZERO),
+                Outcome::Ended { lasted } => failures.failed_after(lasted),
+            };
+            tracing::info!(retry_in = ?delay, "connecting to Home Assistant again after a wait");
+            tokio::select! {
+                biased;
+                _ = shutdown.as_mut() => return Ok(()),
+                () = tokio::time::sleep(delay) => {}
+            }
+        }
+    }
+
+    /// Everything that happens on one connection: waiting for Home Assistant to be
+    /// ready, the snapshot, and the generation. The caller closes the connection.
+    async fn on_connection<S: Future>(
+        &self,
+        client: &Client,
+        generation: &mut u64,
+        mut shutdown: Pin<&mut S>,
+    ) -> Outcome {
+        tracing::debug!(
+            ha_version = client.ha_version(),
+            "connected to Home Assistant"
+        );
+        let set_up = tokio::select! {
+            biased;
+            _ = shutdown.as_mut() => return Outcome::Shutdown,
+            set_up = self.set_up(client) => set_up,
+        };
+        let (states, config) = match set_up {
+            Ok(set_up) => set_up,
+            Err(error) => {
+                tracing::warn!(%error, "the connection to Home Assistant did not get as far as starting the automations");
+                return Outcome::Failed;
+            }
+        };
+        *generation += 1;
+        self.generation(*generation, client, states, config, shutdown)
+            .await
+    }
+
+    /// Waits until Home Assistant is running, then takes the snapshot of the states.
+    async fn set_up(&self, client: &Client) -> Result<(LiveStates, CoreConfig), SetupError> {
+        let config = self.running(client).await?;
+        let states = LiveStates::start(client)
+            .await
+            .map_err(SetupError::States)?;
+        Ok((states, config))
+    }
+
+    /// Returns when Home Assistant reports the state `RUNNING`.
+    async fn running(&self, client: &Client) -> Result<CoreConfig, SetupError> {
+        // Subscribed before the first look, so that the end of the startup cannot fall
+        // between the look and the subscription. Only administrators may subscribe to this
+        // event; for everyone else, asking again from time to time has to do.
+        let subscribed = client
+            .subscribe(
+                "subscribe_events",
+                json!({"event_type": "homeassistant_started"}),
+            )
+            .await;
+        let mut started: Option<Subscription> = match subscribed {
+            Ok(started) => Some(started),
+            Err(CallError::Refused { code, .. }) => {
+                tracing::debug!(
+                    %code,
+                    "not allowed to subscribe to `homeassistant_started`; asking instead",
+                );
+                None
+            }
+            Err(error) => return Err(SetupError::Config(error)),
+        };
+        let mut said_so = false;
+        loop {
+            let config = client
+                .call("get_config", Value::Null)
+                .await
+                .map_err(SetupError::Config)?;
+            let state = config
+                .get("state")
+                .and_then(Value::as_str)
+                .ok_or(SetupError::NoState)?;
+            if state == "RUNNING" {
+                let time_zone = config.get("time_zone").and_then(Value::as_str);
+                return Ok(CoreConfig {
+                    time_zone: time_zone.map(str::to_owned),
+                });
+            }
+            if !said_so {
+                tracing::info!(
+                    state,
+                    "Home Assistant is not running yet; waiting until it has started",
+                );
+                said_so = true;
+            }
+            let event = async {
+                match &mut started {
+                    Some(started) => started.next().await,
+                    None => std::future::pending().await,
+                }
+            };
+            tokio::select! {
+                event = event => {
+                    if event.is_none() {
+                        // The connection ended; the next `get_config` says how.
+                        started = None;
+                    }
+                }
+                () = tokio::time::sleep(self.settings.startup_poll_interval) => {}
+            }
+        }
+    }
+
+    /// One generation: starts every automation, waits for the feed to end or for the
+    /// shutdown, and returns when every task is gone and the connection is closed.
+    async fn generation<S: Future>(
+        &self,
+        number: u64,
+        client: &Client,
+        states: LiveStates,
+        config: CoreConfig,
+        shutdown: Pin<&mut S>,
+    ) -> Outcome {
+        let tasks = Tasks::new(self.automations.len());
+        // If this future is dropped (the caller stopped waiting for `run_until`), the
+        // tasks must not outlive it.
+        let _stop = StopOnDrop {
+            tasks: Arc::clone(&tasks),
+            client: client.clone(),
+        };
+        let entities = states.read(|cache| cache.len());
+        let generation = Arc::new(Generation {
+            number,
+            client: client.clone(),
+            states: states.clone(),
+            tasks: Arc::clone(&tasks),
+            time_zone: config.time_zone,
+        });
+        tracing::info!(
+            generation = number,
+            ha_version = client.ha_version(),
+            entities,
+            automations = self.automations.len(),
+            "generation started",
+        );
+        let started = Instant::now();
+        for index in 0..self.automations.len() {
+            let supervisor = supervise(
+                Arc::clone(&self.automations),
+                index,
+                Arc::clone(&generation),
+                self.settings.restart,
+            );
+            tasks.spawn(None, supervisor);
+        }
+        // The supervisors have their own.
+        drop(generation);
+
+        let end = tokio::select! {
+            biased;
+            _ = shutdown => None,
+            end = states.ended() => Some(end),
+        };
+        let lasted = started.elapsed();
+
+        // Cancelled first, closed second: a task that is waiting for an answer is dropped
+        // without seeing the connection close. Neither of the two waits.
+        tasks.close();
+        client.close();
+        gone(&tasks, number).await;
+        client.closed().await;
+        match end {
+            Some(reason) => {
+                tracing::warn!(generation = number, %reason, ?lasted, "generation ended");
+                Outcome::Ended { lasted }
+            }
+            None => {
+                tracing::info!(
+                    generation = number,
+                    ?lasted,
+                    "generation ended: shutting down"
+                );
+                Outcome::Shutdown
+            }
+        }
+    }
+}
+
+/// The connection errors that trying again cannot fix.
+fn is_final(error: &ConnectError) -> bool {
+    matches!(
+        error,
+        ConnectError::AuthInvalid { .. }
+            | ConnectError::InvalidUrl { .. }
+            | ConnectError::InvalidOptions { .. }
+            | ConnectError::TlsNotEnabled { .. }
+    )
+}
+
+/// Cancels the tasks of a generation and closes its connection when dropped. Harmless
+/// after the generation has done both itself.
+struct StopOnDrop {
+    tasks: Arc<Tasks>,
+    client: Client,
+}
+
+impl Drop for StopOnDrop {
+    fn drop(&mut self) {
+        self.tasks.close();
+        self.client.close();
+    }
+}
+
+/// Waits until every task of an ended generation is gone, however long it takes: the
+/// next generation must not start next to a task of this one.
+async fn gone(tasks: &Tasks, generation: u64) {
+    /// How often to say that it is still waiting.
+    const REMINDER: Duration = Duration::from_secs(10);
+    let mut gone = pin!(tasks.gone());
+    while tokio::time::timeout(REMINDER, gone.as_mut()).await.is_err() {
+        tracing::warn!(
+            generation,
+            tasks = tasks.alive(),
+            "still waiting for the tasks of the ended generation to stop; a task that never waits cannot be cancelled",
+        );
+    }
+}
+
+/// Runs one automation for one generation: starts it, and starts it again after a backoff
+/// whenever it failed. Ends when the automation returns `Ok(())`; cancelled with the
+/// generation.
+async fn supervise(
+    automations: Arc<[Automation]>,
+    index: usize,
+    generation: Arc<Generation>,
+    backoff: Backoff,
+) {
+    let automation = &automations[index];
+    let name = &automation.name;
+    let number = generation.number;
+    let mut failures = Failures::new(backoff);
+    loop {
+        let run = generation.tasks.begin_run(index);
+        let span = tracing::info_span!("automation", name = %name, generation = number);
+        let ha = Ha::new(Arc::clone(name), run, Arc::clone(&generation), span.clone());
+        tracing::info!(automation = %name, generation = number, start = run.number, "automation started");
+        let started = Instant::now();
+        // Inside the block, so that a panic in the function itself, before there is a
+        // future, is caught as well.
+        let outcome = AssertUnwindSafe(async { (automation.factory)(ha).await })
+            .catch_unwind()
+            .instrument(span)
+            .await;
+        let ran = started.elapsed();
+
+        let failure = match outcome {
+            Ok(Ok(())) => {
+                tracing::info!(automation = %name, generation = number, "automation finished");
+                // Its tasks stay: they belong to the generation now.
+                return;
+            }
+            Ok(Err(error)) => Failure::Error(error_text(error.as_ref())),
+            Err(panic) => Failure::Panic(panic_message(panic.as_ref()).to_owned()),
+        };
+        if generation.client.close_reason().is_some() || generation.states.is_stale() {
+            // Most likely a call that failed because the connection is gone. The
+            // generation is about to cancel this task, and the next one starts the
+            // automation afresh: no restart here.
+            tracing::debug!(
+                automation = %name,
+                generation = number,
+                failure = %failure,
+                "automation failed while the generation was ending",
+            );
+            std::future::pending::<()>().await;
+        }
+        match &failure {
+            Failure::Error(error) => {
+                tracing::error!(automation = %name, generation = number, %error, "automation failed");
+            }
+            Failure::Panic(panic) => {
+                tracing::error!(automation = %name, generation = number, %panic, "automation panicked");
+            }
+        }
+
+        // Nothing of the failed run is left when the next one starts.
+        generation.tasks.end_run(index).await;
+        let delay = failures.failed_after(ran);
+        tracing::info!(
+            automation = %name,
+            generation = number,
+            retry_in = ?delay,
+            "automation will be started again after a wait",
+        );
+        tokio::time::sleep(delay).await;
+    }
+}
+
+/// How a run of an automation failed.
+enum Failure {
+    Error(String),
+    Panic(String),
+}
+
+impl fmt::Display for Failure {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        match self {
+            Self::Error(error) => write!(f, "error: {error}"),
+            Self::Panic(panic) => write!(f, "panic: {panic}"),
+        }
+    }
+}
+
+/// An error with the errors behind it, each once: many error types repeat their source
+/// in their own message, and many do not.
+fn error_text(error: &(dyn std::error::Error + 'static)) -> String {
+    let mut text = error.to_string();
+    let mut source = error.source();
+    while let Some(cause) = source {
+        let cause_text = cause.to_string();
+        if !text.contains(&cause_text) {
+            text.push_str(": ");
+            text.push_str(&cause_text);
+        }
+        source = cause.source();
+    }
+    text
+}
+
+/// The signals that end [`Runtime::run`].
+mod signals {
+    use std::future::Future;
+
+    /// Installs the handlers now, and returns the future that resolves at the first
+    /// signal.
+    #[cfg(unix)]
+    pub(super) fn install() -> std::io::Result<impl Future<Output = ()>> {
+        use tokio::signal::unix::{SignalKind, signal};
+
+        let mut terminate = signal(SignalKind::terminate())?;
+        let mut interrupt = signal(SignalKind::interrupt())?;
+        Ok(async move {
+            let received = tokio::select! {
+                _ = terminate.recv() => "SIGTERM",
+                _ = interrupt.recv() => "SIGINT",
+            };
+            tracing::info!(signal = received, "shutting down");
+        })
+    }
+
+    /// Returns the future that resolves at Ctrl-C.
+    #[cfg(not(unix))]
+    pub(super) fn install() -> std::io::Result<impl Future<Output = ()>> {
+        Ok(async {
+            match tokio::signal::ctrl_c().await {
+                Ok(()) => tracing::info!(signal = "Ctrl-C", "shutting down"),
+                Err(error) => {
+                    tracing::error!(%error, "cannot listen for Ctrl-C; running until stopped from outside");
+                    std::future::pending::<()>().await;
+                }
+            }
+        })
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn the_wait_doubles_up_to_the_longest() {
+        let backoff = Backoff::new(Duration::from_secs(1), Duration::from_secs(10));
+        let waits: Vec<u64> = (1..=6)
+            .map(|failures| backoff.delay(failures).as_secs())
+            .collect();
+        assert_eq!(waits, [1, 2, 4, 8, 10, 10]);
+        // Nothing overflows, however long it goes on.
+        assert_eq!(backoff.delay(0), Duration::from_secs(1));
+        assert_eq!(backoff.delay(33), Duration::from_secs(10));
+        assert_eq!(backoff.delay(u32::MAX), Duration::from_secs(10));
+        let huge = Backoff::new(Duration::MAX, Duration::MAX);
+        assert_eq!(huge.delay(2), Duration::MAX);
+    }
+
+    #[test]
+    fn a_failure_after_a_good_while_counts_as_the_first_again() {
+        let backoff = Backoff::new(Duration::from_secs(1), Duration::from_secs(8))
+            .with_reset_after(Duration::from_secs(60));
+        let mut failures = Failures::new(backoff);
+        let secs = |failures: &mut Failures, went_well: u64| {
+            failures
+                .failed_after(Duration::from_secs(went_well))
+                .as_secs()
+        };
+        assert_eq!(secs(&mut failures, 0), 1);
+        assert_eq!(secs(&mut failures, 0), 2);
+        assert_eq!(secs(&mut failures, 59), 4);
+        assert_eq!(secs(&mut failures, 60), 1);
+        assert_eq!(secs(&mut failures, 0), 2);
+    }
+
+    #[test]
+    fn an_error_is_written_with_its_causes_each_once() {
+        #[derive(Debug, thiserror::Error)]
+        #[error("the porch light did not answer")]
+        struct Inner;
+
+        #[derive(Debug, thiserror::Error)]
+        #[error("could not greet")]
+        struct Silent(#[source] Inner);
+
+        #[derive(Debug, thiserror::Error)]
+        #[error("could not greet: {0}")]
+        struct Repeating(#[source] Inner);
+
+        let expected = "could not greet: the porch light did not answer";
+        assert_eq!(error_text(&Silent(Inner)), expected);
+        assert_eq!(error_text(&Repeating(Inner)), expected);
+    }
+
+    #[test]
+    fn only_a_rejected_token_and_wrong_settings_are_final() {
+        let invalid_url = ConnectError::InvalidUrl {
+            url: "example".to_owned(),
+            reason: "made up",
+        };
+        let rejected = ConnectError::AuthInvalid {
+            message: "made up".to_owned(),
+        };
+        assert!(is_final(&invalid_url));
+        assert!(is_final(&rejected));
+        assert!(is_final(&ConnectError::InvalidOptions {
+            reason: "made up"
+        }));
+        assert!(is_final(&ConnectError::TlsNotEnabled {
+            url: "example".to_owned()
+        }));
+        assert!(!is_final(&ConnectError::Closed));
+        assert!(!is_final(&ConnectError::Protocol("made up".to_owned())));
+    }
+}

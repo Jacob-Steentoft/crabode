@@ -216,6 +216,23 @@ restart of the program (`ha_runtime::store`, implemented): `Store::open(path)`, 
 **Supervisor.** An automation that returns an error or panics is logged and restarted with backoff; the others
 keep running. Structured logs through `tracing`. Clean shutdown on SIGTERM / Ctrl-C.
 
+*As built (`ha_runtime::runtime`, `Ha`).* `Runtime::builder().connect_to(url, token).automation(name, f)
+.build()?.run().await` (or `run_until(future)`, or `.connector(..)` for another way of connecting, such as
+`FakeHa::connector`). When the state feed ends for any reason, every automation task and every task it spawned is
+cancelled, the runtime waits until each future has been dropped and the connection is closed, and only then
+connects again: two generations never overlap. Reconnect backoff is 1 s doubling to 60 s with no random part, so
+it is exact on the paused clock; it is retried forever, except for a rejected token and configuration errors
+(`InvalidUrl`, `InvalidOptions`, `TlsNotEnabled`), which end `run` with an error after one attempt. A failed
+automation restarts after 1 s doubling to 5 min, and a run that lasted as long as the longest wait starts the
+count over; an error that is only the connection ending is not a failure, and `Ok(())` means finished until the
+next generation. A panic in the function itself is caught like one in its future. `Ha::spawn` tasks belong to one
+start of one automation; a panic in one is logged and ends only that task. A task that never awaits cannot be
+cancelled and holds up the reconnect (a warning is logged every 10 s).
+Where the next parts hook in: `wait_until` and other waits are methods of `Ha` built on `Ha::states()`;
+service calls are methods of `Ha` that send through `Ha::client()`, with per-generation state (context ids,
+dry-run switch) in the private `Generation` struct built once per connection in `Runtime::generation`; the store
+outlives generations, so it belongs in `Runtime` with a handle in `Generation` and a `Ha::store()` method.
+
 **Escape hatches.** Raw `call` and `subscribe`, `subscribe_trigger` (any Home Assistant trigger; needs an admin
 token), `render_template`.
 
@@ -434,8 +451,12 @@ camera::PORCH.snapshot("/config/www/porch.jpg");
 
 - `ha-client` is tested against a real WebSocket server running inside the test.
 - `ha-runtime`'s `testing` feature provides `FakeHa`, which speaks the same protocol over an in-memory
-  connection, so an automation under test runs through the real code path: `set_state`, `expect_call`,
-  `drop_connection`, `restart`, on tokio's paused clock so "for two minutes" takes no time.
+  connection, so an automation under test runs through the real code path: `set_state` / `remove` (several in
+  one frame with `batch`), restored-only entities, recorded `call_service` calls with a scriptable answer or a
+  handler that changes states, `drop_connection`, `refuse_connections`, `stop_answering`, `restart` and
+  `finish_startup`, on tokio's paused clock so "for two minutes" takes no time. `FakeHa::settle` lets everything
+  react (it moves the clock by 1 ms). A property-style test checks that the real cache follows the fake's frames
+  to exactly the states that were set.
 - The generator is tested with a fictional fixture home and snapshot tests; the generated fixture code must
   compile.
 
