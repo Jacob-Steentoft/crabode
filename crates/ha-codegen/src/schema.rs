@@ -3,58 +3,144 @@
 //! A [`Snapshot`] is built from a [`RawDump`] by [`Snapshot::from_raw`] and is the only input of the
 //! generation step. It is meant to be committed, so it holds **schema, never live values**:
 //!
-//! - no state of any entity (only a coarse [`StateKind`]),
-//! - of the attributes, the values of a fixed list that describes what an entity accepts
-//!   ([`CAPABILITY_ATTRIBUTES`]) and of a few descriptive ones (name, device class, unit, state class,
-//!   supported features); of every other attribute only the key and its JSON type,
-//! - of the configuration, only the version and the unit system,
-//! - of a device, only its id, name and area.
+//! - No state of any entity. The state is not even looked at: [`StateKind`] comes from the entity's
+//!   domain, device class, unit and state class.
+//! - Of the attributes, only the values that say what an entity accepts, and only on the domains where
+//!   they mean that ([`CAPABILITY_ATTRIBUTES`]), plus the name, device class, unit, state class and
+//!   supported features. Of every other attribute only the key and the JSON type of its value, and only
+//!   when the key is a plain identifier: some integrations use dates, names or addresses as keys.
+//! - Of the configuration, only the version and the unit system.
+//! - Of the devices, nothing but the id an entity refers to. The device's area is resolved onto its
+//!   entities.
 //!
-//! Everything is sorted (maps by key), so the same Home Assistant always gives the same bytes. The one list
-//! whose order comes from Home Assistant is the fields of a service: they stay in declaration order.
+//! What is kept on purpose: the ids and names of entities, areas, floors and labels, and the
+//! descriptions of services: names, descriptions, defaults, selectors, targets and filters. That includes
+//! the texts a user wrote for their own scripts, which Home Assistant lists as services. Examples of
+//! service fields are not kept.
+//!
+//! Everything is sorted by key, so the same Home Assistant always gives the same bytes, whatever order
+//! it answers in. And because what an entity reports depends on the moment (a light that is off has no
+//! brightness, an unavailable device has almost nothing), a new snapshot is merged with the previous
+//! one: see [`Snapshot::merge_previous`].
 
+use std::borrow::Borrow;
 use std::collections::BTreeMap;
+use std::fmt;
 
 use serde::{Deserialize, Serialize};
-use serde_json::Value;
+use serde_json::{Number, Value};
 
 use crate::error::{Error, Warning};
 use crate::raw::RawDump;
 
 mod convert;
+mod merge;
 
 /// The version of the snapshot format this crate reads and writes.
 pub const SCHEMA_VERSION: u32 = 1;
 
-/// The attributes whose **values** are stored, because they describe what an entity accepts rather than
-/// what it currently is. Each has an expected shape; a value of another shape is not stored (see
-/// [`Entity::capabilities`]).
+/// The attributes whose **values** are stored, by domain, because there they describe what the entity
+/// accepts and not what it currently is. Each has an expected shape; a value of another shape, or
+/// `null`, is left out.
 ///
-/// Every attribute that is not listed here (and is not one of the descriptive ones that have their own
-/// field in [`Entity`]) is recorded as a key and a [`JsonType`] only.
-pub const CAPABILITY_ATTRIBUTES: &[(&str, CapabilityShape)] = &[
-    ("options", CapabilityShape::StringList),
-    ("min", CapabilityShape::Number),
-    ("max", CapabilityShape::Number),
-    ("step", CapabilityShape::Number),
-    ("mode", CapabilityShape::String),
-    ("supported_color_modes", CapabilityShape::StringSet),
-    ("min_color_temp_kelvin", CapabilityShape::Number),
-    ("max_color_temp_kelvin", CapabilityShape::Number),
-    ("effect_list", CapabilityShape::StringList),
-    ("hvac_modes", CapabilityShape::StringList),
-    ("preset_modes", CapabilityShape::StringList),
-    ("fan_modes", CapabilityShape::StringList),
-    ("swing_modes", CapabilityShape::StringList),
-    ("min_temp", CapabilityShape::Number),
-    ("max_temp", CapabilityShape::Number),
-    ("target_temp_step", CapabilityShape::Number),
-    ("fan_speed_list", CapabilityShape::StringList),
-    ("event_types", CapabilityShape::StringList),
-    ("source_list", CapabilityShape::StringList),
-    ("sound_mode_list", CapabilityShape::StringList),
-    ("operation_list", CapabilityShape::StringList),
-];
+/// The same attribute name on another domain is an ordinary attribute: `mode` on a `number` is how it is
+/// entered, `mode` on a `humidifier` is what it is doing right now.
+pub const CAPABILITY_ATTRIBUTES: &[(&str, &[(&str, CapabilityShape)])] = {
+    use CapabilityShape::{Number, Text, TextList, TextSet};
+    &[
+        (
+            "light",
+            &[
+                ("supported_color_modes", TextSet),
+                ("min_color_temp_kelvin", Number),
+                ("max_color_temp_kelvin", Number),
+                ("effect_list", TextList),
+            ],
+        ),
+        ("select", &[("options", TextList)]),
+        ("input_select", &[("options", TextList)]),
+        ("sensor", &[("options", TextList)]),
+        (
+            "number",
+            &[
+                ("min", Number),
+                ("max", Number),
+                ("step", Number),
+                ("mode", Text),
+            ],
+        ),
+        (
+            "input_number",
+            &[
+                ("min", Number),
+                ("max", Number),
+                ("step", Number),
+                ("mode", Text),
+            ],
+        ),
+        (
+            "text",
+            &[
+                ("min", Number),
+                ("max", Number),
+                ("mode", Text),
+                ("pattern", Text),
+            ],
+        ),
+        (
+            "input_text",
+            &[
+                ("min", Number),
+                ("max", Number),
+                ("mode", Text),
+                ("pattern", Text),
+            ],
+        ),
+        (
+            "climate",
+            &[
+                ("hvac_modes", TextList),
+                ("preset_modes", TextList),
+                ("fan_modes", TextList),
+                ("swing_modes", TextList),
+                ("swing_horizontal_modes", TextList),
+                ("min_temp", Number),
+                ("max_temp", Number),
+                ("target_temp_step", Number),
+                ("min_humidity", Number),
+                ("max_humidity", Number),
+            ],
+        ),
+        (
+            "fan",
+            &[("preset_modes", TextList), ("percentage_step", Number)],
+        ),
+        (
+            "humidifier",
+            &[
+                ("available_modes", TextList),
+                ("min_humidity", Number),
+                ("max_humidity", Number),
+            ],
+        ),
+        (
+            "media_player",
+            &[("source_list", TextList), ("sound_mode_list", TextList)],
+        ),
+        ("vacuum", &[("fan_speed_list", TextList)]),
+        (
+            "water_heater",
+            &[
+                ("operation_list", TextList),
+                ("min_temp", Number),
+                ("max_temp", Number),
+            ],
+        ),
+        ("event", &[("event_types", TextList)]),
+        ("siren", &[("available_tones", TextList)]),
+        ("remote", &[("activity_list", TextList)]),
+    ]
+};
 
 /// The shape a capability attribute must have for its value to be stored.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -62,11 +148,22 @@ pub enum CapabilityShape {
     /// A JSON number.
     Number,
     /// A JSON string.
-    String,
+    Text,
     /// An array of strings, kept in Home Assistant's order.
-    StringList,
+    TextList,
     /// An array of strings that Home Assistant builds from an unordered set; stored sorted.
-    StringSet,
+    TextSet,
+}
+
+impl CapabilityShape {
+    /// The shape of `attribute` on entities of `domain`, if its value is stored there.
+    pub fn of(domain: &str, attribute: &str) -> Option<Self> {
+        let (_, attributes) = CAPABILITY_ATTRIBUTES
+            .iter()
+            .find(|(name, _)| *name == domain)?;
+        let (_, shape) = attributes.iter().find(|(name, _)| *name == attribute)?;
+        Some(*shape)
+    }
 }
 
 /// The schema of one Home Assistant instance. See the [module documentation](self).
@@ -84,12 +181,74 @@ pub struct Snapshot {
     pub areas: BTreeMap<String, Area>,
     /// Labels by label id.
     pub labels: BTreeMap<String, Label>,
-    /// Devices by device id.
-    pub devices: BTreeMap<String, Device>,
     /// Entities by entity id (`light.porch`). Disabled entities are not included.
-    pub entities: BTreeMap<String, Entity>,
+    pub entities: BTreeMap<EntityId, Entity>,
     /// Services by domain, then by service name (`light` → `turn_on`).
     pub services: BTreeMap<String, BTreeMap<String, Service>>,
+}
+
+/// An entity id: a domain and an object id, both made of `a`–`z`, `0`–`9` and `_`, with a dot between.
+#[derive(Debug, Clone, PartialEq, Eq, PartialOrd, Ord, Hash, Serialize, Deserialize)]
+#[serde(try_from = "String", into = "String")]
+pub struct EntityId(String);
+
+impl EntityId {
+    /// Checks and wraps an entity id. `None` when it is not shaped like one.
+    pub fn new(entity_id: &str) -> Option<Self> {
+        let is_part = |part: &str| {
+            !part.is_empty()
+                && part
+                    .bytes()
+                    .all(|byte| byte.is_ascii_lowercase() || byte.is_ascii_digit() || byte == b'_')
+        };
+        let (domain, object_id) = entity_id.split_once('.')?;
+        (is_part(domain) && is_part(object_id)).then(|| Self(entity_id.to_owned()))
+    }
+
+    /// The whole id: `light.porch`.
+    pub fn as_str(&self) -> &str {
+        &self.0
+    }
+
+    /// The part before the dot: `light`.
+    pub fn domain(&self) -> &str {
+        self.0.split_once('.').map_or("", |(domain, _)| domain)
+    }
+
+    /// The part after the dot: `porch`.
+    pub fn object_id(&self) -> &str {
+        self.0
+            .split_once('.')
+            .map_or("", |(_, object_id)| object_id)
+    }
+}
+
+impl fmt::Display for EntityId {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        f.write_str(&self.0)
+    }
+}
+
+// Lets a map keyed by `EntityId` be asked with a plain `&str`. The derived ordering and hash are those
+// of the string inside, as `Borrow` requires.
+impl Borrow<str> for EntityId {
+    fn borrow(&self) -> &str {
+        &self.0
+    }
+}
+
+impl TryFrom<String> for EntityId {
+    type Error = &'static str;
+
+    fn try_from(entity_id: String) -> Result<Self, Self::Error> {
+        Self::new(&entity_id).ok_or("not an entity id (expected `domain.object_id`)")
+    }
+}
+
+impl From<EntityId> for String {
+    fn from(entity_id: EntityId) -> Self {
+        entity_id.0
+    }
 }
 
 /// A floor.
@@ -119,34 +278,20 @@ pub struct Label {
     pub name: String,
 }
 
-/// A device: only what is needed to group entities.
-#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
-pub struct Device {
-    /// The name the user gave the device, else the name from its integration.
-    #[serde(default, skip_serializing_if = "Option::is_none")]
-    pub name: Option<String>,
-    /// The area the device is in. Always a key of [`Snapshot::areas`].
-    #[serde(default, skip_serializing_if = "Option::is_none")]
-    pub area_id: Option<String>,
-}
-
-/// An entity.
+/// An entity. Its id, and with it its domain, is the key it is stored under.
 ///
-/// Everything below `hidden` comes from the entity's state object. An entity that had no state when the
-/// snapshot was taken has none of it.
+/// `name`, `device_class`, `unit_of_measurement`, `state_class`, `supported_features`, `state_kind`,
+/// `capabilities` and `attributes` come from the entity's state object. An entity that had none when the
+/// snapshot was taken gets them from the previous snapshot, if there is one.
 #[derive(Debug, Clone, Default, PartialEq, Serialize, Deserialize)]
 pub struct Entity {
-    /// The part of the entity id before the dot: `light`.
-    pub domain: String,
-    /// The part of the entity id after the dot: `porch`.
-    pub object_id: String,
     /// The friendly name.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub name: Option<String>,
     /// The entity's own area, else the area of its device. Always a key of [`Snapshot::areas`].
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub area_id: Option<String>,
-    /// The device the entity belongs to. Always a key of [`Snapshot::devices`].
+    /// The id of the device the entity belongs to. Nothing else about devices is stored.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub device_id: Option<String>,
     /// The integration that provides the entity. `None` for entities that are not in the registry.
@@ -173,28 +318,70 @@ pub struct Entity {
     /// The `supported_features` bit set; 0 when the entity has none.
     #[serde(default, skip_serializing_if = "is_zero")]
     pub supported_features: u64,
-    /// What the state looks like, when that could be told. A hint, not a promise.
+    /// What the state looks like. `None` only for an entity that has never been seen with a state
+    /// object.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub state_kind: Option<StateKind>,
-    /// The values of the attributes in [`CAPABILITY_ATTRIBUTES`] that the entity has and that have the
-    /// expected shape.
+    /// What the entity accepts: the attributes that [`CAPABILITY_ATTRIBUTES`] lists for its domain and
+    /// that had the expected shape.
     #[serde(default, skip_serializing_if = "BTreeMap::is_empty")]
-    pub capabilities: BTreeMap<String, Value>,
-    /// Every other attribute: its key and the JSON type its value had, never the value.
+    pub capabilities: BTreeMap<String, Capability>,
+    /// Every other attribute with a plain key: the key and the JSON type its value had, never the value.
     #[serde(default, skip_serializing_if = "BTreeMap::is_empty")]
     pub attributes: BTreeMap<String, JsonType>,
 }
 
-/// A coarse description of an entity's state, derived without storing the state.
+/// The value of a capability attribute.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(untagged)]
+pub enum Capability {
+    /// A list of choices: options, modes, sources.
+    List(Vec<String>),
+    /// A limit or a step.
+    Number(Number),
+    /// A single word, such as the `mode` of a number (`slider`, `box`).
+    Text(String),
+}
+
+impl Capability {
+    /// The choices, if this is a list.
+    pub fn as_list(&self) -> Option<&[String]> {
+        match self {
+            Self::List(list) => Some(list),
+            _ => None,
+        }
+    }
+
+    /// The number, if this is one.
+    pub fn as_f64(&self) -> Option<f64> {
+        match self {
+            Self::Number(number) => number.as_f64(),
+            _ => None,
+        }
+    }
+
+    /// The text, if this is one.
+    pub fn as_text(&self) -> Option<&str> {
+        match self {
+            Self::Text(text) => Some(text),
+            _ => None,
+        }
+    }
+}
+
+/// A coarse description of an entity's state, derived from stable facts only and never from the state:
 ///
-/// The device class, unit and state class decide first. Only without those is the state at the time of
-/// the snapshot looked at, so the hint can differ between two snapshots of the same entity.
+/// - numeric when the entity has a unit of measurement or a state class, or its domain is `number`,
+///   `input_number` or `counter`;
+/// - a timestamp when its device class is `timestamp` or `date`, or its domain is `input_datetime`,
+///   `date`, `datetime` or `time`;
+/// - text otherwise.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "snake_case")]
 pub enum StateKind {
     /// A number.
     Numeric,
-    /// A date and time.
+    /// A date, a time or both.
     Timestamp,
     /// Anything else: `on`, `home`, `heat`, free text.
     Text,
@@ -214,8 +401,10 @@ pub enum JsonType {
     Array,
     /// An object.
     Object,
-    /// `null`.
+    /// `null`: the attribute exists, but has not been seen with a value yet.
     Null,
+    /// Seen with different types in different snapshots (see [`Snapshot::merge_previous`]).
+    Mixed,
 }
 
 impl JsonType {
@@ -231,7 +420,8 @@ impl JsonType {
         }
     }
 
-    /// The name used in the snapshot: `string`, `number`, `boolean`, `array`, `object` or `null`.
+    /// The name used in the snapshot: `string`, `number`, `boolean`, `array`, `object`, `null` or
+    /// `mixed`.
     pub fn name(self) -> &'static str {
         match self {
             Self::String => "string",
@@ -240,6 +430,7 @@ impl JsonType {
             Self::Array => "array",
             Self::Object => "object",
             Self::Null => "null",
+            Self::Mixed => "mixed",
         }
     }
 }
@@ -247,24 +438,23 @@ impl JsonType {
 /// A service (an action), as Home Assistant describes it.
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 pub struct Service {
-    /// The display name. Home Assistant sends none for its own services (they are translated in the
-    /// frontend), so this is mostly set for custom integrations.
+    /// The display name: the one sent with the service, else the English translation.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub name: Option<String>,
-    /// The description, with the same caveat as the name.
+    /// The description, from the same two places.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub description: Option<String>,
     /// What the service can be aimed at, as Home Assistant describes it (`{"entity": [{"domain":
-    /// ["light"]}]}`), with sorted keys. `None` for a service that takes no target.
+    /// ["light"]}]}`). `None` for a service that takes no target.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub target: Option<Value>,
     /// Whether the service returns data.
     #[serde(default, skip_serializing_if = "ResponseKind::is_none")]
     pub response: ResponseKind,
-    /// The fields in the order Home Assistant declares them. Fields inside a section appear where the
-    /// section does, with [`Field::section`] set.
-    #[serde(default, skip_serializing_if = "Vec::is_empty")]
-    pub fields: Vec<Field>,
+    /// The fields by key. Fields that Home Assistant groups in a section are stored like the others,
+    /// with [`Field::section`] set: the service data is flat.
+    #[serde(default, skip_serializing_if = "BTreeMap::is_empty")]
+    pub fields: BTreeMap<String, Field>,
 }
 
 /// Whether a service returns response data.
@@ -286,19 +476,16 @@ impl ResponseKind {
     }
 }
 
-/// One field of a service.
+/// One field of a service. Its key (`brightness_pct`) is the key it is stored under.
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 pub struct Field {
-    /// The key used in the service data: `brightness_pct`.
-    pub key: String,
-    /// The key of the section the field was declared in (`advanced_fields`), if any. Sections only group
-    /// fields in the user interface: the service data is flat.
+    /// The key of the section the field is shown in (`advanced_fields`), if any.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub section: Option<String>,
-    /// The display name, when Home Assistant sends one.
+    /// The display name: the one sent with the service, else the English translation.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub name: Option<String>,
-    /// The description, when Home Assistant sends one.
+    /// The description, from the same two places.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub description: Option<String>,
     /// Whether the service refuses a call without this field.
@@ -310,14 +497,11 @@ pub struct Field {
     /// The default value, when one is declared.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub default: Option<Value>,
-    /// The example value, when one is declared.
-    #[serde(default, skip_serializing_if = "Option::is_none")]
-    pub example: Option<Value>,
     /// What kind of value the field takes. `None` when Home Assistant declares no selector.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub selector: Option<Selector>,
     /// When the field applies: `{"supported_features": [..]}` and/or `{"attribute": {..}}`, as Home
-    /// Assistant describes it, with sorted keys.
+    /// Assistant describes it.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub filter: Option<Value>,
 }
@@ -327,18 +511,39 @@ pub struct Field {
 pub struct Selector {
     /// The selector's name: `number`, `select`, `entity`, … Unknown kinds are kept as they are.
     pub kind: String,
-    /// The selector's settings, with sorted keys. An empty object when there are none.
+    /// The selector's settings. An empty object when there are none.
     pub config: Value,
 }
 
 impl Snapshot {
     /// Builds a snapshot from raw responses.
     ///
-    /// Returns an error only when a whole response is not shaped like Home Assistant sends it. Single
-    /// entries that are skipped or not understood become [`Warning`]s (sorted), which name where the
-    /// problem is and never contain a state or attribute value.
+    /// Returns an error when a whole response is not shaped like Home Assistant sends it, or when Home
+    /// Assistant had not finished starting. Single entries that are skipped or not understood become
+    /// [`Warning`]s (sorted), which say where the problem is and never quote a value.
+    ///
+    /// The result describes one moment. Merge it with the snapshot before it
+    /// ([`Snapshot::merge_previous`]) before writing it.
     pub fn from_raw(raw: &RawDump) -> Result<(Self, Vec<Warning>), Error> {
         convert::snapshot_from_raw(raw)
+    }
+
+    /// Fills in what the previous snapshot knew and this moment does not show, so that the file does not
+    /// change with what happens to be on, off or unavailable while it is taken.
+    ///
+    /// For every entity that is in both snapshots with the same platform:
+    ///
+    /// - the attributes are the union of both; a type that was known is not replaced by `null`, and two
+    ///   different types become [`JsonType::Mixed`];
+    /// - a capability that was there before and is missing now is kept;
+    /// - a list capability with the same values as before keeps the order it had before;
+    /// - if the entity has no state object now, everything that comes from the state (name, device
+    ///   class, unit, state class, supported features, state kind, capabilities) is taken from before.
+    ///
+    /// Everything else is as it is now: an entity that no longer exists is gone, and nothing is merged
+    /// for areas, floors, labels and services. The result depends only on the two snapshots.
+    pub fn merge_previous(&mut self, previous: &Snapshot) {
+        merge::merge_previous(self, previous);
     }
 
     /// Writes the snapshot as pretty-printed JSON with a trailing newline. The same snapshot always gives

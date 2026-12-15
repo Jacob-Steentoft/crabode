@@ -31,6 +31,7 @@
         0.45,
         0.4
       ],
+      "mode": "SENTINEL_ATTR_light_mode",
       "friendly_name": "Porch",
       "supported_features": 44
     },
@@ -117,7 +118,7 @@
     "state": "on",
     "attributes": {
       "device_class": "garage_door",
-      "friendly_name": "Garage door contact"
+      "friendly_name": ""
     },
     "last_changed": "1999-12-31T23:59:59.123456+00:00",
     "last_reported": "1999-12-31T23:59:59.123456+00:00",
@@ -189,7 +190,9 @@
       "state_class": "measurement",
       "unit_of_measurement": "%",
       "device_class": "humidity",
-      "friendly_name": "Cellar humidity (smoothed)"
+      "friendly_name": "Cellar humidity (smoothed)",
+      "min": 31337.8,
+      "max": 31337.9
     },
     "last_changed": "1999-12-31T23:59:59.123456+00:00",
     "last_reported": "1999-12-31T23:59:59.123456+00:00",
@@ -334,7 +337,14 @@
         "SENTINEL_ATTR_zone_a",
         "SENTINEL_ATTR_zone_b"
       ],
-      "restored": true
+      "restored": true,
+      "max": 31337,
+      "1999-12-31": 31337.11,
+      "1999-12-30": 31337.12,
+      "SENTINEL_KEY Alex Example": true,
+      "12 Example Road": "SENTINEL_ATTR_address",
+      "Uppercase": 1,
+      "_leading_underscore": 2
     },
     "last_changed": "1999-12-31T23:59:59.123456+00:00",
     "last_reported": "1999-12-31T23:59:59.123456+00:00",
@@ -396,6 +406,13 @@
         "off",
         "vertical"
       ],
+      "swing_horizontal_modes": [
+        "off",
+        "wide"
+      ],
+      "min_humidity": 30,
+      "max_humidity": 70,
+      "humidity": 31337,
       "current_temperature": 31337.1,
       "temperature": 31337.2,
       "hvac_action": "SENTINEL_ATTR_hvac_action",
@@ -507,6 +524,98 @@
     }
   },
   {
+    "entity_id": "fan.studio",
+    "state": "on",
+    "attributes": {
+      "preset_modes": [
+        "auto",
+        "night"
+      ],
+      "percentage_step": 25.0,
+      "percentage": 31337,
+      "preset_mode": "SENTINEL_ATTR_fan_preset",
+      "friendly_name": "Studio fan",
+      "supported_features": 57
+    },
+    "last_changed": "1999-12-31T23:59:59.123456+00:00",
+    "last_reported": "1999-12-31T23:59:59.123456+00:00",
+    "last_updated": "1999-12-31T23:59:59.123456+00:00",
+    "context": {
+      "id": "SENTINEL_CONTEXT_23",
+      "parent_id": null,
+      "user_id": null
+    }
+  },
+  {
+    "entity_id": "humidifier.cellar",
+    "state": "on",
+    "attributes": {
+      "available_modes": [
+        "normal",
+        "laundry"
+      ],
+      "min_humidity": 35,
+      "max_humidity": 80,
+      "humidity": 31337,
+      "current_humidity": 31337,
+      "mode": "SENTINEL_ATTR_humidifier_current_mode",
+      "action": "SENTINEL_ATTR_humidifier_action",
+      "device_class": "dehumidifier",
+      "friendly_name": "Cellar dehumidifier",
+      "supported_features": 1
+    },
+    "last_changed": "1999-12-31T23:59:59.123456+00:00",
+    "last_reported": "1999-12-31T23:59:59.123456+00:00",
+    "last_updated": "1999-12-31T23:59:59.123456+00:00",
+    "context": {
+      "id": "SENTINEL_CONTEXT_24",
+      "parent_id": null,
+      "user_id": null
+    }
+  },
+  {
+    "entity_id": "input_text.gate_code",
+    "state": "SENTINEL_STATE_gate_code",
+    "attributes": {
+      "editable": true,
+      "min": 4,
+      "max": 8,
+      "pattern": "[0-9]+",
+      "mode": "password",
+      "friendly_name": "Gate code"
+    },
+    "last_changed": "1999-12-31T23:59:59.123456+00:00",
+    "last_reported": "1999-12-31T23:59:59.123456+00:00",
+    "last_updated": "1999-12-31T23:59:59.123456+00:00",
+    "context": {
+      "id": "SENTINEL_CONTEXT_25",
+      "parent_id": null,
+      "user_id": null
+    }
+  },
+  {
+    "entity_id": "input_datetime.wake_up",
+    "state": "1999-12-31 23:59:59",
+    "attributes": {
+      "editable": true,
+      "has_date": true,
+      "has_time": true,
+      "year": 1999,
+      "month": 12,
+      "day": 31,
+      "timestamp": 946684799.0,
+      "friendly_name": "Wake up"
+    },
+    "last_changed": "1999-12-31T23:59:59.123456+00:00",
+    "last_reported": "1999-12-31T23:59:59.123456+00:00",
+    "last_updated": "1999-12-31T23:59:59.123456+00:00",
+    "context": {
+      "id": "SENTINEL_CONTEXT_26",
+      "parent_id": null,
+      "user_id": null
+    }
+  },
+  {
     "entity_id": "input_select.house_mode",
     "state": "Home",
     "attributes": {
@@ -522,7 +631,7 @@
     "last_reported": "1999-12-31T23:59:59.123456+00:00",
     "last_updated": "1999-12-31T23:59:59.123456+00:00",
     "context": {
-      "id": "SENTINEL_CONTEXT_23",
+      "id": "SENTINEL_CONTEXT_27",
       "parent_id": null,
       "user_id": null
     }
@@ -538,7 +647,7 @@
     "last_reported": "1999-12-31T23:59:59.123456+00:00",
     "last_updated": "1999-12-31T23:59:59.123456+00:00",
     "context": {
-      "id": "SENTINEL_CONTEXT_24",
+      "id": "SENTINEL_CONTEXT_28",
       "parent_id": null,
       "user_id": null
     }
@@ -560,7 +669,7 @@
     "last_reported": "1999-12-31T23:59:59.123456+00:00",
     "last_updated": "1999-12-31T23:59:59.123456+00:00",
     "context": {
-      "id": "SENTINEL_CONTEXT_25",
+      "id": "SENTINEL_CONTEXT_29",
       "parent_id": null,
       "user_id": null
     }
@@ -576,7 +685,7 @@
     "last_reported": "1999-12-31T23:59:59.123456+00:00",
     "last_updated": "1999-12-31T23:59:59.123456+00:00",
     "context": {
-      "id": "SENTINEL_CONTEXT_26",
+      "id": "SENTINEL_CONTEXT_30",
       "parent_id": null,
       "user_id": null
     }
@@ -599,7 +708,7 @@
     "last_reported": "1999-12-31T23:59:59.123456+00:00",
     "last_updated": "1999-12-31T23:59:59.123456+00:00",
     "context": {
-      "id": "SENTINEL_CONTEXT_27",
+      "id": "SENTINEL_CONTEXT_31",
       "parent_id": null,
       "user_id": null
     }
@@ -620,7 +729,7 @@
     "last_reported": "1999-12-31T23:59:59.123456+00:00",
     "last_updated": "1999-12-31T23:59:59.123456+00:00",
     "context": {
-      "id": "SENTINEL_CONTEXT_28",
+      "id": "SENTINEL_CONTEXT_32",
       "parent_id": null,
       "user_id": null
     }
@@ -638,7 +747,7 @@
     "last_reported": "1999-12-31T23:59:59.123456+00:00",
     "last_updated": "1999-12-31T23:59:59.123456+00:00",
     "context": {
-      "id": "SENTINEL_CONTEXT_29",
+      "id": "SENTINEL_CONTEXT_33",
       "parent_id": null,
       "user_id": null
     }
@@ -657,7 +766,7 @@
     "last_reported": "1999-12-31T23:59:59.123456+00:00",
     "last_updated": "1999-12-31T23:59:59.123456+00:00",
     "context": {
-      "id": "SENTINEL_CONTEXT_30",
+      "id": "SENTINEL_CONTEXT_34",
       "parent_id": null,
       "user_id": null
     }
@@ -682,7 +791,7 @@
     "last_reported": "1999-12-31T23:59:59.123456+00:00",
     "last_updated": "1999-12-31T23:59:59.123456+00:00",
     "context": {
-      "id": "SENTINEL_CONTEXT_31",
+      "id": "SENTINEL_CONTEXT_35",
       "parent_id": null,
       "user_id": null
     }
@@ -701,7 +810,7 @@
     "last_reported": "1999-12-31T23:59:59.123456+00:00",
     "last_updated": "1999-12-31T23:59:59.123456+00:00",
     "context": {
-      "id": "SENTINEL_CONTEXT_32",
+      "id": "SENTINEL_CONTEXT_36",
       "parent_id": null,
       "user_id": null
     }
@@ -723,7 +832,7 @@
     "last_reported": "1999-12-31T23:59:59.123456+00:00",
     "last_updated": "1999-12-31T23:59:59.123456+00:00",
     "context": {
-      "id": "SENTINEL_CONTEXT_33",
+      "id": "SENTINEL_CONTEXT_37",
       "parent_id": null,
       "user_id": null
     }
@@ -742,7 +851,7 @@
     "last_reported": "1999-12-31T23:59:59.123456+00:00",
     "last_updated": "1999-12-31T23:59:59.123456+00:00",
     "context": {
-      "id": "SENTINEL_CONTEXT_34",
+      "id": "SENTINEL_CONTEXT_38",
       "parent_id": null,
       "user_id": null
     }
@@ -764,7 +873,7 @@
     "last_reported": "1999-12-31T23:59:59.123456+00:00",
     "last_updated": "1999-12-31T23:59:59.123456+00:00",
     "context": {
-      "id": "SENTINEL_CONTEXT_35",
+      "id": "SENTINEL_CONTEXT_39",
       "parent_id": null,
       "user_id": null
     }
@@ -788,7 +897,7 @@
     "last_reported": "1999-12-31T23:59:59.123456+00:00",
     "last_updated": "1999-12-31T23:59:59.123456+00:00",
     "context": {
-      "id": "SENTINEL_CONTEXT_36",
+      "id": "SENTINEL_CONTEXT_40",
       "parent_id": null,
       "user_id": null
     }
@@ -804,7 +913,7 @@
     "last_reported": "1999-12-31T23:59:59.123456+00:00",
     "last_updated": "1999-12-31T23:59:59.123456+00:00",
     "context": {
-      "id": "SENTINEL_CONTEXT_37",
+      "id": "SENTINEL_CONTEXT_41",
       "parent_id": null,
       "user_id": null
     }

@@ -32,6 +32,13 @@ pub enum Error {
         /// The JSON type that was found.
         found: &'static str,
     },
+    /// The dump was taken while Home Assistant was starting or stopping. Integrations that have not
+    /// loaded yet have no states, so the snapshot would silently miss most of what entities can do.
+    #[error(
+        "Home Assistant had not finished starting when the dump was taken (its state was not RUNNING); \
+         fetch again when it is up"
+    )]
+    NotRunning,
     /// The text is not a snapshot.
     #[error("not a schema snapshot: {0}")]
     Snapshot(#[source] serde_json::Error),
@@ -43,55 +50,73 @@ pub enum Error {
         /// The version this crate reads and writes.
         expected: u32,
     },
+    /// The previous snapshot, which a new one is merged with, could not be used.
+    #[error(
+        "cannot use the previous snapshot {}: {source} (pass --fresh to start without it)",
+        path.display()
+    )]
+    Previous {
+        /// The file.
+        path: PathBuf,
+        /// What is wrong with it.
+        source: Box<Error>,
+    },
 }
 
 /// What kind of thing a [`Warning`] is about.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Hash)]
 pub enum WarningKind {
-    /// An entity that is disabled in the registry was left out, as designed.
-    DisabledEntity,
+    /// Entities that are disabled in the registry were left out, as designed. One warning with a count.
+    DisabledEntities,
     /// An entry of a registry, of the states or of the services is not shaped like one, and was left out.
     MalformedEntry,
     /// The same id appears twice in one list; the first one was kept.
     DuplicateId,
     /// An area, floor, device or label id that points at nothing; the reference was dropped.
     DanglingReference,
-    /// An attribute that normally has a known shape (a capability list, a unit) has another one; only its
-    /// type was recorded.
+    /// An attribute whose value is normally stored (a capability, a unit) does not have the shape it
+    /// should have, and was left out.
     UnexpectedAttributeShape,
-    /// A value in the configuration has an unexpected type and was left out.
-    UnexpectedConfigValue,
+    /// Attributes whose keys are not plain identifiers (`[a-z][a-z0-9_]*`) were left out: some
+    /// integrations use dates, names or addresses as keys. One warning per entity, with a count.
+    AttributeKeysSkipped,
+    /// A value outside the states has an unexpected type (a unit, the level of a floor) and was left out.
+    UnexpectedValue,
+    /// The dump has no service translations, so most services have no name or description.
+    NoTranslations,
     /// A service field has no selector, so nothing is known about its type.
     FieldWithoutSelector,
     /// A selector is not an object with exactly one key; the field was kept without a selector.
     MalformedSelector,
     /// A section inside a section; its fields were left out.
     NestedSection,
-    /// A field key appears twice in one service (in two sections, say); the first one was kept.
+    /// A field key appears twice in one service (in a section and outside, say); one was kept.
     DuplicateField,
     /// A `response` description that is not understood.
     UnknownResponseShape,
-    /// A key in a service, section or field description that this version does not know, or whose value
-    /// has an unexpected type; ignored.
+    /// Keys in a service, section or field description that this version does not know, or a known key
+    /// whose value has an unexpected type; ignored.
     UnexpectedProperty,
 }
 
 impl WarningKind {
-    /// A short description, in the plural, for summaries: "disabled entities skipped".
+    /// A short description for summaries: "malformed entries skipped".
     pub fn summary(self) -> &'static str {
         match self {
-            Self::DisabledEntity => "disabled entities skipped",
+            Self::DisabledEntities => "disabled entities skipped (one warning for all of them)",
             Self::MalformedEntry => "malformed entries skipped",
-            Self::DuplicateId => "duplicate ids (first kept)",
+            Self::DuplicateId => "duplicate ids (one kept)",
             Self::DanglingReference => "references to something that does not exist (dropped)",
-            Self::UnexpectedAttributeShape => {
-                "attributes with an unexpected shape (type recorded only)"
+            Self::UnexpectedAttributeShape => "attributes with an unexpected shape (left out)",
+            Self::AttributeKeysSkipped => {
+                "entities with attribute keys that may hold values (skipped)"
             }
-            Self::UnexpectedConfigValue => "configuration values with an unexpected type (skipped)",
+            Self::UnexpectedValue => "values with an unexpected type (left out)",
+            Self::NoTranslations => "no service translations",
             Self::FieldWithoutSelector => "service fields without a selector",
             Self::MalformedSelector => "selectors not understood",
             Self::NestedSection => "sections inside sections (skipped)",
-            Self::DuplicateField => "duplicate service fields (first kept)",
+            Self::DuplicateField => "duplicate service fields (one kept)",
             Self::UnknownResponseShape => "service responses not understood",
             Self::UnexpectedProperty => {
                 "unknown or oddly typed keys in service descriptions (ignored)"
@@ -101,34 +126,40 @@ impl WarningKind {
 
     fn sentence(self) -> &'static str {
         match self {
-            Self::DisabledEntity => "disabled in the entity registry, skipped",
+            Self::DisabledEntities => "disabled in the entity registry, skipped",
             Self::MalformedEntry => "not shaped as expected, skipped",
-            Self::DuplicateId => "appears more than once, the first one was kept",
+            Self::DuplicateId => "appears more than once, one was kept",
             Self::DanglingReference => "points at something that does not exist, reference dropped",
-            Self::UnexpectedAttributeShape => "has an unexpected shape, only its type was recorded",
-            Self::UnexpectedConfigValue => "has an unexpected type, skipped",
+            Self::UnexpectedAttributeShape => "has an unexpected shape, left out",
+            Self::AttributeKeysSkipped => {
+                "skipped, the key is not a plain identifier and may hold a value"
+            }
+            Self::UnexpectedValue => "has an unexpected type, left out",
+            Self::NoTranslations => {
+                "not in the dump, so services only have the names Home Assistant sends with them"
+            }
             Self::FieldWithoutSelector => "has no selector",
             Self::MalformedSelector => "has a selector that is not understood, kept without one",
             Self::NestedSection => "is a section inside a section, skipped",
-            Self::DuplicateField => {
-                "appears more than once in this service, the first one was kept"
-            }
+            Self::DuplicateField => "appears more than once in this service, one was kept",
             Self::UnknownResponseShape => "has a response description that is not understood",
-            Self::UnexpectedProperty => "is unknown or has an unexpected type, ignored",
+            Self::UnexpectedProperty => "ignored (not known, or not of the expected type)",
         }
     }
 }
 
 /// Something that was skipped or not understood while building a snapshot.
 ///
-/// A warning names *where* (an entity id, a service, an attribute key, a position in a list) and never
-/// *what*: no state, attribute or configuration value is ever part of it.
+/// A warning says *where* the problem is and never *what* was there. The only pieces of input it quotes
+/// are identifiers that the snapshot stores anyway: entity ids, and the keys of services and their
+/// fields when they are plain words. Everything else is named by its position in a list or by a count.
+/// No state, no attribute value, no configuration value and no unknown key is ever part of a warning.
 #[derive(Debug, Clone, PartialEq, Eq, PartialOrd, Ord)]
 pub struct Warning {
     /// The kind of problem.
     pub kind: WarningKind,
-    /// Where it is: for example `sensor.cellar_humidity`, `light.turn_on.effect` or
-    /// `device registry entry 3`.
+    /// Where it is: for example `the area of sensor.cellar_humidity`, `light.turn_on.effect`,
+    /// `area registry entry 3` or `373 entities`.
     pub subject: String,
 }
 

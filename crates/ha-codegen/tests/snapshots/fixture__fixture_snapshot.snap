@@ -62,61 +62,19 @@ expression: snapshot.to_json_string()
       "name": "Night mode"
     }
   },
-  "devices": {
-    "dev_3d_printer": {
-      "name": "3D printer",
-      "area_id": "garage"
-    },
-    "dev_attic_heater": {
-      "name": "Attic heater",
-      "area_id": "attic"
-    },
-    "dev_cellar_robot": {
-      "name": "Cellar robot",
-      "area_id": "cellar"
-    },
-    "dev_forecast_service": {
-      "name": "Forecast"
-    },
-    "dev_garage_plug": {
-      "name": "Garage plug",
-      "area_id": "garage"
-    },
-    "dev_hub": {
-      "name": "ACME Hub"
-    },
-    "dev_porch_lamp": {
-      "name": "Porch lamp",
-      "area_id": "porch"
-    },
-    "dev_studio_speaker": {
-      "name": "Studio speaker",
-      "area_id": "studio"
-    },
-    "dev_studio_thermostat": {
-      "name": "Studio thermostat",
-      "area_id": "studio"
-    }
-  },
   "entities": {
     "automation.porch_light_at_dusk": {
-      "domain": "automation",
-      "object_id": "porch_light_at_dusk",
       "name": "Porch light at dusk",
       "platform": "automation",
       "state_kind": "text",
-      "capabilities": {
-        "mode": "single"
-      },
       "attributes": {
         "current": "number",
         "id": "string",
-        "last_triggered": "string"
+        "last_triggered": "string",
+        "mode": "string"
       }
     },
     "binary_sensor.garage_door_contact": {
-      "domain": "binary_sensor",
-      "object_id": "garage_door_contact",
       "name": "Garage door contact",
       "area_id": "garage",
       "platform": "acme_hub",
@@ -124,8 +82,6 @@ expression: snapshot.to_json_string()
       "state_kind": "text"
     },
     "binary_sensor.porch_motion": {
-      "domain": "binary_sensor",
-      "object_id": "porch_motion",
       "name": "Porch motion",
       "area_id": "porch",
       "platform": "acme_hub",
@@ -133,18 +89,14 @@ expression: snapshot.to_json_string()
       "state_kind": "text"
     },
     "button.hub_restart": {
-      "domain": "button",
-      "object_id": "hub_restart",
       "name": "ACME Hub Restart",
       "device_id": "dev_hub",
       "platform": "acme_hub",
       "device_class": "restart",
       "entity_category": "config",
-      "state_kind": "timestamp"
+      "state_kind": "text"
     },
     "camera.porch": {
-      "domain": "camera",
-      "object_id": "porch",
       "name": "Porch camera",
       "area_id": "porch",
       "platform": "acme_cam",
@@ -157,8 +109,6 @@ expression: snapshot.to_json_string()
       }
     },
     "climate.studio": {
-      "domain": "climate",
-      "object_id": "studio",
       "name": "Studio thermostat",
       "area_id": "studio",
       "device_id": "dev_studio_thermostat",
@@ -175,12 +125,18 @@ expression: snapshot.to_json_string()
           "heat",
           "auto"
         ],
+        "max_humidity": 70,
         "max_temp": 35,
+        "min_humidity": 30,
         "min_temp": 7,
         "preset_modes": [
           "none",
           "away",
           "boost"
+        ],
+        "swing_horizontal_modes": [
+          "off",
+          "wide"
         ],
         "swing_modes": [
           "off",
@@ -190,20 +146,18 @@ expression: snapshot.to_json_string()
       },
       "attributes": {
         "current_temperature": "number",
+        "humidity": "number",
         "hvac_action": "string",
         "preset_mode": "string",
         "temperature": "number"
       }
     },
     "conversation.home_assistant": {
-      "domain": "conversation",
-      "object_id": "home_assistant",
       "name": "Home Assistant",
-      "supported_features": 1
+      "supported_features": 1,
+      "state_kind": "text"
     },
     "cover.garage_door": {
-      "domain": "cover",
-      "object_id": "garage_door",
       "name": "Garage door",
       "area_id": "garage",
       "platform": "acme_hub",
@@ -215,8 +169,6 @@ expression: snapshot.to_json_string()
       }
     },
     "device_tracker.alex_phone": {
-      "domain": "device_tracker",
-      "object_id": "alex_phone",
       "name": "Alex phone",
       "platform": "acme_router",
       "state_kind": "text",
@@ -228,13 +180,11 @@ expression: snapshot.to_json_string()
       }
     },
     "event.porch_doorbell": {
-      "domain": "event",
-      "object_id": "porch_doorbell",
       "name": "Porch doorbell",
       "area_id": "porch",
       "platform": "acme_hub",
       "device_class": "doorbell",
-      "state_kind": "timestamp",
+      "state_kind": "text",
       "capabilities": {
         "event_types": [
           "single_press",
@@ -245,9 +195,47 @@ expression: snapshot.to_json_string()
         "event_type": "string"
       }
     },
+    "fan.studio": {
+      "name": "Studio fan",
+      "area_id": "studio",
+      "platform": "acme_climate",
+      "supported_features": 57,
+      "state_kind": "text",
+      "capabilities": {
+        "percentage_step": 25.0,
+        "preset_modes": [
+          "auto",
+          "night"
+        ]
+      },
+      "attributes": {
+        "percentage": "number",
+        "preset_mode": "string"
+      }
+    },
+    "humidifier.cellar": {
+      "name": "Cellar dehumidifier",
+      "area_id": "cellar",
+      "platform": "acme_climate",
+      "device_class": "dehumidifier",
+      "supported_features": 1,
+      "state_kind": "text",
+      "capabilities": {
+        "available_modes": [
+          "normal",
+          "laundry"
+        ],
+        "max_humidity": 80,
+        "min_humidity": 35
+      },
+      "attributes": {
+        "action": "string",
+        "current_humidity": "number",
+        "humidity": "number",
+        "mode": "string"
+      }
+    },
     "input_boolean.guest_mode": {
-      "domain": "input_boolean",
-      "object_id": "guest_mode",
       "name": "Guest mode",
       "platform": "input_boolean",
       "labels": [
@@ -258,9 +246,21 @@ expression: snapshot.to_json_string()
         "editable": "boolean"
       }
     },
+    "input_datetime.wake_up": {
+      "name": "Wake up",
+      "platform": "input_datetime",
+      "state_kind": "timestamp",
+      "attributes": {
+        "day": "number",
+        "editable": "boolean",
+        "has_date": "boolean",
+        "has_time": "boolean",
+        "month": "number",
+        "timestamp": "number",
+        "year": "number"
+      }
+    },
     "input_number.target_humidity": {
-      "domain": "input_number",
-      "object_id": "target_humidity",
       "name": "Target humidity",
       "platform": "input_number",
       "unit_of_measurement": "%",
@@ -277,8 +277,6 @@ expression: snapshot.to_json_string()
       }
     },
     "input_select.house_mode": {
-      "domain": "input_select",
-      "object_id": "house_mode",
       "name": "House mode",
       "platform": "input_select",
       "state_kind": "text",
@@ -293,9 +291,21 @@ expression: snapshot.to_json_string()
         "editable": "boolean"
       }
     },
+    "input_text.gate_code": {
+      "name": "Gate code",
+      "platform": "input_text",
+      "state_kind": "text",
+      "capabilities": {
+        "max": 8,
+        "min": 4,
+        "mode": "password",
+        "pattern": "[0-9]+"
+      },
+      "attributes": {
+        "editable": "boolean"
+      }
+    },
     "light.porch": {
-      "domain": "light",
-      "object_id": "porch",
       "name": "Porch",
       "area_id": "porch",
       "device_id": "dev_porch_lamp",
@@ -324,13 +334,12 @@ expression: snapshot.to_json_string()
         "color_temp_kelvin": "null",
         "effect": "string",
         "hs_color": "array",
+        "mode": "string",
         "rgb_color": "array",
         "xy_color": "array"
       }
     },
     "light.studio_ceiling": {
-      "domain": "light",
-      "object_id": "studio_ceiling",
       "name": "Studio ceiling",
       "area_id": "studio",
       "platform": "acme_light",
@@ -343,13 +352,10 @@ expression: snapshot.to_json_string()
       },
       "attributes": {
         "brightness": "null",
-        "color_mode": "null",
-        "effect_list": "null"
+        "color_mode": "null"
       }
     },
     "media_player.studio_speaker": {
-      "domain": "media_player",
-      "object_id": "studio_speaker",
       "name": "Studio speaker",
       "area_id": "studio",
       "device_id": "dev_studio_speaker",
@@ -378,8 +384,6 @@ expression: snapshot.to_json_string()
       }
     },
     "number.studio_speaker_bass": {
-      "domain": "number",
-      "object_id": "studio_speaker_bass",
       "name": "Studio speaker Bass",
       "area_id": "studio",
       "device_id": "dev_studio_speaker",
@@ -394,8 +398,6 @@ expression: snapshot.to_json_string()
       }
     },
     "person.alex": {
-      "domain": "person",
-      "object_id": "alex",
       "name": "Alex",
       "platform": "person",
       "state_kind": "text",
@@ -411,8 +413,6 @@ expression: snapshot.to_json_string()
       }
     },
     "select.cellar_robot_cleaning_mode": {
-      "domain": "select",
-      "object_id": "cellar_robot_cleaning_mode",
       "name": "Cellar robot Cleaning mode",
       "area_id": "cellar",
       "device_id": "dev_cellar_robot",
@@ -428,8 +428,6 @@ expression: snapshot.to_json_string()
       }
     },
     "sensor.3d_printer_power": {
-      "domain": "sensor",
-      "object_id": "3d_printer_power",
       "name": "3D printer Power",
       "area_id": "garage",
       "device_id": "dev_3d_printer",
@@ -440,24 +438,20 @@ expression: snapshot.to_json_string()
       "state_kind": "numeric"
     },
     "sensor.attic_heater_mode": {
-      "domain": "sensor",
-      "object_id": "attic_heater_mode",
       "name": "Attic heater Mode",
       "area_id": "attic",
       "device_id": "dev_attic_heater",
       "platform": "acme_heater",
       "state_kind": "text",
       "attributes": {
+        "max": "number",
         "min": "string",
-        "options": "object",
         "restored": "boolean",
         "schedule": "object",
         "zones": "array"
       }
     },
     "sensor.attic_temperature": {
-      "domain": "sensor",
-      "object_id": "attic_temperature",
       "name": "Attic temperature",
       "area_id": "attic",
       "platform": "acme_hub",
@@ -467,19 +461,19 @@ expression: snapshot.to_json_string()
       "state_kind": "numeric"
     },
     "sensor.cellar__humidity": {
-      "domain": "sensor",
-      "object_id": "cellar__humidity",
       "name": "Cellar humidity (smoothed)",
       "area_id": "cellar",
       "platform": "template",
       "device_class": "humidity",
       "unit_of_measurement": "%",
       "state_class": "measurement",
-      "state_kind": "numeric"
+      "state_kind": "numeric",
+      "attributes": {
+        "max": "number",
+        "min": "number"
+      }
     },
     "sensor.cellar_humidity": {
-      "domain": "sensor",
-      "object_id": "cellar_humidity",
       "name": "Cellar humidity",
       "area_id": "cellar",
       "platform": "acme_hub",
@@ -489,8 +483,6 @@ expression: snapshot.to_json_string()
       "state_kind": "numeric"
     },
     "sensor.garage_plug_energy": {
-      "domain": "sensor",
-      "object_id": "garage_plug_energy",
       "name": "Garage plug Energy",
       "area_id": "garage",
       "device_id": "dev_garage_plug",
@@ -507,8 +499,6 @@ expression: snapshot.to_json_string()
       }
     },
     "sensor.garage_plug_voltage": {
-      "domain": "sensor",
-      "object_id": "garage_plug_voltage",
       "name": "Garage plug Voltage",
       "area_id": "garage",
       "device_id": "dev_garage_plug",
@@ -521,8 +511,6 @@ expression: snapshot.to_json_string()
       "state_kind": "numeric"
     },
     "sensor.hub_status": {
-      "domain": "sensor",
-      "object_id": "hub_status",
       "name": "ACME Hub Status",
       "device_id": "dev_hub",
       "platform": "acme_hub",
@@ -542,8 +530,6 @@ expression: snapshot.to_json_string()
       }
     },
     "sensor.porch_last_motion": {
-      "domain": "sensor",
-      "object_id": "porch_last_motion",
       "name": "Porch last motion",
       "area_id": "porch",
       "platform": "template",
@@ -551,8 +537,6 @@ expression: snapshot.to_json_string()
       "state_kind": "timestamp"
     },
     "sensor.studio_co2": {
-      "domain": "sensor",
-      "object_id": "studio_co2",
       "name": "Studio CO2",
       "area_id": "studio",
       "platform": "acme_hub",
@@ -562,8 +546,6 @@ expression: snapshot.to_json_string()
       "state_kind": "numeric"
     },
     "sensor.studio_co_2": {
-      "domain": "sensor",
-      "object_id": "studio_co_2",
       "name": "Studio CO2 (hourly mean)",
       "area_id": "studio",
       "platform": "template",
@@ -573,8 +555,6 @@ expression: snapshot.to_json_string()
       "state_kind": "numeric"
     },
     "sun.sun": {
-      "domain": "sun",
-      "object_id": "sun",
       "name": "Sun",
       "state_kind": "text",
       "attributes": {
@@ -588,15 +568,11 @@ expression: snapshot.to_json_string()
       }
     },
     "switch.attic_fan": {
-      "domain": "switch",
-      "object_id": "attic_fan",
       "name": "Attic fan",
       "area_id": "attic",
       "platform": "acme_plug"
     },
     "switch.garage_plug": {
-      "domain": "switch",
-      "object_id": "garage_plug",
       "name": "Garage plug",
       "area_id": "garage",
       "device_id": "dev_garage_plug",
@@ -605,8 +581,6 @@ expression: snapshot.to_json_string()
       "state_kind": "text"
     },
     "switch.garage_plug_child_lock": {
-      "domain": "switch",
-      "object_id": "garage_plug_child_lock",
       "name": "Garage plug Child lock",
       "area_id": "garage",
       "device_id": "dev_garage_plug",
@@ -615,8 +589,6 @@ expression: snapshot.to_json_string()
       "state_kind": "text"
     },
     "update.hub_firmware": {
-      "domain": "update",
-      "object_id": "hub_firmware",
       "name": "ACME Hub Firmware",
       "device_id": "dev_hub",
       "platform": "acme_hub",
@@ -634,8 +606,6 @@ expression: snapshot.to_json_string()
       }
     },
     "vacuum.cellar_robot": {
-      "domain": "vacuum",
-      "object_id": "cellar_robot",
       "name": "Cellar robot",
       "area_id": "cellar",
       "device_id": "dev_cellar_robot",
@@ -655,8 +625,6 @@ expression: snapshot.to_json_string()
       }
     },
     "water_heater.attic_heater": {
-      "domain": "water_heater",
-      "object_id": "attic_heater",
       "name": "Attic heater",
       "area_id": "attic",
       "device_id": "dev_attic_heater",
@@ -679,8 +647,6 @@ expression: snapshot.to_json_string()
       }
     },
     "weather.forecast": {
-      "domain": "weather",
-      "object_id": "forecast",
       "name": "Forecast",
       "device_id": "dev_forecast_service",
       "platform": "acme_weather",
@@ -696,10 +662,8 @@ expression: snapshot.to_json_string()
       }
     },
     "zone.home": {
-      "domain": "zone",
-      "object_id": "home",
       "name": "Home",
-      "state_kind": "numeric",
+      "state_kind": "text",
       "attributes": {
         "editable": "boolean",
         "icon": "string",
@@ -727,9 +691,14 @@ expression: snapshot.to_json_string()
           ]
         },
         "response": "optional",
-        "fields": [
-          {
-            "key": "duration",
+        "fields": {
+          "announce": {
+            "selector": {
+              "kind": "boolean",
+              "config": {}
+            }
+          },
+          "duration": {
             "name": "Duration",
             "description": "How long to boost.",
             "required": true,
@@ -744,25 +713,7 @@ expression: snapshot.to_json_string()
               }
             }
           },
-          {
-            "key": "temperature",
-            "name": "Temperature",
-            "description": "The temperature to reach.",
-            "default": 60,
-            "example": 55,
-            "selector": {
-              "kind": "number",
-              "config": {
-                "max": 75,
-                "min": 30,
-                "mode": "box",
-                "step": "any",
-                "unit_of_measurement": "°C"
-              }
-            }
-          },
-          {
-            "key": "mode",
+          "mode": {
             "name": "Mode",
             "default": "eco",
             "selector": {
@@ -784,9 +735,50 @@ expression: snapshot.to_json_string()
               }
             }
           },
-          {
-            "key": "profile",
-            "example": "weekend",
+          "note": {
+            "selector": {
+              "kind": "text",
+              "config": {
+                "multiline": true,
+                "multiple": false
+              }
+            }
+          },
+          "outdoor_sensor": {
+            "section": "expert",
+            "name": "Outdoor sensor",
+            "selector": {
+              "kind": "entity",
+              "config": {
+                "domain": "sensor",
+                "multiple": false,
+                "reorder": false
+              }
+            }
+          },
+          "power_limit": {
+            "section": "expert",
+            "name": "Power limit",
+            "description": "The most power to draw, in percent.",
+            "default": 80,
+            "selector": {
+              "kind": "number",
+              "config": {
+                "max": 100,
+                "min": 10,
+                "mode": "slider",
+                "step": 0.5
+              }
+            },
+            "filter": {
+              "supported_features": [
+                2
+              ]
+            }
+          },
+          "profile": {
+            "name": "Profile",
+            "description": "A stored heating profile, or any name.",
             "selector": {
               "kind": "select",
               "config": {
@@ -800,8 +792,11 @@ expression: snapshot.to_json_string()
               }
             }
           },
-          {
-            "key": "schedule",
+          "raw_payload": {
+            "section": "expert",
+            "advanced": true
+          },
+          "schedule": {
             "selector": {
               "kind": "acme_schedule",
               "config": {
@@ -810,48 +805,22 @@ expression: snapshot.to_json_string()
               }
             }
           },
-          {
-            "key": "announce",
+          "temperature": {
+            "name": "Temperature",
+            "description": "The temperature to reach.",
+            "default": 60,
             "selector": {
-              "kind": "boolean",
-              "config": {}
-            }
-          },
-          {
-            "key": "raw_payload",
-            "section": "expert",
-            "advanced": true,
-            "example": {
-              "power": [
-                1,
-                2
-              ],
-              "zone": 2
-            }
-          },
-          {
-            "key": "outdoor_sensor",
-            "section": "expert",
-            "selector": {
-              "kind": "entity",
+              "kind": "number",
               "config": {
-                "domain": "sensor",
-                "multiple": false,
-                "reorder": false
-              }
-            }
-          },
-          {
-            "key": "note",
-            "selector": {
-              "kind": "text",
-              "config": {
-                "multiline": true,
-                "multiple": false
+                "max": 75,
+                "min": 30,
+                "mode": "box",
+                "step": "any",
+                "unit_of_measurement": "°C"
               }
             }
           }
-        ]
+        }
       },
       "get_schedule": {
         "name": "Get schedule",
@@ -861,6 +830,8 @@ expression: snapshot.to_json_string()
     },
     "climate": {
       "set_hvac_mode": {
+        "name": "Set thermostat HVAC mode",
+        "description": "Sets the HVAC mode of a thermostat.",
         "target": {
           "entity": [
             {
@@ -870,9 +841,10 @@ expression: snapshot.to_json_string()
             }
           ]
         },
-        "fields": [
-          {
-            "key": "hvac_mode",
+        "fields": {
+          "hvac_mode": {
+            "name": "HVAC mode",
+            "description": "HVAC operation mode.",
             "required": true,
             "selector": {
               "kind": "state",
@@ -885,9 +857,11 @@ expression: snapshot.to_json_string()
               }
             }
           }
-        ]
+        }
       },
       "set_temperature": {
+        "name": "Set thermostat target temperature",
+        "description": "Sets the target temperature of a thermostat.",
         "target": {
           "entity": [
             {
@@ -901,9 +875,62 @@ expression: snapshot.to_json_string()
             }
           ]
         },
-        "fields": [
-          {
-            "key": "temperature",
+        "fields": {
+          "hvac_mode": {
+            "name": "HVAC mode",
+            "description": "HVAC operation mode.",
+            "selector": {
+              "kind": "state",
+              "config": {
+                "hide_states": [
+                  "unavailable",
+                  "unknown"
+                ],
+                "multiple": false
+              }
+            }
+          },
+          "target_temp_high": {
+            "section": "temperature_range",
+            "name": "Upper target temperature",
+            "description": "The max temperature setpoint.",
+            "selector": {
+              "kind": "number",
+              "config": {
+                "max": 250.0,
+                "min": 0.0,
+                "mode": "box",
+                "step": 0.1
+              }
+            },
+            "filter": {
+              "supported_features": [
+                2
+              ]
+            }
+          },
+          "target_temp_low": {
+            "section": "temperature_range",
+            "name": "Lower target temperature",
+            "description": "The min temperature setpoint.",
+            "selector": {
+              "kind": "number",
+              "config": {
+                "max": 250.0,
+                "min": 0.0,
+                "mode": "box",
+                "step": 0.1
+              }
+            },
+            "filter": {
+              "supported_features": [
+                2
+              ]
+            }
+          },
+          "temperature": {
+            "name": "Target temperature",
+            "description": "The temperature setpoint.",
             "selector": {
               "kind": "number",
               "config": {
@@ -918,67 +945,25 @@ expression: snapshot.to_json_string()
                 1
               ]
             }
-          },
-          {
-            "key": "target_temp_high",
-            "section": "temperature_range",
-            "selector": {
-              "kind": "number",
-              "config": {
-                "max": 250.0,
-                "min": 0.0,
-                "mode": "box",
-                "step": 0.1
-              }
-            },
-            "filter": {
-              "supported_features": [
-                2
-              ]
-            }
-          },
-          {
-            "key": "target_temp_low",
-            "section": "temperature_range",
-            "selector": {
-              "kind": "number",
-              "config": {
-                "max": 250.0,
-                "min": 0.0,
-                "mode": "box",
-                "step": 0.1
-              }
-            },
-            "filter": {
-              "supported_features": [
-                2
-              ]
-            }
-          },
-          {
-            "key": "hvac_mode",
-            "selector": {
-              "kind": "state",
-              "config": {
-                "hide_states": [
-                  "unavailable",
-                  "unknown"
-                ],
-                "multiple": false
-              }
-            }
           }
-        ]
+        }
       }
     },
     "homeassistant": {
-      "restart": {},
+      "restart": {
+        "name": "Restart Home Assistant",
+        "description": "Restarts Home Assistant."
+      },
       "turn_off": {
+        "name": "Generic turn off",
+        "description": "Generic action to turn devices off under any domain.",
         "target": {}
       }
     },
     "light": {
       "turn_off": {
+        "name": "Turn off light",
+        "description": "Turns off one or more lights.",
         "target": {
           "entity": [
             {
@@ -988,28 +973,11 @@ expression: snapshot.to_json_string()
             }
           ]
         },
-        "fields": [
-          {
-            "key": "transition",
-            "selector": {
-              "kind": "number",
-              "config": {
-                "max": 300.0,
-                "min": 0.0,
-                "mode": "slider",
-                "step": 1.0,
-                "unit_of_measurement": "seconds"
-              }
-            },
-            "filter": {
-              "supported_features": [
-                32
-              ]
-            }
-          },
-          {
-            "key": "flash",
+        "fields": {
+          "flash": {
             "section": "additional_fields",
+            "name": "Flash",
+            "description": "Tell light to flash, can be either value short or long.",
             "selector": {
               "kind": "select",
               "config": {
@@ -1028,22 +996,10 @@ expression: snapshot.to_json_string()
                 8
               ]
             }
-          }
-        ]
-      },
-      "turn_on": {
-        "target": {
-          "entity": [
-            {
-              "domain": [
-                "light"
-              ]
-            }
-          ]
-        },
-        "fields": [
-          {
-            "key": "transition",
+          },
+          "transition": {
+            "name": "Transition",
+            "description": "Duration it takes to get to next state.",
             "selector": {
               "kind": "number",
               "config": {
@@ -1059,39 +1015,39 @@ expression: snapshot.to_json_string()
                 32
               ]
             }
-          },
-          {
-            "key": "rgb_color",
-            "example": "[255, 100, 100]",
-            "selector": {
-              "kind": "color_rgb",
-              "config": {}
-            },
-            "filter": {
-              "attribute": {
-                "supported_color_modes": [
-                  "hs",
-                  "xy",
-                  "rgb",
-                  "rgbw",
-                  "rgbww"
-                ]
-              }
+          }
+        }
+      },
+      "turn_on": {
+        "name": "Turn on light",
+        "description": "Turns on one or more lights and adjusts their properties, even when they are turned on already.",
+        "target": {
+          "entity": [
+            {
+              "domain": [
+                "light"
+              ]
             }
-          },
-          {
-            "key": "color_temp_kelvin",
+          ]
+        },
+        "fields": {
+          "brightness": {
+            "section": "additional_fields",
+            "name": "Brightness value",
+            "description": "Number indicating brightness, where 0 turns the light off, 1 is the minimum brightness, and 255 is the maximum brightness.",
             "selector": {
-              "kind": "color_temp",
+              "kind": "number",
               "config": {
-                "max": 6500,
-                "min": 2000,
-                "unit": "kelvin"
+                "max": 255.0,
+                "min": 0.0,
+                "mode": "slider",
+                "step": 1.0
               }
             },
             "filter": {
               "attribute": {
                 "supported_color_modes": [
+                  "brightness",
                   "color_temp",
                   "hs",
                   "xy",
@@ -1102,8 +1058,9 @@ expression: snapshot.to_json_string()
               }
             }
           },
-          {
-            "key": "brightness_pct",
+          "brightness_pct": {
+            "name": "Brightness",
+            "description": "Number indicating the percentage of full brightness, where 0 turns the light off, 1 is the minimum brightness, and 100 is the maximum brightness.",
             "selector": {
               "kind": "number",
               "config": {
@@ -1128,8 +1085,36 @@ expression: snapshot.to_json_string()
               }
             }
           },
-          {
-            "key": "brightness_step_pct",
+          "brightness_step": {
+            "section": "additional_fields",
+            "name": "Brightness step value",
+            "description": "Change brightness by an amount.",
+            "selector": {
+              "kind": "number",
+              "config": {
+                "max": 255.0,
+                "min": -255.0,
+                "mode": "slider",
+                "step": 1.0
+              }
+            },
+            "filter": {
+              "attribute": {
+                "supported_color_modes": [
+                  "brightness",
+                  "color_temp",
+                  "hs",
+                  "xy",
+                  "rgb",
+                  "rgbw",
+                  "rgbww"
+                ]
+              }
+            }
+          },
+          "brightness_step_pct": {
+            "name": "Brightness step",
+            "description": "Change brightness by a percentage.",
             "selector": {
               "kind": "number",
               "config": {
@@ -1154,68 +1139,10 @@ expression: snapshot.to_json_string()
               }
             }
           },
-          {
-            "key": "effect",
-            "selector": {
-              "kind": "state",
-              "config": {
-                "attribute": "effect",
-                "multiple": false
-              }
-            },
-            "filter": {
-              "supported_features": [
-                4
-              ]
-            }
-          },
-          {
-            "key": "rgbw_color",
+          "color_name": {
             "section": "additional_fields",
-            "example": "[255, 100, 100, 50]",
-            "selector": {
-              "kind": "object",
-              "config": {
-                "multiple": false
-              }
-            },
-            "filter": {
-              "attribute": {
-                "supported_color_modes": [
-                  "hs",
-                  "xy",
-                  "rgb",
-                  "rgbw",
-                  "rgbww"
-                ]
-              }
-            }
-          },
-          {
-            "key": "rgbww_color",
-            "section": "additional_fields",
-            "example": "[255, 100, 100, 50, 70]",
-            "selector": {
-              "kind": "object",
-              "config": {
-                "multiple": false
-              }
-            },
-            "filter": {
-              "attribute": {
-                "supported_color_modes": [
-                  "hs",
-                  "xy",
-                  "rgb",
-                  "rgbw",
-                  "rgbww"
-                ]
-              }
-            }
-          },
-          {
-            "key": "color_name",
-            "section": "additional_fields",
+            "name": "Color name",
+            "description": "A human-readable color name.",
             "selector": {
               "kind": "select",
               "config": {
@@ -1387,66 +1314,20 @@ expression: snapshot.to_json_string()
               }
             }
           },
-          {
-            "key": "hs_color",
-            "section": "additional_fields",
-            "example": "[300, 70]",
+          "color_temp_kelvin": {
+            "name": "Color temperature",
+            "description": "Color temperature in Kelvin.",
             "selector": {
-              "kind": "object",
+              "kind": "color_temp",
               "config": {
-                "multiple": false
+                "max": 6500,
+                "min": 2000,
+                "unit": "kelvin"
               }
             },
             "filter": {
               "attribute": {
                 "supported_color_modes": [
-                  "hs",
-                  "xy",
-                  "rgb",
-                  "rgbw",
-                  "rgbww"
-                ]
-              }
-            }
-          },
-          {
-            "key": "xy_color",
-            "section": "additional_fields",
-            "example": "[0.52, 0.43]",
-            "selector": {
-              "kind": "object",
-              "config": {
-                "multiple": false
-              }
-            },
-            "filter": {
-              "attribute": {
-                "supported_color_modes": [
-                  "hs",
-                  "xy",
-                  "rgb",
-                  "rgbw",
-                  "rgbww"
-                ]
-              }
-            }
-          },
-          {
-            "key": "brightness",
-            "section": "additional_fields",
-            "selector": {
-              "kind": "number",
-              "config": {
-                "max": 255.0,
-                "min": 0.0,
-                "mode": "slider",
-                "step": 1.0
-              }
-            },
-            "filter": {
-              "attribute": {
-                "supported_color_modes": [
-                  "brightness",
                   "color_temp",
                   "hs",
                   "xy",
@@ -1457,65 +1338,26 @@ expression: snapshot.to_json_string()
               }
             }
           },
-          {
-            "key": "brightness_step",
-            "section": "additional_fields",
+          "effect": {
+            "name": "Effect",
+            "description": "Light effect.",
             "selector": {
-              "kind": "number",
+              "kind": "state",
               "config": {
-                "max": 255.0,
-                "min": -255.0,
-                "mode": "slider",
-                "step": 1.0
-              }
-            },
-            "filter": {
-              "attribute": {
-                "supported_color_modes": [
-                  "brightness",
-                  "color_temp",
-                  "hs",
-                  "xy",
-                  "rgb",
-                  "rgbw",
-                  "rgbww"
-                ]
-              }
-            }
-          },
-          {
-            "key": "white",
-            "section": "additional_fields",
-            "selector": {
-              "kind": "constant",
-              "config": {
-                "label": "Enabled",
-                "value": true
-              }
-            },
-            "filter": {
-              "attribute": {
-                "supported_color_modes": [
-                  "white"
-                ]
-              }
-            }
-          },
-          {
-            "key": "profile",
-            "section": "additional_fields",
-            "example": "relax",
-            "selector": {
-              "kind": "text",
-              "config": {
-                "multiline": false,
+                "attribute": "effect",
                 "multiple": false
               }
+            },
+            "filter": {
+              "supported_features": [
+                4
+              ]
             }
           },
-          {
-            "key": "flash",
+          "flash": {
             "section": "additional_fields",
+            "name": "Flash",
+            "description": "Tell light to flash, can be either value short or long.",
             "selector": {
               "kind": "select",
               "config": {
@@ -1534,12 +1376,171 @@ expression: snapshot.to_json_string()
                 8
               ]
             }
+          },
+          "hs_color": {
+            "section": "additional_fields",
+            "name": "Hue/Sat color",
+            "description": "Color in hue/sat format. A list of two integers. Hue is 0-360 and Sat is 0-100.",
+            "selector": {
+              "kind": "object",
+              "config": {
+                "multiple": false
+              }
+            },
+            "filter": {
+              "attribute": {
+                "supported_color_modes": [
+                  "hs",
+                  "xy",
+                  "rgb",
+                  "rgbw",
+                  "rgbww"
+                ]
+              }
+            }
+          },
+          "profile": {
+            "section": "additional_fields",
+            "name": "Profile",
+            "description": "Name of a light profile to use.",
+            "selector": {
+              "kind": "text",
+              "config": {
+                "multiline": false,
+                "multiple": false
+              }
+            }
+          },
+          "rgb_color": {
+            "name": "Color",
+            "description": "The color in RGB format. A list of three integers between 0 and 255 representing the values of red, green, and blue.",
+            "selector": {
+              "kind": "color_rgb",
+              "config": {}
+            },
+            "filter": {
+              "attribute": {
+                "supported_color_modes": [
+                  "hs",
+                  "xy",
+                  "rgb",
+                  "rgbw",
+                  "rgbww"
+                ]
+              }
+            }
+          },
+          "rgbw_color": {
+            "section": "additional_fields",
+            "name": "RGBW-color",
+            "description": "The color in RGBW format. A list of four integers between 0 and 255 representing the values of red, green, blue, and white.",
+            "selector": {
+              "kind": "object",
+              "config": {
+                "multiple": false
+              }
+            },
+            "filter": {
+              "attribute": {
+                "supported_color_modes": [
+                  "hs",
+                  "xy",
+                  "rgb",
+                  "rgbw",
+                  "rgbww"
+                ]
+              }
+            }
+          },
+          "rgbww_color": {
+            "section": "additional_fields",
+            "name": "RGBWW-color",
+            "description": "The color in RGBWW format. A list of five integers between 0 and 255 representing the values of red, green, blue, cold white, and warm white.",
+            "selector": {
+              "kind": "object",
+              "config": {
+                "multiple": false
+              }
+            },
+            "filter": {
+              "attribute": {
+                "supported_color_modes": [
+                  "hs",
+                  "xy",
+                  "rgb",
+                  "rgbw",
+                  "rgbww"
+                ]
+              }
+            }
+          },
+          "transition": {
+            "name": "Transition",
+            "description": "Duration it takes to get to next state.",
+            "selector": {
+              "kind": "number",
+              "config": {
+                "max": 300.0,
+                "min": 0.0,
+                "mode": "slider",
+                "step": 1.0,
+                "unit_of_measurement": "seconds"
+              }
+            },
+            "filter": {
+              "supported_features": [
+                32
+              ]
+            }
+          },
+          "white": {
+            "section": "additional_fields",
+            "name": "White",
+            "description": "Set the light to white mode.",
+            "selector": {
+              "kind": "constant",
+              "config": {
+                "label": "Enabled",
+                "value": true
+              }
+            },
+            "filter": {
+              "attribute": {
+                "supported_color_modes": [
+                  "white"
+                ]
+              }
+            }
+          },
+          "xy_color": {
+            "section": "additional_fields",
+            "name": "XY-color",
+            "description": "Color in XY-format. A list of two decimal numbers between 0 and 1.",
+            "selector": {
+              "kind": "object",
+              "config": {
+                "multiple": false
+              }
+            },
+            "filter": {
+              "attribute": {
+                "supported_color_modes": [
+                  "hs",
+                  "xy",
+                  "rgb",
+                  "rgbw",
+                  "rgbww"
+                ]
+              }
+            }
           }
-        ]
+        }
       }
     },
     "media_player": {
       "select_source": {
+        "name": "Select media player source",
+        "description": "Sends a media player the command to change the input source.",
         "target": {
           "entity": [
             {
@@ -1552,11 +1553,11 @@ expression: snapshot.to_json_string()
             }
           ]
         },
-        "fields": [
-          {
-            "key": "source",
+        "fields": {
+          "source": {
+            "name": "Source",
+            "description": "Name of the source to switch to. Platform dependent.",
             "required": true,
-            "example": "video1",
             "selector": {
               "kind": "state",
               "config": {
@@ -1565,11 +1566,13 @@ expression: snapshot.to_json_string()
               }
             }
           }
-        ]
+        }
       }
     },
     "notify": {
       "send_message": {
+        "name": "Send a notification message",
+        "description": "Sends a notification message.",
         "target": {
           "entity": [
             {
@@ -1579,9 +1582,10 @@ expression: snapshot.to_json_string()
             }
           ]
         },
-        "fields": [
-          {
-            "key": "message",
+        "fields": {
+          "message": {
+            "name": "Message",
+            "description": "Your notification message.",
             "required": true,
             "selector": {
               "kind": "text",
@@ -1591,8 +1595,9 @@ expression: snapshot.to_json_string()
               }
             }
           },
-          {
-            "key": "title",
+          "title": {
+            "name": "Title",
+            "description": "Title for your notification message.",
             "selector": {
               "kind": "text",
               "config": {
@@ -1606,11 +1611,13 @@ expression: snapshot.to_json_string()
               ]
             }
           }
-        ]
+        }
       }
     },
     "select": {
       "select_option": {
+        "name": "Select option",
+        "description": "Selects an option of a select.",
         "target": {
           "entity": [
             {
@@ -1620,11 +1627,11 @@ expression: snapshot.to_json_string()
             }
           ]
         },
-        "fields": [
-          {
-            "key": "option",
+        "fields": {
+          "option": {
+            "name": "Option",
+            "description": "Option to be selected.",
             "required": true,
-            "example": "\"Item A\"",
             "selector": {
               "kind": "state",
               "config": {
@@ -1636,11 +1643,13 @@ expression: snapshot.to_json_string()
               }
             }
           }
-        ]
+        }
       }
     },
     "switch": {
       "toggle": {
+        "name": "Toggle switch",
+        "description": "Toggles a switch on/off.",
         "target": {
           "entity": [
             {
@@ -1654,6 +1663,8 @@ expression: snapshot.to_json_string()
     },
     "weather": {
       "get_forecasts": {
+        "name": "Get weather forecasts",
+        "description": "Retrieves the forecasts from one or more weather services.",
         "target": {
           "entity": [
             {
@@ -1669,9 +1680,10 @@ expression: snapshot.to_json_string()
           ]
         },
         "response": "required",
-        "fields": [
-          {
-            "key": "type",
+        "fields": {
+          "type": {
+            "name": "Forecast type",
+            "description": "The scope of the weather forecast.",
             "required": true,
             "selector": {
               "kind": "select",
@@ -1688,7 +1700,7 @@ expression: snapshot.to_json_string()
               }
             }
           }
-        ]
+        }
       }
     }
   }

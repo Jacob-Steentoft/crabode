@@ -5,6 +5,7 @@
 //! [`Snapshot`](crate::schema::Snapshot) built from it is.
 
 use std::fs;
+use std::io::ErrorKind;
 use std::path::Path;
 
 use serde_json::Value;
@@ -13,8 +14,8 @@ use crate::error::Error;
 
 /// The unmodified `result` of each WebSocket command the generator needs.
 ///
-/// Object keys keep the order Home Assistant sent them in. That matters in one place: the fields of a
-/// service are listed in the order of their declaration.
+/// Nothing depends on the order of the keys in any object or of the entries in any list of entities,
+/// devices, areas and so on.
 #[derive(Debug, Clone, PartialEq)]
 pub struct RawDump {
     /// `get_config` (`config.json`).
@@ -33,23 +34,38 @@ pub struct RawDump {
     pub floor_registry: Value,
     /// `config/label_registry/list` (`label_registry.json`).
     pub label_registry: Value,
+    /// `frontend/get_translations` with `{"language": "en", "category": "services"}`
+    /// (`service_translations.json`): `{"resources": {"component.light.services.turn_on.name": "…"}}`.
+    ///
+    /// Home Assistant sends the names and descriptions of most services this way and not with
+    /// `get_services`. Optional: without it those services have no name or description.
+    pub service_translations: Option<Value>,
 }
 
 impl RawDump {
     /// Loads a dump from a directory with one JSON file per command: `config.json`, `states.json`,
     /// `services.json`, `entity_registry.json`, `device_registry.json`, `area_registry.json`,
-    /// `floor_registry.json` and `label_registry.json`.
+    /// `floor_registry.json`, `label_registry.json` and, if it is there, `service_translations.json`.
     pub fn from_dir(dir: impl AsRef<Path>) -> Result<Self, Error> {
         let dir = dir.as_ref();
-        let load = |name: &str| -> Result<Value, Error> {
+        let load_optional = |name: &str| -> Result<Option<Value>, Error> {
             let path = dir.join(name);
-            let text = fs::read_to_string(&path).map_err(|source| Error::Io {
-                path: path.clone(),
-                source,
-            })?;
+            let text = match fs::read_to_string(&path) {
+                Ok(text) => text,
+                Err(error) if error.kind() == ErrorKind::NotFound => return Ok(None),
+                Err(source) => return Err(Error::Io { path, source }),
+            };
             // Files written by Windows tools may start with a byte order mark.
             let text = text.strip_prefix('\u{feff}').unwrap_or(&text);
-            serde_json::from_str(text).map_err(|source| Error::Json { path, source })
+            serde_json::from_str(text)
+                .map(Some)
+                .map_err(|source| Error::Json { path, source })
+        };
+        let load = |name: &str| -> Result<Value, Error> {
+            load_optional(name)?.ok_or_else(|| Error::Io {
+                path: dir.join(name),
+                source: ErrorKind::NotFound.into(),
+            })
         };
         Ok(Self {
             config: load("config.json")?,
@@ -60,6 +76,7 @@ impl RawDump {
             area_registry: load("area_registry.json")?,
             floor_registry: load("floor_registry.json")?,
             label_registry: load("label_registry.json")?,
+            service_translations: load_optional("service_translations.json")?,
         })
     }
 }

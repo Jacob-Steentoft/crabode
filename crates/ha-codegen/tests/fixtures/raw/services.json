@@ -901,6 +901,25 @@
               },
               "x_vendor_hint": "shown in the vendor app"
             },
+            "power_limit": {
+              "name": "Power limit",
+              "description": "The most power to draw, in percent.",
+              "default": 80,
+              "example": 55,
+              "filter": {
+                "supported_features": [
+                  2
+                ]
+              },
+              "selector": {
+                "number": {
+                  "min": 10,
+                  "max": 100,
+                  "step": 0.5,
+                  "mode": "slider"
+                }
+              }
+            },
             "deeper": {
               "fields": {
                 "too_deep": {
@@ -924,7 +943,7 @@
     },
     "get_schedule": {
       "name": "Get schedule",
-      "description": "Returns the weekly heating schedule.",
+      "description": "",
       "fields": {},
       "response": {
         "optional": false
