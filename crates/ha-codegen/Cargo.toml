@@ -34,15 +34,20 @@ required-features = ["fetch"]
 [dependencies]
 clap = { version = "4.6.10", features = ["derive"], optional = true }
 ha-client = { path = "../ha-client", optional = true }
+prettyplease = "0.3.0"
+proc-macro2 = "1.0.107"
+quote = "1.0.47"
 serde = { version = "1.0.230", features = ["derive"] }
 # `float_roundtrip`: a number read from a snapshot is written back with the same digits.
 serde_json = { version = "1.0.157", features = ["float_roundtrip"] }
+syn = { version = "3.0.10", default-features = false, features = ["full", "parsing"] }
 thiserror = "2.0.21"
 # `macros` for `join!` in the library; `rt` and `time` for the runtime and the timeout of the command.
 tokio = { version = "1.54.2", default-features = false, features = ["rt", "time", "macros"], optional = true }
 
 [dev-dependencies]
 futures-util = { version = "0.3.34", default-features = false, features = ["sink", "std"] }
+ha-runtime = { path = "../ha-runtime" }
 insta = "1.49.0"
 tokio = { version = "1.54.2", features = ["rt", "macros", "time", "io-util", "net"] }
 tokio-tungstenite = { version = "0.30.0", default-features = false, features = ["handshake"] }

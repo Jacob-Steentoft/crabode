@@ -57,6 +57,7 @@
 pub mod error;
 #[cfg(feature = "fetch")]
 pub mod fetch;
+pub mod generate;
 pub mod raw;
 pub mod schema;
 

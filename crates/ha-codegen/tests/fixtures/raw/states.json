@@ -917,5 +917,44 @@
       "parent_id": null,
       "user_id": null
     }
+  },
+  {
+    "entity_id": "light.all",
+    "state": "on",
+    "attributes": {
+      "supported_color_modes": [
+        "onoff"
+      ],
+      "color_mode": "SENTINEL_ATTR_color_mode",
+      "entity_id": [
+        "light.porch",
+        "light.studio_ceiling"
+      ],
+      "friendly_name": "All lights",
+      "supported_features": 0
+    },
+    "last_changed": "1999-12-31T23:59:59.123456+00:00",
+    "last_reported": "1999-12-31T23:59:59.123456+00:00",
+    "last_updated": "1999-12-31T23:59:59.123456+00:00",
+    "context": {
+      "id": "SENTINEL_CONTEXT_42",
+      "parent_id": null,
+      "user_id": null
+    }
+  },
+  {
+    "entity_id": "switch.box_heater",
+    "state": "off",
+    "attributes": {
+      "friendly_name": "Box \"heater\" */ `boost` <b>[2]</b>\n# 🔥"
+    },
+    "last_changed": "1999-12-31T23:59:59.123456+00:00",
+    "last_reported": "1999-12-31T23:59:59.123456+00:00",
+    "last_updated": "1999-12-31T23:59:59.123456+00:00",
+    "context": {
+      "id": "SENTINEL_CONTEXT_43",
+      "parent_id": null,
+      "user_id": null
+    }
   }
 ]

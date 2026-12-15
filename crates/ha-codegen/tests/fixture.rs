@@ -131,7 +131,7 @@ fn disabled_entities_are_skipped_and_hidden_ones_kept() {
 #[test]
 fn entities_are_the_union_of_registry_and_states() {
     let (snapshot, _) = fixture();
-    assert_eq!(snapshot.entities.len(), 43);
+    assert_eq!(snapshot.entities.len(), 45);
 
     // In the registry, enabled, but without a state: included with nothing from the state.
     let fan = &snapshot.entities["switch.attic_fan"];

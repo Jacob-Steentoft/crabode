@@ -18,8 +18,6 @@ struct Cli {
     command: Command,
 }
 
-// `generate` is added here as a further variant, with its own `Args` struct and a function like
-// `snapshot` below.
 #[derive(Debug, Subcommand)]
 enum Command {
     /// Turn a directory of raw Home Assistant responses into a schema snapshot.
@@ -38,6 +36,15 @@ enum Command {
     /// the shell history. The token is never printed.
     #[cfg(feature = "fetch")]
     Fetch(FetchArgs),
+    /// Turn a schema snapshot into Rust source: a folder of modules with a constant per entity.
+    ///
+    /// Reads only the snapshot and always writes the same bytes for the same snapshot. A file whose
+    /// content did not change is not written, so it keeps its modification time and nothing is
+    /// rebuilt because of it. Generated files that are no longer produced are removed.
+    ///
+    /// The folder belongs to the generator: it must be empty, not exist yet, or hold nothing but
+    /// files that an earlier run wrote. Mount it with `mod generated;`.
+    Generate(GenerateArgs),
 }
 
 #[derive(Debug, Args)]
@@ -80,6 +87,23 @@ struct FetchArgs {
     timeout: u64,
 }
 
+#[derive(Debug, Args)]
+struct GenerateArgs {
+    /// The schema snapshot, as `fetch` or `snapshot` wrote it.
+    #[arg(long, value_name = "FILE")]
+    snapshot: PathBuf,
+    /// The folder for the generated modules (mod.rs, entities.rs, areas.rs, …). It is created when
+    /// it does not exist. A folder with other files in it is refused.
+    #[arg(long, value_name = "DIR")]
+    out_dir: PathBuf,
+    /// The path the generated code names the runtime crate by: it starts with `::` or `crate`.
+    #[arg(long, value_name = "PATH", default_value = "::ha_runtime")]
+    runtime_crate: String,
+    /// Write nothing: list the files that would change, and fail if there are any. For CI.
+    #[arg(long)]
+    check: bool,
+}
+
 /// Where the snapshot goes and what it is merged with: the same for every command that writes one.
 #[derive(Debug, Args)]
 struct OutputArgs {
@@ -100,6 +124,7 @@ fn main() -> ExitCode {
         Command::Snapshot(args) => snapshot(&args).map_err(|error| error.to_string()),
         #[cfg(feature = "fetch")]
         Command::Fetch(args) => fetch::run(&args),
+        Command::Generate(args) => generate::run(&args),
     };
     match result {
         Ok(()) => ExitCode::SUCCESS,
@@ -246,29 +271,9 @@ fn write_atomically(path: &Path, text: &str) -> Result<(), Error> {
 fn summary(snapshot: &Snapshot, warnings: &[Warning]) -> String {
     use std::fmt::Write as _;
 
-    let mut per_domain: BTreeMap<&str, usize> = BTreeMap::new();
-    for entity_id in snapshot.entities.keys() {
-        *per_domain.entry(entity_id.domain()).or_default() += 1;
-    }
     let service_count: usize = snapshot.services.values().map(BTreeMap::len).sum();
 
-    let mut out = String::new();
-    // Writing to a String cannot fail.
-    let _ = writeln!(out, "Home Assistant {}", snapshot.ha_version);
-    let _ = writeln!(
-        out,
-        "{} entities in {} domains",
-        snapshot.entities.len(),
-        per_domain.len()
-    );
-    let width = per_domain
-        .keys()
-        .map(|domain| domain.len())
-        .max()
-        .unwrap_or(0);
-    for (domain, count) in &per_domain {
-        let _ = writeln!(out, "  {domain:<width$}  {count:>4}");
-    }
+    let mut out = entity_summary(snapshot);
     let _ = writeln!(
         out,
         "{service_count} services in {} domains",
@@ -287,6 +292,207 @@ fn summary(snapshot: &Snapshot, warnings: &[Warning]) -> String {
         let _ = writeln!(out, "warning: {warning}");
     }
     out
+}
+
+/// The first lines of every summary: the version, and the entities per domain.
+fn entity_summary(snapshot: &Snapshot) -> String {
+    use std::fmt::Write as _;
+
+    let mut per_domain: BTreeMap<&str, usize> = BTreeMap::new();
+    for entity_id in snapshot.entities.keys() {
+        *per_domain.entry(entity_id.domain()).or_default() += 1;
+    }
+
+    let mut out = String::new();
+    // Writing to a String cannot fail.
+    let _ = writeln!(out, "Home Assistant {}", snapshot.ha_version);
+    let _ = writeln!(
+        out,
+        "{} entities in {} domains",
+        snapshot.entities.len(),
+        per_domain.len()
+    );
+    let width = per_domain
+        .keys()
+        .map(|domain| domain.len())
+        .max()
+        .unwrap_or(0);
+    for (domain, count) in &per_domain {
+        let _ = writeln!(out, "  {domain:<width$}  {count:>4}");
+    }
+    out
+}
+
+/// The `generate` subcommand: what is in the output folder, what changes, and the writing.
+mod generate {
+    use std::collections::{BTreeMap, BTreeSet};
+    use std::ffi::OsString;
+    use std::fmt::Write as _;
+    use std::fs;
+    use std::io;
+    use std::path::Path;
+
+    use ha_codegen::Snapshot;
+    use ha_codegen::generate::{GENERATED_MARKER, Generated, NoteKind, Options, generate};
+
+    use super::{GenerateArgs, check_folder, entity_summary, read_snapshot, write_atomically};
+
+    /// Runs the subcommand. The error is the text for the user.
+    pub(super) fn run(args: &GenerateArgs) -> Result<(), String> {
+        let snapshot = read_snapshot(&args.snapshot).map_err(|error| error.to_string())?;
+        let options = Options {
+            runtime_crate: args.runtime_crate.clone(),
+        };
+        let generated = generate(&snapshot, &options).map_err(|error| error.to_string())?;
+
+        // Everything is known before anything is touched: a folder that is not ours stays as it is.
+        let dir = &args.out_dir;
+        let on_disk = generated_files_in(dir)?;
+        let wanted: BTreeSet<OsString> = generated.files.keys().map(OsString::from).collect();
+        let changed: Vec<&String> = generated
+            .files
+            .iter()
+            .filter(|(name, text)| {
+                on_disk.get(&OsString::from(name)).map(Vec::as_slice) != Some(text.as_bytes())
+            })
+            .map(|(name, _)| name)
+            .collect();
+        let stale: Vec<&OsString> = on_disk
+            .keys()
+            .filter(|name| !wanted.contains(*name))
+            .collect();
+
+        eprint!("{}", summary(&snapshot, &generated));
+        if args.check {
+            for name in &changed {
+                eprintln!("would write {}", dir.join(name).display());
+            }
+            for name in &stale {
+                eprintln!("would remove {}", dir.join(name).display());
+            }
+            let count = changed.len() + stale.len();
+            return match count {
+                0 => {
+                    eprintln!("{} is up to date", dir.display());
+                    Ok(())
+                }
+                _ => Err(format!(
+                    "{} is not up to date with {}: {count} of its files would change (listed \
+                     above). Run `ha-codegen generate` without --check",
+                    dir.display(),
+                    args.snapshot.display()
+                )),
+            };
+        }
+
+        if !dir.exists() {
+            check_folder(dir, "--out-dir").map_err(|error| error.to_string())?;
+            fs::create_dir(dir).map_err(|error| failure("create", dir, &error))?;
+        }
+        for (name, text) in &generated.files {
+            let path = dir.join(name);
+            if changed.contains(&name) {
+                write_atomically(&path, text).map_err(|error| error.to_string())?;
+                eprintln!("wrote {}", path.display());
+            } else {
+                eprintln!("unchanged {}", path.display());
+            }
+        }
+        for name in stale {
+            let path = dir.join(name);
+            fs::remove_file(&path).map_err(|error| failure("remove", &path, &error))?;
+            eprintln!("removed {} (no longer generated)", path.display());
+        }
+        Ok(())
+    }
+
+    fn failure(action: &str, path: &Path, error: &io::Error) -> String {
+        format!("cannot {action} {}: {error}", path.display())
+    }
+
+    /// The generated files that are in the output folder, by name. Nothing when the folder does not
+    /// exist yet. An error when it holds anything else: the generator removes files from this
+    /// folder, so it only works in a folder that is its own.
+    fn generated_files_in(dir: &Path) -> Result<BTreeMap<OsString, Vec<u8>>, String> {
+        let entries = match fs::read_dir(dir) {
+            Ok(entries) => entries,
+            Err(error) if error.kind() == io::ErrorKind::NotFound => return Ok(BTreeMap::new()),
+            Err(error) => return Err(failure("read the folder", dir, &error)),
+        };
+        let mut generated = BTreeMap::new();
+        let mut foreign = BTreeSet::new();
+        for entry in entries {
+            let entry = entry.map_err(|error| failure("read the folder", dir, &error))?;
+            let path = entry.path();
+            // A folder, or anything else that is not a plain file, is not ours either.
+            let content = match entry.file_type() {
+                Ok(kind) if kind.is_file() => {
+                    Some(fs::read(&path).map_err(|error| failure("read", &path, &error))?)
+                }
+                Ok(_) => None,
+                Err(error) => return Err(failure("read", &path, &error)),
+            };
+            match content {
+                Some(content) if content.starts_with(GENERATED_MARKER.as_bytes()) => {
+                    generated.insert(entry.file_name(), content);
+                }
+                _ => {
+                    foreign.insert(entry.file_name());
+                }
+            }
+        }
+        if foreign.is_empty() {
+            return Ok(generated);
+        }
+        let mut names: Vec<String> = foreign
+            .iter()
+            .take(3)
+            .map(|name| Path::new(name).display().to_string())
+            .collect();
+        if foreign.len() > names.len() {
+            names.push("…".to_owned());
+        }
+        Err(format!(
+            "{dir} holds {count} {things} that ha-codegen did not write ({names}). Nothing was \
+             changed. `generate` rewrites its output folder and removes generated files that are no \
+             longer produced, so it only works in a folder of its own: one that is empty, does not \
+             exist yet, or holds nothing but generated files (they start with \
+             `{GENERATED_MARKER}`). Pass another folder with --out-dir, or move the other files away",
+            dir = dir.display(),
+            count = foreign.len(),
+            things = if foreign.len() == 1 {
+                "entry"
+            } else {
+                "entries"
+            },
+            names = names.join(", "),
+        ))
+    }
+
+    /// What ends up on the terminal: counts, and the notes of the generator.
+    fn summary(snapshot: &Snapshot, generated: &Generated) -> String {
+        let mut out = entity_summary(snapshot);
+        // Writing to a String cannot fail.
+        let _ = writeln!(
+            out,
+            "{} areas, {} floors, {} labels",
+            snapshot.areas.len(),
+            snapshot.floors.len(),
+            snapshot.labels.len()
+        );
+        let mut per_kind: BTreeMap<NoteKind, usize> = BTreeMap::new();
+        for note in &generated.notes {
+            *per_kind.entry(note.kind).or_default() += 1;
+        }
+        let _ = writeln!(out, "{} notes", generated.notes.len());
+        for (kind, count) in &per_kind {
+            let _ = writeln!(out, "  {count:>4}  {}", kind.summary());
+        }
+        for note in &generated.notes {
+            let _ = writeln!(out, "note: {note}");
+        }
+        out
+    }
 }
 
 /// The `fetch` subcommand: the address and the token, the connection, the timeout.

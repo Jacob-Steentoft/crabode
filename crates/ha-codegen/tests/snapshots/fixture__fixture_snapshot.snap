@@ -34,6 +34,10 @@ expression: snapshot.to_json_string()
       "name": "Attic",
       "floor_id": "upstairs"
     },
+    "box": {
+      "name": "Box",
+      "floor_id": "upstairs"
+    },
     "cellar": {
       "name": "Cellar",
       "floor_id": "basement"
@@ -305,6 +309,19 @@ expression: snapshot.to_json_string()
         "editable": "boolean"
       }
     },
+    "light.all": {
+      "name": "All lights",
+      "state_kind": "text",
+      "capabilities": {
+        "supported_color_modes": [
+          "onoff"
+        ]
+      },
+      "attributes": {
+        "color_mode": "string",
+        "entity_id": "array"
+      }
+    },
     "light.porch": {
       "name": "Porch",
       "area_id": "porch",
@@ -571,6 +588,12 @@ expression: snapshot.to_json_string()
       "name": "Attic fan",
       "area_id": "attic",
       "platform": "acme_plug"
+    },
+    "switch.box_heater": {
+      "name": "Box \"heater\" */ `boost` <b>[2]</b>\n# 🔥",
+      "area_id": "box",
+      "platform": "acme_plug",
+      "state_kind": "text"
     },
     "switch.garage_plug": {
       "name": "Garage plug",

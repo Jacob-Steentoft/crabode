@@ -88,5 +88,20 @@
     "name": "Garden",
     "picture": "/api/image/serve/SENTINEL_AREA_PICTURE_garden/512x512",
     "temperature_entity_id": null
+  },
+  {
+    "aliases": [
+      "SENTINEL_AREA_ALIAS_box"
+    ],
+    "area_id": "box",
+    "created_at": 946684799.123456,
+    "floor_id": "upstairs",
+    "humidity_entity_id": null,
+    "icon": "mdi:sofa",
+    "labels": [],
+    "modified_at": 946684799.123456,
+    "name": "Box",
+    "picture": "/api/image/serve/SENTINEL_AREA_PICTURE_box/512x512",
+    "temperature_entity_id": null
   }
 ]

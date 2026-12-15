@@ -20,8 +20,12 @@ fn scratch(name: &str) -> PathBuf {
 }
 
 fn run(args: &[&Path]) -> (Output, String) {
+    run_command("snapshot", args)
+}
+
+fn run_command(command: &str, args: &[&Path]) -> (Output, String) {
     let output = Command::new(env!("CARGO_BIN_EXE_ha-codegen"))
-        .arg("snapshot")
+        .arg(command)
         .args(args)
         .output()
         .unwrap();
@@ -82,7 +86,7 @@ fn the_cli_writes_the_same_snapshot_as_the_library_and_a_summary() {
 
     for line in [
         "Home Assistant 2026.1.0\n",
-        "43 entities in 29 domains\n",
+        "45 entities in 29 domains\n",
         "  sensor            11\n",
         "13 services in 9 domains\n",
         "6 warnings\n",
@@ -233,4 +237,347 @@ fn the_cli_says_what_is_wrong() {
         &out,
     ]);
     assert_eq!(output.status.code(), Some(2), "{stderr}");
+}
+
+// ---------------------------------------------------------------------------------------------
+// generate
+// ---------------------------------------------------------------------------------------------
+
+fn fixture_snapshot() -> Snapshot {
+    let raw = RawDump::from_dir(fixture_dir()).unwrap();
+    Snapshot::from_raw(&raw).unwrap().0
+}
+
+/// Writes the fixture snapshot into `dir` and returns its path.
+fn snapshot_file(dir: &Path) -> PathBuf {
+    let path = dir.join("snapshot.json");
+    fs::write(&path, fixture_snapshot().to_json_string()).unwrap();
+    path
+}
+
+fn generate(args: &[&Path]) -> (Output, String) {
+    let (output, stderr) = run_command("generate", args);
+    assert!(output.stdout.is_empty());
+    (output, stderr)
+}
+
+fn generate_ok(args: &[&Path]) -> String {
+    let (output, stderr) = generate(args);
+    assert!(output.status.success(), "{stderr}");
+    stderr
+}
+
+/// The names of the files in a directory, sorted.
+fn file_names(dir: &Path) -> Vec<String> {
+    let mut names: Vec<String> = fs::read_dir(dir)
+        .unwrap()
+        .map(|entry| entry.unwrap().file_name().into_string().unwrap())
+        .collect();
+    names.sort();
+    names
+}
+
+const GENERATED_FILES: [&str; 5] = [
+    "areas.rs",
+    "entities.rs",
+    "floors.rs",
+    "labels.rs",
+    "mod.rs",
+];
+
+#[test]
+fn generate_writes_what_the_library_generates_and_a_summary() {
+    let dir = scratch("generate-writes");
+    let snapshot = snapshot_file(&dir);
+    // The folder does not exist yet: it is created.
+    let out = dir.join("generated");
+    let stderr = generate_ok(&[p("--snapshot"), &snapshot, p("--out-dir"), &out]);
+
+    let generated =
+        ha_codegen::generate::generate(&fixture_snapshot(), &Default::default()).unwrap();
+    assert_eq!(file_names(&out), GENERATED_FILES);
+    for (name, text) in &generated.files {
+        assert_eq!(fs::read_to_string(out.join(name)).unwrap(), *text, "{name}");
+    }
+    // The committed files of the fixture are these files.
+    let committed = Path::new(env!("CARGO_MANIFEST_DIR")).join("tests/fixtures/generated");
+    for name in GENERATED_FILES {
+        assert_eq!(
+            fs::read(out.join(name)).unwrap(),
+            fs::read(committed.join(name)).unwrap()
+        );
+    }
+
+    for line in [
+        "Home Assistant 2026.1.0\n",
+        "45 entities in 29 domains\n",
+        "  sensor            11\n",
+        "7 areas, 3 floors, 2 labels\n",
+        "3 notes\n",
+        "     3  names changed to be valid Rust\n",
+        "note: `light.all` is `entities::light::ALL_`: the generator uses `ALL` itself in that module\n",
+        "entities.rs\n",
+    ] {
+        assert!(stderr.contains(line), "{line:?} is not in:\n{stderr}");
+    }
+    assert_eq!(stderr.matches("\nwrote ").count(), 5, "{stderr}");
+    // No temporary file is left behind.
+    assert_eq!(file_names(&dir), ["generated", "snapshot.json"]);
+}
+
+#[test]
+fn generate_leaves_a_file_alone_when_its_content_is_the_same() {
+    let dir = scratch("generate-unchanged");
+    let snapshot = snapshot_file(&dir);
+    let out = dir.join("generated");
+    generate_ok(&[p("--snapshot"), &snapshot, p("--out-dir"), &out]);
+    let modified = |name: &str| fs::metadata(out.join(name)).unwrap().modified().unwrap();
+    let before = GENERATED_FILES.map(modified);
+
+    // Long enough for a rewrite to show in the modification time on every file system.
+    std::thread::sleep(std::time::Duration::from_millis(1100));
+    let stderr = generate_ok(&[p("--snapshot"), &snapshot, p("--out-dir"), &out]);
+    assert_eq!(GENERATED_FILES.map(modified), before);
+    assert_eq!(stderr.matches("\nunchanged ").count(), 5, "{stderr}");
+    assert!(!stderr.contains("\nwrote "), "{stderr}");
+
+    // A new entity changes the two files it is in, and only those.
+    let mut changed = fixture_snapshot();
+    let porch = changed.entities["light.porch"].clone();
+    let id = serde_json::from_value(json!("light.porch_step")).unwrap();
+    changed.entities.insert(id, porch);
+    fs::write(&snapshot, changed.to_json_string()).unwrap();
+    let stderr = generate_ok(&[p("--snapshot"), &snapshot, p("--out-dir"), &out]);
+    let after = GENERATED_FILES.map(modified);
+    for (index, name) in GENERATED_FILES.iter().enumerate() {
+        let rewritten = matches!(*name, "areas.rs" | "entities.rs");
+        assert_eq!(after[index] != before[index], rewritten, "{name}\n{stderr}");
+    }
+    assert!(
+        fs::read_to_string(out.join("areas.rs"))
+            .unwrap()
+            .contains("PORCH_STEP")
+    );
+}
+
+#[test]
+fn generate_check_writes_nothing_and_fails_when_something_would_change() {
+    let dir = scratch("generate-check");
+    let snapshot = snapshot_file(&dir);
+    let out = dir.join("generated");
+    let args = [
+        p("--snapshot"),
+        &snapshot,
+        p("--out-dir"),
+        &out,
+        p("--check"),
+    ];
+
+    // Nothing there yet: everything would be written, and still nothing is.
+    let (output, stderr) = generate(&args);
+    assert_eq!(output.status.code(), Some(1), "{stderr}");
+    assert_eq!(stderr.matches("\nwould write ").count(), 5, "{stderr}");
+    assert!(stderr.contains("5 of its files would change"), "{stderr}");
+    assert!(!out.exists());
+
+    generate_ok(&[p("--snapshot"), &snapshot, p("--out-dir"), &out]);
+    let stderr = generate_ok(&args);
+    assert!(stderr.contains("is up to date\n"), "{stderr}");
+    assert!(!stderr.contains("would "), "{stderr}");
+
+    // The snapshot changes: an entity is gone, and the home has no labels any more.
+    let before: Vec<Vec<u8>> = GENERATED_FILES
+        .map(|name| fs::read(out.join(name)).unwrap())
+        .into();
+    let mut changed = fixture_snapshot();
+    changed
+        .entities
+        .retain(|id, _| id.as_str() != "light.porch");
+    changed.labels.clear();
+    for entity in changed.entities.values_mut() {
+        entity.labels.clear();
+    }
+    fs::write(&snapshot, changed.to_json_string()).unwrap();
+    let (output, stderr) = generate(&args);
+    assert_eq!(output.status.code(), Some(1), "{stderr}");
+    for (name, action) in [
+        ("areas.rs", "would write "),
+        ("entities.rs", "would write "),
+        ("mod.rs", "would write "),
+        ("labels.rs", "would remove "),
+    ] {
+        let line = format!("{action}{}\n", out.join(name).display());
+        assert!(stderr.contains(&line), "{line:?} is not in:\n{stderr}");
+    }
+    assert!(
+        !stderr.contains(&format!("{}\n", out.join("floors.rs").display())),
+        "{stderr}"
+    );
+    assert!(stderr.contains("4 of its files would change"), "{stderr}");
+    assert!(stderr.contains("without --check"), "{stderr}");
+    let after: Vec<Vec<u8>> = GENERATED_FILES
+        .map(|name| fs::read(out.join(name)).unwrap())
+        .into();
+    assert_eq!(after, before);
+
+    // Without --check the same run does it, and removes the file that is no longer generated.
+    let stderr = generate_ok(&[p("--snapshot"), &snapshot, p("--out-dir"), &out]);
+    assert!(stderr.contains("removed "), "{stderr}");
+    assert_eq!(
+        file_names(&out),
+        ["areas.rs", "entities.rs", "floors.rs", "mod.rs"]
+    );
+    assert!(
+        !fs::read_to_string(out.join("mod.rs"))
+            .unwrap()
+            .contains("labels")
+    );
+    generate_ok(&args);
+}
+
+#[test]
+fn generate_removes_generated_files_it_no_longer_produces() {
+    let dir = scratch("generate-stale");
+    let snapshot = snapshot_file(&dir);
+    let out = dir.join("generated");
+    fs::create_dir(&out).unwrap();
+    // From an earlier version of the generator, say, or a temporary file of a run that was killed.
+    let header = "// @generated by ha-codegen. Do not edit: run ha-codegen generate.\n";
+    fs::write(
+        out.join("scenes.rs"),
+        format!("{header}\npub const X: u8 = 1;\n"),
+    )
+    .unwrap();
+    fs::write(out.join(".entities.rs.1234.tmp"), header).unwrap();
+
+    let stderr = generate_ok(&[p("--snapshot"), &snapshot, p("--out-dir"), &out]);
+    assert_eq!(file_names(&out), GENERATED_FILES);
+    assert_eq!(
+        stderr.matches("(no longer generated)\n").count(),
+        2,
+        "{stderr}"
+    );
+}
+
+#[test]
+fn generate_refuses_a_folder_with_files_of_someone_else() {
+    let dir = scratch("generate-foreign");
+    let snapshot = snapshot_file(&dir);
+    let out = dir.join("src");
+    fs::create_dir(&out).unwrap();
+    fs::write(out.join("main.rs"), "fn main() {}\n").unwrap();
+    // A generated file next to it must stay as it is too.
+    let old = "// @generated by ha-codegen. Do not edit: run ha-codegen generate.\n// old\n";
+    fs::write(out.join("entities.rs"), old).unwrap();
+
+    for check in [false, true] {
+        let mut args = vec![
+            p("--snapshot"),
+            snapshot.as_path(),
+            p("--out-dir"),
+            out.as_path(),
+        ];
+        if check {
+            args.push(p("--check"));
+        }
+        let (output, stderr) = generate(&args);
+        assert_eq!(output.status.code(), Some(1), "{stderr}");
+        for part in [
+            "holds 1 entry that ha-codegen did not write (main.rs)",
+            "Nothing was changed",
+            "a folder of its own",
+            "// @generated by ha-codegen",
+            "--out-dir",
+        ] {
+            assert!(stderr.contains(part), "{part:?} is not in:\n{stderr}");
+        }
+        assert_eq!(file_names(&out), ["entities.rs", "main.rs"]);
+        assert_eq!(
+            fs::read_to_string(out.join("main.rs")).unwrap(),
+            "fn main() {}\n"
+        );
+        assert_eq!(fs::read_to_string(out.join("entities.rs")).unwrap(), old);
+    }
+
+    // A folder inside it is not the generator's either, and a file that only mentions the marker
+    // further down is not a generated file.
+    fs::remove_file(out.join("main.rs")).unwrap();
+    fs::create_dir(out.join("nested")).unwrap();
+    fs::write(out.join("notes.txt"), format!("see below\n{old}")).unwrap();
+    let (output, stderr) = generate(&[p("--snapshot"), &snapshot, p("--out-dir"), &out]);
+    assert_eq!(output.status.code(), Some(1), "{stderr}");
+    assert!(
+        stderr.contains("holds 2 entries that ha-codegen did not write (nested, notes.txt)"),
+        "{stderr}"
+    );
+    assert_eq!(file_names(&out), ["entities.rs", "nested", "notes.txt"]);
+
+    // An empty folder is fine.
+    fs::remove_dir(out.join("nested")).unwrap();
+    fs::remove_file(out.join("notes.txt")).unwrap();
+    fs::remove_file(out.join("entities.rs")).unwrap();
+    generate_ok(&[p("--snapshot"), &snapshot, p("--out-dir"), &out]);
+    assert_eq!(file_names(&out), GENERATED_FILES);
+}
+
+#[test]
+fn generate_says_what_is_wrong() {
+    let dir = scratch("generate-errors");
+    let snapshot = snapshot_file(&dir);
+    let out = dir.join("generated");
+
+    // No snapshot, or a file that is not one.
+    let (output, stderr) = generate(&[
+        p("--snapshot"),
+        &dir.join("missing.json"),
+        p("--out-dir"),
+        &out,
+    ]);
+    assert_eq!(output.status.code(), Some(1));
+    assert!(stderr.starts_with("error: cannot access "), "{stderr}");
+    let not_one = dir.join("not-a-snapshot.json");
+    fs::write(&not_one, "{\"schema_version\": 99}").unwrap();
+    let (output, stderr) = generate(&[p("--snapshot"), &not_one, p("--out-dir"), &out]);
+    assert_eq!(output.status.code(), Some(1));
+    assert!(stderr.contains("schema version 99"), "{stderr}");
+
+    // A path for the runtime crate that would not mean the same in every module.
+    let (output, stderr) = generate(&[
+        p("--snapshot"),
+        &snapshot,
+        p("--out-dir"),
+        &out,
+        p("--runtime-crate"),
+        p("super::ha"),
+    ]);
+    assert_eq!(output.status.code(), Some(1));
+    assert!(
+        stderr.contains("`super::ha` cannot be used as the path of the runtime crate"),
+        "{stderr}"
+    );
+
+    // The folder above the output folder is not made up.
+    let deep = dir.join("missing").join("generated");
+    let (output, stderr) = generate(&[p("--snapshot"), &snapshot, p("--out-dir"), &deep]);
+    assert_eq!(output.status.code(), Some(1));
+    assert!(
+        stderr.contains("missing: the folder for --out-dir does not exist"),
+        "{stderr}"
+    );
+    assert!(!out.exists() && !dir.join("missing").exists());
+
+    // And the other path works.
+    generate_ok(&[
+        p("--snapshot"),
+        &snapshot,
+        p("--out-dir"),
+        &out,
+        p("--runtime-crate"),
+        p("crate::ha"),
+    ]);
+    assert!(
+        fs::read_to_string(out.join("floors.rs"))
+            .unwrap()
+            .contains("use crate::ha::FloorId;")
+    );
 }

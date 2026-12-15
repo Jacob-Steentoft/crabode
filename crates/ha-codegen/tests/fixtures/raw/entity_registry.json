@@ -1111,5 +1111,32 @@
     "platform": "automation",
     "translation_key": null,
     "unique_id": "SENTINEL_UNIQUE_ID_40"
+  },
+  {
+    "area_id": "box",
+    "categories": {},
+    "config_entry_id": "SENTINEL_ENTITY_CONFIG_ENTRY_41",
+    "config_subentry_id": null,
+    "created_at": 946684799.123456,
+    "device_id": null,
+    "disabled_by": null,
+    "entity_category": null,
+    "entity_id": "switch.box_heater",
+    "hidden_by": null,
+    "icon": null,
+    "id": "SENTINEL_REGISTRY_ID_41",
+    "labels": [],
+    "modified_at": 946684799.123456,
+    "name": null,
+    "next_name_part": "Box heater",
+    "options": {
+      "conversation": {
+        "should_expose": false
+      }
+    },
+    "original_name": "Box heater",
+    "platform": "acme_plug",
+    "translation_key": null,
+    "unique_id": "SENTINEL_UNIQUE_ID_41"
   }
 ]

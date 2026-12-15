@@ -558,7 +558,7 @@ mod cli {
         // The same summary as `snapshot` prints.
         for line in [
             "Home Assistant 2026.1.0\n",
-            "43 entities in 29 domains\n",
+            "45 entities in 29 domains\n",
             "13 services in 9 domains\n",
             "6 warnings\n",
             "not merged with a previous snapshot\n",

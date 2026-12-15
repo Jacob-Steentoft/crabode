@@ -11,6 +11,11 @@
 //! - [`live`]: [`LiveStates`], a cache kept up to date from one connection, and
 //!   [`live::Watch`], which follows some entities one change at a time with a view that
 //!   is consistent with each change.
+//! - [`ids`]: [`AreaId`], [`FloorId`] and [`LabelId`], the ids generated code names areas,
+//!   floors and labels by.
+//!
+//! Generated code names only paths of this crate. [`Timestamp`] is re-exported for it: the
+//! type a `Sensor<Timestamp>` is read as.
 //!
 //! Reading goes through a handle, and the handle decides the type:
 //!
@@ -73,11 +78,14 @@
 pub mod cache;
 pub mod entity;
 mod error;
+pub mod ids;
 pub mod live;
 pub mod state;
 
 pub use cache::{Change, StateCache, StateView};
 pub use entity::{Entity, EntityId, GenericEntity};
 pub use error::Error;
+pub use ids::{AreaId, FloorId, LabelId};
+pub use jiff::Timestamp;
 pub use live::LiveStates;
 pub use state::{RawState, Reading};
