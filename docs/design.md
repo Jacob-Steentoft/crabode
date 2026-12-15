@@ -82,6 +82,25 @@ a floor, a label and a hand-built `Target` are always taken; and `ServiceCall`, 
 returned to the automation and never retried silently; response data when the service has any. The context
 id of each call is remembered, so an automation can tell its own changes from someone else's.
 
+Two things a call can be are mistakes that only show at run time, and the sender refuses both instead of
+sending them. A call that was aimed at a list with nothing in it (`lights_that_are_on.turn_off()` when none
+is on) has no target left; Home Assistant refuses that for its own services, and a custom service could read
+it as "everything". `ServiceCall::has_empty_target()` says so, and the sender skips the call: there is
+nothing to do. And a number field that was given a NaN or an infinity is written as `null`, because JSON has
+no such number; `ServiceCall::null_fields()` names the fields, and the sender returns an error with them.
+
+The ways around the type check are deliberate and few: an `EntityId` (`handle.id()`), a hand-built `Target`,
+and for a service or a field the generator knows nothing about, `ServiceCall` by hand, which checks nothing
+(data that is not an object is kept as it is and left for Home Assistant to refuse). `GenericEntity`, the
+handle for an id of any domain, is not one of them: a service that is restricted to some domains does not
+take it.
+
+Generated code and the runtime are one revision: the user's tooling pins both (the generator that writes
+the files and the runtime they are compiled against). That is what makes it safe for generated code to
+implement the runtime's `Accepts` for its own types. A blanket implementation added to the runtime later
+(`impl<S: Service> Accepts<…> for S`) would collide with the generated ones until the files are generated
+again.
+
 **Dry-run mode.** Service calls are logged instead of sent, so an automation can run next to the one it replaces.
 
 **Persistent store.** A small file-backed, typed key-value store for the little state that must survive a
@@ -164,6 +183,15 @@ pub mod porch {
 // floors.rs, labels.rs (when the home has any)
 pub const STREET_LEVEL: FloorId = FloorId::new("street_level");
 
+// entities.rs, a domain the runtime has no handle type for: it gets its own, in one line
+pub mod camera {
+    ::ha_runtime::define_handle!(pub Camera, "camera");
+
+    /// Porch camera · `camera.porch` · area: Porch
+    pub const PORCH: Camera = Camera::new("camera.porch");
+    pub const ALL: &[Camera] = &[PORCH];
+}
+
 // services.rs: a struct per service is the whole call, its target and its fields
 pub mod light {
     /// Turn on light · `light.turn_on`
@@ -172,7 +200,7 @@ pub mod light {
         /// `target`: entities of the domain `light`, or areas, floors and labels.
         pub fn new(target: impl service::TargetFor<Self>) -> Self;
         /// Brightness · 0–100 %
-        pub fn brightness_pct(mut self, value: i64) -> Self;
+        pub fn brightness_pct(mut self, value: impl Into<f64>) -> Self;
         pub fn flash(mut self, value: TurnOnFlash) -> Self;
     }
     impl service::Service for TurnOn { /* DOMAIN, SERVICE, RESPONSE, target(), data() */ }
@@ -180,16 +208,22 @@ pub mod light {
     impl service::Accepts<entity::EntityId> for TurnOn {}
     pub enum TurnOnFlash { Long, Short }
 }
+pub mod camera {
+    impl service::Accepts<super::super::entities::camera::Camera> for Snapshot {}
+}
 
 // prelude.rs: `use generated::prelude::*;` makes a service a method of its handles
-pub trait LightExt: service::IntoTarget<Kind = entity::Light> + Sized {
-    fn turn_on(self) -> super::services::light::TurnOn { .. }
+pub trait LightExt: service::AsTarget<Kind = entity::Light> {
+    fn turn_on(&self) -> super::services::light::TurnOn { .. }
 }
-impl<T: service::IntoTarget<Kind = entity::Light>> LightExt for T {}
+impl<__T: service::AsTarget<Kind = entity::Light> + ?Sized> LightExt for __T {}
+pub trait CameraExt: service::AsTarget<Kind = super::entities::camera::Camera> { .. }
 
 // in an automation
-light::PORCH.turn_on().brightness_pct(50);
+light::PORCH.turn_on().brightness_pct(50).transition(0.5);
 [light::PORCH, light::STUDIO_CEILING].turn_off();
+self.lights.turn_off();                       // a `Vec<Light>` field, behind `&self`
+camera::PORCH.snapshot("/config/www/porch.jpg");
 ```
 
 - `mod.rs` declares the modules, marks them `#[rustfmt::skip]` and excuses generated code from the lints of
@@ -208,8 +242,14 @@ light::PORCH.turn_on().brightness_pct(50);
 - The layout comes from one exact version of `prettyplease`: a new version of the generator may reflow the
   files.
 - Handle types (`Light`, `Switch`, `Climate`, `MediaPlayer`, `Sensor`, `BinarySensor`, `Select`, …) with typed
-  state and attributes are hand-written in the runtime for the common domains. Every other domain gets the
-  generic `GenericEntity` handle. Entities and services are generated.
+  state and attributes are hand-written in the runtime for the common domains. Every other domain gets a
+  handle type of its own in its `entities` module, made by the runtime's `define_handle!` macro (one line
+  per domain): `Copy`, checked against its domain when a constant is evaluated, with the state read as
+  text. Its name is the domain in upper camel case (with a number when a constant next to it has that
+  name). A domain that a service is aimed at has its module and its type also when no entity is in it. So
+  every domain is checked: a service for water heaters does not take a humidifier, and every domain's own
+  services are methods of its handles. `GenericEntity` remains in the runtime as the handle for an id of
+  any domain, known only at run time; generated code does not use it. Entities and services are generated.
 - A sensor is a `Sensor<f64>` when the snapshot says its state is a number, a `Sensor<Timestamp>` with the
   device class `timestamp`, and a `Sensor<String>` otherwise. Because sensors are of several types, the `ALL`
   of a `sensor` module is a list of entity ids, always, so that its type does not change when a sensor is
@@ -220,21 +260,25 @@ light::PORCH.turn_on().brightness_pct(50);
   order of their keys); every optional field is a method of its name. A service without a target has no
   target argument, and `Default` when it requires nothing. What is sent is always the key Home Assistant has
   for the field, whatever the method had to be called.
-- Targets: a service gets `Accepts<Handle>` for every domain its target is restricted to, and
-  `Accepts<EntityId>` for everything untyped (entity ids, areas, floors, labels, a `Target`). A domain
-  without a handle type gives `Accepts<GenericEntity>`; no restriction by domain gives
-  `impl<E: Entity> Accepts<E>`. Restrictions by integration or by supported features cannot be checked by
-  the compiler and are mentioned in the doc comment.
-- A service that is aimed at exactly its own domain, where that domain has a handle type, is also a method
-  of the handle and of arrays, slices and vectors of it, through an extension trait per handle type in
-  `prelude` (`LightExt`). Required fields are arguments of the method. A name that a handle or a list has
-  already (`id`, `new`, `len`, `clear`, …) gets a trailing `_` and a note.
+- Targets: a service gets `Accepts<Handle>` for every domain its target is restricted to (the runtime's
+  handle type or the domain's own), and `Accepts<EntityId>` for everything untyped (entity ids, areas,
+  floors, labels, a `Target`). No restriction by domain gives an `Accepts` for every `Entity`.
+  Restrictions by integration or by supported features cannot be checked by the compiler and are
+  mentioned in the doc comment. A target is a handle, a list of handles of one type (array, slice or
+  `Vec`, owned or by reference), an id or a `Target`; it names every entity once, in the order they came.
+- A *field* that takes an entity takes one of any domain, also when its selector names a domain. That is
+  a known gap; the doc comment of the field says which domain Home Assistant expects.
+- A service that is aimed at exactly its own domain is also a method of the handle and of every list of
+  such handles, through an extension trait per handle type in `prelude` (`LightExt`, `CameraExt`). The
+  methods take `&self` (the runtime's `AsTarget` is implemented for a handle and for a slice of handles),
+  so they work on a list that is only borrowed. Required fields are arguments of the method. A name that
+  a handle or a list has already (`id`, `new`, `len`, `clear`, …) gets a trailing `_` and a note.
 - Selectors to Rust:
 
   | Selector | Type | Sent as |
   |---|---|---|
   | `boolean` | `bool` | |
-  | `number` | `i64` when the step and the bounds are whole numbers (no step: both bounds are there and whole), else `f64` | |
+  | `number` | `f64`, whatever the step (takes `impl Into<f64>`: `2` and `0.5`) | a whole number as an integer (`50`, not `50.0`), another as it is, NaN and the infinities as `null` |
   | `text`, `template`, `icon`, `theme`, `state`, `attribute`, `config_entry`, `device`, `conversation_agent`, `assist_pipeline`, `addon`, `backup_location`, `language`, `country`, `statistic` | `String` (takes `impl Into<String>`) | |
   | `select` | a generated enum `<Service><Field>` | the value of the option |
   | `select` with `custom_value`, without options, or with options that are not text | `String` | |
@@ -244,6 +288,7 @@ light::PORCH.turn_on().brightness_pct(50);
   | `color_rgb` | `Rgb` (takes `[u8; 3]`, a tuple or an `Rgb`) | `[r, g, b]` |
   | `color_temp` | `u32`, unit in the doc comment | |
   | `duration` | `std::time::Duration` | `{hours, minutes, seconds, milliseconds}` |
+  | `duration` with `allow_negative` | jiff's `SignedDuration` | the same object, every part negative for a negative duration |
   | `time`, `date`, `datetime` | jiff's civil `Time`, `Date`, `DateTime` | `06:30:00`, `2026-01-05`, `2026-01-05 06:30:00` |
   | `constant` | a method without an argument | the constant |
   | `object`, `action`, `condition`, `trigger`, `location`, `media`, no selector | `serde_json::Value` | as it is |
@@ -252,6 +297,12 @@ light::PORCH.turn_on().brightness_pct(50);
   With `multiple: true` the text kinds, `select`, `entity`, `area`, `floor` and `label` are a `Vec` and take
   any iterator. Ranges, units, the section and `advanced` are in the doc comment. Services of custom
   integrations go through the same path.
+
+  The step of a `number` is not used: Home Assistant fills in a step of 1 on every number selector that
+  has none, so it says how the field is shown, not what the service takes, and the type of a method must
+  not change when an integration edits it. The negative form of a duration follows how Home Assistant's
+  `time_period` validation reads the object (it adds the parts up); it has not been tried against a
+  running Home Assistant.
 - Names of services: the struct is the service id in upper camel case, a method is the field's key, an enum
   is `<Service><Field>`, a variant is the option's value in upper camel case. A keyword is a raw identifier
   (`r#type`); a method with a name the type has already (`new`, `target`, `data`, `clone`, …) and a type
