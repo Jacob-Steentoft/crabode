@@ -12,26 +12,44 @@
 //! pub const ATTIC_TEMPERATURE: Sensor<f64> = Sensor::new("sensor.attic_temperature");
 //! ```
 //!
-//! A malformed id, or an id of the wrong domain, in a constant does not compile:
+//! A malformed id, or an id of the wrong domain, in a constant does not compile. These
+//! four compile:
 //!
-//! ```compile_fail
-//! use ha_runtime::entity::EntityId;
-//! const BAD: EntityId = EntityId::new("porch"); // no domain
+//! ```
+//! use ha_runtime::entity::{EntityId, Light, Sensor};
+//! const A: EntityId = EntityId::new("light.porch");
+//! const B: EntityId = EntityId::new("light.porch_lamp");
+//! const C: Light = Light::new("light.porch");
+//! const D: Sensor<f64> = Sensor::new("sensor.porch_motion");
+//! # let _ = (A, B, C, D);
 //! ```
 //!
-//! ```compile_fail
-//! use ha_runtime::entity::EntityId;
-//! const BAD: EntityId = EntityId::new("light.Porch Lamp"); // not lower case, a space
+//! and each of the following is one of them with only the text changed. The compiler
+//! stops with error E0080, "evaluation panicked", and the message says what is wrong with
+//! the id (the same messages are checked at run time in `tests/entity.rs`):
+//!
+//! ```compile_fail,E0080
+//! use ha_runtime::entity::{EntityId, Light, Sensor};
+//! const A: EntityId = EntityId::new("porch"); // no domain
+//! # let _ = A;
 //! ```
 //!
-//! ```compile_fail
-//! use ha_runtime::entity::Light;
-//! const BAD: Light = Light::new("switch.porch"); // a switch is not a light
+//! ```compile_fail,E0080
+//! use ha_runtime::entity::{EntityId, Light, Sensor};
+//! const B: EntityId = EntityId::new("light.Porch Lamp"); // not lower case, a space
+//! # let _ = B;
 //! ```
 //!
-//! ```compile_fail
-//! use ha_runtime::entity::Sensor;
-//! const BAD: Sensor<f64> = Sensor::new("binary_sensor.porch_motion");
+//! ```compile_fail,E0080
+//! use ha_runtime::entity::{EntityId, Light, Sensor};
+//! const C: Light = Light::new("switch.porch"); // a switch is not a light
+//! # let _ = C;
+//! ```
+//!
+//! ```compile_fail,E0080
+//! use ha_runtime::entity::{EntityId, Light, Sensor};
+//! const D: Sensor<f64> = Sensor::new("binary_sensor.porch_motion"); // nor a sensor
+//! # let _ = D;
 //! ```
 
 use std::borrow::Borrow;
@@ -44,9 +62,9 @@ use std::sync::{Mutex, PoisonError};
 use serde::{Serialize, Serializer};
 
 use crate::state::{
-    ClimateState, CoverState, FanState, LightState, LockState, MediaPlayerState, NumberState,
-    OnOffState, PresenceState, SelectState, SensorState, SensorValue, SunState, TextState,
-    TimerState, TypedState, VacuumState,
+    ButtonState, ClimateState, CoverState, EventState, FanState, LightState, LockState,
+    MediaPlayerState, NumberState, OnOffState, PresenceState, SceneState, SelectState, SensorState,
+    SensorValue, SunState, TextState, TimerState, TypedState, VacuumState,
 };
 
 /// What is wrong with a string that should be an entity id.
@@ -430,12 +448,14 @@ typed_handles! {
     Number, "number", NumberState;
     /// A text helper. State: [`TextState`].
     InputText, "input_text", TextState;
-    /// A button of an integration. Its state is the time of the last press, as text.
-    /// State: [`TextState`].
-    Button, "button", TextState;
-    /// A button helper. Its state is the time of the last press, as text.
-    /// State: [`TextState`].
-    InputButton, "input_button", TextState;
+    /// A button of an integration. Its state is the time of the last press.
+    /// State: [`ButtonState`].
+    Button, "button", ButtonState;
+    /// A button helper. Its state is the time of the last press. State: [`ButtonState`].
+    InputButton, "input_button", ButtonState;
+    /// Something that fires events, such as a button on a remote or a doorbell. Its state
+    /// is the time of the last event. State: [`EventState`].
+    Event, "event", EventState;
     /// A person: `home`, `not_home` or the name of a zone. State: [`PresenceState`].
     Person, "person", PresenceState;
     /// A tracked device: `home`, `not_home` or the name of a zone. State: [`PresenceState`].
@@ -448,8 +468,8 @@ typed_handles! {
     Fan, "fan", FanState;
     /// A lock. State: [`LockState`].
     Lock, "lock", LockState;
-    /// A scene. Its state is the time it was last activated, as text. State: [`TextState`].
-    Scene, "scene", TextState;
+    /// A scene. Its state is the time it was last activated. State: [`SceneState`].
+    Scene, "scene", SceneState;
     /// A script: on while it runs. State: [`OnOffState`].
     Script, "script", OnOffState;
     /// A Home Assistant automation: on while it is enabled. State: [`OnOffState`].

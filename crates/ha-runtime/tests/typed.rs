@@ -2,7 +2,7 @@
 
 use ha_runtime::StateCache;
 use ha_runtime::entity::{
-    Automation, BinarySensor, Button, Climate, Cover, DeviceTracker, Entity, EntityId, Fan,
+    Automation, BinarySensor, Button, Climate, Cover, DeviceTracker, Entity, EntityId, Event, Fan,
     GenericEntity, InputBoolean, InputButton, InputNumber, InputSelect, InputText, Light, Lock,
     MediaPlayer, Number, Person, Remote, Scene, Script, Select, Sensor, Sun, Switch, Timer, Update,
     Vacuum, Weather,
@@ -92,6 +92,7 @@ fn availability_is_the_same_for_every_handle() {
     assert_availability(InputText::new("input_text.door_note"));
     assert_availability(Button::new("button.garage_door_identify"));
     assert_availability(InputButton::new("input_button.doorbell_test"));
+    assert_availability(Event::new("event.studio_remote_button"));
     assert_availability(Person::new("person.resident_one"));
     assert_availability(DeviceTracker::new("device_tracker.resident_one_phone"));
     assert_availability(Vacuum::new("vacuum.cellar_robot"));
@@ -673,18 +674,6 @@ fn domains_read_as_text() {
     }
     text(InputText::new("input_text.door_note"), "Back at five");
     text(InputText::new("input_text.door_note"), "");
-    text(
-        Button::new("button.garage_door_identify"),
-        "2026-12-01T06:30:00+00:00",
-    );
-    text(
-        InputButton::new("input_button.doorbell_test"),
-        "2026-12-01T06:30:00+00:00",
-    );
-    text(
-        Scene::new("scene.studio_evening"),
-        "2026-12-01T18:00:00+00:00",
-    );
     text(Weather::new("weather.rooftop_station"), "partlycloudy");
     text(GenericEntity::new("valve.garden_sprinkler"), "closed");
     text(GenericEntity::new("light.porch"), "on");
@@ -864,4 +853,161 @@ fn timer() {
     let laundry = value(read(LAUNDRY, "snoozed", json!({"finishes_at": "soon"})));
     assert_eq!(laundry.status(), &TimerStatus::Other("snoozed".to_owned()));
     assert_eq!(laundry.finishes_at(), None);
+}
+
+// -----------------------------------------------------------------------------------------
+// Button, scene, event: the time something last happened
+// -----------------------------------------------------------------------------------------
+
+#[test]
+fn button_and_input_button() {
+    const IDENTIFY: Button = Button::new("button.garage_door_identify");
+    const DOORBELL_TEST: InputButton = InputButton::new("input_button.doorbell_test");
+
+    let pressed = value(read(
+        IDENTIFY,
+        "2026-12-01T06:30:00.250000+00:00",
+        json!({"device_class": "identify"}),
+    ));
+    assert_eq!(
+        pressed.last_pressed(),
+        Some(time("2026-12-01T06:30:00.25Z"))
+    );
+    assert_eq!(pressed.raw().state, "2026-12-01T06:30:00.250000+00:00");
+    assert_eq!(
+        pressed.attr::<String>("device_class").as_deref(),
+        Some("identify")
+    );
+    let pressed = value(read(DOORBELL_TEST, "2026-12-01T07:30:00+01:00", json!({})));
+    assert_eq!(pressed.last_pressed(), Some(time("2026-12-01T06:30:00Z")));
+
+    // Never pressed is `unknown`, like every entity without a value.
+    let never = read(IDENTIFY, "unknown", json!({}));
+    assert!(never.is_unknown());
+    assert_eq!(never.value().and_then(|button| button.last_pressed()), None);
+    // A state that is not a time: a value without a time.
+    let odd = value(read(DOORBELL_TEST, "pressed", json!({})));
+    assert_eq!(odd.last_pressed(), None);
+    assert_eq!(odd.raw().state, "pressed");
+}
+
+#[test]
+fn scene() {
+    const EVENING: Scene = Scene::new("scene.studio_evening");
+    let scene = value(read(EVENING, "2026-12-01T18:00:00+00:00", json!({})));
+    assert_eq!(scene.last_activated(), Some(time("2026-12-01T18:00:00Z")));
+    assert!(read(EVENING, "unknown", json!({})).is_unknown());
+    assert_eq!(
+        value(read(EVENING, "scening", json!({}))).last_activated(),
+        None
+    );
+}
+
+#[test]
+fn event() {
+    const REMOTE_BUTTON: Event = Event::new("event.studio_remote_button");
+    let fired = value(read(
+        REMOTE_BUTTON,
+        "2026-12-01T20:15:30.123+00:00",
+        json!({
+            "event_type": "long_release",
+            "event_types": ["initial_press", "short_release", "long_release"],
+            "device_class": "button",
+        }),
+    ));
+    assert_eq!(fired.last_event(), Some(time("2026-12-01T20:15:30.123Z")));
+    assert_eq!(fired.event_type(), Some("long_release"));
+    assert_eq!(
+        fired.event_types(),
+        ["initial_press", "short_release", "long_release"]
+    );
+    assert_eq!(
+        fired.attr::<String>("device_class").as_deref(),
+        Some("button")
+    );
+
+    // Never fired.
+    let never = read(
+        REMOTE_BUTTON,
+        "unknown",
+        json!({"event_type": null, "event_types": ["initial_press"]}),
+    );
+    assert!(never.is_unknown());
+
+    let odd = value(read(
+        REMOTE_BUTTON,
+        "just now",
+        json!({"event_type": 3, "event_types": ["initial_press", 4]}),
+    ));
+    assert_eq!(odd.last_event(), None);
+    assert_eq!(odd.event_type(), None);
+    assert!(odd.event_types().is_empty());
+}
+
+// -----------------------------------------------------------------------------------------
+// Whole numbers that arrive as floats
+// -----------------------------------------------------------------------------------------
+
+#[test]
+fn whole_number_attributes_take_a_float_and_round_it() {
+    let light = value(read(
+        PORCH,
+        "on",
+        json!({"brightness": 127.5, "color_temp_kelvin": 2702.4, "rgb_color": [255.0, 166.6, 0.4]}),
+    ));
+    assert_eq!(light.brightness(), Some(128));
+    assert_eq!(light.color_temp_kelvin(), Some(2702));
+    assert_eq!(light.rgb(), Some((255, 167, 0)));
+    let light = value(read(
+        PORCH,
+        "on",
+        json!({"brightness": 200.0, "color_temp_kelvin": 6500.0, "rgb_color": [0, 0.0, 255]}),
+    ));
+    assert_eq!(light.brightness(), Some(200));
+    assert_eq!(light.brightness_percent(), Some(78));
+    assert_eq!(light.color_temp_kelvin(), Some(6500));
+    assert_eq!(light.rgb(), Some((0, 0, 255)));
+
+    // Out of range stays out of range, whichever way it is written.
+    for attributes in [
+        json!({"brightness": 255.6, "color_temp_kelvin": -0.6, "rgb_color": [255.6, 0, 0]}),
+        json!({"brightness": -0.6, "color_temp_kelvin": 1e12, "rgb_color": [0, -1.0, 0]}),
+        json!({"brightness": [128.0], "color_temp_kelvin": "2700.0", "rgb_color": [1.0, 2.0, 3.0, 4.0]}),
+    ] {
+        let light = value(read(PORCH, "on", attributes));
+        assert_eq!(light.brightness(), None);
+        assert_eq!(light.color_temp_kelvin(), None);
+        assert_eq!(light.rgb(), None);
+    }
+    // Rounding into the range is fine.
+    let light = value(read(
+        PORCH,
+        "on",
+        json!({"brightness": 255.4, "color_temp_kelvin": -0.4}),
+    ));
+    assert_eq!(light.brightness(), Some(255));
+    assert_eq!(light.color_temp_kelvin(), Some(0));
+
+    let fan = |percentage: Value| {
+        value(read(
+            Fan::new("fan.attic"),
+            "on",
+            json!({"percentage": percentage}),
+        ))
+        .percentage()
+    };
+    assert_eq!(fan(json!(33.0)), Some(33));
+    assert_eq!(fan(json!(66.6)), Some(67));
+    assert_eq!(fan(json!(100.4)), Some(100));
+    assert_eq!(fan(json!(100.6)), None);
+    assert_eq!(fan(json!(-3.0)), None);
+
+    let cover = |position: Value| {
+        let attributes = json!({"current_position": position});
+        value(read(Cover::new("cover.garage_door"), "open", attributes)).position()
+    };
+    assert_eq!(cover(json!(50.0)), Some(50));
+    assert_eq!(cover(json!(49.5)), Some(50));
+    assert_eq!(cover(json!(0.2)), Some(0));
+    assert_eq!(cover(json!(101.0)), None);
 }

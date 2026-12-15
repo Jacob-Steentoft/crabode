@@ -139,6 +139,11 @@ impl RawState {
             .filter(|number| number.is_finite())
     }
 
+    /// A whole-number attribute from `min` to `max`. See [`whole`].
+    fn attr_whole(&self, key: &str, min: f64, max: f64) -> Option<f64> {
+        whole(self.attributes.get(key)?, min, max)
+    }
+
     /// A list-of-text attribute, borrowed. Empty unless every element is a string.
     fn attr_strs(&self, key: &str) -> Vec<&str> {
         self.attributes
@@ -356,6 +361,16 @@ macro_rules! text_enum {
     };
 }
 
+/// A JSON number as a whole number from `min` to `max`. Integrations are not strict about
+/// integer or float (`128` or `128.0`, now and then `127.6`), so a float is taken as well
+/// and rounded to the nearest whole number. The result converts to an integer type that
+/// holds `min..=max` without loss.
+fn whole(value: &Value, min: f64, max: f64) -> Option<f64> {
+    let number = value.as_f64()?.round();
+    // False for not-a-number too.
+    (min..=max).contains(&number).then_some(number)
+}
+
 /// `on` → `true`, `off` → `false`, anything else → `None`.
 fn on_off(state: &str) -> Option<bool> {
     match state {
@@ -370,8 +385,7 @@ fn on_off(state: &str) -> Option<bool> {
 // ---------------------------------------------------------------------------------------
 
 /// The state as text: for [`GenericEntity`](crate::entity::GenericEntity), a bare
-/// [`EntityId`], and the domains without a richer view (`input_text`, `weather`, `button`,
-/// `scene`, …).
+/// [`EntityId`], and the domains without a richer view (`input_text`, `weather`, …).
 #[derive(Debug, Clone)]
 pub struct TextState {
     raw: Arc<RawState>,
@@ -386,6 +400,89 @@ impl TextState {
 }
 
 typed_state!(TextState, raw => Some(Self { raw: Arc::clone(raw) }));
+
+// ---------------------------------------------------------------------------------------
+// Button, scene, event: the state is the time something last happened
+// ---------------------------------------------------------------------------------------
+
+/// The state of a `button` or an `input_button`: when it was last pressed.
+///
+/// A button that has never been pressed has the state `unknown`, and so reads as
+/// [`Reading::Unknown`] like every entity without a value. With `reading` from the cache,
+/// `reading.value().and_then(|button| button.last_pressed())` is the time of the last
+/// press if there was one.
+#[derive(Debug, Clone)]
+pub struct ButtonState {
+    at: Option<Timestamp>,
+    raw: Arc<RawState>,
+}
+
+impl ButtonState {
+    /// When the button was last pressed. `None` if the state is not a point in time.
+    #[must_use]
+    pub fn last_pressed(&self) -> Option<Timestamp> {
+        self.at
+    }
+}
+
+typed_state!(ButtonState, raw => Some(Self { at: raw.state.parse().ok(), raw: Arc::clone(raw) }));
+
+/// The state of a scene: when it was last activated.
+///
+/// A scene that has never been activated has the state `unknown`, and so reads as
+/// [`Reading::Unknown`].
+#[derive(Debug, Clone)]
+pub struct SceneState {
+    at: Option<Timestamp>,
+    raw: Arc<RawState>,
+}
+
+impl SceneState {
+    /// When the scene was last activated. `None` if the state is not a point in time.
+    #[must_use]
+    pub fn last_activated(&self) -> Option<Timestamp> {
+        self.at
+    }
+}
+
+typed_state!(SceneState, raw => Some(Self { at: raw.state.parse().ok(), raw: Arc::clone(raw) }));
+
+/// The state of an `event` entity (a button on a remote, a doorbell): when it last fired,
+/// and with which type.
+///
+/// An event entity that has never fired has the state `unknown`, and so reads as
+/// [`Reading::Unknown`].
+///
+/// The state only says when the *last* event was. To act on every event, follow the entity
+/// and look at each change: two presses of the same kind differ in the time.
+#[derive(Debug, Clone)]
+pub struct EventState {
+    at: Option<Timestamp>,
+    raw: Arc<RawState>,
+}
+
+impl EventState {
+    /// When the entity last fired. `None` if the state is not a point in time.
+    #[must_use]
+    pub fn last_event(&self) -> Option<Timestamp> {
+        self.at
+    }
+
+    /// The type of the last event, such as `initial_press` (the `event_type` attribute).
+    #[must_use]
+    pub fn event_type(&self) -> Option<&str> {
+        self.raw.attr_str("event_type")
+    }
+
+    /// The event types the entity can fire. Empty if the attribute is absent or not a list
+    /// of strings.
+    #[must_use]
+    pub fn event_types(&self) -> Vec<&str> {
+        self.raw.attr_strs("event_types")
+    }
+}
+
+typed_state!(EventState, raw => Some(Self { at: raw.state.parse().ok(), raw: Arc::clone(raw) }));
 
 // ---------------------------------------------------------------------------------------
 // On/off
@@ -448,9 +545,8 @@ impl FanState {
     /// The speed in percent, 0–100.
     #[must_use]
     pub fn percentage(&self) -> Option<u8> {
-        self.raw
-            .attr("percentage")
-            .filter(|percent| *percent <= 100)
+        let percent = self.raw.attr_whole("percentage", 0.0, 100.0)?;
+        Some(percent as u8)
     }
 
     /// The preset mode, if one is active.
@@ -508,11 +604,8 @@ impl LightState {
     /// The brightness, 0–255.
     #[must_use]
     pub fn brightness(&self) -> Option<u8> {
-        let brightness = self.raw.attr_f64("brightness")?.round();
-        // The range check makes the conversion exact.
-        (0.0..=255.0)
-            .contains(&brightness)
-            .then_some(brightness as u8)
+        let brightness = self.raw.attr_whole("brightness", 0.0, 255.0)?;
+        Some(brightness as u8)
     }
 
     /// The brightness in percent, rounded to a whole number. A brightness above zero is
@@ -527,7 +620,10 @@ impl LightState {
     /// The colour temperature in kelvin.
     #[must_use]
     pub fn color_temp_kelvin(&self) -> Option<u32> {
-        self.raw.attr("color_temp_kelvin")
+        let kelvin = self
+            .raw
+            .attr_whole("color_temp_kelvin", 0.0, f64::from(u32::MAX))?;
+        Some(kelvin as u32)
     }
 
     /// The colour mode the light is in.
@@ -547,7 +643,12 @@ impl LightState {
     /// The colour as red, green and blue, each 0–255.
     #[must_use]
     pub fn rgb(&self) -> Option<(u8, u8, u8)> {
-        self.raw.attr("rgb_color")
+        let channels = self.raw.attributes.get("rgb_color")?.as_array()?;
+        let [red, green, blue] = channels.as_slice() else {
+            return None;
+        };
+        let channel = |value| Some(whole(value, 0.0, 255.0)? as u8);
+        Some((channel(red)?, channel(green)?, channel(blue)?))
     }
 
     /// The colour as hue (0–360 degrees) and saturation (0–100 %).
@@ -570,6 +671,11 @@ impl LightState {
 
     /// The members of a light group, from its `entity_id` attribute. `None` for a light
     /// that is not a group, and if any element of the list is not an entity id.
+    ///
+    /// Home Assistant drops the attribute while the group itself is unavailable (the group
+    /// then has no value to ask at all), and brings it back with the group. Code that needs
+    /// the members whatever the group's state should take them while the group is available
+    /// and keep them.
     #[must_use]
     pub fn members(&self) -> Option<Vec<EntityId>> {
         let members = self.raw.attributes.get("entity_id")?.as_array()?;
@@ -998,9 +1104,8 @@ impl CoverState {
     /// How far open it is, 0 (closed) to 100 (open): the `current_position` attribute.
     #[must_use]
     pub fn position(&self) -> Option<u8> {
-        self.raw
-            .attr("current_position")
-            .filter(|position| *position <= 100)
+        let position = self.raw.attr_whole("current_position", 0.0, 100.0)?;
+        Some(position as u8)
     }
 }
 

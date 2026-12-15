@@ -1,10 +1,12 @@
-//! A [`StateCache`] kept up to date from one connection: [`LiveStates`].
+//! A [`StateCache`] kept up to date from one connection: [`LiveStates`], and the two ways to
+//! follow it, [`Watch`] and [`Changes`].
 
+use std::collections::BTreeSet;
 use std::pin::Pin;
 use std::sync::{Arc, PoisonError, RwLock, RwLockReadGuard, RwLockWriteGuard};
 use std::task::{Context, Poll};
 
-use futures_util::Stream;
+use futures_core::Stream;
 use ha_client::{Client, CloseReason, Subscription};
 use serde_json::Value;
 use tokio::sync::{mpsc, watch};
@@ -25,6 +27,35 @@ pub enum FeedEnd {
     /// the state before that event, because after it the two may no longer agree.
     #[error("the state feed stopped at an event that could not be applied: {0}")]
     Malformed(#[source] CacheError),
+    /// The background task stopped without the feed ending: the Tokio runtime it ran on
+    /// shut down, or the task panicked.
+    #[error("the task that feeds the states stopped")]
+    Stopped,
+}
+
+/// One reader of the changes: a [`Watch`] or a [`Changes`] stream.
+#[derive(Debug)]
+struct Listener {
+    /// The entities it wants to hear about. `None`: all of them.
+    only: Option<BTreeSet<EntityId>>,
+    sender: mpsc::UnboundedSender<Change>,
+}
+
+impl Listener {
+    /// Hands over the changes it wants. False when its reader is gone.
+    fn send(&self, changes: &[Change]) -> bool {
+        let wanted = changes.iter().filter(|change| match &self.only {
+            Some(only) => only.contains(&change.entity),
+            None => true,
+        });
+        for change in wanted {
+            if self.sender.send(change.clone()).is_err() {
+                return false;
+            }
+        }
+        // A reader that left is forgotten even if nothing it wanted ever changes again.
+        !self.sender.is_closed()
+    }
 }
 
 /// The cache and its listeners, under one lock: a listener that is added sees exactly the
@@ -32,7 +63,9 @@ pub enum FeedEnd {
 #[derive(Debug)]
 struct Shared {
     cache: StateCache,
-    listeners: Vec<mpsc::UnboundedSender<Change>>,
+    listeners: Vec<Listener>,
+    /// The entities with a skipped change, each once, in the order they first came up.
+    skipped: Vec<EntityId>,
 }
 
 /// The states of every entity, live from one connection.
@@ -41,15 +74,25 @@ struct Shared {
 /// snapshot, and then keeps a [`StateCache`] up to date in a background task. A
 /// `LiveStates` is a handle: cloning it is cheap and every clone reads the same cache.
 ///
+/// # Reading now, and following along
+///
+/// [`get`](Self::get) and [`read`](Self::read) answer from the cache as it is at that
+/// instant. That is the wrong thing to consult while working through changes one by one:
+/// the cache may be several changes ahead of the one in hand (a switch that went on and
+/// off again in one frame is off in the cache when the "on" change is read). To follow
+/// entities, use a [`Watch`]: it carries its own view, which moves exactly one change at a
+/// time.
+///
 /// # When the feed ends
 ///
-/// The feed ends when the connection ends (this type never reconnects) or when an event
-/// cannot be applied. From then on the cache is frozen: reads still answer, with the last
-/// state that was known, and [`is_stale`](Self::is_stale) says so. [`ended`](Self::ended)
-/// waits for that moment, and every [`changes`](Self::changes) stream ends.
+/// The feed ends when the connection ends (this type never reconnects), when an event
+/// cannot be applied, or when the background task is stopped. From then on the cache is
+/// frozen: reads still answer, with the last state that was known, and
+/// [`is_stale`](Self::is_stale) says so. [`ended`](Self::ended) waits for that moment, and
+/// every [`Watch`] and [`Changes`] stream ends.
 ///
-/// The background task also stops, and unsubscribes, when the last `LiveStates` and the
-/// last [`Changes`] stream are dropped.
+/// The background task also stops, and unsubscribes, when the last `LiveStates`, `Watch`
+/// and `Changes` are dropped.
 #[derive(Debug, Clone)]
 pub struct LiveStates {
     shared: Arc<RwLock<Shared>>,
@@ -77,15 +120,21 @@ impl LiveStates {
         let Some(snapshot) = events.next().await else {
             return Err(Error::Closed(client.closed().await));
         };
-        let mut cache = StateCache::new();
-        cache.apply(&snapshot).map_err(Error::Snapshot)?;
-
-        let shared = Arc::new(RwLock::new(Shared {
-            cache,
+        let mut shared = Shared {
+            cache: StateCache::new(),
             listeners: Vec::new(),
-        }));
+            skipped: Vec::new(),
+        };
+        shared.apply(&snapshot).map_err(Error::Snapshot)?;
+
+        let shared = Arc::new(RwLock::new(shared));
         let (end_tx, end) = watch::channel(None);
-        tokio::spawn(feed(events, client.clone(), Arc::clone(&shared), end_tx));
+        let guard = EndGuard {
+            shared: Arc::clone(&shared),
+            end: end_tx,
+            reason: None,
+        };
+        tokio::spawn(feed(events, client.clone(), guard));
         Ok(Self { shared, end })
     }
 
@@ -99,18 +148,41 @@ impl LiveStates {
         f(&read(&self.shared).cache)
     }
 
-    /// Reads one entity through its typed view. See [`StateCache::get`].
+    /// Reads one entity through its typed view, as it is right now. See
+    /// [`StateCache::get`].
     pub fn get<E: Entity>(&self, entity: E) -> Reading<E::State> {
         self.read(|cache| cache.get(entity))
     }
 
-    /// The state of one entity as Home Assistant reported it. See [`StateCache::get_raw`].
+    /// The state of one entity as Home Assistant reported it, as it is right now. See
+    /// [`StateCache::get_raw`].
     #[must_use]
     pub fn get_raw(&self, entity: EntityId) -> Option<Arc<RawState>> {
         self.read(|cache| cache.get_raw(entity).cloned())
     }
 
-    /// Every change to the cache from now on, in the order it was applied.
+    /// Follows some entities: their states as they are now, and every change to them from
+    /// now on. See [`Watch`].
+    ///
+    /// The view is taken and the watch is registered in one step, so there is no gap and
+    /// no overlap: every change that the view does not have yet arrives through
+    /// [`Watch::next`], and no other.
+    ///
+    /// Only changes to `entities` are queued for this watch, so one that follows two
+    /// lights costs nothing while the rest of the house is busy. An entity that the cache
+    /// does not have (yet) can be watched: it is missing from the view until it is added.
+    #[must_use]
+    pub fn watch(&self, entities: impl IntoIterator<Item = EntityId>) -> Watch {
+        self.register(Some(entities.into_iter().collect()))
+    }
+
+    /// Follows every entity. Like [`watch`](Self::watch), with a view of everything.
+    #[must_use]
+    pub fn watch_all(&self) -> Watch {
+        self.register(None)
+    }
+
+    /// Every change to the cache from now on, in the order it was applied, without a view.
     ///
     /// Each call returns an independent stream, and each stream sees every change that is
     /// applied after the call: none is skipped, whatever the other streams do. The stream
@@ -120,39 +192,41 @@ impl LiveStates {
     /// only touched an attribute, a time or the context; [`Change`] has the predicates to
     /// tell them apart.
     ///
+    /// A `Change` carries the state before and after, and that is all there is to go on
+    /// here. To also ask how *other* entities stood at the moment of a change, use
+    /// [`watch`](Self::watch) and its view; do not read this `LiveStates` for that, which
+    /// may be further along.
+    ///
     /// # Buffering
     ///
-    /// Changes wait in a buffer without limit until the stream is read. This is deliberate:
-    /// a slow reader must not hold up the cache (and through it every other reader), and a
-    /// bounded buffer would have to drop changes instead. A stream that is never read
-    /// grows for as long as it lives, so read it or drop it.
+    /// Changes wait in a buffer without limit until the stream is read (the same holds for
+    /// a [`Watch`]). This is deliberate: a slow reader must not hold up the cache (and
+    /// through it every other reader), and a bounded buffer would have to drop changes
+    /// instead. A stream that is never read grows for as long as it lives, so read it or
+    /// drop it.
     #[must_use]
     pub fn changes(&self) -> Changes {
-        self.changes_with(|_| ()).1
+        let (receiver, end) = self.listen(None, |_| ()).1;
+        Changes { receiver, end }
     }
 
-    /// Reads the cache and starts a [`changes`](Self::changes) stream at the same instant:
-    /// the stream holds exactly the changes that `f` did not see yet.
+    /// How many changes were skipped because they were for an entity that the cache does
+    /// not have. See [`StateCache::skipped_changes`] and
+    /// [`skipped_entities`](Self::skipped_entities).
+    #[must_use]
+    pub fn skipped_changes(&self) -> u64 {
+        self.read(StateCache::skipped_changes)
+    }
+
+    /// The entities that had a change skipped because the cache does not have them: each
+    /// entity once, in the order they first came up. Normally empty.
     ///
-    /// This is the building block for waiting on a condition without a gap: evaluate it in
-    /// `f`, then re-evaluate on each change. `f` runs under the lock, as in
-    /// [`read`](Self::read), and must not call back into this `LiveStates`.
-    pub fn changes_with<T>(&self, f: impl FnOnce(&StateCache) -> T) -> (T, Changes) {
-        let (sender, receiver) = mpsc::unbounded_channel();
-        let mut shared = write(&self.shared);
-        let result = f(&shared.cache);
-        // Checked under the lock: the feed sets the end before it drops the listeners (also
-        // under the lock), so a listener is never added after that. Without one, the stream
-        // has no sender and ends at once.
-        if self.end.borrow().is_none() {
-            shared.listeners.push(sender);
-        }
-        drop(shared);
-        let changes = Changes {
-            receiver,
-            _keep_feeding: self.end.clone(),
-        };
-        (result, changes)
+    /// Home Assistant leaves a state that it cannot write as JSON out of the snapshot and
+    /// still sends its changes. Such an entity reads as [`Reading::Missing`] for as long as
+    /// the connection lasts, and this list is how to find out which ones they are.
+    #[must_use]
+    pub fn skipped_entities(&self) -> Vec<EntityId> {
+        read(&self.shared).skipped.clone()
     }
 
     /// Whether the feed has ended, so that reads return the last known state and not the
@@ -175,14 +249,46 @@ impl LiveStates {
             Ok(reason) => reason.clone(),
             Err(_) => None,
         };
-        // Without a reason the task was torn down from outside (the runtime shut down).
-        reason.unwrap_or_else(|| {
-            FeedEnd::Closed(CloseReason::Io(
-                "the state feed task was stopped".to_owned(),
-            ))
-        })
+        // The feed task records a reason before it lets go of the channel.
+        reason.unwrap_or(FeedEnd::Stopped)
+    }
+
+    fn register(&self, only: Option<BTreeSet<EntityId>>) -> Watch {
+        let seed = only.clone();
+        let (view, (receiver, end)) = self.listen(only, |cache| match &seed {
+            Some(entities) => cache.subset(entities),
+            None => cache.snapshot(),
+        });
+        Watch {
+            view,
+            receiver,
+            end,
+        }
+    }
+
+    /// Adds a listener and, in the same step, lets `seed` look at the cache: the listener
+    /// gets exactly the changes that `seed` did not see.
+    fn listen<T>(
+        &self,
+        only: Option<BTreeSet<EntityId>>,
+        seed: impl FnOnce(&StateCache) -> T,
+    ) -> (T, (mpsc::UnboundedReceiver<Change>, EndWatch)) {
+        let (sender, receiver) = mpsc::unbounded_channel();
+        let mut shared = write(&self.shared);
+        let seeded = seed(&shared.cache);
+        // Checked under the lock: the feed sets the end before it drops the listeners (also
+        // under the lock), so a listener is never added after that. Without one, the reader
+        // has no sender and ends at once.
+        if self.end.borrow().is_none() {
+            shared.listeners.push(Listener { only, sender });
+        }
+        drop(shared);
+        (seeded, (receiver, self.end.clone()))
     }
 }
+
+/// The receiving end of the feed's end. Holding one also keeps the feed task going.
+type EndWatch = watch::Receiver<Option<FeedEnd>>;
 
 /// A panic in a reader's closure must not take the cache away from everyone else: the
 /// cache is only written by [`Shared::apply`], which leaves it whole.
@@ -197,44 +303,157 @@ fn write(shared: &RwLock<Shared>) -> RwLockWriteGuard<'_, Shared> {
 impl Shared {
     /// Applies one event and hands its changes to every listener. Never waits.
     fn apply(&mut self, event: &Value) -> Result<(), CacheError> {
-        let changes = self.cache.apply(event)?;
-        self.listeners.retain(|listener| {
-            changes
-                .iter()
-                .all(|change| listener.send(change.clone()).is_ok())
-        });
+        let applied = self.cache.apply(event)?;
+        for entity in applied.skipped {
+            if !self.skipped.contains(&entity) {
+                self.skipped.push(entity);
+            }
+        }
+        self.listeners
+            .retain(|listener| listener.send(&applied.changes));
         Ok(())
     }
 }
 
-/// The background task: applies every event until the feed ends or nobody listens.
-async fn feed(
-    mut events: Subscription,
-    client: Client,
+/// Records why the feed ended and ends every reader, when the feed task is done with it:
+/// at its end, and also if the task is dropped half-way (the runtime shut down) or
+/// unwinds from a panic. Without it, such an end would leave `is_stale` false and every
+/// reader waiting for good.
+struct EndGuard {
     shared: Arc<RwLock<Shared>>,
     end: watch::Sender<Option<FeedEnd>>,
-) {
-    let reason = loop {
+    /// Why the feed ended, once the task knows. `None` until then.
+    reason: Option<FeedEnd>,
+}
+
+impl Drop for EndGuard {
+    fn drop(&mut self) {
+        let reason = self.reason.take().unwrap_or(FeedEnd::Stopped);
+        let mut shared = write(&self.shared);
+        self.end.send_replace(Some(reason));
+        // Dropping the senders ends every reader, after the changes it still holds.
+        shared.listeners.clear();
+    }
+}
+
+/// The background task: applies every event until the feed ends or nobody listens.
+async fn feed(mut events: Subscription, client: Client, mut guard: EndGuard) {
+    loop {
         let event = tokio::select! {
             event = events.next() => event,
-            // Every `LiveStates` and every `Changes` is gone: nobody can read the cache.
-            () = end.closed() => return,
+            // Every `LiveStates`, `Watch` and `Changes` is gone: nobody can read the cache.
+            () = guard.end.closed() => break,
         };
         let Some(event) = event else {
-            break FeedEnd::Closed(client.closed().await);
+            guard.reason = Some(FeedEnd::Closed(client.closed().await));
+            break;
         };
         // The lock is taken and released inside this statement: nothing waits under it.
-        let applied = write(&shared).apply(&event);
+        let applied = write(&guard.shared).apply(&event);
         if let Err(error) = applied {
-            break FeedEnd::Malformed(error);
+            guard.reason = Some(FeedEnd::Malformed(error));
+            break;
         }
-    };
+    }
     // Stop listening to Home Assistant before telling anyone: nothing more is applied.
     drop(events);
-    let mut shared = write(&shared);
-    end.send_replace(Some(reason));
-    // Dropping the senders ends every `Changes` stream, after the changes it still holds.
-    shared.listeners.clear();
+    drop(guard);
+}
+
+/// Some entities followed one change at a time, with a view that is always consistent
+/// with the change in hand. From [`LiveStates::watch`] and [`LiveStates::watch_all`].
+///
+/// A `Watch` owns a private [view](Self::view) of its entities. [`next`](Self::next) takes
+/// the next change, applies it to the view, and returns it. So after `next` has returned a
+/// change, the view is the world exactly as it was right after that change: never further
+/// along, however far the live cache has moved in the meantime. Two changes that arrive
+/// together (on, then off, in one frame) are two steps, and the view shows each.
+///
+/// This is what waiting for a condition is built on: evaluate the condition on the view,
+/// and again after each `next`.
+///
+/// ```no_run
+/// use ha_runtime::LiveStates;
+/// use ha_runtime::entity::{BinarySensor, Light};
+///
+/// const PORCH: Light = Light::new("light.porch");
+/// const PORCH_MOTION: BinarySensor = BinarySensor::new("binary_sensor.porch_motion");
+///
+/// /// Waits until there is motion on the porch while its light is off.
+/// /// False if the feed ended first.
+/// async fn dark_motion(states: &LiveStates) -> bool {
+///     let mut watch = states.watch([PORCH.id(), PORCH_MOTION.id()]);
+///     loop {
+///         let view = watch.view();
+///         if view.get(PORCH_MOTION).is_and(|motion| motion.is_on())
+///             && view.get(PORCH).is_and(|porch| porch.is_off())
+///         {
+///             return true;
+///         }
+///         if watch.next().await.is_none() {
+///             return false;
+///         }
+///     }
+/// }
+/// ```
+///
+/// Changes wait in a buffer without limit until they are read: see
+/// [`LiveStates::changes`]. Only changes to the watched entities are buffered.
+#[derive(Debug)]
+pub struct Watch {
+    view: StateCache,
+    receiver: mpsc::UnboundedReceiver<Change>,
+    end: EndWatch,
+}
+
+impl Watch {
+    /// Waits for the next change to a watched entity, moves the view to it, and returns
+    /// it. `None` when the feed has ended and every change before that has been handed
+    /// out; the view then stays at the last one.
+    ///
+    /// Cancel-safe: a call that is dropped has taken no change.
+    pub async fn next(&mut self) -> Option<Change> {
+        let change = self.receiver.recv().await?;
+        self.view.apply_change(&change);
+        Some(change)
+    }
+
+    /// The watched entities as they were right after the change that [`next`](Self::next)
+    /// returned last (or, before the first, when the watch was made).
+    ///
+    /// It is a [`StateCache`] that holds only the watched entities, and so a
+    /// [`StateView`](crate::StateView). An entity that is not watched is missing from it.
+    #[must_use]
+    pub fn view(&self) -> &StateCache {
+        &self.view
+    }
+
+    /// Reads one watched entity from the [view](Self::view).
+    pub fn get<E: Entity>(&self, entity: E) -> Reading<E::State> {
+        self.view.get(entity)
+    }
+
+    /// Why the feed ended, or `None` while it is live. Does not wait.
+    ///
+    /// The feed can have ended while changes from before the end are still waiting here:
+    /// [`next`](Self::next) hands those out first.
+    #[must_use]
+    pub fn end_reason(&self) -> Option<FeedEnd> {
+        self.end.borrow().clone()
+    }
+}
+
+impl Stream for Watch {
+    type Item = Change;
+
+    /// Like [`Watch::next`]: the view has moved to the change when it is yielded.
+    fn poll_next(mut self: Pin<&mut Self>, cx: &mut Context<'_>) -> Poll<Option<Change>> {
+        let change = std::task::ready!(self.receiver.poll_recv(cx));
+        if let Some(change) = &change {
+            self.view.apply_change(change);
+        }
+        Poll::Ready(change)
+    }
 }
 
 /// The changes to a [`LiveStates`] since [`LiveStates::changes`] was called, as a
@@ -244,8 +463,7 @@ async fn feed(
 #[derive(Debug)]
 pub struct Changes {
     receiver: mpsc::UnboundedReceiver<Change>,
-    /// Keeps the background task feeding while only streams are left.
-    _keep_feeding: watch::Receiver<Option<FeedEnd>>,
+    end: EndWatch,
 }
 
 impl Changes {
@@ -254,6 +472,15 @@ impl Changes {
     /// The same as `StreamExt::next`, without the import. Cancel-safe.
     pub async fn next(&mut self) -> Option<Change> {
         self.receiver.recv().await
+    }
+
+    /// Why the feed ended, or `None` while it is live. Does not wait.
+    ///
+    /// The feed can have ended while changes from before the end are still waiting here:
+    /// [`next`](Self::next) hands those out first.
+    #[must_use]
+    pub fn end_reason(&self) -> Option<FeedEnd> {
+        self.end.borrow().clone()
     }
 }
 

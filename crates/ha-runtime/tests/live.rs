@@ -8,8 +8,8 @@ use futures_util::StreamExt;
 use ha_client::{CallError, Client, CloseReason};
 use ha_runtime::cache::{CacheError, Change, EntryProblem};
 use ha_runtime::entity::{EntityId, Light, Sensor};
-use ha_runtime::live::{Changes, FeedEnd};
-use ha_runtime::{Error, LiveStates};
+use ha_runtime::live::{Changes, FeedEnd, Watch};
+use ha_runtime::{Error, LiveStates, StateView};
 use serde_json::{Value, json};
 
 use support::{FakeHa, event, refusal, success};
@@ -275,12 +275,9 @@ async fn every_subscriber_sees_every_change_since_it_subscribed() {
         // Both have the first two; reading one does not take from the other.
         assert_eq!(temperatures(&mut first, 2).await, [18.0, 18.5]);
 
-        // A subscriber that comes later starts from here, and reads the state as it is.
-        let (seen, mut third) = states.changes_with(|cache| {
-            let attic = cache.get(ATTIC_TEMPERATURE);
-            attic.into_value().map(|attic| attic.into_value())
-        });
-        assert_eq!(seen, Some(18.5));
+        // A subscriber that comes later starts from here.
+        let mut third = states.changes();
+        assert_eq!(third.end_reason(), None);
 
         ha.send(event(id, attic_reads(19.0, 3))).await;
         ha.send(event(id, attic_reads(19.5, 4))).await;
@@ -576,7 +573,7 @@ async fn a_panic_in_a_reader_leaves_the_cache_usable() {
 
         let reader = states.clone();
         let panicked = tokio::task::spawn_blocking(move || {
-            reader.changes_with(|_| panic!("a reader's own bug"));
+            reader.read(|_| panic!("a reader's own bug"));
         })
         .await;
         assert!(panicked.is_err());
@@ -586,4 +583,436 @@ async fn a_panic_in_a_reader_leaves_the_cache_usable() {
         assert!(states.get(PORCH).is_and(|porch| porch.is_on()));
     })
     .await;
+}
+
+// -----------------------------------------------------------------------------------------
+// A change for an entity that was not in the snapshot
+// -----------------------------------------------------------------------------------------
+
+#[tokio::test]
+async fn a_change_for_an_entity_that_is_not_in_the_cache_does_not_end_the_feed() {
+    within(async {
+        let (states, mut ha, client, id) = start().await;
+        let mut changes = states.changes();
+        assert_eq!(states.skipped_changes(), 0);
+        assert!(states.skipped_entities().is_empty());
+
+        // Home Assistant left `sensor.cellar_humidity` out of the snapshot (its state could
+        // not be written as JSON) and sends its changes all the same, here twice, the
+        // second time next to a change that can be applied.
+        let orphan = |n: u32| {
+            json!({"+": {"s": n.to_string(), "lc": 1797500100.0 + f64::from(n), "c": "01JFEEEEEEEEEEEEEEEEEEEEEE"}})
+        };
+        ha.send(event(id, json!({"c": {"sensor.cellar_humidity": orphan(1)}})))
+            .await;
+        ha.send(event(
+            id,
+            json!({"c": {
+                "sensor.cellar_humidity": orphan(2),
+                "light.porch": {"+": {"s": "on", "lc": 1797500102.0, "c": "01JFCCCCCCCCCCCCCCCCCCCCCC"}},
+            }}),
+        ))
+        .await;
+        ha.send(event(id, json!({"c": {"valve.garden_sprinkler": orphan(3)}})))
+            .await;
+        ha.send(event(id, attic_reads(19.0, 4))).await;
+
+        // Only the changes that could be applied come out, and the feed goes on.
+        let change = next(&mut changes).await;
+        assert_eq!(change.entity, PORCH.id());
+        assert_eq!(temperatures(&mut changes, 1).await, [19.0]);
+        assert!(states.get(PORCH).is_and(|porch| porch.is_on()));
+        assert!(!states.is_stale());
+        assert_eq!(states.end_reason(), None);
+        assert_eq!(client.close_reason(), None);
+
+        // Counted per change, and each entity named once, in the order they came up.
+        assert_eq!(states.skipped_changes(), 3);
+        assert_eq!(
+            states.skipped_entities(),
+            [
+                EntityId::new("sensor.cellar_humidity"),
+                EntityId::new("valve.garden_sprinkler")
+            ]
+        );
+        assert!(
+            states
+                .get(Sensor::<f64>::new("sensor.cellar_humidity"))
+                .is_missing()
+        );
+        assert_eq!(states.read(|cache| cache.len()), 2);
+    })
+    .await;
+}
+
+// -----------------------------------------------------------------------------------------
+// Watch
+// -----------------------------------------------------------------------------------------
+
+/// A condition over a view: the porch light is on while the attic is below 20 degrees.
+fn porch_on_and_attic_cold(states: &impl StateView) -> bool {
+    states.get(PORCH).is_and(|porch| porch.is_on())
+        && states
+            .get(ATTIC_TEMPERATURE)
+            .is_and(|attic| *attic.value() < 20.0)
+}
+
+/// The next change of a watch that must have one.
+async fn step(watch: &mut Watch) -> Change {
+    watch.next().await.expect("the feed is live")
+}
+
+#[tokio::test]
+async fn a_watch_starts_with_the_states_as_they_are() {
+    within(async {
+        let (states, mut ha, _client, id) = start().await;
+        let mut seen = states.changes();
+        ha.send(event(id, porch_turns("on", 1))).await;
+        next(&mut seen).await;
+
+        let watch = states.watch([PORCH.id(), ATTIC_TEMPERATURE.id()]);
+        assert!(watch.get(PORCH).is_and(|porch| porch.is_on()));
+        assert!(
+            watch
+                .view()
+                .get(ATTIC_TEMPERATURE)
+                .is_and(|attic| *attic.value() == 17.5)
+        );
+        assert_eq!(watch.view().len(), 2);
+        assert!(porch_on_and_attic_cold(watch.view()));
+        assert_eq!(watch.end_reason(), None);
+
+        let everything = states.watch_all();
+        assert_eq!(everything.view().len(), 2);
+        assert_eq!(
+            everything.view().get_raw(PORCH.id()),
+            states.get_raw(PORCH.id()).as_ref()
+        );
+        // A watch on nothing sees nothing.
+        let nothing = states.watch([]);
+        assert!(nothing.view().is_empty());
+    })
+    .await;
+}
+
+#[tokio::test]
+async fn a_watch_hears_only_about_its_entities() {
+    within(async {
+        let (states, mut ha, _client, id) = start().await;
+        let mut porch = states.watch([PORCH.id()]);
+        let mut all = states.watch_all();
+        // The attic is not watched: not in the view, however it reads in the cache.
+        assert!(porch.get(ATTIC_TEMPERATURE).is_missing());
+        assert_eq!(porch.view().len(), 1);
+
+        for n in 1..=3 {
+            ha.send(event(id, attic_reads(18.0 + f64::from(n), n)))
+                .await;
+        }
+        ha.send(event(id, porch_turns("on", 4))).await;
+        ha.send(event(id, attic_reads(25.0, 5))).await;
+
+        // `all` gets the five changes; `porch` only its own, first thing.
+        for _ in 0..5 {
+            step(&mut all).await;
+        }
+        let change = step(&mut porch).await;
+        assert_eq!(change.entity, PORCH.id());
+        assert!(change.state_changed());
+        assert!(porch.get(PORCH).is_and(|porch| porch.is_on()));
+        assert!(porch.get(ATTIC_TEMPERATURE).is_missing());
+        assert_eq!(porch.view().len(), 1);
+        assert!(
+            all.get(ATTIC_TEMPERATURE)
+                .is_and(|attic| *attic.value() == 25.0)
+        );
+
+        // Nothing else is waiting for `porch`: the next thing it gets is the next porch
+        // change, not one of the attic's.
+        ha.send(event(id, attic_reads(26.0, 6))).await;
+        ha.send(event(id, porch_turns("off", 7))).await;
+        let change = step(&mut porch).await;
+        assert_eq!(change.entity, PORCH.id());
+        assert_eq!(change.new.expect("a new state").state, "off");
+    })
+    .await;
+}
+
+#[tokio::test]
+async fn a_watch_follows_an_entity_that_comes_and_goes() {
+    within(async {
+        let (states, mut ha, _client, id) = start().await;
+        let mut watch = states.watch([GARAGE.id()]);
+        assert!(watch.get(GARAGE).is_missing());
+        assert!(watch.view().is_empty());
+
+        ha.send(event(
+            id,
+            json!({"a": {"light.garage": {"s": "on", "a": {"brightness": 40}, "c": "01JFEEEEEEEEEEEEEEEEEEEEEE", "lc": 1797500200.0}}}),
+        ))
+        .await;
+        let change = step(&mut watch).await;
+        assert!(change.is_addition());
+        assert!(watch.get(GARAGE).is_and(|garage| garage.brightness() == Some(40)));
+
+        ha.send(event(id, json!({"r": ["light.garage"]}))).await;
+        let change = step(&mut watch).await;
+        assert!(change.is_removal());
+        assert!(watch.get(GARAGE).is_missing());
+        assert!(watch.view().is_empty());
+    })
+    .await;
+}
+
+#[tokio::test]
+async fn a_pulse_in_one_frame_is_two_steps_with_a_consistent_view_at_each() {
+    within(async {
+        let (states, mut ha, _client, id) = start().await;
+        let mut watch = states.watch([PORCH.id(), ATTIC_TEMPERATURE.id()]);
+        let mut seen = states.changes();
+        assert!(!porch_on_and_attic_cold(watch.view()));
+
+        // On, the attic warms up, and off again: all in one frame.
+        ha.send(json!([
+            event(id, porch_turns("on", 1)),
+            event(id, attic_reads(21.0, 2)),
+            event(id, porch_turns("off", 3)),
+        ]))
+        .await;
+        // The live cache is at the end of the frame before the watch has read a thing.
+        for _ in 0..3 {
+            next(&mut seen).await;
+        }
+        assert!(states.get(PORCH).is_and(|porch| porch.is_off()));
+        assert!(
+            states
+                .get(ATTIC_TEMPERATURE)
+                .is_and(|attic| *attic.value() == 21.0)
+        );
+        // The watch has not moved.
+        assert!(watch.get(PORCH).is_and(|porch| porch.is_off()));
+        assert!(
+            watch
+                .get(ATTIC_TEMPERATURE)
+                .is_and(|attic| *attic.value() == 17.5)
+        );
+
+        // Step one: the light is on, and the attic is as it was at that moment. The
+        // condition holds here, and only here; the live cache never showed it.
+        let change = step(&mut watch).await;
+        assert!(
+            change
+                .transition(PORCH)
+                .is_some_and(|(_, now)| now.is_and(|porch| porch.is_on()))
+        );
+        assert!(watch.get(PORCH).is_and(|porch| porch.is_on()));
+        assert!(
+            watch
+                .get(ATTIC_TEMPERATURE)
+                .is_and(|attic| *attic.value() == 17.5)
+        );
+        assert!(porch_on_and_attic_cold(watch.view()));
+        assert!(!states.read(porch_on_and_attic_cold));
+        assert_eq!(watch.view().get_raw(PORCH.id()), change.new.as_ref());
+
+        // Step two: the attic.
+        let change = step(&mut watch).await;
+        assert_eq!(change.entity, ATTIC_TEMPERATURE.id());
+        assert!(watch.get(PORCH).is_and(|porch| porch.is_on()));
+        assert!(
+            watch
+                .get(ATTIC_TEMPERATURE)
+                .is_and(|attic| *attic.value() == 21.0)
+        );
+        assert!(!porch_on_and_attic_cold(watch.view()));
+
+        // Step three: off again, and now the view is where the live cache is.
+        let change = step(&mut watch).await;
+        assert!(change.transition(PORCH).is_some_and(|(before, now)| {
+            before.is_and(|porch| porch.is_on()) && now.is_and(|porch| porch.is_off())
+        }));
+        assert!(watch.get(PORCH).is_and(|porch| porch.is_off()));
+        assert_eq!(
+            watch.view().get_raw(PORCH.id()),
+            states.get_raw(PORCH.id()).as_ref()
+        );
+    })
+    .await;
+}
+
+#[tokio::test]
+async fn a_watch_is_a_stream_that_moves_its_view() {
+    within(async {
+        let (states, mut ha, _client, id) = start().await;
+        let mut watch = states.watch([ATTIC_TEMPERATURE.id()]);
+        ha.send(event(id, attic_reads(18.0, 1))).await;
+        ha.send(event(id, attic_reads(19.0, 2))).await;
+
+        let change = StreamExt::next(&mut watch).await.expect("a change");
+        assert_eq!(change.new.expect("a new state").state, "18");
+        assert!(
+            watch
+                .get(ATTIC_TEMPERATURE)
+                .is_and(|attic| *attic.value() == 18.0)
+        );
+        let change = StreamExt::next(&mut watch).await.expect("a change");
+        assert_eq!(change.new.expect("a new state").state, "19");
+        assert!(
+            watch
+                .get(ATTIC_TEMPERATURE)
+                .is_and(|attic| *attic.value() == 19.0)
+        );
+    })
+    .await;
+}
+
+#[tokio::test]
+async fn a_watch_ends_with_the_feed_and_keeps_its_last_view() {
+    within(async {
+        let (states, mut ha, _client, id) = start().await;
+        let mut watch = states.watch([PORCH.id()]);
+        ha.send(event(id, porch_turns("on", 1))).await;
+        ha.close().await;
+        assert_eq!(
+            states.ended().await,
+            FeedEnd::Closed(CloseReason::PeerClosed)
+        );
+
+        // The end is known, and the change from before it is still handed out first.
+        assert_eq!(
+            watch.end_reason(),
+            Some(FeedEnd::Closed(CloseReason::PeerClosed))
+        );
+        assert!(watch.get(PORCH).is_and(|porch| porch.is_off()));
+        assert!(step(&mut watch).await.state_changed());
+        assert!(watch.get(PORCH).is_and(|porch| porch.is_on()));
+        assert_eq!(watch.next().await, None);
+        assert_eq!(watch.next().await, None);
+        assert!(watch.get(PORCH).is_and(|porch| porch.is_on()));
+
+        // A watch made after the end has the last known states and ends at once.
+        let mut late = states.watch_all();
+        assert!(late.get(PORCH).is_and(|porch| porch.is_on()));
+        assert_eq!(late.view().len(), 2);
+        assert_eq!(late.next().await, None);
+        assert_eq!(
+            late.end_reason(),
+            Some(FeedEnd::Closed(CloseReason::PeerClosed))
+        );
+    })
+    .await;
+}
+
+#[tokio::test]
+async fn a_watch_alone_keeps_the_feed_going() {
+    within(async {
+        let (states, mut ha, client, id) = start().await;
+        let mut watch = states.watch([PORCH.id()]);
+        drop(states);
+
+        ha.send(event(id, porch_turns("on", 1))).await;
+        assert!(step(&mut watch).await.state_changed());
+
+        drop(watch);
+        let unsubscribe = ha.receive().await;
+        assert_eq!(unsubscribe["type"], "unsubscribe_events");
+        assert_eq!(unsubscribe["subscription"], id);
+        assert_eq!(client.close_reason(), None);
+    })
+    .await;
+}
+
+/// Watches made while events pour in, on several threads: each must start exactly where
+/// its view is. The first change a watch hands out starts from the state in its view (no
+/// change was lost in between) and every later one starts from the one before.
+#[tokio::test(flavor = "multi_thread", worker_threads = 4)]
+async fn a_watch_is_seeded_and_registered_without_a_gap() {
+    within(async {
+        let (states, mut ha, _client, id) = start().await;
+        const EVENTS: u32 = 3000;
+        let server = tokio::spawn(async move {
+            for n in 1..=EVENTS {
+                ha.send(event(id, attic_reads(f64::from(n), n))).await;
+                if n % 16 == 0 {
+                    tokio::task::yield_now().await;
+                }
+            }
+            ha
+        });
+
+        let attic = ATTIC_TEMPERATURE.id();
+        let mut all = states.changes();
+        let mut watches = 0;
+        loop {
+            let mut watch = if watches % 2 == 0 {
+                states.watch([attic])
+            } else {
+                states.watch_all()
+            };
+            // How far the feed had come when the watch was made. Stop while the three
+            // changes read below are still certain to come.
+            let seeded = &watch.view().get_raw(attic).expect("the attic").state;
+            if seeded.parse::<f64>().expect("a number") > f64::from(EVENTS - 4) {
+                break;
+            }
+            watches += 1;
+            for _ in 0..3 {
+                let before = watch.view().get_raw(attic).cloned();
+                let change = step(&mut watch).await;
+                assert_eq!(change.entity, attic);
+                assert_eq!(change.old, before, "a watch missed or repeated a change");
+                assert_eq!(watch.view().get_raw(attic), change.new.as_ref());
+            }
+        }
+        assert!(watches > 1, "only one watch was made");
+
+        let _ha = server.await.expect("the server task");
+        // The plain stream saw every change, in order.
+        let seen = temperatures(&mut all, EVENTS as usize).await;
+        let expected: Vec<f64> = (1..=EVENTS).map(f64::from).collect();
+        assert_eq!(seen, expected);
+    })
+    .await;
+}
+
+// -----------------------------------------------------------------------------------------
+// The feed task stops without reaching its end
+// -----------------------------------------------------------------------------------------
+
+#[test]
+fn readers_are_released_when_the_runtime_goes_away() {
+    let runtime = || {
+        tokio::runtime::Builder::new_current_thread()
+            .enable_all()
+            .build()
+            .expect("a runtime")
+    };
+    let first = runtime();
+    let (states, _ha, _client, _id) = first.block_on(within(start()));
+    let mut changes = states.changes();
+    let mut watch = states.watch_all();
+    assert!(!states.is_stale());
+
+    // The feed task goes down with its runtime, in the middle of waiting for an event.
+    drop(first);
+
+    assert!(states.is_stale());
+    assert_eq!(states.end_reason(), Some(FeedEnd::Stopped));
+    assert_eq!(changes.end_reason(), Some(FeedEnd::Stopped));
+    assert_eq!(watch.end_reason(), Some(FeedEnd::Stopped));
+    // Nobody waits for good, on any runtime.
+    runtime().block_on(within(async {
+        assert_eq!(states.ended().await, FeedEnd::Stopped);
+        assert_eq!(changes.next().await, None);
+        assert_eq!(watch.next().await, None);
+        assert_eq!(states.changes().next().await, None);
+        assert_eq!(states.watch([PORCH.id()]).next().await, None);
+    }));
+    // The last known states are still there.
+    assert!(states.get(PORCH).is_and(|porch| porch.is_off()));
+    assert!(watch.get(PORCH).is_and(|porch| porch.is_off()));
+    assert_eq!(
+        FeedEnd::Stopped.to_string(),
+        "the task that feeds the states stopped"
+    );
 }

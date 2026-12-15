@@ -4,10 +4,10 @@ use std::any::type_name;
 use std::collections::{BTreeSet, HashSet};
 
 use ha_runtime::entity::{
-    Automation, BinarySensor, Button, Climate, Cover, DeviceTracker, EntityId, Fan, GenericEntity,
-    InputBoolean, InputButton, InputNumber, InputSelect, InputText, InvalidEntityId, Light, Lock,
-    MediaPlayer, Number, Person, Remote, Scene, Script, Select, Sensor, Sun, Switch, TYPED_DOMAINS,
-    Timer, TypedEntity, Update, Vacuum, Weather, WrongDomain,
+    Automation, BinarySensor, Button, Climate, Cover, DeviceTracker, EntityId, Event, Fan,
+    GenericEntity, InputBoolean, InputButton, InputNumber, InputSelect, InputText, InvalidEntityId,
+    Light, Lock, MediaPlayer, Number, Person, Remote, Scene, Script, Select, Sensor, Sun, Switch,
+    TYPED_DOMAINS, Timer, TypedEntity, Update, Vacuum, Weather, WrongDomain,
 };
 use jiff::Timestamp;
 use serde_json::json;
@@ -206,6 +206,7 @@ fn typed_domains_lists_exactly_the_handle_types() {
         row::<InputText>(),
         row::<Button>(),
         row::<InputButton>(),
+        row::<Event>(),
         row::<Person>(),
         row::<DeviceTracker>(),
         row::<Vacuum>(),
@@ -221,7 +222,7 @@ fn typed_domains_lists_exactly_the_handle_types() {
         row::<Remote>(),
         row::<Update>(),
     ];
-    assert_eq!(expected.len(), 28);
+    assert_eq!(expected.len(), 29);
     assert_eq!(TYPED_DOMAINS.len(), expected.len());
 
     let table: BTreeSet<(&str, &str)> = TYPED_DOMAINS.iter().copied().collect();

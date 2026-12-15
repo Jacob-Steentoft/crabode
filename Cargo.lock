@@ -234,6 +234,7 @@ version = "0.0.0"
 name = "ha-runtime"
 version = "0.0.0"
 dependencies = [
+ "futures-core",
  "futures-util",
  "ha-client",
  "jiff",

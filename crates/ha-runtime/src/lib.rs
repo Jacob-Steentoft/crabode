@@ -6,9 +6,11 @@
 //!   [`entity::Sensor`], …), which are what generated code consists of.
 //! - [`state`]: [`RawState`], the explicit availability of a [`Reading`], and the typed view
 //!   of each domain's state.
-//! - [`cache`]: [`StateCache`], built from `subscribe_entities` events.
-//! - [`live`]: [`LiveStates`], a cache kept up to date from one connection, with a stream of
-//!   its changes.
+//! - [`cache`]: [`StateCache`], built from `subscribe_entities` events, and [`StateView`],
+//!   what a condition reads from.
+//! - [`live`]: [`LiveStates`], a cache kept up to date from one connection, and
+//!   [`live::Watch`], which follows some entities one change at a time with a view that
+//!   is consistent with each change.
 //!
 //! Reading goes through a handle, and the handle decides the type:
 //!
@@ -74,7 +76,7 @@ mod error;
 pub mod live;
 pub mod state;
 
-pub use cache::{Change, StateCache};
+pub use cache::{Change, StateCache, StateView};
 pub use entity::{Entity, EntityId, GenericEntity};
 pub use error::Error;
 pub use live::LiveStates;

@@ -3,9 +3,10 @@
 
 use std::sync::Arc;
 
-use ha_runtime::cache::{CacheError, Change, EntryProblem, StateCache};
-use ha_runtime::entity::{EntityId, InvalidEntityId, Light, Sensor, Switch};
-use ha_runtime::state::{Context, LightState, RawState, TextState};
+use ha_runtime::StateView;
+use ha_runtime::cache::{Applied, CacheError, Change, EntryProblem, StateCache};
+use ha_runtime::entity::{BinarySensor, EntityId, InvalidEntityId, Light, Sensor, Switch};
+use ha_runtime::state::{Context, LightState, RawState, Reading, TextState};
 use jiff::Timestamp;
 use serde_json::{Value, json};
 
@@ -54,16 +55,19 @@ fn raw(cache: &StateCache, entity: EntityId) -> &RawState {
 }
 
 /// The one change of an event.
-fn only(changes: Vec<Change>) -> Change {
-    assert_eq!(changes.len(), 1, "{changes:?}");
-    changes.into_iter().next().expect("one change")
+fn only(applied: Applied) -> Change {
+    assert_eq!(applied.changes.len(), 1, "{applied:?}");
+    assert!(applied.skipped.is_empty());
+    applied.changes.into_iter().next().expect("one change")
 }
 
 #[test]
 fn the_snapshot_adds_every_entity() {
     let mut cache = StateCache::new();
     assert!(cache.is_empty());
-    let changes = cache.apply(&snapshot()).expect("the snapshot");
+    let applied = cache.apply(&snapshot()).expect("the snapshot");
+    assert!(applied.skipped.is_empty());
+    let changes = applied.changes;
 
     assert_eq!(cache.len(), 3);
     assert!(!cache.is_empty());
@@ -323,7 +327,8 @@ fn one_event_can_add_remove_and_change() {
             "a": {"switch.cellar_pump": {"s": "on", "a": {}, "c": "01JFLLLLLLLLLLLLLLLLLLLLLL", "lc": 1797500900.5}},
             "some_future_key": {"ignored": true},
         }))
-        .expect("a mixed event");
+        .expect("a mixed event")
+        .changes;
 
     // Additions, then removals, then changes.
     let summary: Vec<(EntityId, bool, bool)> = changes
@@ -364,7 +369,7 @@ fn unknown_keys_are_ignored_everywhere() {
         .expect("unknown keys in a change");
     assert_eq!(raw(&cache, PORCH).last_updated, at(3, 500_000));
     // An empty event is fine too.
-    assert_eq!(cache.apply(&json!({})), Ok(Vec::new()));
+    assert_eq!(cache.apply(&json!({})), Ok(Applied::default()));
 }
 
 #[test]
@@ -379,25 +384,183 @@ fn optional_parts_of_an_addition_may_be_absent() {
 }
 
 #[test]
-fn a_change_for_an_unknown_entity_is_refused() {
+fn a_change_for_an_entity_the_cache_does_not_have_is_skipped() {
     let mut cache = cache();
-    let error = cache
+    assert_eq!(cache.skipped_changes(), 0);
+
+    // Home Assistant left the pump out of the snapshot and sends its changes all the same.
+    let applied = cache
         .apply(&json!({"c": {
             "light.porch": {"+": {"s": "off", "lc": 1797501000.0}},
             "switch.cellar_pump": {"+": {"s": "on", "lc": 1797501000.0}},
         }}))
-        .expect_err("the cache has no such entity");
-    assert_eq!(
-        error,
-        CacheError::Entity {
-            entity: CELLAR_PUMP,
-            problem: EntryProblem::UnknownEntity
-        }
-    );
-    assert!(error.to_string().contains("switch.cellar_pump"));
-    // Refused as a whole: the porch light is as it was.
-    assert_eq!(raw(&cache, PORCH).state, "on");
+        .expect("an event with a change that cannot be applied");
+    // The rest of the event is applied.
+    assert_eq!(applied.changes.len(), 1);
+    assert_eq!(applied.changes[0].entity, PORCH);
+    assert_eq!(raw(&cache, PORCH).state, "off");
+    // The pump is named, counted, and still missing.
+    assert_eq!(applied.skipped, [CELLAR_PUMP]);
+    assert_eq!(cache.skipped_changes(), 1);
+    assert!(!cache.contains(CELLAR_PUMP));
+    assert!(cache.get(Switch::new("switch.cellar_pump")).is_missing());
     assert_eq!(cache.len(), 3);
+
+    // Again, and with content that makes no sense: it is not looked at.
+    let applied = cache
+        .apply(&json!({"c": {"switch.cellar_pump": "PRIVATE-VALUE", "valve.garden_sprinkler": 7}}))
+        .expect("only changes that cannot be applied");
+    assert_eq!(applied.changes, []);
+    assert_eq!(applied.skipped.len(), 2);
+    assert_eq!(cache.skipped_changes(), 3);
+
+    // A removed entity is one the cache does not have.
+    let applied = cache
+        .apply(&json!({
+            "r": ["light.garage"],
+            "c": {"light.garage": {"+": {"s": "on", "lc": 1797501001.0}}},
+        }))
+        .expect("a removal and a change of the same entity");
+    assert_eq!(applied.changes.len(), 1);
+    assert!(applied.changes[0].is_removal());
+    assert_eq!(applied.skipped, [GARAGE]);
+    assert_eq!(cache.skipped_changes(), 4);
+
+    // Once the entity is added, its changes apply like any other.
+    cache
+        .apply(&json!({"a": {"switch.cellar_pump": {"s": "off", "lc": 1797501002.0}}}))
+        .expect("the addition");
+    let change = only(
+        cache
+            .apply(&json!({"c": {"switch.cellar_pump": {"+": {"s": "on", "lc": 1797501003.0}}}}))
+            .expect("a change"),
+    );
+    assert!(change.state_changed());
+    assert_eq!(cache.skipped_changes(), 4);
+}
+
+#[test]
+fn a_malformed_event_counts_no_skipped_change() {
+    let mut cache = cache();
+    // An id that is not one is malformed, not skipped; so is a bad entry next to a
+    // skipped one.
+    for event in [
+        json!({"c": {"switch.cellar_pump": {"+": {"s": "on"}}, "zzz Not An Id": {"+": {"s": "on"}}}}),
+        json!({"c": {"binary_sensor.never_seen": {"+": {"s": "on"}}, "light.porch": {"+": {"s": 5}}}}),
+    ] {
+        cache.apply(&event).expect_err("a malformed event");
+        assert_eq!(cache.skipped_changes(), 0);
+        assert_eq!(raw(&cache, PORCH).state, "on");
+    }
+}
+
+#[test]
+fn a_new_last_changed_without_a_new_state_moves_both_times() {
+    // Home Assistant sends `lc` without `s` when the state was written again with the same
+    // value and a new time.
+    let mut cache = cache();
+    let change = only(
+        cache
+            .apply(&json!({"c": {"light.garage": {"+": {"lc": 1797501100.5}}}}))
+            .expect("a change"),
+    );
+    assert!(!change.state_changed());
+    assert!(!change.attributes_changed());
+    let garage = raw(&cache, GARAGE);
+    assert_eq!(garage.state, "off");
+    assert_eq!(garage.last_changed, at(1_797_501_100, 500_000));
+    assert_eq!(garage.last_updated, garage.last_changed);
+    assert_eq!(garage.friendly_name(), Some("Garage"));
+
+    // With both, `lc` wins: last updated is never before last changed.
+    cache
+        .apply(&json!({"c": {"light.garage": {"+": {"lc": 1797501200.0, "lu": 1797501150.0}}}}))
+        .expect("a change");
+    let garage = raw(&cache, GARAGE);
+    assert_eq!(garage.last_changed, at(1_797_501_200, 0));
+    assert_eq!(garage.last_updated, garage.last_changed);
+}
+
+#[test]
+fn a_change_reads_as_a_typed_transition() {
+    const PORCH_LIGHT: Light = Light::new("light.porch");
+    const GARAGE_LIGHT: Light = Light::new("light.garage");
+    let mut cache = cache();
+
+    let gone = only(
+        cache
+            .apply(&json!({"c": {"light.porch": {"+": {"s": "unavailable", "lc": 1797501300.0}}}}))
+            .expect("a change"),
+    );
+    let (before, now) = gone.transition(PORCH_LIGHT).expect("it is the porch light");
+    assert!(before.is_and(|porch| porch.is_on()));
+    assert!(now.is_unavailable());
+    assert!(gone.transition(GARAGE_LIGHT).is_none());
+
+    let back = only(
+        cache
+            .apply(&json!({"c": {"light.porch": {"+": {"s": "on", "lc": 1797501301.0}}}}))
+            .expect("a change"),
+    );
+    // "Came back, and is on", in one expression.
+    assert!(
+        back.transition(PORCH_LIGHT).is_some_and(
+            |(before, now)| before.is_unavailable() && now.is_and(|porch| porch.is_on())
+        )
+    );
+    // The handle decides the type: the same change through another handle of that entity.
+    let as_text = back.transition(PORCH).expect("the same entity");
+    assert_eq!(as_text.1.value().map(|porch| porch.state()), Some("on"));
+
+    // An addition comes from missing, a removal goes to it.
+    let added = only(
+        cache
+            .apply(&json!({"a": {"switch.cellar_pump": {"s": "on", "lc": 1797501302.0}}}))
+            .expect("an addition"),
+    );
+    let (before, now) = added
+        .transition(Switch::new("switch.cellar_pump"))
+        .expect("the pump");
+    assert!(before.is_missing() && now.is_and(|pump| pump.is_on()));
+    let removed = only(
+        cache
+            .apply(&json!({"r": ["switch.cellar_pump"]}))
+            .expect("a removal"),
+    );
+    let (before, now) = removed
+        .transition(Switch::new("switch.cellar_pump"))
+        .expect("the pump");
+    assert!(before.has_value() && now.is_missing());
+}
+
+/// A condition written once, for any view of the states.
+fn porch_lit_for_nobody(states: &impl StateView) -> bool {
+    states
+        .get(Light::new("light.porch"))
+        .is_and(|porch| porch.is_on())
+        && !states
+            .get(BinarySensor::new("binary_sensor.porch_motion"))
+            .is_and(|motion| motion.is_on())
+}
+
+#[test]
+fn the_cache_is_a_state_view() {
+    let mut cache = cache();
+    assert!(porch_lit_for_nobody(&cache));
+    cache
+        .apply(&json!({"a": {"binary_sensor.porch_motion": {"s": "on", "lc": 1797501400.0}}}))
+        .expect("an addition");
+    assert!(!porch_lit_for_nobody(&cache));
+
+    // Through the trait, and as a trait object for the raw state.
+    let view: &dyn StateView = &cache;
+    assert_eq!(
+        view.get_raw(PORCH).map(|porch| porch.state.as_str()),
+        Some("on")
+    );
+    assert!(view.get_raw(CELLAR_PUMP).is_none());
+    let reading: Reading<LightState> = StateView::get(&cache, Light::new("light.garage"));
+    assert!(reading.is_and(|garage| garage.is_off()));
 }
 
 /// Text that must never show up in an error: every state, attribute and context value of

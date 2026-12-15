@@ -22,6 +22,13 @@
 //! changed.
 //!
 //! Keys this module does not know are ignored.
+//!
+//! # A change for an entity the cache does not have
+//!
+//! Home Assistant leaves a state that it cannot write as JSON out of the snapshot, and still
+//! sends the later changes of that entity. Such a change has nothing to apply to, so it is
+//! skipped (as Home Assistant's own frontend does), counted, and named in what
+//! [`apply`](StateCache::apply) returns. The entity stays [missing](Reading::Missing).
 
 use std::collections::{BTreeMap, HashMap};
 use std::ops::Bound;
@@ -91,10 +98,6 @@ pub enum EntryProblem {
         /// The field: `lc` or `lu`.
         field: &'static str,
     },
-    /// A change arrived for an entity that the cache does not have. The cache and Home
-    /// Assistant no longer agree.
-    #[error("a change for an entity that is not in the cache")]
-    UnknownEntity,
 }
 
 /// One entity's state before and after one step of an event.
@@ -156,14 +159,102 @@ impl Change {
     pub fn new_as<S: TypedState>(&self) -> Reading<S> {
         Reading::from_raw(self.new.as_ref())
     }
+
+    /// The readings before and after, typed by a handle. `None` if this change is about
+    /// another entity than `entity`.
+    ///
+    /// ```
+    /// use ha_runtime::cache::StateCache;
+    /// use ha_runtime::entity::Light;
+    /// use serde_json::json;
+    ///
+    /// const PORCH: Light = Light::new("light.porch");
+    /// const GARAGE: Light = Light::new("light.garage");
+    ///
+    /// let mut cache = StateCache::new();
+    /// cache.apply(&json!({"a": {"light.porch": {"s": "unavailable", "a": {}, "lc": 1.0}}}))?;
+    /// let applied = cache.apply(&json!({"c": {"light.porch": {"+": {"s": "on", "lc": 2.0}}}}))?;
+    /// let change = &applied.changes[0];
+    ///
+    /// // "The porch light came back, and it is on."
+    /// let came_back_on = change
+    ///     .transition(PORCH)
+    ///     .is_some_and(|(before, now)| before.is_unavailable() && now.is_and(|porch| porch.is_on()));
+    /// assert!(came_back_on);
+    /// assert!(change.transition(GARAGE).is_none());
+    /// # Ok::<(), ha_runtime::cache::CacheError>(())
+    /// ```
+    #[must_use]
+    pub fn transition<E: Entity>(&self, entity: E) -> Option<Transition<E::State>> {
+        (self.entity == entity.id()).then(|| (self.old_as(), self.new_as()))
+    }
+}
+
+/// The readings of one entity before and after a change, in that order. See
+/// [`Change::transition`].
+pub type Transition<S> = (Reading<S>, Reading<S>);
+
+/// What one event did to a [`StateCache`]. See [`StateCache::apply`].
+#[derive(Debug, Clone, Default, PartialEq)]
+#[non_exhaustive]
+pub struct Applied {
+    /// What changed, in the order it was applied.
+    pub changes: Vec<Change>,
+    /// The entities whose change was skipped because the cache does not have them, once
+    /// per skipped change. Empty nearly always. See the
+    /// [module documentation](self#a-change-for-an-entity-the-cache-does-not-have).
+    pub skipped: Vec<EntityId>,
+}
+
+/// A set of entity states that can be read: the whole [`StateCache`], or the consistent
+/// view of a [`Watch`](crate::live::Watch).
+///
+/// A condition is best written as a function of `&impl StateView`: it then reads every
+/// entity from the same moment, wherever that view comes from.
+///
+/// ```
+/// use ha_runtime::StateView;
+/// use ha_runtime::entity::{BinarySensor, Light};
+///
+/// const PORCH: Light = Light::new("light.porch");
+/// const PORCH_MOTION: BinarySensor = BinarySensor::new("binary_sensor.porch_motion");
+///
+/// fn lit_for_nobody(states: &impl StateView) -> bool {
+///     states.get(PORCH).is_and(|porch| porch.is_on())
+///         && states.get(PORCH_MOTION).is_and(|motion| motion.is_off())
+/// }
+/// # assert!(!lit_for_nobody(&ha_runtime::StateCache::new()));
+/// ```
+pub trait StateView {
+    /// The state of an entity as Home Assistant reported it. `None` if the view has no
+    /// such entity.
+    fn get_raw(&self, entity: EntityId) -> Option<&Arc<RawState>>;
+
+    /// Reads an entity through its typed view.
+    fn get<E: Entity>(&self, entity: E) -> Reading<E::State>
+    where
+        Self: Sized,
+    {
+        Reading::from_raw(self.get_raw(entity.id()))
+    }
+}
+
+impl StateView for StateCache {
+    fn get_raw(&self, entity: EntityId) -> Option<&Arc<RawState>> {
+        self.get_raw(entity)
+    }
 }
 
 /// The current state of every entity.
 ///
 /// See the [module documentation](self) for the events it is built from.
+///
+/// The [view of a `Watch`](crate::live::Watch::view) is a `StateCache` too: one that holds
+/// only the watched entities.
 #[derive(Debug, Clone, Default)]
 pub struct StateCache {
     states: BTreeMap<EntityId, Arc<RawState>>,
+    skipped_changes: u64,
 }
 
 impl StateCache {
@@ -181,14 +272,18 @@ impl StateCache {
     /// snapshot included. An added entity that the cache already has replaces it. Removing
     /// an entity that the cache does not have changes nothing and returns nothing for it.
     ///
+    /// A change (a `c` entry) for an entity that the cache does not have is skipped: it is
+    /// named in [`Applied::skipped`] and counted in
+    /// [`skipped_changes`](Self::skipped_changes), and the rest of the event is applied.
+    /// Its content is not looked at.
+    ///
     /// # Errors
     ///
-    /// A malformed event is refused as a whole: the cache is as it was before the call. So
-    /// is an event with a change for an entity that is not in the cache
-    /// ([`EntryProblem::UnknownEntity`]). After an error the cache may no longer mirror
-    /// Home Assistant; the way back is a new subscription, whose first event is a full
-    /// snapshot for a new cache.
-    pub fn apply(&mut self, event: &Value) -> Result<Vec<Change>, CacheError> {
+    /// A malformed event is refused as a whole: the cache is as it was before the call,
+    /// and nothing is counted. After an error the cache may no longer mirror Home
+    /// Assistant; the way back is a new subscription, whose first event is a full snapshot
+    /// for a new cache.
+    pub fn apply(&mut self, event: &Value) -> Result<Applied, CacheError> {
         let event = event.as_object().ok_or(CacheError::Event {
             part: "event",
             expected: "an object",
@@ -197,6 +292,7 @@ impl StateCache {
             cache: &self.states,
             staged: HashMap::new(),
             changes: Vec::new(),
+            skipped: Vec::new(),
         };
 
         if let Some(added) = event.get("a") {
@@ -234,23 +330,60 @@ impl StateCache {
             })?;
             for (id, diff) in changed {
                 let entity = pending.entity("c", id)?;
-                let state = match pending.current(entity) {
-                    Some(old) => changed_state(old, diff),
-                    None => Err(EntryProblem::UnknownEntity),
-                }
-                .map_err(|problem| in_entity(entity, problem))?;
+                let Some(old) = pending.current(entity) else {
+                    pending.skipped.push(entity);
+                    continue;
+                };
+                let state =
+                    changed_state(old, diff).map_err(|problem| in_entity(entity, problem))?;
                 pending.set(entity, Some(Arc::new(state)));
             }
         }
 
-        let changes = pending.changes;
+        let Pending {
+            changes, skipped, ..
+        } = pending;
         for change in &changes {
-            match &change.new {
-                Some(new) => self.states.insert(change.entity, Arc::clone(new)),
-                None => self.states.remove(&change.entity),
-            };
+            self.apply_change(change);
         }
-        Ok(changes)
+        self.skipped_changes += skipped.len() as u64;
+        Ok(Applied { changes, skipped })
+    }
+
+    /// How many changes were skipped, over the life of this cache, because they were for an
+    /// entity that the cache does not have. See the
+    /// [module documentation](self#a-change-for-an-entity-the-cache-does-not-have).
+    #[must_use]
+    pub fn skipped_changes(&self) -> u64 {
+        self.skipped_changes
+    }
+
+    /// Makes the state of one entity what `change` says it is after.
+    pub(crate) fn apply_change(&mut self, change: &Change) {
+        match &change.new {
+            Some(new) => self.states.insert(change.entity, Arc::clone(new)),
+            None => self.states.remove(&change.entity),
+        };
+    }
+
+    /// A cache with the same states (shared, not copied) and nothing skipped.
+    pub(crate) fn snapshot(&self) -> Self {
+        Self {
+            states: self.states.clone(),
+            skipped_changes: 0,
+        }
+    }
+
+    /// A cache with only these entities, as far as this cache has them.
+    pub(crate) fn subset<'a>(&self, entities: impl IntoIterator<Item = &'a EntityId>) -> Self {
+        let states = entities
+            .into_iter()
+            .filter_map(|entity| Some((*entity, Arc::clone(self.states.get(entity)?))))
+            .collect();
+        Self {
+            states,
+            skipped_changes: 0,
+        }
     }
 
     /// The state of an entity as Home Assistant reported it. `None` if the cache has no
@@ -342,6 +475,7 @@ struct Pending<'a> {
     cache: &'a BTreeMap<EntityId, Arc<RawState>>,
     staged: HashMap<EntityId, Option<Arc<RawState>>>,
     changes: Vec<Change>,
+    skipped: Vec<EntityId>,
 }
 
 impl Pending<'_> {
