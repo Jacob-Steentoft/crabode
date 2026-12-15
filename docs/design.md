@@ -169,9 +169,16 @@ pub mod light {
 - `mod.rs` declares the modules, marks them `#[rustfmt::skip]` and excuses generated code from the lints of
   the crate it is mounted in. Only `mod.rs` names the Home Assistant version, so an update of Home Assistant
   alone changes one small file. No file has a time or a path in it.
-- `generate` writes a file only when its content changed, removes generated files it no longer produces, and
-  refuses a folder that holds anything it did not write. `--check` writes nothing and fails when a file would
-  change.
+- `generate` writes a file only when its content changed (a file that differs only by `\r\n` line ends counts
+  as unchanged; `text eol=lf` in `.gitattributes` keeps the bytes the same everywhere), removes generated files
+  it no longer produces, and refuses a folder that holds anything it did not write. A generated file is a
+  `.rs` file that starts with the generator's header, whatever its name. `--check` writes nothing and fails
+  when a file would change.
+- The lints `mod.rs` allows are the ones generated code can set off: `dead_code`, `unreachable_pub`,
+  `non_snake_case`, `clippy::module_inception`, `clippy::used_underscore_items`, `clippy::doc_markdown` and
+  `rustdoc::bare_urls`. An `allow` cannot override a `forbid` in the user's crate.
+- The layout comes from one exact version of `prettyplease`: a new version of the generator may reflow the
+  files.
 - Handle types (`Light`, `Switch`, `Climate`, `MediaPlayer`, `Sensor`, `BinarySensor`, `Select`, …) with typed
   state and attributes are hand-written in the runtime for the common domains. Every other domain gets the
   generic `GenericEntity` handle. Entities and services are generated.
@@ -189,8 +196,8 @@ pub mod light {
 - Names: a constant is the object id in upper case (`sensor.cellar__humidity` is `CELLAR__HUMIDITY`, so two
   ids are never one name). A leading digit gets `_` in front; an entity called `all` becomes `ALL_`, because
   `ALL` is the list of its module; a module named like a Rust keyword is a raw identifier (`areas::r#box`);
-  characters that cannot be in a name become `_`; names that are then the same get `_2`, `_3`, …, and an id
-  that needed no change always keeps its plain name. Every such change is reported. Disabled entities are
+  characters that cannot be in a name become `_`; a name longer than 80 characters is cut off; names that are
+  then the same get `_2`, `_3`, …, and an id that needed no change always keeps its plain name. Every such change is reported. Disabled entities are
   skipped, hidden ones are kept (and say so in their doc comment).
 - Friendly names are free text. In a doc comment they are put on one line with Markdown escaped; the code is
   built as tokens, so a name cannot end a comment or a string.

@@ -10,19 +10,19 @@
 //!
 //! This folder belongs to the generator: `ha-codegen generate` rewrites its files and removes
 //! the ones it no longer produces. Mount it with `mod generated;`, anywhere in a crate.
+//!
+//! The `allow` attributes below excuse this code from a few lints: most of it is unused in any
+//! one program, and its names and doc comments follow Home Assistant's ids and names. An
+//! `allow` cannot override a `forbid`: a crate that forbids one of these lints does not
+//! compile with this module in it. Use `deny` for that lint instead.
 
-// Generated code is excused from the lints of the crate it is mounted in: most of it is unused
-// in any one program, and its names follow Home Assistant's ids.
 #![allow(dead_code)]
-#![allow(unused_imports)]
 #![allow(unreachable_pub)]
 #![allow(non_snake_case)]
-#![allow(non_upper_case_globals)]
-#![allow(missing_docs)]
-#![allow(clippy::all)]
-#![allow(clippy::pedantic)]
-#![allow(clippy::nursery)]
-#![allow(rustdoc::all)]
+#![allow(clippy::module_inception)]
+#![allow(clippy::used_underscore_items)]
+#![allow(clippy::doc_markdown)]
+#![allow(rustdoc::bare_urls)]
 
 #[rustfmt::skip]
 pub mod areas;

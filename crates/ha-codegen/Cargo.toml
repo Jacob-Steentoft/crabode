@@ -35,8 +35,9 @@ required-features = ["fetch"]
 clap = { version = "4.6.10", features = ["derive"], optional = true }
 ha-client = { path = "../ha-client", optional = true }
 # `generate` builds the code as tokens (proc-macro2, quote), checks that they are Rust (syn) and lays
-# them out (prettyplease).
-prettyplease = "0.3.0"
+# them out (prettyplease). The layout is part of the output, byte for byte, so prettyplease is pinned
+# to one exact version: raise it on purpose, with the golden files, never through `cargo update`.
+prettyplease = "=0.3.0"
 proc-macro2 = "1.0.107"
 quote = "1.0.47"
 serde = { version = "1.0.230", features = ["derive"] }

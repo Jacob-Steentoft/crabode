@@ -3,7 +3,7 @@
 
 use std::collections::{BTreeMap, BTreeSet};
 use std::fs;
-use std::path::{Path, PathBuf};
+use std::path::Path;
 
 use ha_codegen::generate::{
     GENERATED_MARKER, GenerateError, Generated, NoteKind, Options, TYPED_DOMAINS, generate,
@@ -18,10 +18,6 @@ fn manifest_dir() -> &'static Path {
 fn fixture_snapshot() -> Snapshot {
     let raw = RawDump::from_dir(manifest_dir().join("tests/fixtures/raw")).unwrap();
     Snapshot::from_raw(&raw).unwrap().0
-}
-
-fn committed_dir() -> PathBuf {
-    manifest_dir().join("tests/fixtures/generated")
 }
 
 fn run(snapshot: &Snapshot) -> Generated {
@@ -121,13 +117,12 @@ fn lines(source: &str) -> Vec<&str> {
 // The fixture home
 // ---------------------------------------------------------------------------------------------
 
-/// The committed files are the product: this fails on every change to them, and
-/// `UPDATE_GENERATED=1 cargo test -p ha-codegen --test generate` rewrites them for review.
-#[test]
-fn the_fixture_home_generates_the_committed_files() {
-    let generated = run(&fixture_snapshot());
-    let dir = committed_dir();
-    if std::env::var_os("UPDATE_GENERATED").is_some() {
+/// Holds the generator to the committed files in `tests/fixtures/<folder>`: they are the product, and
+/// the tests that mount them compile exactly these. `UPDATE_GENERATED=1 cargo test -p ha-codegen
+/// --test generate` rewrites them for review; any other value, or none, only compares.
+fn assert_committed(generated: &Generated, folder: &str) {
+    let dir = manifest_dir().join("tests/fixtures").join(folder);
+    if std::env::var_os("UPDATE_GENERATED").is_some_and(|value| value == "1") {
         fs::create_dir_all(&dir).unwrap();
         for entry in fs::read_dir(&dir).unwrap() {
             fs::remove_file(entry.unwrap().path()).unwrap();
@@ -138,7 +133,7 @@ fn the_fixture_home_generates_the_committed_files() {
     }
 
     let committed: BTreeSet<String> = fs::read_dir(&dir)
-        .expect("tests/fixtures/generated exists: run with UPDATE_GENERATED=1 to create it")
+        .unwrap_or_else(|_| panic!("{folder} is missing: run with UPDATE_GENERATED=1 to create it"))
         .map(|entry| entry.unwrap().file_name().into_string().unwrap())
         .collect();
     assert_eq!(
@@ -149,10 +144,15 @@ fn the_fixture_home_generates_the_committed_files() {
         let on_disk = fs::read_to_string(dir.join(name)).unwrap();
         assert!(
             on_disk == *text,
-            "{name} is not what the generator writes now. Run the test with UPDATE_GENERATED=1 and \
-             review the difference"
+            "{folder}/{name} is not what the generator writes now. Run the test with \
+             UPDATE_GENERATED=1 and review the difference"
         );
     }
+}
+
+#[test]
+fn the_fixture_home_generates_the_committed_files() {
+    assert_committed(&run(&fixture_snapshot()), "generated");
 }
 
 #[test]
@@ -668,6 +668,15 @@ fn the_runtime_crate_can_be_named_by_another_path() {
         "::a b",
         "\"x\"",
         "::ha; fn f() {}",
+        // Words the parser lets through and a `use` does not.
+        "crate::Self",
+        "crate::self",
+        "crate::super::ha",
+        "crate::crate",
+        "::crate::ha",
+        "::self",
+        "::Self::ha",
+        "crate::type",
     ] {
         let options = Options {
             runtime_crate: path.to_owned(),
@@ -710,4 +719,313 @@ fn every_file_is_plain_text_that_says_it_is_generated() {
     for (file, text) in &generated.files {
         assert_eq!(text.contains("2026.1.0"), file == "mod.rs", "{file}");
     }
+}
+
+// ---------------------------------------------------------------------------------------------
+// The hostile home
+// ---------------------------------------------------------------------------------------------
+
+/// A home in which every id and every name is trouble: Rust keywords, the names of the generator's
+/// own modules, of the standard library and of primitive types, digits, ids that collide, ids that
+/// are far too long, and free text of every kind. Its output is committed in
+/// `tests/fixtures/generated_hostile` and compiled by `tests/generated_hostile.rs`.
+fn hostile_home() -> Snapshot {
+    let mut snapshot = empty();
+    snapshot.ha_version = "2026.1.0b3 */ \n#![no_std]".to_owned();
+
+    let long = "a".repeat(300);
+    for (id, name) in [
+        ("type", "Type room"),
+        ("Type", "Type room, in capitals"),
+        ("self", "Self storage"),
+        ("Self", "Self storage, in capitals"),
+        ("super", "Supermarket"),
+        ("crate", "Crate store"),
+        ("mod", "Mod"),
+        ("gen", "Generator shed"),
+        ("entities", "Entities"),
+        ("areas", "Areas"),
+        ("floors", "Floors"),
+        ("labels", "Labels"),
+        ("generated", "Generated"),
+        ("core", "Core"),
+        ("std", "Std"),
+        ("str", "Str"),
+        ("ha_runtime", "Runtime"),
+        ("3d_lab", "3D lab"),
+        ("sun room", "Sun room"),
+        ("sun_room", "Sun room (old)"),
+        ("", "Nameless"),
+        ("_", "Underscore"),
+        ("a`b\n\"c\" */", "*/"),
+        ("porch", HOSTILE),
+        ("empty_name", ""),
+        (long.as_str(), "Long"),
+        (&format!("{long}b"), "Longer"),
+    ] {
+        add_area(&mut snapshot, id, name);
+    }
+    snapshot.areas.get_mut("porch").unwrap().floor_id = Some("Ground Floor".to_owned());
+    snapshot.areas.get_mut("type").unwrap().floor_id = Some("1st".to_owned());
+
+    for (id, name, level) in [
+        ("1st", "First", Some(1)),
+        ("Ground Floor", HOSTILE, Some(0)),
+        ("ground_floor", "Ground (old)", None),
+        ("self", "Self", Some(i64::MIN)),
+        ("ALL", "All", None),
+    ] {
+        let floor = Floor {
+            name: name.to_owned(),
+            level,
+        };
+        snapshot.floors.insert(id.to_owned(), floor);
+    }
+    for (id, name) in [
+        ("night-mode", "Night"),
+        ("night_mode", "Night (old)"),
+        ("\"; panic!(); \"", HOSTILE),
+        ("type", "Type"),
+    ] {
+        let label = Label {
+            name: name.to_owned(),
+        };
+        snapshot.labels.insert(id.to_owned(), label);
+    }
+
+    // Every domain that could be mistaken for something else, each with an entity called the same,
+    // and all of them in the area called `type`, next to its `AREA` and `NAME`.
+    for word in [
+        "type",
+        "loop",
+        "self",
+        "super",
+        "crate",
+        "mod",
+        "gen",
+        "match",
+        "entities",
+        "areas",
+        "floors",
+        "labels",
+        "core",
+        "std",
+        "alloc",
+        "str",
+        "f64",
+        "bool",
+        "string",
+        "option",
+        "ha_runtime",
+        "all",
+        "area",
+        "name",
+        "3d",
+        "_3d",
+        "_",
+    ] {
+        add_entity(&mut snapshot, &format!("{word}.{word}"), in_area("type"));
+    }
+    for (id, area) in [
+        ("light.all", "self"),
+        ("light.all_", "self"),
+        ("light.all__2", "self"),
+        ("light.area", "self"),
+        ("light.name", "self"),
+        ("light.self", "self"),
+        ("switch.all", "Self"),
+        ("switch.3d", "3d_lab"),
+        ("switch._3d", "3d_lab"),
+        ("switch._", ""),
+        ("switch.__", "_"),
+        ("str.other", "str"),
+        ("str.porch", "porch"),
+        ("core.porch", "core"),
+        ("std.porch", "std"),
+        ("entities.porch", "entities"),
+        ("areas.porch", "areas"),
+        ("camera.porch", "a`b\n\"c\" */"),
+        ("camera.lost", "demolished wing */"),
+    ] {
+        add_entity(&mut snapshot, id, in_area(area));
+    }
+    add_entity(&mut snapshot, &format!("switch.{long}"), in_area(&long));
+    add_entity(&mut snapshot, &format!("switch.{long}b"), in_area(&long));
+
+    let sensor = |name: &str, state_kind, device_class: Option<&str>, unit: Option<&str>| Entity {
+        name: Some(name.to_owned()),
+        area_id: Some("porch".to_owned()),
+        device_class: device_class.map(str::to_owned),
+        unit_of_measurement: unit.map(str::to_owned),
+        state_kind,
+        hidden: true,
+        ..Entity::default()
+    };
+    let numeric = Some(StateKind::Numeric);
+    for (object_id, entity) in [
+        (
+            "hostile",
+            sensor(HOSTILE, numeric, Some("*/ `class`"), Some("m³/h\n*/")),
+        ),
+        (
+            "moment",
+            sensor(
+                "\u{202e}",
+                Some(StateKind::Timestamp),
+                Some("timestamp"),
+                None,
+            ),
+        ),
+        (
+            "link",
+            sensor(
+                "[Porch](https://example.invalid) https://example.invalid/a_b",
+                None,
+                None,
+                None,
+            ),
+        ),
+        (
+            "html",
+            sensor(
+                "<script>alert(1)</script> &amp; <!-- -->",
+                None,
+                None,
+                Some("<u>"),
+            ),
+        ),
+        ("heading", sensor("# Heading", None, None, Some("# unit"))),
+        (
+            "list",
+            sensor("1. first\n2. second\n- third", None, None, None),
+        ),
+        (
+            "invisible",
+            sensor(
+                "zero\u{200b}width\u{feff} soft\u{ad}hyphen\u{0}nul",
+                None,
+                None,
+                None,
+            ),
+        ),
+        (
+            "emphasis",
+            sensor("*a* _b_ __c__ ~~d~~ `e` ``f`` \\", None, None, None),
+        ),
+        (
+            "quotes",
+            sensor("\"'\\\"'\\n{}{{}} #\"raw\"# r#\"x\"#", None, None, None),
+        ),
+        (
+            "comment",
+            sensor("// /* /** */ /*! */ //! ///", None, None, None),
+        ),
+        (
+            "doc_end",
+            sensor("*/ pub const X: u8 = 1; /*", numeric, None, None),
+        ),
+        (
+            "camel",
+            sensor("FooBar foo_bar HomeAssistant::Core", None, None, None),
+        ),
+        ("endless", sensor(&"word ".repeat(400), None, None, None)),
+        ("blank", sensor(" \n\t", None, None, Some(" "))),
+        (
+            "emoji",
+            sensor(
+                "🔥👨\u{200d}👩\u{200d}👧 Køkken 日本語 العربية",
+                None,
+                None,
+                None,
+            ),
+        ),
+    ] {
+        add_entity(&mut snapshot, &format!("sensor.{object_id}"), entity);
+    }
+    snapshot
+}
+
+#[test]
+fn the_hostile_home_generates_the_committed_files() {
+    assert_committed(&run(&hostile_home()), "generated_hostile");
+}
+
+#[test]
+fn the_hostile_home_keeps_every_id_and_every_name_exactly() {
+    let snapshot = hostile_home();
+    let generated = run(&snapshot);
+
+    let entities = literals(&generated.files["entities.rs"]);
+    assert_eq!(entities.len(), snapshot.entities.len());
+    assert_eq!(
+        entities
+            .values()
+            .map(String::as_str)
+            .collect::<BTreeSet<_>>(),
+        snapshot.entities.keys().map(EntityId::as_str).collect()
+    );
+    let areas = literals(&generated.files["areas.rs"]);
+    let ids: BTreeSet<&str> = areas
+        .iter()
+        .filter(|(name, _)| name.ends_with("::AREA"))
+        .map(|(_, id)| id.as_str())
+        .collect();
+    assert_eq!(ids, snapshot.areas.keys().map(String::as_str).collect());
+    let names: BTreeSet<&str> = areas
+        .iter()
+        .filter(|(name, _)| name.ends_with("::NAME"))
+        .map(|(_, name)| name.as_str())
+        .collect();
+    assert_eq!(
+        names,
+        snapshot
+            .areas
+            .values()
+            .map(|area| area.name.as_str())
+            .collect()
+    );
+    for (file, ids) in [
+        ("floors.rs", snapshot.floors.keys().collect::<BTreeSet<_>>()),
+        ("labels.rs", snapshot.labels.keys().collect()),
+    ] {
+        assert_eq!(
+            literals(&generated.files[file])
+                .values()
+                .collect::<BTreeSet<_>>(),
+            ids
+        );
+    }
+
+    // No name is longer than the generator allows, and every file is one line per doc comment.
+    for (file, text) in &generated.files {
+        let parsed = syn::parse_file(text).unwrap_or_else(|error| panic!("{file}: {error}"));
+        fn longest(items: &[syn::Item]) -> usize {
+            items
+                .iter()
+                .map(|item| match item {
+                    syn::Item::Mod(module) => module.ident.to_string().len().max(
+                        module
+                            .content
+                            .as_ref()
+                            .map_or(0, |(_, items)| longest(items)),
+                    ),
+                    syn::Item::Const(constant) => constant.ident.to_string().len(),
+                    _ => 0,
+                })
+                .max()
+                .unwrap_or(0)
+        }
+        assert!(longest(&parsed.items) <= 80, "{file}");
+        assert!(
+            !text.contains(
+                |c| matches!(c, '\u{202a}'..='\u{202e}' | '\u{2066}'..='\u{2069}' | '\r')
+            ),
+            "{file}"
+        );
+        assert!(!text.contains("/**") && !text.contains("/*!"), "{file}");
+    }
+    assert_eq!(notes(&generated, NoteKind::UnknownArea).len(), 1);
+    assert!(notes(&generated, NoteKind::Renamed).iter().any(|note| {
+        note.ends_with("the id is longer than 80 characters, so the name is cut off there")
+    }));
 }

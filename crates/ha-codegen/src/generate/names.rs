@@ -5,13 +5,16 @@
 //! 1. Letters are made lower case for a module and upper case for a constant. Every character that
 //!    is not an ASCII letter, a digit or `_` becomes `_`. What then has no letter or digit left is
 //!    called `unnamed`.
-//! 2. A leading digit gets an `_` in front.
+//! 2. A leading digit gets an `_` in front, and a name longer than [`MAX_LENGTH`] characters is cut
+//!    off there.
 //! 3. A constant with a name the generator uses itself in that module (`ALL`) gets a trailing `_`.
 //!    A module with the name of a Rust keyword is written as a raw identifier (`r#type`), and with a
 //!    trailing `_` for the four keywords that cannot be raw (`self`, `Self`, `super`, `crate`).
 //! 4. Names that are the same after that are told apart with `_2`, `_3`, … in the order of their ids.
-//!    An id that none of the rules had to change always keeps its name: a new arrival can never take
-//!    over a name that existing code uses.
+//!    An id that none of the rules had to change always keeps its plain name, whatever else is in the
+//!    module. That does not hold for the ids a rule did change: among those the order of the ids
+//!    decides, so a new id can move one of them to the next number (with `_3d` in the module, `3d` is
+//!    `_3D_2`). Every such name is reported, so the change shows in the summary and in the diff.
 
 use std::collections::BTreeSet;
 
@@ -29,6 +32,10 @@ const KEYWORDS: &[&str] = &[
 /// The keywords that cannot be written as raw identifiers. (`Self` is the fourth: it is never asked
 /// for here, because module names are lower case.)
 const NEVER_RAW: &[&str] = &["crate", "self", "super"];
+
+/// The longest name the generator writes. Ids are far shorter in practice; a module is a folder in the
+/// output of `cargo doc`, where a very long name is more than a path can hold on some systems.
+pub(crate) const MAX_LENGTH: usize = 80;
 
 /// What kind of name is wanted.
 #[derive(Debug, Clone, Copy)]
@@ -50,6 +57,8 @@ pub(crate) enum Why {
     NotAnIdentifier,
     /// The id starts with a digit.
     LeadingDigit,
+    /// The id is longer than [`MAX_LENGTH`].
+    TooLong,
     /// The name is one the generator uses itself.
     Reserved,
     /// The name is a Rust keyword and is written as a raw identifier.
@@ -123,6 +132,11 @@ fn candidate(id: &str, kind: Kind) -> Name {
         why = why.or(Some(Why::LeadingDigit));
         text.insert(0, '_');
     }
+    if text.len() > MAX_LENGTH {
+        // Only ASCII is left by now, so every position is the start of a character.
+        why = Some(Why::TooLong);
+        text.truncate(MAX_LENGTH);
+    }
     let mut raw = false;
     match kind {
         Kind::Module if NEVER_RAW.contains(&text.as_str()) => {
@@ -165,10 +179,14 @@ pub(crate) fn assign(ids: &[&str], kind: Kind) -> Vec<Name> {
             let base = name.text.clone();
             let mut number = 2_u32;
             while taken.contains(&name.text) {
-                name.text = format!("{base}_{number}");
+                let suffix = format!("_{number}");
+                let kept = base.len().min(MAX_LENGTH - suffix.len());
+                name.text = format!("{}{suffix}", &base[..kept]);
                 number += 1;
             }
             name.why = Some(Why::Collision);
+            // With a number at its end it is no keyword any more.
+            name.raw = false;
         }
         taken.insert(name.text.clone());
     }
@@ -177,7 +195,7 @@ pub(crate) fn assign(ids: &[&str], kind: Kind) -> Vec<Name> {
 
 #[cfg(test)]
 mod tests {
-    use super::{KEYWORDS, Kind, Why, assign};
+    use super::{KEYWORDS, Kind, MAX_LENGTH, Why, assign};
 
     const CONSTANT: Kind = Kind::Constant { reserved: &["ALL"] };
 
@@ -322,5 +340,40 @@ mod tests {
         let mut backward = written(&reversed_ids, Kind::Module);
         backward.reverse();
         assert_eq!(forward, backward);
+    }
+
+    #[test]
+    fn a_keyword_that_gets_a_number_is_no_raw_identifier_any_more() {
+        // `type` is the id letter for letter and keeps the raw name; `Type` and `TYPE` move on.
+        assert_eq!(
+            written(&["type", "Type", "TYPE"], Kind::Module),
+            ["r#type", "type_3", "type_2"]
+        );
+        let names = assign(&["type", "Type"], Kind::Module);
+        assert_eq!((names[1].raw, names[1].why), (false, Some(Why::Collision)));
+        // Without the plain one, the changed id is the raw keyword.
+        assert_eq!(written(&["Type"], Kind::Module), ["r#type"]);
+    }
+
+    #[test]
+    fn a_very_long_id_is_cut_off() {
+        let long = "a".repeat(300);
+        let longer = format!("{long}b");
+        let exact = "c".repeat(MAX_LENGTH);
+        let names = assign(&[&long, &longer, &exact], Kind::Module);
+        assert_eq!(names[0].text, "a".repeat(MAX_LENGTH));
+        assert_eq!(names[0].why, Some(Why::TooLong));
+        // The second one that is cut to the same name gets a number, and stays within the length.
+        assert_eq!(names[1].text, format!("{}_2", "a".repeat(MAX_LENGTH - 2)));
+        assert_eq!(names[1].why, Some(Why::Collision));
+        assert_eq!(
+            (names[2].text.as_str(), names[2].why),
+            (exact.as_str(), None)
+        );
+
+        let names = assign(&[&long, &format!("9{long}")], CONSTANT);
+        assert_eq!(names[0].text, "A".repeat(MAX_LENGTH));
+        assert_eq!(names[1].text, format!("_9{}", "A".repeat(MAX_LENGTH - 2)));
+        assert!(names.iter().all(|name| name.text.len() == MAX_LENGTH));
     }
 }

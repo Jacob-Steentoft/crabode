@@ -33,13 +33,18 @@
 //!
 //! 1. Every character that is not an ASCII letter, a digit or `_` becomes `_`; an id with no letter or
 //!    digit is called `unnamed`.
-//! 2. A leading digit gets an `_` in front: `sensor.3d_printer_power` is `_3D_PRINTER_POWER`.
+//! 2. A leading digit gets an `_` in front: `sensor.3d_printer_power` is `_3D_PRINTER_POWER`. A name
+//!    longer than 80 characters is cut off.
 //! 3. An entity called `all` would be `ALL`, which is the list of its module: it becomes `ALL_`.
 //!    (`AREA` and `NAME` are never in a module with entity constants, so they stay free.) A module
 //!    with the name of a Rust keyword is a raw identifier (`areas::r#box`), or gets a trailing `_`
 //!    where that is not allowed (`self_`, `super_`, `crate_`).
 //! 4. Names that are still the same get `_2`, `_3`, … in the order of their ids. An id that no rule
-//!    had to change always keeps its plain name.
+//!    had to change always keeps its plain name; among the ids a rule did change, a new one can move
+//!    another to the next number, which the notes and the diff then show.
+//!
+//! No name is longer than 80 characters: a longer id is cut off there (rule 2), because a module
+//! becomes a folder in the output of `cargo doc`.
 //!
 //! # Text from Home Assistant
 //!
@@ -49,7 +54,18 @@
 //! text exactly, escaped by `proc-macro2`.
 //!
 //! The source is built as tokens with `quote` and laid out by `prettyplease`, so that a name can never
-//! end a comment or a string: text only ever enters as the value of a literal.
+//! end a comment or a string: text only ever enters as the value of a literal. The layout is
+//! `prettyplease`'s, which this crate depends on at one exact version: the same generator always
+//! writes the same bytes, and a new version of the generator may lay the same code out differently.
+//!
+//! # Lints
+//!
+//! `mod.rs` allows the few lints that generated code can set off in the crate it is mounted in:
+//! `dead_code`, `unreachable_pub`, `non_snake_case`, `clippy::module_inception`,
+//! `clippy::used_underscore_items`, `clippy::doc_markdown` and `rustdoc::bare_urls`. An `allow` cannot
+//! override a `forbid`, so a crate that forbids one of these does not compile with the generated
+//! module in it: use `deny` for that lint instead. Lints from clippy's `restriction` group are not
+//! covered; put an `allow` on the `mod generated;` line for those.
 
 use std::collections::BTreeMap;
 use std::fmt;
@@ -397,6 +413,13 @@ fn note_name(
             NoteKind::Renamed,
             "a Rust name cannot start with a digit".to_owned(),
         ),
+        Why::TooLong => (
+            NoteKind::Renamed,
+            format!(
+                "the id is longer than {} characters, so the name is cut off there",
+                names::MAX_LENGTH
+            ),
+        ),
         Why::Reserved => (
             NoteKind::Renamed,
             format!(
@@ -596,7 +619,6 @@ area or else to the area of its device. Entities without an area are only in `en
         let id = Literal::string(area_id);
         let area_name = Literal::string(&area.name);
         let blank = blank_line();
-
         let in_area =
             |constant: &&Constant<'_>| constant.area.is_some_and(|(id, _)| id == area_id.as_str());
         let domain_modules = domains
@@ -771,9 +793,12 @@ fn mod_file(ha_version: &str, modules: &[&str]) -> String {
         "//!\n\
          //! This folder belongs to the generator: `ha-codegen generate` rewrites its files and removes\n\
          //! the ones it no longer produces. Mount it with `mod generated;`, anywhere in a crate.\n\
-         \n\
-         // Generated code is excused from the lints of the crate it is mounted in: most of it is unused\n\
-         // in any one program, and its names follow Home Assistant's ids.\n",
+         //!\n\
+         //! The `allow` attributes below excuse this code from a few lints: most of it is unused in any\n\
+         //! one program, and its names and doc comments follow Home Assistant's ids and names. An\n\
+         //! `allow` cannot override a `forbid`: a crate that forbids one of these lints does not\n\
+         //! compile with this module in it. Use `deny` for that lint instead.\n\
+         \n",
     );
     for lint in ALLOWED_LINTS {
         text.push_str(&format!("#![allow({lint})]\n"));
@@ -784,22 +809,23 @@ fn mod_file(ha_version: &str, modules: &[&str]) -> String {
     text
 }
 
-/// The lints generated code is excused from.
+/// The lints generated code is excused from: the ones it can set off, and no more, because an `allow`
+/// is an error in a crate that forbids the lint. Each was seen on generated code with the list taken
+/// away; the lints that never were (`unused_imports`, `non_upper_case_globals`, `missing_docs`) are not
+/// here.
 const ALLOWED_LINTS: &[&str] = &[
-    // A program uses a few of the constants.
+    // A program uses a few of the constants, and mounts the module privately.
     "dead_code",
-    "unused_imports",
     "unreachable_pub",
-    // Ids decide the names: `cellar__humidity` is not snake case to the compiler.
+    // Ids decide the names: a module called `sun_room__2` is not snake case to the compiler.
     "non_snake_case",
-    "non_upper_case_globals",
-    // Everything has a doc comment today; a crate that demands them should not break on a gap.
-    "missing_docs",
-    // Names from Home Assistant are free text: a product name in a doc comment is not a mistake.
-    "clippy::all",
-    "clippy::pedantic",
-    "clippy::nursery",
-    "rustdoc::all",
+    // An area with the name of one of its domains: `areas::sun::sun`.
+    "clippy::module_inception",
+    // `ALL` lists a constant whose id starts with a digit: `_3D_PRINTER_POWER`.
+    "clippy::used_underscore_items",
+    // Names from Home Assistant are free text: `FooBar` or a web address in one is not a mistake.
+    "clippy::doc_markdown",
+    "rustdoc::bare_urls",
 ];
 
 // ---------------------------------------------------------------------------------------------
@@ -856,7 +882,24 @@ fn runtime_path(path: &str) -> Result<TokenStream, GenerateError> {
     if parsed.leading_colon.is_none() && first.ident != "crate" {
         return Err(refused());
     }
-    path.parse().map_err(|_| refused())
+    // `crate` only at the very start, and no `self`, `super` or `Self` anywhere: the parser lets
+    // them through, a `use` does not.
+    let path_keyword = |ident: &Ident| {
+        ["crate", "self", "super", "Self"]
+            .iter()
+            .any(|k| ident == k)
+    };
+    let rest = parsed
+        .segments
+        .iter()
+        .skip(usize::from(parsed.leading_colon.is_none()));
+    if rest.clone().any(|segment| path_keyword(&segment.ident)) {
+        return Err(refused());
+    }
+    let tokens: TokenStream = path.parse().map_err(|_| refused())?;
+    // The proof: the path as the generated code uses it.
+    syn::parse2::<syn::ItemUse>(quote! { use #tokens::entity::Light; }).map_err(|_| refused())?;
+    Ok(tokens)
 }
 
 /// `//!` lines for a file. An empty line in `text` is an empty doc line.
