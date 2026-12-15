@@ -1,3 +1,83 @@
 //! Runtime for automations: state cache, conditions and waits, timers, service calls, supervisor.
 //!
+//! So far this crate has the read side:
+//!
+//! - [`entity`]: [`EntityId`] and one handle type per common domain ([`entity::Light`],
+//!   [`entity::Sensor`], …), which are what generated code consists of.
+//! - [`state`]: [`RawState`], the explicit availability of a [`Reading`], and the typed view
+//!   of each domain's state.
+//! - [`cache`]: [`StateCache`], built from `subscribe_entities` events, and [`StateView`],
+//!   what a condition reads from.
+//! - [`live`]: [`LiveStates`], a cache kept up to date from one connection, and
+//!   [`live::Watch`], which follows some entities one change at a time with a view that
+//!   is consistent with each change.
+//!
+//! Reading goes through a handle, and the handle decides the type:
+//!
+//! ```
+//! use ha_runtime::entity::{Light, Sensor};
+//! use ha_runtime::{Reading, StateCache};
+//! use serde_json::json;
+//!
+//! // What the code generator writes, one constant per entity.
+//! pub const PORCH: Light = Light::new("light.porch");
+//! pub const ATTIC_TEMPERATURE: Sensor<f64> = Sensor::new("sensor.attic_temperature");
+//! pub const GARAGE_DOOR_BATTERY: Sensor<f64> = Sensor::new("sensor.garage_door_battery");
+//!
+//! // The first event of `subscribe_entities` is the full snapshot. `LiveStates` feeds
+//! // these to the cache from a connection; here one is applied by hand.
+//! let mut cache = StateCache::new();
+//! cache.apply(&json!({"a": {
+//!     "light.porch": {
+//!         "s": "on",
+//!         "a": {"brightness": 128, "color_mode": "color_temp", "color_temp_kelvin": 2700},
+//!         "c": "01JF0000000000000000000000",
+//!         "lc": 1797500000.25,
+//!     },
+//!     "sensor.attic_temperature": {
+//!         "s": "17.5",
+//!         "a": {"unit_of_measurement": "°C", "device_class": "temperature"},
+//!         "c": "01JF0000000000000000000001",
+//!         "lc": 1797500000.5,
+//!     },
+//!     "sensor.garage_door_battery": {
+//!         "s": "unavailable",
+//!         "a": {},
+//!         "c": "01JF0000000000000000000002",
+//!         "lc": 1797500000.75,
+//!     },
+//! }}))?;
+//!
+//! // A reading is a value or the reason there is none.
+//! match cache.get(PORCH) {
+//!     Reading::Value(porch) => {
+//!         assert!(porch.is_on());
+//!         assert_eq!(porch.brightness_percent(), Some(50));
+//!         assert_eq!(porch.color_temp_kelvin(), Some(2700));
+//!         // Whatever the typed view does not model is still there.
+//!         assert_eq!(porch.attr::<String>("color_mode").as_deref(), Some("color_temp"));
+//!     }
+//!     other => panic!("the porch light has no value: {other:?}"),
+//! }
+//!
+//! // A condition is false without a value, whichever way it is asked.
+//! assert!(cache.get(ATTIC_TEMPERATURE).is_and(|attic| *attic.value() < 18.0));
+//! assert!(cache.get(GARAGE_DOOR_BATTERY).is_unavailable());
+//! assert!(!cache.get(GARAGE_DOOR_BATTERY).is_and(|battery| *battery.value() < 20.0));
+//! assert!(!cache.get(GARAGE_DOOR_BATTERY).is_and(|battery| *battery.value() >= 20.0));
+//! # Ok::<(), ha_runtime::cache::CacheError>(())
+//! ```
+//!
 //! See `docs/design.md` in the repository root.
+
+pub mod cache;
+pub mod entity;
+mod error;
+pub mod live;
+pub mod state;
+
+pub use cache::{Change, StateCache, StateView};
+pub use entity::{Entity, EntityId, GenericEntity};
+pub use error::Error;
+pub use live::LiveStates;
+pub use state::{RawState, Reading};

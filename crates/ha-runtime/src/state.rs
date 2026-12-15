@@ -1,0 +1,1334 @@
+//! What an entity's state looks like: [`RawState`] as Home Assistant sends it, [`Reading`]
+//! for whether there is a value at all, and one typed view per domain.
+//!
+//! # Availability comes first
+//!
+//! Reading an entity gives a [`Reading<T>`], the same for every domain:
+//!
+//! | Reading | Meaning |
+//! |---|---|
+//! | [`Missing`](Reading::Missing) | The cache has no such entity. |
+//! | [`NotLoaded`](Reading::NotLoaded) | Home Assistant only restored the entity from its registry; the integration has not loaded yet (state `unavailable`, attribute `restored: true`). |
+//! | [`Unavailable`](Reading::Unavailable) | The state is `unavailable`: the device or service cannot be reached. |
+//! | [`Unknown`](Reading::Unknown) | The state is `unknown`: the entity is there and has no value (yet). |
+//! | [`Malformed`](Reading::Malformed) | There is a state, and it cannot be read as `T`: a `Sensor<f64>` that says `n/a`, a light that is neither `on` nor `off`. |
+//! | [`Value`](Reading::Value) | A value. |
+//!
+//! Only `Value` carries anything, so a condition on an entity that is missing, not loaded,
+//! unavailable, unknown or malformed is false, whichever way it is asked.
+//!
+//! # Typed views are modest
+//!
+//! A typed view ([`LightState`], [`ClimateState`], …) reads the state and the attributes
+//! that matter most, on demand, from the [`RawState`] it wraps. Everything else is still
+//! there: [`raw`](LightState::raw) gives the whole state and [`attr`](LightState::attr) reads
+//! any attribute as any type. Reading never panics: an attribute that is absent, `null` or of
+//! another type than expected is `None`.
+
+use std::fmt;
+use std::sync::Arc;
+
+use jiff::Timestamp;
+use serde::de::DeserializeOwned;
+use serde_json::{Map, Value};
+
+use crate::entity::EntityId;
+
+/// The state string of an entity that cannot be reached.
+const UNAVAILABLE: &str = "unavailable";
+/// The state string of an entity without a value.
+const UNKNOWN: &str = "unknown";
+/// The attribute Home Assistant sets on an entity it has only restored from its registry.
+const RESTORED: &str = "restored";
+
+/// Who or what caused a state: the context Home Assistant attaches to every state.
+#[derive(Debug, Clone, Default, PartialEq, Eq)]
+#[non_exhaustive]
+pub struct Context {
+    /// The id of the context. A service call and the state changes it causes share one.
+    pub id: Option<String>,
+    /// The context that led to this one, such as the automation run behind a script.
+    pub parent_id: Option<String>,
+    /// The Home Assistant user who acted, if a user did.
+    pub user_id: Option<String>,
+}
+
+/// The state of one entity as Home Assistant reports it: what the cache stores.
+#[derive(Debug, Clone, PartialEq)]
+#[non_exhaustive]
+pub struct RawState {
+    /// The state string: `on`, `21.5`, `unavailable`, …
+    pub state: String,
+    /// The attributes.
+    pub attributes: Map<String, Value>,
+    /// When the state string last changed.
+    pub last_changed: Timestamp,
+    /// When the state string or an attribute last changed.
+    pub last_updated: Timestamp,
+    /// Who or what caused this state.
+    pub context: Context,
+}
+
+impl RawState {
+    /// A state with this state string, no attributes, an empty context, and both times at
+    /// the Unix epoch. For tests and examples; the cache builds the real ones.
+    #[must_use]
+    pub fn new(state: impl Into<String>) -> Self {
+        Self {
+            state: state.into(),
+            attributes: Map::new(),
+            last_changed: Timestamp::UNIX_EPOCH,
+            last_updated: Timestamp::UNIX_EPOCH,
+            context: Context::default(),
+        }
+    }
+
+    /// Adds or replaces one attribute.
+    #[must_use]
+    pub fn with_attribute(mut self, key: impl Into<String>, value: impl Into<Value>) -> Self {
+        self.attributes.insert(key.into(), value.into());
+        self
+    }
+
+    /// Reads an attribute as a `T`. `None` if it is absent, `null`, or not a `T`.
+    #[must_use]
+    pub fn attr<T: DeserializeOwned>(&self, key: &str) -> Option<T> {
+        match self.attributes.get(key)? {
+            Value::Null => None,
+            value => T::deserialize(value).ok(),
+        }
+    }
+
+    /// Reads a text attribute without copying it. `None` if it is absent or not a string.
+    #[must_use]
+    pub fn attr_str(&self, key: &str) -> Option<&str> {
+        self.attributes.get(key)?.as_str()
+    }
+
+    /// The name shown in Home Assistant (the `friendly_name` attribute).
+    #[must_use]
+    pub fn friendly_name(&self) -> Option<&str> {
+        self.attr_str("friendly_name")
+    }
+
+    /// Whether the entity is only restored from the registry and its integration has not
+    /// loaded: state `unavailable` with the attribute `restored: true`.
+    #[must_use]
+    pub fn is_not_loaded(&self) -> bool {
+        self.state == UNAVAILABLE && self.attributes.get(RESTORED) == Some(&Value::Bool(true))
+    }
+
+    /// Whether the state is `unavailable` and the entity is loaded. An entity that
+    /// [is not loaded](Self::is_not_loaded) is not unavailable.
+    #[must_use]
+    pub fn is_unavailable(&self) -> bool {
+        self.state == UNAVAILABLE && !self.is_not_loaded()
+    }
+
+    /// Whether the state is `unknown`.
+    #[must_use]
+    pub fn is_unknown(&self) -> bool {
+        self.state == UNKNOWN
+    }
+
+    /// A number attribute: an integer or a float, finite.
+    fn attr_f64(&self, key: &str) -> Option<f64> {
+        self.attributes
+            .get(key)?
+            .as_f64()
+            .filter(|number| number.is_finite())
+    }
+
+    /// A whole-number attribute from `min` to `max`. See [`whole`].
+    fn attr_whole(&self, key: &str, min: f64, max: f64) -> Option<f64> {
+        whole(self.attributes.get(key)?, min, max)
+    }
+
+    /// A list-of-text attribute, borrowed. Empty unless every element is a string.
+    fn attr_strs(&self, key: &str) -> Vec<&str> {
+        self.attributes
+            .get(key)
+            .and_then(Value::as_array)
+            .and_then(|list| list.iter().map(Value::as_str).collect())
+            .unwrap_or_default()
+    }
+
+    /// A point-in-time attribute (RFC 3339 text).
+    fn attr_time(&self, key: &str) -> Option<Timestamp> {
+        self.attr_str(key)?.parse().ok()
+    }
+}
+
+/// The result of reading one entity: a value, or the reason there is none.
+///
+/// See the [module documentation](self) for what each case means.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
+#[must_use]
+pub enum Reading<T> {
+    /// The cache has no entity with this id.
+    Missing,
+    /// The entity is only restored from the registry; its integration has not loaded.
+    /// Never reported as [`Unavailable`](Self::Unavailable).
+    NotLoaded,
+    /// The state is `unavailable`.
+    Unavailable,
+    /// The state is `unknown`.
+    Unknown,
+    /// There is a state, and it cannot be read as a `T`. The raw state is still in the
+    /// cache ([`StateCache::get_raw`](crate::cache::StateCache::get_raw)).
+    Malformed,
+    /// The value.
+    Value(T),
+}
+
+impl<T> Reading<T> {
+    /// Reads a raw state (`None`: the entity is not in the cache) as a `T`.
+    pub fn from_raw(raw: Option<&Arc<RawState>>) -> Self
+    where
+        T: TypedState,
+    {
+        let Some(raw) = raw else {
+            return Self::Missing;
+        };
+        if raw.is_not_loaded() {
+            Self::NotLoaded
+        } else if raw.state == UNAVAILABLE {
+            Self::Unavailable
+        } else if raw.state == UNKNOWN {
+            Self::Unknown
+        } else {
+            T::decode(raw).map_or(Self::Malformed, Self::Value)
+        }
+    }
+
+    /// The value, if there is one.
+    #[must_use]
+    pub fn value(&self) -> Option<&T> {
+        match self {
+            Self::Value(value) => Some(value),
+            _ => None,
+        }
+    }
+
+    /// The value, if there is one, by value.
+    #[must_use]
+    pub fn into_value(self) -> Option<T> {
+        match self {
+            Self::Value(value) => Some(value),
+            _ => None,
+        }
+    }
+
+    /// Whether there is a value.
+    #[must_use]
+    pub fn has_value(&self) -> bool {
+        matches!(self, Self::Value(_))
+    }
+
+    /// Whether there is a value and `test` holds for it. This is how a condition reads an
+    /// entity: without a value, every condition is false.
+    #[must_use]
+    pub fn is_and(&self, test: impl FnOnce(&T) -> bool) -> bool {
+        self.value().is_some_and(test)
+    }
+
+    /// Whether the cache has no such entity.
+    #[must_use]
+    pub fn is_missing(&self) -> bool {
+        matches!(self, Self::Missing)
+    }
+
+    /// Whether the entity's integration has not loaded yet.
+    #[must_use]
+    pub fn is_not_loaded(&self) -> bool {
+        matches!(self, Self::NotLoaded)
+    }
+
+    /// Whether the state is `unavailable` (and the entity is loaded).
+    #[must_use]
+    pub fn is_unavailable(&self) -> bool {
+        matches!(self, Self::Unavailable)
+    }
+
+    /// Whether the state is `unknown`.
+    #[must_use]
+    pub fn is_unknown(&self) -> bool {
+        matches!(self, Self::Unknown)
+    }
+
+    /// Whether there is a state that cannot be read as a `T`.
+    #[must_use]
+    pub fn is_malformed(&self) -> bool {
+        matches!(self, Self::Malformed)
+    }
+
+    /// Applies `f` to the value and keeps every other case as it is.
+    pub fn map<U>(self, f: impl FnOnce(T) -> U) -> Reading<U> {
+        match self {
+            Self::Missing => Reading::Missing,
+            Self::NotLoaded => Reading::NotLoaded,
+            Self::Unavailable => Reading::Unavailable,
+            Self::Unknown => Reading::Unknown,
+            Self::Malformed => Reading::Malformed,
+            Self::Value(value) => Reading::Value(f(value)),
+        }
+    }
+}
+
+/// A typed view of a [`RawState`]: the [`Entity::State`](crate::entity::Entity::State) of
+/// some handle type.
+pub trait TypedState: Sized + Send + Sync + 'static {
+    /// Reads `raw`, whose state is neither `unavailable` nor `unknown`
+    /// ([`Reading::from_raw`] deals with those). `None` if the state string cannot be read
+    /// as this type. Must not panic, whatever `raw` holds.
+    fn decode(raw: &Arc<RawState>) -> Option<Self>;
+
+    /// The state this view was read from.
+    fn raw(&self) -> &Arc<RawState>;
+}
+
+/// The access to the raw state that every typed view has, and its [`TypedState`].
+macro_rules! typed_state {
+    ($name:ident, $raw:ident => $decode:expr) => {
+        impl $name {
+            /// The whole state as Home Assistant reported it: every attribute, the times
+            /// and the context.
+            #[must_use]
+            pub fn raw(&self) -> &Arc<RawState> {
+                &self.raw
+            }
+
+            /// Reads any attribute as an `A`. `None` if it is absent, `null`, or not an `A`.
+            #[must_use]
+            pub fn attr<A: DeserializeOwned>(&self, key: &str) -> Option<A> {
+                self.raw.attr(key)
+            }
+        }
+
+        impl TypedState for $name {
+            fn decode($raw: &Arc<RawState>) -> Option<Self> {
+                $decode
+            }
+
+            fn raw(&self) -> &Arc<RawState> {
+                &self.raw
+            }
+        }
+    };
+}
+
+/// An enum over the state strings (or attribute values) of a domain, with an escape for
+/// the ones this crate does not know.
+macro_rules! text_enum {
+    ($(#[$doc:meta])* $name:ident { $($variant:ident = $text:literal,)+ }) => {
+        $(#[$doc])*
+        #[derive(Debug, Clone, PartialEq, Eq, Hash)]
+        #[non_exhaustive]
+        pub enum $name {
+            $(
+                #[doc = concat!("`", $text, "`")]
+                $variant,
+            )+
+            /// Anything else, as Home Assistant spelled it.
+            Other(String),
+        }
+
+        impl $name {
+            /// From the text Home Assistant uses.
+            #[must_use]
+            pub fn from_text(text: &str) -> Self {
+                match text {
+                    $($text => Self::$variant,)+
+                    other => Self::Other(other.to_owned()),
+                }
+            }
+
+            /// The text Home Assistant uses.
+            #[must_use]
+            pub fn as_str(&self) -> &str {
+                match self {
+                    $(Self::$variant => $text,)+
+                    Self::Other(other) => other,
+                }
+            }
+        }
+
+        impl fmt::Display for $name {
+            fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+                f.write_str(self.as_str())
+            }
+        }
+    };
+}
+
+/// A JSON number as a whole number from `min` to `max`. Integrations are not strict about
+/// integer or float (`128` or `128.0`, now and then `127.6`), so a float is taken as well
+/// and rounded to the nearest whole number. The result converts to an integer type that
+/// holds `min..=max` without loss.
+fn whole(value: &Value, min: f64, max: f64) -> Option<f64> {
+    let number = value.as_f64()?.round();
+    // False for not-a-number too.
+    (min..=max).contains(&number).then_some(number)
+}
+
+/// `on` → `true`, `off` → `false`, anything else → `None`.
+fn on_off(state: &str) -> Option<bool> {
+    match state {
+        "on" => Some(true),
+        "off" => Some(false),
+        _ => None,
+    }
+}
+
+// ---------------------------------------------------------------------------------------
+// Text: the state string as it is
+// ---------------------------------------------------------------------------------------
+
+/// The state as text: for [`GenericEntity`](crate::entity::GenericEntity), a bare
+/// [`EntityId`], and the domains without a richer view (`input_text`, `weather`, …).
+#[derive(Debug, Clone)]
+pub struct TextState {
+    raw: Arc<RawState>,
+}
+
+impl TextState {
+    /// The state string.
+    #[must_use]
+    pub fn state(&self) -> &str {
+        &self.raw.state
+    }
+}
+
+typed_state!(TextState, raw => Some(Self { raw: Arc::clone(raw) }));
+
+// ---------------------------------------------------------------------------------------
+// Button, scene, event: the state is the time something last happened
+// ---------------------------------------------------------------------------------------
+
+/// The state of a `button` or an `input_button`: when it was last pressed.
+///
+/// A button that has never been pressed has the state `unknown`, and so reads as
+/// [`Reading::Unknown`] like every entity without a value. With `reading` from the cache,
+/// `reading.value().and_then(|button| button.last_pressed())` is the time of the last
+/// press if there was one.
+#[derive(Debug, Clone)]
+pub struct ButtonState {
+    at: Option<Timestamp>,
+    raw: Arc<RawState>,
+}
+
+impl ButtonState {
+    /// When the button was last pressed. `None` if the state is not a point in time.
+    #[must_use]
+    pub fn last_pressed(&self) -> Option<Timestamp> {
+        self.at
+    }
+}
+
+typed_state!(ButtonState, raw => Some(Self { at: raw.state.parse().ok(), raw: Arc::clone(raw) }));
+
+/// The state of a scene: when it was last activated.
+///
+/// A scene that has never been activated has the state `unknown`, and so reads as
+/// [`Reading::Unknown`].
+#[derive(Debug, Clone)]
+pub struct SceneState {
+    at: Option<Timestamp>,
+    raw: Arc<RawState>,
+}
+
+impl SceneState {
+    /// When the scene was last activated. `None` if the state is not a point in time.
+    #[must_use]
+    pub fn last_activated(&self) -> Option<Timestamp> {
+        self.at
+    }
+}
+
+typed_state!(SceneState, raw => Some(Self { at: raw.state.parse().ok(), raw: Arc::clone(raw) }));
+
+/// The state of an `event` entity (a button on a remote, a doorbell): when it last fired,
+/// and with which type.
+///
+/// An event entity that has never fired has the state `unknown`, and so reads as
+/// [`Reading::Unknown`].
+///
+/// The state only says when the *last* event was. To act on every event, follow the entity
+/// and look at each change: two presses of the same kind differ in the time.
+#[derive(Debug, Clone)]
+pub struct EventState {
+    at: Option<Timestamp>,
+    raw: Arc<RawState>,
+}
+
+impl EventState {
+    /// When the entity last fired. `None` if the state is not a point in time.
+    #[must_use]
+    pub fn last_event(&self) -> Option<Timestamp> {
+        self.at
+    }
+
+    /// The type of the last event, such as `initial_press` (the `event_type` attribute).
+    #[must_use]
+    pub fn event_type(&self) -> Option<&str> {
+        self.raw.attr_str("event_type")
+    }
+
+    /// The event types the entity can fire. Empty if the attribute is absent or not a list
+    /// of strings.
+    #[must_use]
+    pub fn event_types(&self) -> Vec<&str> {
+        self.raw.attr_strs("event_types")
+    }
+}
+
+typed_state!(EventState, raw => Some(Self { at: raw.state.parse().ok(), raw: Arc::clone(raw) }));
+
+// ---------------------------------------------------------------------------------------
+// On/off
+// ---------------------------------------------------------------------------------------
+
+/// The state of an on/off entity: `switch`, `input_boolean`, `binary_sensor`, `remote`,
+/// `automation` (on: enabled), `script` (on: running), `update` (on: an update is
+/// available).
+///
+/// A state other than `on` and `off` reads as [`Reading::Malformed`].
+#[derive(Debug, Clone)]
+pub struct OnOffState {
+    on: bool,
+    raw: Arc<RawState>,
+}
+
+impl OnOffState {
+    /// Whether the state is `on`.
+    #[must_use]
+    pub fn is_on(&self) -> bool {
+        self.on
+    }
+
+    /// Whether the state is `off`.
+    #[must_use]
+    pub fn is_off(&self) -> bool {
+        !self.on
+    }
+
+    /// The device class, which says what "on" means for a binary sensor (`motion`, `door`,
+    /// `moisture`, …) and what kind of switch or update this is.
+    #[must_use]
+    pub fn device_class(&self) -> Option<&str> {
+        self.raw.attr_str("device_class")
+    }
+}
+
+typed_state!(OnOffState, raw => Some(Self { on: on_off(&raw.state)?, raw: Arc::clone(raw) }));
+
+/// The state of a fan. A state other than `on` and `off` reads as [`Reading::Malformed`].
+#[derive(Debug, Clone)]
+pub struct FanState {
+    on: bool,
+    raw: Arc<RawState>,
+}
+
+impl FanState {
+    /// Whether the fan is on.
+    #[must_use]
+    pub fn is_on(&self) -> bool {
+        self.on
+    }
+
+    /// Whether the fan is off.
+    #[must_use]
+    pub fn is_off(&self) -> bool {
+        !self.on
+    }
+
+    /// The speed in percent, 0–100.
+    #[must_use]
+    pub fn percentage(&self) -> Option<u8> {
+        let percent = self.raw.attr_whole("percentage", 0.0, 100.0)?;
+        Some(percent as u8)
+    }
+
+    /// The preset mode, if one is active.
+    #[must_use]
+    pub fn preset_mode(&self) -> Option<&str> {
+        self.raw.attr_str("preset_mode")
+    }
+}
+
+typed_state!(FanState, raw => Some(Self { on: on_off(&raw.state)?, raw: Arc::clone(raw) }));
+
+// ---------------------------------------------------------------------------------------
+// Light
+// ---------------------------------------------------------------------------------------
+
+text_enum! {
+    /// How a light produces its colour: Home Assistant's colour modes.
+    ColorMode {
+        OnOff = "onoff",
+        Brightness = "brightness",
+        ColorTemp = "color_temp",
+        Hs = "hs",
+        Xy = "xy",
+        Rgb = "rgb",
+        Rgbw = "rgbw",
+        Rgbww = "rgbww",
+        White = "white",
+        Unknown = "unknown",
+    }
+}
+
+/// The state of a light. A state other than `on` and `off` reads as
+/// [`Reading::Malformed`].
+///
+/// Home Assistant reports brightness and colour only while the light is on.
+#[derive(Debug, Clone)]
+pub struct LightState {
+    on: bool,
+    raw: Arc<RawState>,
+}
+
+impl LightState {
+    /// Whether the light is on.
+    #[must_use]
+    pub fn is_on(&self) -> bool {
+        self.on
+    }
+
+    /// Whether the light is off.
+    #[must_use]
+    pub fn is_off(&self) -> bool {
+        !self.on
+    }
+
+    /// The brightness, 0–255.
+    #[must_use]
+    pub fn brightness(&self) -> Option<u8> {
+        let brightness = self.raw.attr_whole("brightness", 0.0, 255.0)?;
+        Some(brightness as u8)
+    }
+
+    /// The brightness in percent, rounded to a whole number. A brightness above zero is
+    /// never rounded down to 0 %.
+    #[must_use]
+    pub fn brightness_percent(&self) -> Option<u8> {
+        let brightness = u32::from(self.brightness()?);
+        let percent = (brightness * 100 + 127) / 255;
+        Some(if brightness > 0 { percent.max(1) } else { 0 } as u8)
+    }
+
+    /// The colour temperature in kelvin.
+    #[must_use]
+    pub fn color_temp_kelvin(&self) -> Option<u32> {
+        let kelvin = self
+            .raw
+            .attr_whole("color_temp_kelvin", 0.0, f64::from(u32::MAX))?;
+        Some(kelvin as u32)
+    }
+
+    /// The colour mode the light is in.
+    #[must_use]
+    pub fn color_mode(&self) -> Option<ColorMode> {
+        self.raw.attr_str("color_mode").map(ColorMode::from_text)
+    }
+
+    /// The colour modes the light supports. Empty if the attribute is absent or not a list
+    /// of strings.
+    #[must_use]
+    pub fn supported_color_modes(&self) -> Vec<ColorMode> {
+        let modes = self.raw.attr_strs("supported_color_modes");
+        modes.into_iter().map(ColorMode::from_text).collect()
+    }
+
+    /// The colour as red, green and blue, each 0–255.
+    #[must_use]
+    pub fn rgb(&self) -> Option<(u8, u8, u8)> {
+        let channels = self.raw.attributes.get("rgb_color")?.as_array()?;
+        let [red, green, blue] = channels.as_slice() else {
+            return None;
+        };
+        let channel = |value| Some(whole(value, 0.0, 255.0)? as u8);
+        Some((channel(red)?, channel(green)?, channel(blue)?))
+    }
+
+    /// The colour as hue (0–360 degrees) and saturation (0–100 %).
+    #[must_use]
+    pub fn hs(&self) -> Option<(f64, f64)> {
+        self.raw.attr("hs_color")
+    }
+
+    /// The colour as CIE 1931 x and y.
+    #[must_use]
+    pub fn xy(&self) -> Option<(f64, f64)> {
+        self.raw.attr("xy_color")
+    }
+
+    /// The active effect.
+    #[must_use]
+    pub fn effect(&self) -> Option<&str> {
+        self.raw.attr_str("effect")
+    }
+
+    /// The members of a light group, from its `entity_id` attribute. `None` for a light
+    /// that is not a group, and if any element of the list is not an entity id.
+    ///
+    /// Home Assistant drops the attribute while the group itself is unavailable (the group
+    /// then has no value to ask at all), and brings it back with the group. Code that needs
+    /// the members whatever the group's state should take them while the group is available
+    /// and keep them.
+    #[must_use]
+    pub fn members(&self) -> Option<Vec<EntityId>> {
+        let members = self.raw.attributes.get("entity_id")?.as_array()?;
+        members
+            .iter()
+            .map(|member| EntityId::parse(member.as_str()?).ok())
+            .collect()
+    }
+}
+
+typed_state!(LightState, raw => Some(Self { on: on_off(&raw.state)?, raw: Arc::clone(raw) }));
+
+// ---------------------------------------------------------------------------------------
+// Sensor
+// ---------------------------------------------------------------------------------------
+
+/// A type a sensor's state string can be read as: the `T` of
+/// [`Sensor<T>`](crate::entity::Sensor).
+pub trait SensorValue: Sized + Send + Sync + 'static {
+    /// Reads the state string. `None` if it is not a value of this type.
+    fn parse_state(state: &str) -> Option<Self>;
+}
+
+impl SensorValue for String {
+    /// Every state is text.
+    fn parse_state(state: &str) -> Option<Self> {
+        Some(state.to_owned())
+    }
+}
+
+impl SensorValue for f64 {
+    /// A finite decimal number.
+    fn parse_state(state: &str) -> Option<Self> {
+        state.parse().ok().filter(|number: &f64| number.is_finite())
+    }
+}
+
+impl SensorValue for i64 {
+    /// A whole number. `21.0` is not one.
+    fn parse_state(state: &str) -> Option<Self> {
+        state.parse().ok()
+    }
+}
+
+impl SensorValue for bool {
+    /// `on` or `true` (in any letter case), `off` or `false`.
+    fn parse_state(state: &str) -> Option<Self> {
+        if state.eq_ignore_ascii_case("on") || state.eq_ignore_ascii_case("true") {
+            Some(true)
+        } else if state.eq_ignore_ascii_case("off") || state.eq_ignore_ascii_case("false") {
+            Some(false)
+        } else {
+            None
+        }
+    }
+}
+
+impl SensorValue for Timestamp {
+    /// A point in time as Home Assistant writes it (RFC 3339 with an offset), which is what
+    /// a sensor of device class `timestamp` has.
+    fn parse_state(state: &str) -> Option<Self> {
+        state.parse().ok()
+    }
+}
+
+/// The state of a sensor, read as a `T`.
+///
+/// A state that is not a `T` (a `Sensor<f64>` that says `n/a`) reads as
+/// [`Reading::Malformed`]: like `unknown` there is no value, and it can be told apart.
+#[derive(Debug, Clone)]
+pub struct SensorState<T> {
+    value: T,
+    raw: Arc<RawState>,
+}
+
+impl<T> SensorState<T> {
+    /// The value.
+    #[must_use]
+    pub fn value(&self) -> &T {
+        &self.value
+    }
+
+    /// The value, by value.
+    #[must_use]
+    pub fn into_value(self) -> T {
+        self.value
+    }
+
+    /// The unit of measurement, such as `°C`.
+    #[must_use]
+    pub fn unit(&self) -> Option<&str> {
+        self.raw.attr_str("unit_of_measurement")
+    }
+
+    /// The device class, such as `temperature`.
+    #[must_use]
+    pub fn device_class(&self) -> Option<&str> {
+        self.raw.attr_str("device_class")
+    }
+
+    /// The state class, such as `measurement`.
+    #[must_use]
+    pub fn state_class(&self) -> Option<&str> {
+        self.raw.attr_str("state_class")
+    }
+
+    /// The whole state as Home Assistant reported it: every attribute, the times and the
+    /// context.
+    #[must_use]
+    pub fn raw(&self) -> &Arc<RawState> {
+        &self.raw
+    }
+
+    /// Reads any attribute as an `A`. `None` if it is absent, `null`, or not an `A`.
+    #[must_use]
+    pub fn attr<A: DeserializeOwned>(&self, key: &str) -> Option<A> {
+        self.raw.attr(key)
+    }
+}
+
+impl<T: SensorValue> TypedState for SensorState<T> {
+    fn decode(raw: &Arc<RawState>) -> Option<Self> {
+        Some(Self {
+            value: T::parse_state(&raw.state)?,
+            raw: Arc::clone(raw),
+        })
+    }
+
+    fn raw(&self) -> &Arc<RawState> {
+        &self.raw
+    }
+}
+
+// ---------------------------------------------------------------------------------------
+// Climate
+// ---------------------------------------------------------------------------------------
+
+text_enum! {
+    /// What a climate entity is set to do: its state.
+    HvacMode {
+        Off = "off",
+        Heat = "heat",
+        Cool = "cool",
+        HeatCool = "heat_cool",
+        Auto = "auto",
+        Dry = "dry",
+        FanOnly = "fan_only",
+    }
+}
+
+text_enum! {
+    /// What a climate entity is doing right now: its `hvac_action` attribute.
+    HvacAction {
+        Off = "off",
+        Preheating = "preheating",
+        Heating = "heating",
+        Cooling = "cooling",
+        Drying = "drying",
+        Idle = "idle",
+        Fan = "fan",
+        Defrosting = "defrosting",
+    }
+}
+
+/// The state of a thermostat or air conditioner.
+#[derive(Debug, Clone)]
+pub struct ClimateState {
+    hvac_mode: HvacMode,
+    raw: Arc<RawState>,
+}
+
+impl ClimateState {
+    /// The mode it is set to.
+    #[must_use]
+    pub fn hvac_mode(&self) -> &HvacMode {
+        &self.hvac_mode
+    }
+
+    /// What it is doing right now, if it says.
+    #[must_use]
+    pub fn hvac_action(&self) -> Option<HvacAction> {
+        self.raw.attr_str("hvac_action").map(HvacAction::from_text)
+    }
+
+    /// The measured temperature.
+    #[must_use]
+    pub fn current_temperature(&self) -> Option<f64> {
+        self.raw.attr_f64("current_temperature")
+    }
+
+    /// The temperature it is set to (the `temperature` attribute).
+    #[must_use]
+    pub fn target_temperature(&self) -> Option<f64> {
+        self.raw.attr_f64("temperature")
+    }
+
+    /// The preset mode, if one is active.
+    #[must_use]
+    pub fn preset_mode(&self) -> Option<&str> {
+        self.raw.attr_str("preset_mode")
+    }
+}
+
+typed_state!(ClimateState, raw => Some(Self {
+    hvac_mode: HvacMode::from_text(&raw.state),
+    raw: Arc::clone(raw),
+}));
+
+// ---------------------------------------------------------------------------------------
+// Media player
+// ---------------------------------------------------------------------------------------
+
+text_enum! {
+    /// What a media player is doing: its state.
+    MediaStatus {
+        Off = "off",
+        On = "on",
+        Idle = "idle",
+        Playing = "playing",
+        Paused = "paused",
+        Standby = "standby",
+        Buffering = "buffering",
+    }
+}
+
+/// The state of a media player.
+#[derive(Debug, Clone)]
+pub struct MediaPlayerState {
+    status: MediaStatus,
+    raw: Arc<RawState>,
+}
+
+impl MediaPlayerState {
+    /// What the player is doing.
+    #[must_use]
+    pub fn status(&self) -> &MediaStatus {
+        &self.status
+    }
+
+    /// Whether the player is playing.
+    #[must_use]
+    pub fn is_playing(&self) -> bool {
+        self.status == MediaStatus::Playing
+    }
+
+    /// Whether the player is off.
+    #[must_use]
+    pub fn is_off(&self) -> bool {
+        self.status == MediaStatus::Off
+    }
+
+    /// The selected source (input).
+    #[must_use]
+    pub fn source(&self) -> Option<&str> {
+        self.raw.attr_str("source")
+    }
+
+    /// The volume, 0.0–1.0 (the `volume_level` attribute).
+    #[must_use]
+    pub fn volume(&self) -> Option<f64> {
+        self.raw.attr_f64("volume_level")
+    }
+
+    /// Whether the player is muted (the `is_volume_muted` attribute).
+    #[must_use]
+    pub fn is_muted(&self) -> Option<bool> {
+        self.raw.attr("is_volume_muted")
+    }
+
+    /// The title of what is playing.
+    #[must_use]
+    pub fn media_title(&self) -> Option<&str> {
+        self.raw.attr_str("media_title")
+    }
+}
+
+typed_state!(MediaPlayerState, raw => Some(Self {
+    status: MediaStatus::from_text(&raw.state),
+    raw: Arc::clone(raw),
+}));
+
+// ---------------------------------------------------------------------------------------
+// Select, number
+// ---------------------------------------------------------------------------------------
+
+/// The state of a `select` or an `input_select`: the chosen option.
+#[derive(Debug, Clone)]
+pub struct SelectState {
+    raw: Arc<RawState>,
+}
+
+impl SelectState {
+    /// The chosen option.
+    #[must_use]
+    pub fn option(&self) -> &str {
+        &self.raw.state
+    }
+
+    /// The options there are. Empty if the attribute is absent or not a list of strings.
+    #[must_use]
+    pub fn options(&self) -> Vec<&str> {
+        self.raw.attr_strs("options")
+    }
+}
+
+typed_state!(SelectState, raw => Some(Self { raw: Arc::clone(raw) }));
+
+/// The state of a `number` or an `input_number`.
+///
+/// A state that is not a finite number reads as [`Reading::Malformed`].
+#[derive(Debug, Clone)]
+pub struct NumberState {
+    value: f64,
+    raw: Arc<RawState>,
+}
+
+impl NumberState {
+    /// The value.
+    #[must_use]
+    pub fn value(&self) -> f64 {
+        self.value
+    }
+
+    /// The smallest value it accepts.
+    #[must_use]
+    pub fn min(&self) -> Option<f64> {
+        self.raw.attr_f64("min")
+    }
+
+    /// The largest value it accepts.
+    #[must_use]
+    pub fn max(&self) -> Option<f64> {
+        self.raw.attr_f64("max")
+    }
+
+    /// The step between the values it accepts.
+    #[must_use]
+    pub fn step(&self) -> Option<f64> {
+        self.raw.attr_f64("step")
+    }
+
+    /// The unit of measurement.
+    #[must_use]
+    pub fn unit(&self) -> Option<&str> {
+        self.raw.attr_str("unit_of_measurement")
+    }
+}
+
+typed_state!(NumberState, raw => Some(Self {
+    value: f64::parse_state(&raw.state)?,
+    raw: Arc::clone(raw),
+}));
+
+// ---------------------------------------------------------------------------------------
+// Presence
+// ---------------------------------------------------------------------------------------
+
+/// The state of a `person` or a `device_tracker`: where they are.
+#[derive(Debug, Clone)]
+pub struct PresenceState {
+    raw: Arc<RawState>,
+}
+
+impl PresenceState {
+    /// `home`, `not_home`, or the name of the zone they are in.
+    #[must_use]
+    pub fn location(&self) -> &str {
+        &self.raw.state
+    }
+
+    /// Whether they are home.
+    #[must_use]
+    pub fn is_home(&self) -> bool {
+        self.raw.state == "home"
+    }
+
+    /// Whether they are away and in no zone (`not_home`).
+    #[must_use]
+    pub fn is_not_home(&self) -> bool {
+        self.raw.state == "not_home"
+    }
+}
+
+typed_state!(PresenceState, raw => Some(Self { raw: Arc::clone(raw) }));
+
+// ---------------------------------------------------------------------------------------
+// Cover, lock, vacuum
+// ---------------------------------------------------------------------------------------
+
+text_enum! {
+    /// What a cover is doing: its state.
+    CoverStatus {
+        Open = "open",
+        Closed = "closed",
+        Opening = "opening",
+        Closing = "closing",
+    }
+}
+
+/// The state of a cover.
+#[derive(Debug, Clone)]
+pub struct CoverState {
+    status: CoverStatus,
+    raw: Arc<RawState>,
+}
+
+impl CoverState {
+    /// What the cover is doing.
+    #[must_use]
+    pub fn status(&self) -> &CoverStatus {
+        &self.status
+    }
+
+    /// Whether the cover is open (not: opening).
+    #[must_use]
+    pub fn is_open(&self) -> bool {
+        self.status == CoverStatus::Open
+    }
+
+    /// Whether the cover is closed (not: closing).
+    #[must_use]
+    pub fn is_closed(&self) -> bool {
+        self.status == CoverStatus::Closed
+    }
+
+    /// How far open it is, 0 (closed) to 100 (open): the `current_position` attribute.
+    #[must_use]
+    pub fn position(&self) -> Option<u8> {
+        let position = self.raw.attr_whole("current_position", 0.0, 100.0)?;
+        Some(position as u8)
+    }
+}
+
+typed_state!(CoverState, raw => Some(Self {
+    status: CoverStatus::from_text(&raw.state),
+    raw: Arc::clone(raw),
+}));
+
+text_enum! {
+    /// What a lock is doing: its state.
+    LockStatus {
+        Locked = "locked",
+        Unlocked = "unlocked",
+        Locking = "locking",
+        Unlocking = "unlocking",
+        Jammed = "jammed",
+        Open = "open",
+        Opening = "opening",
+    }
+}
+
+/// The state of a lock.
+#[derive(Debug, Clone)]
+pub struct LockState {
+    status: LockStatus,
+    raw: Arc<RawState>,
+}
+
+impl LockState {
+    /// What the lock is doing.
+    #[must_use]
+    pub fn status(&self) -> &LockStatus {
+        &self.status
+    }
+
+    /// Whether the lock is locked. Everything else, `jammed` included, is not.
+    #[must_use]
+    pub fn is_locked(&self) -> bool {
+        self.status == LockStatus::Locked
+    }
+
+    /// Whether the lock is unlocked (not: unlocking, open or jammed).
+    #[must_use]
+    pub fn is_unlocked(&self) -> bool {
+        self.status == LockStatus::Unlocked
+    }
+}
+
+typed_state!(LockState, raw => Some(Self {
+    status: LockStatus::from_text(&raw.state),
+    raw: Arc::clone(raw),
+}));
+
+text_enum! {
+    /// What a vacuum is doing: its state.
+    VacuumStatus {
+        Cleaning = "cleaning",
+        Docked = "docked",
+        Idle = "idle",
+        Paused = "paused",
+        Returning = "returning",
+        Error = "error",
+    }
+}
+
+/// The state of a robot vacuum.
+#[derive(Debug, Clone)]
+pub struct VacuumState {
+    status: VacuumStatus,
+    raw: Arc<RawState>,
+}
+
+impl VacuumState {
+    /// What the vacuum is doing.
+    #[must_use]
+    pub fn status(&self) -> &VacuumStatus {
+        &self.status
+    }
+
+    /// Whether the vacuum is cleaning.
+    #[must_use]
+    pub fn is_cleaning(&self) -> bool {
+        self.status == VacuumStatus::Cleaning
+    }
+
+    /// Whether the vacuum is in its dock.
+    #[must_use]
+    pub fn is_docked(&self) -> bool {
+        self.status == VacuumStatus::Docked
+    }
+
+    /// The fan speed setting.
+    #[must_use]
+    pub fn fan_speed(&self) -> Option<&str> {
+        self.raw.attr_str("fan_speed")
+    }
+}
+
+typed_state!(VacuumState, raw => Some(Self {
+    status: VacuumStatus::from_text(&raw.state),
+    raw: Arc::clone(raw),
+}));
+
+// ---------------------------------------------------------------------------------------
+// Sun, timer
+// ---------------------------------------------------------------------------------------
+
+/// The state of the sun. A state other than `above_horizon` and `below_horizon` reads as
+/// [`Reading::Malformed`].
+#[derive(Debug, Clone)]
+pub struct SunState {
+    above_horizon: bool,
+    raw: Arc<RawState>,
+}
+
+impl SunState {
+    /// Whether the sun is up.
+    #[must_use]
+    pub fn is_above_horizon(&self) -> bool {
+        self.above_horizon
+    }
+
+    /// Whether the sun is down.
+    #[must_use]
+    pub fn is_below_horizon(&self) -> bool {
+        !self.above_horizon
+    }
+
+    /// The height of the sun above the horizon in degrees; negative when it is down.
+    #[must_use]
+    pub fn elevation(&self) -> Option<f64> {
+        self.raw.attr_f64("elevation")
+    }
+
+    /// The compass direction of the sun in degrees.
+    #[must_use]
+    pub fn azimuth(&self) -> Option<f64> {
+        self.raw.attr_f64("azimuth")
+    }
+
+    /// Whether the sun is rising (between its lowest and its highest point).
+    #[must_use]
+    pub fn is_rising(&self) -> Option<bool> {
+        self.raw.attr("rising")
+    }
+
+    /// The next sunrise.
+    #[must_use]
+    pub fn next_rising(&self) -> Option<Timestamp> {
+        self.raw.attr_time("next_rising")
+    }
+
+    /// The next sunset.
+    #[must_use]
+    pub fn next_setting(&self) -> Option<Timestamp> {
+        self.raw.attr_time("next_setting")
+    }
+
+    /// The next dawn.
+    #[must_use]
+    pub fn next_dawn(&self) -> Option<Timestamp> {
+        self.raw.attr_time("next_dawn")
+    }
+
+    /// The next dusk.
+    #[must_use]
+    pub fn next_dusk(&self) -> Option<Timestamp> {
+        self.raw.attr_time("next_dusk")
+    }
+}
+
+typed_state!(SunState, raw => {
+    let above_horizon = match raw.state.as_str() {
+        "above_horizon" => true,
+        "below_horizon" => false,
+        _ => return None,
+    };
+    Some(Self { above_horizon, raw: Arc::clone(raw) })
+});
+
+text_enum! {
+    /// What a timer is doing: its state.
+    TimerStatus {
+        Idle = "idle",
+        Active = "active",
+        Paused = "paused",
+    }
+}
+
+/// The state of a timer helper.
+#[derive(Debug, Clone)]
+pub struct TimerState {
+    status: TimerStatus,
+    raw: Arc<RawState>,
+}
+
+impl TimerState {
+    /// What the timer is doing.
+    #[must_use]
+    pub fn status(&self) -> &TimerStatus {
+        &self.status
+    }
+
+    /// Whether the timer is running.
+    #[must_use]
+    pub fn is_active(&self) -> bool {
+        self.status == TimerStatus::Active
+    }
+
+    /// Whether the timer is neither running nor paused.
+    #[must_use]
+    pub fn is_idle(&self) -> bool {
+        self.status == TimerStatus::Idle
+    }
+
+    /// When a running timer finishes. `None` while it is idle or paused.
+    #[must_use]
+    pub fn finishes_at(&self) -> Option<Timestamp> {
+        self.raw.attr_time("finishes_at")
+    }
+}
+
+typed_state!(TimerState, raw => Some(Self {
+    status: TimerStatus::from_text(&raw.state),
+    raw: Arc::clone(raw),
+}));
