@@ -3,15 +3,16 @@
 //! The services of each domain as methods of its handles: `use generated::prelude::*;`.
 //!
 //! With the traits of this module in scope, a service that is aimed at the entities of its own
-//! domain is a method of the handle type of that domain, and of arrays, slices and vectors of
-//! such handles: `light::PORCH.turn_on()` is `services::light::TurnOn::new(light::PORCH)`. The
-//! fields the service requires are the arguments of the method, and the others follow as
-//! methods of what it returns.
+//! domain is a method of the handle type of that domain, and of everything that is a list of
+//! such handles: an array, a slice, a `Vec`, owned or borrowed. `light::PORCH.turn_on()` is
+//! `services::light::TurnOn::new(light::PORCH)`. The fields the service requires are the
+//! arguments of the method, and the others follow as methods of what it returns. The handle or
+//! the list is only looked at, so `self.lights.turn_off()` works on a field.
 
 use ::ha_runtime::{entity, service};
 
 /// The services of the `climate` domain as methods of `Climate` handles and of lists of them.
-pub trait ClimateExt: service::IntoTarget<Kind = entity::Climate> + Sized {
+pub trait ClimateExt: service::AsTarget<Kind = entity::Climate> {
     /// Set thermostat HVAC mode · `climate.set_hvac_mode`
     ///
     /// Sets the HVAC mode of a thermostat.
@@ -19,46 +20,49 @@ pub trait ClimateExt: service::IntoTarget<Kind = entity::Climate> + Sized {
     /// - `hvac_mode`: HVAC mode · HVAC operation mode.
     #[must_use]
     fn set_hvac_mode(
-        self,
+        &self,
         hvac_mode: impl Into<String>,
     ) -> super::services::climate::SetHvacMode {
-        super::services::climate::SetHvacMode::new(self, hvac_mode)
+        super::services::climate::SetHvacMode::new(
+            service::AsTarget::as_target(self),
+            hvac_mode,
+        )
     }
 
     /// Set thermostat target temperature · `climate.set_temperature`
     ///
     /// Sets the target temperature of a thermostat.
     #[must_use]
-    fn set_temperature(self) -> super::services::climate::SetTemperature {
-        super::services::climate::SetTemperature::new(self)
+    fn set_temperature(&self) -> super::services::climate::SetTemperature {
+        super::services::climate::SetTemperature::new(service::AsTarget::as_target(self))
     }
 }
 
-impl<T: service::IntoTarget<Kind = entity::Climate>> ClimateExt for T {}
+impl<__T: service::AsTarget<Kind = entity::Climate> + ?Sized> ClimateExt for __T {}
 
 /// The services of the `light` domain as methods of `Light` handles and of lists of them.
-pub trait LightExt: service::IntoTarget<Kind = entity::Light> + Sized {
+pub trait LightExt: service::AsTarget<Kind = entity::Light> {
     /// Turn off light · `light.turn_off`
     ///
     /// Turns off one or more lights.
     #[must_use]
-    fn turn_off(self) -> super::services::light::TurnOff {
-        super::services::light::TurnOff::new(self)
+    fn turn_off(&self) -> super::services::light::TurnOff {
+        super::services::light::TurnOff::new(service::AsTarget::as_target(self))
     }
 
     /// Turn on light · `light.turn_on`
     ///
     /// Turns on one or more lights and adjusts their properties, even when they are turned on already.
     #[must_use]
-    fn turn_on(self) -> super::services::light::TurnOn {
-        super::services::light::TurnOn::new(self)
+    fn turn_on(&self) -> super::services::light::TurnOn {
+        super::services::light::TurnOn::new(service::AsTarget::as_target(self))
     }
 }
 
-impl<T: service::IntoTarget<Kind = entity::Light>> LightExt for T {}
+impl<__T: service::AsTarget<Kind = entity::Light> + ?Sized> LightExt for __T {}
 
 /// The services of the `media_player` domain as methods of `MediaPlayer` handles and of lists of them.
-pub trait MediaPlayerExt: service::IntoTarget<Kind = entity::MediaPlayer> + Sized {
+pub trait MediaPlayerExt: service::AsTarget<Kind = entity::MediaPlayer> {
     /// Select media player source · `media_player.select_source`
     ///
     /// Sends a media player the command to change the input source.
@@ -66,17 +70,43 @@ pub trait MediaPlayerExt: service::IntoTarget<Kind = entity::MediaPlayer> + Size
     /// - `source`: Source · Name of the source to switch to. Platform dependent.
     #[must_use]
     fn select_source(
-        self,
+        &self,
         source: impl Into<String>,
     ) -> super::services::media_player::SelectSource {
-        super::services::media_player::SelectSource::new(self, source)
+        super::services::media_player::SelectSource::new(
+            service::AsTarget::as_target(self),
+            source,
+        )
     }
 }
 
-impl<T: service::IntoTarget<Kind = entity::MediaPlayer>> MediaPlayerExt for T {}
+impl<__T: service::AsTarget<Kind = entity::MediaPlayer> + ?Sized> MediaPlayerExt
+for __T {}
+
+/// The services of the `notify` domain as methods of `Notify` handles and of lists of them.
+pub trait NotifyExt: service::AsTarget<Kind = super::entities::notify::Notify> {
+    /// Send a notification message · `notify.send_message`
+    ///
+    /// Sends a notification message.
+    ///
+    /// - `message`: Message · Your notification message.
+    #[must_use]
+    fn send_message(
+        &self,
+        message: impl Into<String>,
+    ) -> super::services::notify::SendMessage {
+        super::services::notify::SendMessage::new(
+            service::AsTarget::as_target(self),
+            message,
+        )
+    }
+}
+
+impl<__T: service::AsTarget<Kind = super::entities::notify::Notify> + ?Sized> NotifyExt
+for __T {}
 
 /// The services of the `select` domain as methods of `Select` handles and of lists of them.
-pub trait SelectExt: service::IntoTarget<Kind = entity::Select> + Sized {
+pub trait SelectExt: service::AsTarget<Kind = entity::Select> {
     /// Select option · `select.select_option`
     ///
     /// Selects an option of a select.
@@ -84,30 +114,33 @@ pub trait SelectExt: service::IntoTarget<Kind = entity::Select> + Sized {
     /// - `option`: Option · Option to be selected.
     #[must_use]
     fn select_option(
-        self,
+        &self,
         option: impl Into<String>,
     ) -> super::services::select::SelectOption {
-        super::services::select::SelectOption::new(self, option)
+        super::services::select::SelectOption::new(
+            service::AsTarget::as_target(self),
+            option,
+        )
     }
 }
 
-impl<T: service::IntoTarget<Kind = entity::Select>> SelectExt for T {}
+impl<__T: service::AsTarget<Kind = entity::Select> + ?Sized> SelectExt for __T {}
 
 /// The services of the `switch` domain as methods of `Switch` handles and of lists of them.
-pub trait SwitchExt: service::IntoTarget<Kind = entity::Switch> + Sized {
+pub trait SwitchExt: service::AsTarget<Kind = entity::Switch> {
     /// Toggle switch · `switch.toggle`
     ///
     /// Toggles a switch on/off.
     #[must_use]
-    fn toggle(self) -> super::services::switch::Toggle {
-        super::services::switch::Toggle::new(self)
+    fn toggle(&self) -> super::services::switch::Toggle {
+        super::services::switch::Toggle::new(service::AsTarget::as_target(self))
     }
 }
 
-impl<T: service::IntoTarget<Kind = entity::Switch>> SwitchExt for T {}
+impl<__T: service::AsTarget<Kind = entity::Switch> + ?Sized> SwitchExt for __T {}
 
 /// The services of the `weather` domain as methods of `Weather` handles and of lists of them.
-pub trait WeatherExt: service::IntoTarget<Kind = entity::Weather> + Sized {
+pub trait WeatherExt: service::AsTarget<Kind = entity::Weather> {
     /// Get weather forecasts · `weather.get_forecasts`
     ///
     /// Retrieves the forecasts from one or more weather services.
@@ -115,11 +148,14 @@ pub trait WeatherExt: service::IntoTarget<Kind = entity::Weather> + Sized {
     /// - `r#type`: Forecast type · field `type` · The scope of the weather forecast.
     #[must_use]
     fn get_forecasts(
-        self,
+        &self,
         r#type: super::services::weather::GetForecastsType,
     ) -> super::services::weather::GetForecasts {
-        super::services::weather::GetForecasts::new(self, r#type)
+        super::services::weather::GetForecasts::new(
+            service::AsTarget::as_target(self),
+            r#type,
+        )
     }
 }
 
-impl<T: service::IntoTarget<Kind = entity::Weather>> WeatherExt for T {}
+impl<__T: service::AsTarget<Kind = entity::Weather> + ?Sized> WeatherExt for __T {}

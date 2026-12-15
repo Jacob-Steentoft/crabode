@@ -5,8 +5,8 @@
 //! be committed. `generate` turns a snapshot into Rust without needing Home Assistant.
 //!
 //! Both steps are here: the fetch, the snapshot and the conversion from raw responses, and
-//! [`generate`], which writes the entities, areas, floors and labels as constants and a type per
-//! service.
+//! [`generate`], which writes the entities, areas, floors and labels as constants, a handle type for
+//! every domain the runtime has none for, and a type per service.
 //!
 //! # Usage
 //!

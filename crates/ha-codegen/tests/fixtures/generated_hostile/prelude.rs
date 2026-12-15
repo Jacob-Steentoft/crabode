@@ -3,67 +3,99 @@
 //! The services of each domain as methods of its handles: `use generated::prelude::*;`.
 //!
 //! With the traits of this module in scope, a service that is aimed at the entities of its own
-//! domain is a method of the handle type of that domain, and of arrays, slices and vectors of
-//! such handles: `light::PORCH.turn_on()` is `services::light::TurnOn::new(light::PORCH)`. The
-//! fields the service requires are the arguments of the method, and the others follow as
-//! methods of what it returns.
+//! domain is a method of the handle type of that domain, and of everything that is a list of
+//! such handles: an array, a slice, a `Vec`, owned or borrowed. `light::PORCH.turn_on()` is
+//! `services::light::TurnOn::new(light::PORCH)`. The fields the service requires are the
+//! arguments of the method, and the others follow as methods of what it returns. The handle or
+//! the list is only looked at, so `self.lights.turn_off()` works on a field.
 
 use ::ha_runtime::{entity, service};
 
+/// The services of the `camera` domain as methods of `Camera` handles and of lists of them.
+pub trait CameraExt: service::AsTarget<Kind = super::entities::camera::Camera> {
+    /// `camera.snapshot`
+    ///
+    /// - `filename`: field `filename`
+    #[must_use]
+    fn snapshot(
+        &self,
+        filename: impl Into<String>,
+    ) -> super::services::camera::Snapshot {
+        super::services::camera::Snapshot::new(
+            service::AsTarget::as_target(self),
+            filename,
+        )
+    }
+}
+
+impl<__T: service::AsTarget<Kind = super::entities::camera::Camera> + ?Sized> CameraExt
+for __T {}
+
+/// The services of the `e` domain as methods of `E2` handles and of lists of them.
+pub trait E2Ext: service::AsTarget<Kind = super::entities::e::E2> {
+    /// `e.e`
+    #[must_use]
+    fn e(&self) -> super::services::e::E {
+        super::services::e::E::new(service::AsTarget::as_target(self))
+    }
+}
+
+impl<__T: service::AsTarget<Kind = super::entities::e::E2> + ?Sized> E2Ext for __T {}
+
 /// The services of the `light` domain as methods of `Light` handles and of lists of them.
-pub trait LightExt: service::IntoTarget<Kind = entity::Light> + Sized {
+pub trait LightExt: service::AsTarget<Kind = entity::Light> {
     /// `light.Turn On`
     #[must_use]
-    fn turn_on_2(self) -> super::services::light::TurnOn2 {
-        super::services::light::TurnOn2::new(self)
+    fn turn_on_2(&self) -> super::services::light::TurnOn2 {
+        super::services::light::TurnOn2::new(service::AsTarget::as_target(self))
     }
 
     /// `light.clear`
     #[must_use]
-    fn clear__2(self) -> super::services::light::Clear {
-        super::services::light::Clear::new(self)
+    fn clear__2(&self) -> super::services::light::Clear {
+        super::services::light::Clear::new(service::AsTarget::as_target(self))
     }
 
     /// `light.clear_`
     #[must_use]
-    fn clear_(self) -> super::services::light::Clear2 {
-        super::services::light::Clear2::new(self)
+    fn clear_(&self) -> super::services::light::Clear2 {
+        super::services::light::Clear2::new(service::AsTarget::as_target(self))
     }
 
     /// `light.first`
     #[must_use]
-    fn first_(self) -> super::services::light::First {
-        super::services::light::First::new(self)
+    fn first_(&self) -> super::services::light::First {
+        super::services::light::First::new(service::AsTarget::as_target(self))
     }
 
     /// `light.id`
     #[must_use]
-    fn id_(self) -> super::services::light::Id {
-        super::services::light::Id::new(self)
+    fn id_(&self) -> super::services::light::Id {
+        super::services::light::Id::new(service::AsTarget::as_target(self))
     }
 
     /// `light.into_target`
     #[must_use]
-    fn into_target_(self) -> super::services::light::IntoTarget {
-        super::services::light::IntoTarget::new(self)
+    fn into_target_(&self) -> super::services::light::IntoTarget {
+        super::services::light::IntoTarget::new(service::AsTarget::as_target(self))
     }
 
     /// `light.len`
     #[must_use]
-    fn len_(self) -> super::services::light::Len {
-        super::services::light::Len::new(self)
+    fn len_(&self) -> super::services::light::Len {
+        super::services::light::Len::new(service::AsTarget::as_target(self))
     }
 
     /// `light.new`
     #[must_use]
-    fn new_(self) -> super::services::light::New {
-        super::services::light::New::new(self)
+    fn new_(&self) -> super::services::light::New {
+        super::services::light::New::new(service::AsTarget::as_target(self))
     }
 
     /// `light.self`
     #[must_use]
-    fn self_(self) -> super::services::light::Self_ {
-        super::services::light::Self_::new(self)
+    fn self_(&self) -> super::services::light::Self_ {
+        super::services::light::Self_::new(service::AsTarget::as_target(self))
     }
 
     /// `light.set_level`
@@ -75,55 +107,143 @@ pub trait LightExt: service::IntoTarget<Kind = entity::Light> + Sized {
     /// - `self_`: field `self`
     #[must_use]
     fn set_level(
-        self,
+        &self,
         level: super::services::light::SetLevelLevel2,
         others: impl IntoIterator<Item = impl entity::Entity>,
         self_: impl Into<String>,
     ) -> super::services::light::SetLevel {
-        super::services::light::SetLevel::new(self, level, others, self_)
+        super::services::light::SetLevel::new(
+            service::AsTarget::as_target(self),
+            level,
+            others,
+            self_,
+        )
     }
 
     /// `light.toggle`
     #[must_use]
-    fn toggle(self) -> super::services::light::Toggle {
-        super::services::light::Toggle::new(self)
+    fn toggle(&self) -> super::services::light::Toggle {
+        super::services::light::Toggle::new(service::AsTarget::as_target(self))
     }
 
     /// `light.turn_on`
     #[must_use]
-    fn turn_on(self) -> super::services::light::TurnOn {
-        super::services::light::TurnOn::new(self)
+    fn turn_on(&self) -> super::services::light::TurnOn {
+        super::services::light::TurnOn::new(service::AsTarget::as_target(self))
     }
 
     /// `light.type`
     #[must_use]
-    fn r#type(self) -> super::services::light::Type {
-        super::services::light::Type::new(self)
+    fn r#type(&self) -> super::services::light::Type {
+        super::services::light::Type::new(service::AsTarget::as_target(self))
     }
 }
 
-impl<T: service::IntoTarget<Kind = entity::Light>> LightExt for T {}
+impl<__T: service::AsTarget<Kind = entity::Light> + ?Sized> LightExt for __T {}
+
+/// The services of the `media_player` domain as methods of `MediaPlayer` handles and of lists of them.
+pub trait MediaPlayerExt: service::AsTarget<Kind = entity::MediaPlayer> {
+    /// `media_player.play`
+    #[must_use]
+    fn play(&self) -> super::services::media_player::Play {
+        super::services::media_player::Play::new(service::AsTarget::as_target(self))
+    }
+}
+
+impl<__T: service::AsTarget<Kind = entity::MediaPlayer> + ?Sized> MediaPlayerExt
+for __T {}
+
+/// The services of the `media__player` domain as methods of `MediaPlayer` handles and of lists of them.
+pub trait MediaPlayerExt2: service::AsTarget<
+        Kind = super::entities::media__player::MediaPlayer,
+    > {
+    /// `media__player.play`
+    #[must_use]
+    fn play(&self) -> super::services::media__player::Play {
+        super::services::media__player::Play::new(service::AsTarget::as_target(self))
+    }
+}
+
+impl<
+    __T: service::AsTarget<Kind = super::entities::media__player::MediaPlayer> + ?Sized,
+> MediaPlayerExt2 for __T {}
 
 /// The services of the `sensor` domain as methods of `Sensor` handles and of lists of them.
-pub trait SensorExt<V>: service::IntoTarget<Kind = entity::Sensor<V>> + Sized {
+pub trait SensorExt<__V>: service::AsTarget<Kind = entity::Sensor<__V>> {
     /// `sensor.calibrate`
     ///
     /// - `offset`: field `offset`
     #[must_use]
-    fn calibrate(self, offset: f64) -> super::services::sensor::Calibrate {
-        super::services::sensor::Calibrate::new(self, offset)
+    fn calibrate(&self, offset: impl Into<f64>) -> super::services::sensor::Calibrate {
+        super::services::sensor::Calibrate::new(
+            service::AsTarget::as_target(self),
+            offset,
+        )
+    }
+
+    /// `sensor.e`
+    #[must_use]
+    fn e(&self) -> super::services::sensor::E {
+        super::services::sensor::E::new(service::AsTarget::as_target(self))
+    }
+
+    /// `sensor.t`
+    #[must_use]
+    fn t(&self) -> super::services::sensor::T {
+        super::services::sensor::T::new(service::AsTarget::as_target(self))
+    }
+
+    /// `sensor.v`
+    #[must_use]
+    fn v(&self) -> super::services::sensor::V {
+        super::services::sensor::V::new(service::AsTarget::as_target(self))
     }
 }
 
-impl<V, T: service::IntoTarget<Kind = entity::Sensor<V>>> SensorExt<V> for T {}
+impl<__V, __T: service::AsTarget<Kind = entity::Sensor<__V>> + ?Sized> SensorExt<__V>
+for __T {}
+
+/// The services of the `siren` domain as methods of `Siren` handles and of lists of them.
+pub trait SirenExt: service::AsTarget<Kind = super::entities::siren::Siren> {
+    /// `siren.sound`
+    #[must_use]
+    fn sound(&self) -> super::services::siren::Sound {
+        super::services::siren::Sound::new(service::AsTarget::as_target(self))
+    }
+}
+
+impl<__T: service::AsTarget<Kind = super::entities::siren::Siren> + ?Sized> SirenExt
+for __T {}
 
 /// The services of the `switch` domain as methods of `Switch` handles and of lists of them.
-pub trait SwitchExt: service::IntoTarget<Kind = entity::Switch> + Sized {
+pub trait SwitchExt: service::AsTarget<Kind = entity::Switch> {
     /// `switch.turn_on`
     #[must_use]
-    fn turn_on(self) -> super::services::switch::TurnOn {
-        super::services::switch::TurnOn::new(self)
+    fn turn_on(&self) -> super::services::switch::TurnOn {
+        super::services::switch::TurnOn::new(service::AsTarget::as_target(self))
     }
 }
 
-impl<T: service::IntoTarget<Kind = entity::Switch>> SwitchExt for T {}
+impl<__T: service::AsTarget<Kind = entity::Switch> + ?Sized> SwitchExt for __T {}
+
+/// The services of the `t` domain as methods of `T2` handles and of lists of them.
+pub trait T2Ext: service::AsTarget<Kind = super::entities::t::T2> {
+    /// `t.t`
+    #[must_use]
+    fn t(&self) -> super::services::t::T {
+        super::services::t::T::new(service::AsTarget::as_target(self))
+    }
+}
+
+impl<__T: service::AsTarget<Kind = super::entities::t::T2> + ?Sized> T2Ext for __T {}
+
+/// The services of the `v` domain as methods of `V2` handles and of lists of them.
+pub trait V2Ext: service::AsTarget<Kind = super::entities::v::V2> {
+    /// `v.v`
+    #[must_use]
+    fn v(&self) -> super::services::v::V {
+        super::services::v::V::new(service::AsTarget::as_target(self))
+    }
+}
+
+impl<__T: service::AsTarget<Kind = super::entities::v::V2> + ?Sized> V2Ext for __T {}

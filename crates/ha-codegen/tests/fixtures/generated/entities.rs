@@ -4,7 +4,8 @@
 //!
 //! A constant is the entity's object id in upper case and has the handle type of its domain, so
 //! reading it from the state cache gives that domain's typed state. A domain the runtime has no
-//! handle type for gets `GenericEntity`. A sensor is a `Sensor<f64>` when Home Assistant
+//! handle type for has one in its module here (`camera::Camera`), with the state read as text, so
+//! that every domain has a type of its own. A sensor is a `Sensor<f64>` when Home Assistant
 //! describes its state as a number (it has a unit or a state class), a `Sensor<Timestamp>` when
 //! its device class is `timestamp`, and a `Sensor<String>` otherwise; `cast` reads one as
 //! another type.
@@ -53,16 +54,16 @@ pub mod button {
     pub const ALL: &[Button] = &[HUB_RESTART];
 }
 
-/// Entities of the `camera` domain. The runtime has no handle type for it: these are
-/// `GenericEntity` handles, read as text.
+/// Entities of the `camera` domain: `Camera` handles, read as text. The runtime has no handle
+/// type for this domain, so the module has its own.
 pub mod camera {
-    use ::ha_runtime::entity::GenericEntity;
+    ::ha_runtime::define_handle!(pub Camera, "camera");
 
     /// Porch camera · `camera.porch` · area: Porch
-    pub const PORCH: GenericEntity = GenericEntity::new("camera.porch");
+    pub const PORCH: Camera = Camera::new("camera.porch");
 
     /// Every entity of the `camera` domain, in the order of this file.
-    pub const ALL: &[GenericEntity] = &[PORCH];
+    pub const ALL: &[Camera] = &[PORCH];
 }
 
 /// Entities of the `climate` domain: `Climate` handles.
@@ -76,18 +77,18 @@ pub mod climate {
     pub const ALL: &[Climate] = &[STUDIO];
 }
 
-/// Entities of the `conversation` domain. The runtime has no handle type for it: these are
-/// `GenericEntity` handles, read as text.
+/// Entities of the `conversation` domain: `Conversation` handles, read as text. The runtime has no handle
+/// type for this domain, so the module has its own.
 pub mod conversation {
-    use ::ha_runtime::entity::GenericEntity;
+    ::ha_runtime::define_handle!(pub Conversation, "conversation");
 
     /// Home Assistant · `conversation.home_assistant`
-    pub const HOME_ASSISTANT: GenericEntity = GenericEntity::new(
+    pub const HOME_ASSISTANT: Conversation = Conversation::new(
         "conversation.home_assistant",
     );
 
     /// Every entity of the `conversation` domain, in the order of this file.
-    pub const ALL: &[GenericEntity] = &[HOME_ASSISTANT];
+    pub const ALL: &[Conversation] = &[HOME_ASSISTANT];
 }
 
 /// Entities of the `cover` domain: `Cover` handles.
@@ -136,16 +137,16 @@ pub mod fan {
     pub const ALL: &[Fan] = &[STUDIO];
 }
 
-/// Entities of the `humidifier` domain. The runtime has no handle type for it: these are
-/// `GenericEntity` handles, read as text.
+/// Entities of the `humidifier` domain: `Humidifier` handles, read as text. The runtime has no handle
+/// type for this domain, so the module has its own.
 pub mod humidifier {
-    use ::ha_runtime::entity::GenericEntity;
+    ::ha_runtime::define_handle!(pub Humidifier, "humidifier");
 
     /// Cellar dehumidifier · `humidifier.cellar` · area: Cellar · dehumidifier
-    pub const CELLAR: GenericEntity = GenericEntity::new("humidifier.cellar");
+    pub const CELLAR: Humidifier = Humidifier::new("humidifier.cellar");
 
     /// Every entity of the `humidifier` domain, in the order of this file.
-    pub const ALL: &[GenericEntity] = &[CELLAR];
+    pub const ALL: &[Humidifier] = &[CELLAR];
 }
 
 /// Entities of the `input_boolean` domain: `InputBoolean` handles.
@@ -159,16 +160,16 @@ pub mod input_boolean {
     pub const ALL: &[InputBoolean] = &[GUEST_MODE];
 }
 
-/// Entities of the `input_datetime` domain. The runtime has no handle type for it: these are
-/// `GenericEntity` handles, read as text.
+/// Entities of the `input_datetime` domain: `InputDatetime` handles, read as text. The runtime has no handle
+/// type for this domain, so the module has its own.
 pub mod input_datetime {
-    use ::ha_runtime::entity::GenericEntity;
+    ::ha_runtime::define_handle!(pub InputDatetime, "input_datetime");
 
     /// Wake up · `input_datetime.wake_up`
-    pub const WAKE_UP: GenericEntity = GenericEntity::new("input_datetime.wake_up");
+    pub const WAKE_UP: InputDatetime = InputDatetime::new("input_datetime.wake_up");
 
     /// Every entity of the `input_datetime` domain, in the order of this file.
-    pub const ALL: &[GenericEntity] = &[WAKE_UP];
+    pub const ALL: &[InputDatetime] = &[WAKE_UP];
 }
 
 /// Entities of the `input_number` domain: `InputNumber` handles.
@@ -232,6 +233,15 @@ pub mod media_player {
 
     /// Every entity of the `media_player` domain, in the order of this file.
     pub const ALL: &[MediaPlayer] = &[STUDIO_SPEAKER];
+}
+
+/// Entities of the `notify` domain: `Notify` handles, read as text. The runtime has no handle
+/// type for this domain, so the module has its own.
+pub mod notify {
+    ::ha_runtime::define_handle!(pub Notify, "notify");
+
+    /// Every entity of the `notify` domain, in the order of this file.
+    pub const ALL: &[Notify] = &[];
 }
 
 /// Entities of the `number` domain: `Number` handles.
@@ -377,18 +387,16 @@ pub mod vacuum {
     pub const ALL: &[Vacuum] = &[CELLAR_ROBOT];
 }
 
-/// Entities of the `water_heater` domain. The runtime has no handle type for it: these are
-/// `GenericEntity` handles, read as text.
+/// Entities of the `water_heater` domain: `WaterHeater` handles, read as text. The runtime has no handle
+/// type for this domain, so the module has its own.
 pub mod water_heater {
-    use ::ha_runtime::entity::GenericEntity;
+    ::ha_runtime::define_handle!(pub WaterHeater, "water_heater");
 
     /// Attic heater · `water_heater.attic_heater` · area: Attic
-    pub const ATTIC_HEATER: GenericEntity = GenericEntity::new(
-        "water_heater.attic_heater",
-    );
+    pub const ATTIC_HEATER: WaterHeater = WaterHeater::new("water_heater.attic_heater");
 
     /// Every entity of the `water_heater` domain, in the order of this file.
-    pub const ALL: &[GenericEntity] = &[ATTIC_HEATER];
+    pub const ALL: &[WaterHeater] = &[ATTIC_HEATER];
 }
 
 /// Entities of the `weather` domain: `Weather` handles.
@@ -402,14 +410,14 @@ pub mod weather {
     pub const ALL: &[Weather] = &[FORECAST];
 }
 
-/// Entities of the `zone` domain. The runtime has no handle type for it: these are
-/// `GenericEntity` handles, read as text.
+/// Entities of the `zone` domain: `Zone` handles, read as text. The runtime has no handle
+/// type for this domain, so the module has its own.
 pub mod zone {
-    use ::ha_runtime::entity::GenericEntity;
+    ::ha_runtime::define_handle!(pub Zone, "zone");
 
     /// Home · `zone.home`
-    pub const HOME: GenericEntity = GenericEntity::new("zone.home");
+    pub const HOME: Zone = Zone::new("zone.home");
 
     /// Every entity of the `zone` domain, in the order of this file.
-    pub const ALL: &[GenericEntity] = &[HOME];
+    pub const ALL: &[Zone] = &[HOME];
 }

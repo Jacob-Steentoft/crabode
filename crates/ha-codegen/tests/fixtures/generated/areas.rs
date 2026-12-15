@@ -39,12 +39,12 @@ pub mod attic {
 
     /// This area's entities of the `water_heater` domain.
     pub mod water_heater {
-        use ::ha_runtime::entity::GenericEntity;
+        use super::super::super::entities::water_heater::WaterHeater;
 
         pub use super::super::super::entities::water_heater::ATTIC_HEATER;
 
         /// This area's entities of the `water_heater` domain, in the order of this file.
-        pub const ALL: &[GenericEntity] = &[ATTIC_HEATER];
+        pub const ALL: &[WaterHeater] = &[ATTIC_HEATER];
     }
 }
 
@@ -79,12 +79,12 @@ pub mod cellar {
 
     /// This area's entities of the `humidifier` domain.
     pub mod humidifier {
-        use ::ha_runtime::entity::GenericEntity;
+        use super::super::super::entities::humidifier::Humidifier;
 
         pub use super::super::super::entities::humidifier::CELLAR;
 
         /// This area's entities of the `humidifier` domain, in the order of this file.
-        pub const ALL: &[GenericEntity] = &[CELLAR];
+        pub const ALL: &[Humidifier] = &[CELLAR];
     }
 
     /// This area's entities of the `select` domain.
@@ -207,12 +207,12 @@ pub mod porch {
 
     /// This area's entities of the `camera` domain.
     pub mod camera {
-        use ::ha_runtime::entity::GenericEntity;
+        use super::super::super::entities::camera::Camera;
 
         pub use super::super::super::entities::camera::PORCH;
 
         /// This area's entities of the `camera` domain, in the order of this file.
-        pub const ALL: &[GenericEntity] = &[PORCH];
+        pub const ALL: &[Camera] = &[PORCH];
     }
 
     /// This area's entities of the `event` domain.

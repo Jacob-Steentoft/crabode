@@ -18,7 +18,9 @@ use generated::prelude::*;
 use generated::services::{aim, zoo};
 use generated::{areas, entities, floors, labels, services};
 use ha_runtime::entity::{Climate, EntityId, GenericEntity, Light, Sensor, Switch};
-use ha_runtime::service::{Date, ResponseKind, Rgb, Service, ServiceCall, Target, Time};
+use ha_runtime::service::{
+    Date, ResponseKind, Rgb, Service, ServiceCall, SignedDuration, Target, Time,
+};
 use ha_runtime::{AreaId, FloorId, LabelId, StateCache, Timestamp};
 use serde_json::{Value, json};
 
@@ -28,7 +30,7 @@ const _: Sensor<String> = entities::sensor::LINK;
 const _: &[EntityId] = areas::porch::sensor::ALL;
 const _: &[Light] = areas::self__2::light::ALL;
 const _: &[Switch] = areas::_3d_lab::switch::ALL;
-const _: &[GenericEntity] = areas::r#type::r#type::ALL;
+const _: &[entities::r#type::Type] = areas::r#type::r#type::ALL;
 const _: AreaId = areas::r#type::AREA;
 const _: FloorId = floors::_1ST;
 const _: LabelId = labels::NIGHT_MODE_2;
@@ -36,47 +38,50 @@ const _: LabelId = labels::NIGHT_MODE_2;
 #[test]
 fn modules_named_like_keywords_and_like_rust_itself_lead_to_their_entities() {
     for (constant, id) in [
-        (entities::r#type::TYPE, "type.type"),
-        (entities::r#loop::LOOP, "loop.loop"),
-        (entities::r#match::MATCH, "match.match"),
-        (entities::r#mod::MOD, "mod.mod"),
-        (entities::r#gen::GEN, "gen.gen"),
-        (entities::self_::SELF, "self.self"),
-        (entities::super_::SUPER, "super.super"),
-        (entities::crate_::CRATE, "crate.crate"),
-        (entities::entities::ENTITIES, "entities.entities"),
-        (entities::areas::AREAS, "areas.areas"),
-        (entities::core::CORE, "core.core"),
-        (entities::std::STD, "std.std"),
-        (entities::str::STR, "str.str"),
-        (entities::f64::F64, "f64.f64"),
-        (entities::string::STRING, "string.string"),
-        (entities::ha_runtime::HA_RUNTIME, "ha_runtime.ha_runtime"),
+        (entities::r#type::TYPE.id(), "type.type"),
+        (entities::r#loop::LOOP.id(), "loop.loop"),
+        (entities::r#match::MATCH.id(), "match.match"),
+        (entities::r#mod::MOD.id(), "mod.mod"),
+        (entities::r#gen::GEN.id(), "gen.gen"),
+        (entities::self_::SELF.id(), "self.self"),
+        (entities::super_::SUPER.id(), "super.super"),
+        (entities::crate_::CRATE.id(), "crate.crate"),
+        (entities::entities::ENTITIES.id(), "entities.entities"),
+        (entities::areas::AREAS.id(), "areas.areas"),
+        (entities::core::CORE.id(), "core.core"),
+        (entities::std::STD.id(), "std.std"),
+        (entities::str::STR.id(), "str.str"),
+        (entities::f64::F64.id(), "f64.f64"),
+        (entities::string::STRING.id(), "string.string"),
+        (
+            entities::ha_runtime::HA_RUNTIME.id(),
+            "ha_runtime.ha_runtime",
+        ),
         // `ALL` is the list, so the entity called `all` is `ALL_`; `AREA` and `NAME` are free here.
-        (entities::all::ALL_, "all.all"),
-        (entities::area::AREA, "area.area"),
-        (entities::name::NAME, "name.name"),
+        (entities::all::ALL_.id(), "all.all"),
+        (entities::area::AREA.id(), "area.area"),
+        (entities::name::NAME.id(), "name.name"),
         // A leading digit, the id that already had that name, and an id that is only an underscore.
-        (entities::_3d_2::_3D, "3d.3d"),
-        (entities::_3d::_3D, "_3d._3d"),
-        (entities::unnamed::UNNAMED, "_._"),
+        (entities::_3d_2::_3D.id(), "3d.3d"),
+        (entities::_3d::_3D.id(), "_3d._3d"),
+        (entities::unnamed::UNNAMED.id(), "_._"),
         // The same constants again, through the area whose id is a keyword.
-        (areas::r#type::r#type::TYPE, "type.type"),
-        (areas::r#type::self_::SELF, "self.self"),
-        (areas::r#type::entities::ENTITIES, "entities.entities"),
-        (areas::r#type::core::CORE, "core.core"),
-        (areas::r#type::str::STR, "str.str"),
-        (areas::r#type::f64::F64, "f64.f64"),
-        (areas::r#type::_3d_2::_3D, "3d.3d"),
+        (areas::r#type::r#type::TYPE.id(), "type.type"),
+        (areas::r#type::self_::SELF.id(), "self.self"),
+        (areas::r#type::entities::ENTITIES.id(), "entities.entities"),
+        (areas::r#type::core::CORE.id(), "core.core"),
+        (areas::r#type::str::STR.id(), "str.str"),
+        (areas::r#type::f64::F64.id(), "f64.f64"),
+        (areas::r#type::_3d_2::_3D.id(), "3d.3d"),
         // And through areas named like the generator's own modules and like Rust's crates.
-        (areas::entities::entities::PORCH, "entities.porch"),
-        (areas::areas::areas::PORCH, "areas.porch"),
-        (areas::core::core::PORCH, "core.porch"),
-        (areas::std::std::PORCH, "std.porch"),
-        (areas::str::str::OTHER, "str.other"),
-        (areas::porch::str::PORCH, "str.porch"),
+        (areas::entities::entities::PORCH.id(), "entities.porch"),
+        (areas::areas::areas::PORCH.id(), "areas.porch"),
+        (areas::core::core::PORCH.id(), "core.porch"),
+        (areas::std::std::PORCH.id(), "std.porch"),
+        (areas::str::str::OTHER.id(), "str.other"),
+        (areas::porch::str::PORCH.id(), "str.porch"),
     ] {
-        assert_eq!(constant.id().as_str(), id);
+        assert_eq!(constant.as_str(), id);
     }
 }
 
@@ -203,13 +208,17 @@ macro_rules! selectors {
 
 selectors! {
     a_boolean_is_a_bool: boolean(true) => (true);
-    a_number_with_a_whole_step_is_an_integer: whole(128) => (128);
-    a_number_with_a_whole_step_and_no_bounds_is_an_integer: whole_unbounded(-5) => (-5);
-    a_number_without_a_step_and_with_whole_bounds_is_an_integer: whole_without_step(7) => (7);
-    a_number_with_a_fractional_step_is_a_float: fraction(0.25) => (0.25);
-    a_number_with_any_step_is_a_float: fraction_any_step(2.0) => (2.0);
-    a_number_with_a_fractional_bound_is_a_float: fraction_bound(1.5) => (1.5);
-    a_number_with_nothing_said_is_a_float: fraction_unbounded(1e3) => (1000.0);
+    // A number is an `f64` whatever its step and its bounds are, and is given as a whole number
+    // or with a fraction. A whole number is sent as an integer.
+    a_number_with_a_whole_step_takes_a_whole_number: whole(128) => (128);
+    a_number_with_a_whole_step_takes_a_fraction_too: whole(0.5) => (0.5);
+    a_number_with_a_whole_step_and_no_bounds_is_a_number: whole_unbounded(-5) => (-5);
+    a_number_without_a_step_is_a_number: whole_without_step(7_u8) => (7);
+    a_number_with_a_fractional_step_is_a_number: fraction(0.25) => (0.25);
+    a_number_with_any_step_is_a_number: fraction_any_step(2.0) => (2);
+    a_number_with_a_fractional_bound_is_a_number: fraction_bound(1.5_f32) => (1.5);
+    a_number_with_nothing_said_is_a_number: fraction_unbounded(1e3) => (1000);
+    a_number_that_is_none_is_null: fraction(f64::NAN) => (null);
     a_text_is_a_string: text("hello") => ("hello");
     a_text_with_several_values_is_a_list: text_list(["a", "b"]) => (["a", "b"]);
     a_template_is_a_string: template(String::from("{{ now() }}")) => ("{{ now() }}");
@@ -244,6 +253,10 @@ selectors! {
     a_colour_temperature_in_mireds_is_a_whole_number: color_temp_mired(370) => (370);
     a_duration_is_hours_minutes_seconds_and_milliseconds:
         duration(Duration::from_millis(3_723_500)) => ({"hours": 1, "minutes": 2, "seconds": 3, "milliseconds": 500});
+    a_duration_that_can_be_negative_has_a_sign:
+        duration_signed(SignedDuration::from_millis(-3_723_500)) => ({"hours": -1, "minutes": -2, "seconds": -3, "milliseconds": -500});
+    a_duration_that_can_be_negative_can_be_positive:
+        duration_signed(SignedDuration::from_mins(5)) => ({"hours": 0, "minutes": 5, "seconds": 0, "milliseconds": 0});
     a_time_is_hours_minutes_and_seconds: time(Time::constant(6, 30, 0, 0)) => ("06:30:00");
     a_date_is_year_month_and_day: date(Date::constant(2026, 1, 5)) => ("2026-01-05");
     a_datetime_is_the_date_a_space_and_the_time:
@@ -306,6 +319,7 @@ fn every_kind_as_a_required_field_is_an_argument_of_new() {
         "device",                                       // device
         ["one", "two"],                                 // device_list
         Duration::from_secs(60),                        // duration
+        SignedDuration::from_secs(-90),                 // duration_signed
         PORCH,                                          // entity
         [PORCH],                                        // entity_list
         FloorId::new("upstairs"),                       // floor
@@ -368,11 +382,12 @@ fn every_kind_as_a_required_field_is_an_argument_of_new() {
             "device": "device",
             "device_list": ["one", "two"],
             "duration": {"hours": 0, "minutes": 1, "seconds": 0, "milliseconds": 0},
+            "duration_signed": {"hours": 0, "minutes": -1, "seconds": -30, "milliseconds": 0},
             "entity": "light.porch",
             "entity_list": ["light.porch"],
             "floor": "upstairs",
             "fraction": 0.5,
-            "fraction_any_step": 1.0,
+            "fraction_any_step": 1,
             "fraction_bound": 2.5,
             "fraction_unbounded": -1.5,
             "icon": "mdi:lamp",
@@ -653,7 +668,7 @@ fn services_named_like_keywords_and_like_rust_itself_are_their_own_service() {
 
 #[test]
 fn a_service_takes_the_handles_its_target_names() {
-    let camera = GenericEntity::new("camera.porch");
+    let camera = entities::camera::Camera::new("camera.porch");
     let climate = Climate::new("climate.attic");
     let sensor = Sensor::<f64>::new("sensor.attic");
     let text_sensor = Sensor::<String>::new("sensor.mode");
@@ -681,7 +696,7 @@ fn a_service_takes_the_handles_its_target_names() {
     let _ = aim::OlderShape::new(PORCH);
     let _ = aim::OfAnIntegration::new(PORCH);
 
-    // A domain without a handle type takes the generic handle; a sensor of any type is a sensor.
+    // A domain without a handle type in the runtime has its own; a sensor of any type is a sensor.
     let _ = aim::Cameras::new(camera);
     let _ = aim::CamerasAndLights::new(camera);
     let _ = aim::CamerasAndLights::new(PORCH);
@@ -741,7 +756,8 @@ fn services_are_methods_of_handles_under_names_that_were_free() {
                 "set_level": "field",
                 "transition": 0.5,
             },
-            "target": {"entity_id": ["light.porch", "light.porch"]},
+            // Named twice, aimed at once.
+            "target": {"entity_id": ["light.porch"]},
         })
     );
 
@@ -760,4 +776,121 @@ fn services_are_methods_of_handles_under_names_that_were_free() {
     let _ = services::light::OfSwitches::new(HEATER);
     let _ = services::light::OfBoth::new(PORCH);
     let _ = services::light::Reload::new();
+}
+
+#[test]
+fn every_domain_has_a_handle_type_of_its_own() {
+    use entities::camera::Camera;
+    use entities::siren::Siren;
+
+    // Read as text, and of one domain: an id of another does not make one.
+    let camera: Camera = entities::camera::PORCH;
+    assert_eq!(camera.id().as_str(), "camera.porch");
+    assert!(Camera::from_id(PORCH.id()).is_err());
+    // A domain that only a service names has the type, and no entity yet.
+    assert!(entities::siren::ALL.is_empty());
+    let siren = Siren::new("siren.attic");
+    assert_eq!(Siren::DOMAIN, "siren");
+
+    // The services of the domain are methods of its handles and of lists of them.
+    assert_eq!(
+        ServiceCall::of(&camera.snapshot("porch.jpg")).to_command(),
+        json!({
+            "domain": "camera",
+            "service": "snapshot",
+            "service_data": {"filename": "porch.jpg"},
+            "target": {"entity_id": ["camera.porch"]},
+        })
+    );
+    assert_eq!(
+        ServiceCall::of(&[siren, siren].sound()).to_command(),
+        json!({
+            "domain": "siren",
+            "service": "sound",
+            "target": {"entity_id": ["siren.attic"]},
+        })
+    );
+    assert_eq!(
+        ServiceCall::of(&entities::camera::ALL.snapshot("all.jpg")).to_command()["target"],
+        json!({"entity_id": ["camera.lost", "camera.porch"]})
+    );
+
+    // A service for cameras takes cameras, and one for cameras, lights and sirens takes those:
+    // `aim::Cameras::new(siren)` does not compile, and neither does a generic handle.
+    let _ = aim::Cameras::new(camera);
+    let _ = aim::Cameras::new(siren.id());
+    let _ = aim::CamerasAndLights::new(siren);
+    let _ = aim::CamerasAndLights::new([camera]);
+    let generic = GenericEntity::new("camera.porch");
+    let _ = aim::Cameras::new(generic.id());
+    let _ = aim::Anything::new(generic);
+
+    // Two domains whose handle types have one name: each has its trait, and its own service.
+    let made = entities::media__player::MediaPlayer::new("media__player.attic");
+    let runtime = ha_runtime::entity::MediaPlayer::new("media_player.attic");
+    assert_eq!(
+        <services::media__player::Play as Service>::DOMAIN,
+        "media__player"
+    );
+    let _: services::media__player::Play = made.play();
+    let _: services::media_player::Play = runtime.play();
+}
+
+#[test]
+fn services_and_domains_of_one_letter_are_no_type_parameters() {
+    // The handle type of the domain `e` would be `E`, which is the entity `e.e` already.
+    let e: entities::e::E2 = entities::e::E;
+    let t: entities::t::T2 = entities::t::T;
+    let v: entities::v::V2 = entities::v::V;
+    let _: services::e::E = e.e();
+    let _: services::t::T = t.t();
+    let _: services::v::V = v.v();
+    let _ = services::e::Any::new(t);
+    let _ = services::t::Any::new([v]);
+    let _ = services::v::Any::new(PORCH);
+    // Services called `e`, `t` and `v` where the generated code has type parameters.
+    let sensor = Sensor::<f64>::new("sensor.attic");
+    let _ = aim::E::new(e);
+    let _ = aim::E::new(HEATER);
+    let _ = aim::T::new(sensor);
+    let _ = aim::V::new([Sensor::<String>::new("sensor.mode")]);
+    let _: services::sensor::E = sensor.e();
+    let _: services::sensor::T = sensor.t();
+    let _: services::sensor::V = [sensor].v();
+}
+
+/// An automation that keeps what it acts on in lists.
+struct Rooms {
+    lights: Vec<Light>,
+    cameras: [entities::camera::Camera; 2],
+}
+
+impl Rooms {
+    fn calls(&self) -> (services::light::Toggle, services::camera::Snapshot) {
+        (self.lights.toggle(), self.cameras.snapshot("rooms.jpg"))
+    }
+}
+
+#[test]
+fn methods_of_handles_work_on_lists_behind_a_reference() {
+    let rooms = Rooms {
+        lights: vec![PORCH, Light::new("light.studio")],
+        cameras: [entities::camera::PORCH, entities::camera::LOST],
+    };
+    let (toggle, snapshot) = rooms.calls();
+    assert_eq!(
+        toggle.target().map(Target::to_json).map(Value::Object),
+        Some(json!({"entity_id": ["light.porch", "light.studio"]}))
+    );
+    assert_eq!(
+        snapshot.target().map(Target::to_json).map(Value::Object),
+        Some(json!({"entity_id": ["camera.porch", "camera.lost"]}))
+    );
+    // Aimed at nothing: the call says so, for whatever sends it to skip.
+    let nothing = Rooms {
+        lights: Vec::new(),
+        cameras: rooms.cameras,
+    };
+    assert!(ServiceCall::of(&nothing.calls().0).has_empty_target());
+    assert!(!ServiceCall::of(&nothing.calls().1).has_empty_target());
 }

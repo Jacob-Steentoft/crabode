@@ -267,18 +267,26 @@ fn the_services_of_the_fixture_home_are_counted() {
     assert_eq!(generated.services.services, 13);
     assert_eq!(generated.services.enums, 5);
     // The services that are aimed at exactly their own domain, where that domain has a handle type.
-    assert_eq!(generated.services.extension_methods, 8);
+    assert_eq!(generated.services.extension_methods, 9);
     let prelude = &generated.files["prelude.rs"];
-    assert_eq!(prelude.matches("\n    fn ").count(), 8);
+    assert_eq!(prelude.matches("\n    fn ").count(), 9);
     for line in [
-        "pub trait LightExt: service::IntoTarget<Kind = entity::Light> + Sized {",
-        "impl<T: service::IntoTarget<Kind = entity::Light>> LightExt for T {}",
-        "fn turn_on(self) -> super::services::light::TurnOn {",
+        "pub trait LightExt: service::AsTarget<Kind = entity::Light> {",
+        "impl<__T: service::AsTarget<Kind = entity::Light> + ?Sized> LightExt for __T {}",
+        "fn turn_on(&self) -> super::services::light::TurnOn {",
+        // A domain with a handle type of its own has its methods like the others.
+        "pub trait NotifyExt: service::AsTarget<Kind = super::entities::notify::Notify> {",
     ] {
         assert!(lines(prelude).contains(&line), "{line}");
     }
-    // `acme_heater.boost` is aimed at water heaters: no method, and no handle type either.
-    assert!(!prelude.contains("boost") && !prelude.contains("GenericEntity"));
+    // `acme_heater.boost` is aimed at water heaters, which is another domain: no method. It
+    // takes the handle type of that domain, and no handle of any domain.
+    assert!(!prelude.contains("boost"));
+    let services = &generated.files["services.rs"];
+    assert!(lines(services).contains(
+        &"impl service::Accepts<super::super::entities::water_heater::WaterHeater> for Boost {}"
+    ));
+    assert!(!services.contains("GenericEntity"));
 }
 
 // ---------------------------------------------------------------------------------------------
@@ -429,8 +437,133 @@ fn the_names_of_hostile_services_are_changed_and_reported() {
             all.join("\n")
         );
     }
+    // The handle types the generated code makes, and the traits with their methods.
+    for note in [
+        "the handle type of the domain `e` is `entities::e::E2`: another id in the same module \
+         gives the same name",
+        "the handle type of the domain `self` is `entities::self_::Self_`: the id is a Rust keyword \
+         that cannot be a raw identifier",
+        "the handle type of the domain `3d` is `entities::_3d_2::_3d`: a Rust name cannot start \
+         with a digit",
+        "the trait with the methods of the domain `media__player` is `prelude::MediaPlayerExt2`: \
+         another id in the same module gives the same name",
+    ] {
+        assert!(
+            all.contains(&note),
+            "{note}\nis not in:\n{}",
+            all.join("\n")
+        );
+    }
     // The selectors that are JSON on purpose are not reported.
     assert_eq!(notes(&generated, NoteKind::UntypedField).len(), 6);
+}
+
+#[test]
+fn a_domain_that_a_service_is_aimed_at_has_a_handle_type_with_or_without_entities() {
+    let mut snapshot = empty();
+    add_entity(&mut snapshot, "camera.porch", Entity::default());
+    add_service(
+        &mut snapshot,
+        "acme",
+        "ring",
+        service(
+            Some(json!({"entity": [{"domain": ["siren", "camera", "light", "Not A Domain"]}]})),
+            Vec::new(),
+        ),
+    );
+    add_service(
+        &mut snapshot,
+        "siren",
+        "sound",
+        service(aimed_at(&["siren"]), Vec::new()),
+    );
+    let generated = run(&snapshot);
+
+    let entities = lines(&generated.files["entities.rs"]);
+    for line in [
+        "::ha_runtime::define_handle!(pub Camera, \"camera\");",
+        "pub const ALL: &[Camera] = &[PORCH];",
+        // No entity is a siren: the type is there for the service, and the list is empty.
+        "pub mod siren {",
+        "::ha_runtime::define_handle!(pub Siren, \"siren\");",
+        "pub const ALL: &[Siren] = &[];",
+    ] {
+        assert!(entities.contains(&line), "{line}");
+    }
+    // The runtime has the type for lights, and what is no domain has none.
+    assert!(!generated.files["entities.rs"].contains("light"));
+    assert!(!generated.files["entities.rs"].contains("Not"));
+
+    let services = lines(&generated.files["services.rs"]);
+    for line in [
+        "impl service::Accepts<super::super::entities::camera::Camera> for Ring {}",
+        "impl service::Accepts<entity::Light> for Ring {}",
+        "impl service::Accepts<super::super::entities::siren::Siren> for Ring {}",
+        "impl service::Accepts<entity::EntityId> for Ring {}",
+        "impl service::Accepts<super::super::entities::siren::Siren> for Sound {}",
+    ] {
+        assert!(services.contains(&line), "{line}");
+    }
+    assert_eq!(
+        generated.files["services.rs"]
+            .matches("impl service::Accepts<")
+            .count(),
+        6
+    );
+    // Only handles of made types get methods here: the prelude names nothing of the runtime's
+    // entities, and an import it did not use would be a warning.
+    let prelude = lines(&generated.files["prelude.rs"]);
+    assert!(prelude.contains(&"use ::ha_runtime::service;"));
+    assert!(prelude.contains(
+        &"pub trait SirenExt: service::AsTarget<Kind = super::entities::siren::Siren> {"
+    ));
+    assert_eq!(generated.services.extension_methods, 1);
+}
+
+#[test]
+fn a_number_is_a_float_whatever_its_step() {
+    let mut snapshot = empty();
+    let number = |config: Value| field("number", config);
+    add_service(
+        &mut snapshot,
+        "timer",
+        "change",
+        service(
+            None,
+            vec![
+                ("whole", number(json!({"min": 0, "max": 255, "step": 1}))),
+                ("fraction", required(number(json!({"step": 0.5})))),
+                ("any", number(json!({"step": "any"}))),
+                ("bare", number(json!({}))),
+                ("forward", field("duration", json!({"enable_second": true}))),
+                (
+                    "either_way",
+                    field("duration", json!({"allow_negative": true})),
+                ),
+                (
+                    "not_negative",
+                    field("duration", json!({"allow_negative": false})),
+                ),
+            ],
+        ),
+    );
+    let generated = run(&snapshot);
+    let services = lines(&generated.files["services.rs"]);
+    for line in [
+        "whole: Option<f64>,",
+        "fraction: f64,",
+        "pub fn new(fraction: impl Into<f64>) -> Self {",
+        "pub fn whole(mut self, value: impl Into<f64>) -> Self {",
+        "pub fn any(mut self, value: impl Into<f64>) -> Self {",
+        "pub fn bare(mut self, value: impl Into<f64>) -> Self {",
+        "self.whole = Some(value.into());",
+        // Only a duration that Home Assistant lets be negative has a sign.
+        "pub fn forward(mut self, value: ::core::time::Duration) -> Self {",
+        "pub fn either_way(mut self, value: service::SignedDuration) -> Self {",
+        "pub fn not_negative(mut self, value: ::core::time::Duration) -> Self {",
+    ] {
+        assert!(services.contains(&line), "{line}");
+    }
 }
 
 #[test]
@@ -526,10 +659,11 @@ fn the_domain_decides_the_handle_type() {
     for line in [
         "use ::ha_runtime::entity::Light;",
         "pub const ALL: &[Light] = &[THING];",
+        // A domain the runtime has no handle type for makes its own, with one line.
         "pub mod acme_heater {",
-        "use ::ha_runtime::entity::GenericEntity;",
-        "pub const ATTIC: GenericEntity = GenericEntity::new(\"acme_heater.attic\");",
-        "pub const ALL: &[GenericEntity] = &[ATTIC];",
+        "::ha_runtime::define_handle!(pub AcmeHeater, \"acme_heater\");",
+        "pub const ATTIC: AcmeHeater = AcmeHeater::new(\"acme_heater.attic\");",
+        "pub const ALL: &[AcmeHeater] = &[ATTIC];",
     ] {
         assert!(entities.contains(&line), "{line}");
     }
@@ -1331,6 +1465,13 @@ fn every_kind() -> Vec<(&'static str, Field)> {
             "duration",
             field("duration", json!({"enable_second": true})),
         ),
+        (
+            "duration_signed",
+            field(
+                "duration",
+                json!({"enable_second": true, "allow_negative": true}),
+            ),
+        ),
         ("time", field("time", json!({}))),
         ("date", field("date", json!({}))),
         ("datetime", field("datetime", json!({}))),
@@ -1613,6 +1754,55 @@ fn hostile_services(snapshot: &mut Snapshot) {
         add_service(snapshot, "aim", id, service(Some(target), Vec::new()));
     }
 
+    // Services with the names that type parameters usually have, where the generated code has
+    // type parameters: without a restriction, for sensors of any type, and as methods.
+    add_service(snapshot, "aim", "e", service(Some(json!({})), Vec::new()));
+    add_service(
+        snapshot,
+        "aim",
+        "t",
+        service(aimed_at(&["sensor"]), Vec::new()),
+    );
+    add_service(
+        snapshot,
+        "aim",
+        "v",
+        service(aimed_at(&["sensor"]), Vec::new()),
+    );
+    for id in ["e", "t", "v"] {
+        add_service(
+            snapshot,
+            "sensor",
+            id,
+            service(aimed_at(&["sensor"]), Vec::new()),
+        );
+        // A domain, an entity and a service of one letter: the handle type would be `E`, which
+        // is the constant of the entity already.
+        add_entity(snapshot, &format!("{id}.{id}"), Entity::default());
+        add_service(snapshot, id, id, service(aimed_at(&[id]), Vec::new()));
+        add_service(snapshot, id, "any", service(Some(json!({})), Vec::new()));
+    }
+    // Two domains whose handle types have one name: the runtime's and a made one.
+    add_service(
+        snapshot,
+        "media_player",
+        "play",
+        service(aimed_at(&["media_player"]), Vec::new()),
+    );
+    add_service(
+        snapshot,
+        "media__player",
+        "play",
+        service(aimed_at(&["media__player"]), Vec::new()),
+    );
+    // A domain that only a service names (no entity is in it) still has its handle type.
+    add_service(
+        snapshot,
+        "siren",
+        "sound",
+        service(aimed_at(&["siren"]), Vec::new()),
+    );
+
     // Services that become methods of handles: some with names a handle or a list has already.
     for id in [
         "turn_on",
@@ -1692,7 +1882,7 @@ fn hostile_services(snapshot: &mut Snapshot) {
         "turn_on",
         service(aimed_at(&["switch"]), Vec::new()),
     );
-    // A domain without a handle type has no methods.
+    // A domain without a handle type in the runtime gets one, and its methods.
     add_service(
         snapshot,
         "camera",

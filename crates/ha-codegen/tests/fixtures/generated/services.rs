@@ -10,7 +10,14 @@
 //! What a service can be aimed at is part of its type: `light::TurnOn::new` takes lights, lists
 //! of lights, and what the compiler cannot check (an entity id, an area, a floor, a label, a
 //! `Target`), and it does not take a switch. A field with a fixed list of choices has an enum
-//! named after the service and the field.
+//! named after the service and the field. A field that takes an entity takes one of any domain:
+//! there the compiler checks nothing.
+//!
+//! A number is given as a whole number or with a fraction (`.transition(2)`, `.transition(0.5)`),
+//! and a whole number is sent as one. A number that is none (NaN, an infinity) is sent as
+//! `null`, and whatever sends the call refuses it with an error that names the field
+//! (`ServiceCall::null_fields`). A call that is aimed at a list with nothing in it is not sent
+//! either (`ServiceCall::has_empty_target`): there is nothing to do.
 
 /// The services of the `acme_heater` domain.
 pub mod acme_heater {
@@ -21,7 +28,6 @@ pub mod acme_heater {
     /// Heats at full power for a while, then goes back to the previous mode.
     ///
     /// Aimed at entities of the domain `water_heater`, or areas, floors and labels.
-    /// The runtime has no handle type for `water_heater`: a `GenericEntity` of any domain is taken.
     /// Home Assistant takes only entities of one integration: the compiler does not check that.
     ///
     /// Answers with data when it is asked to.
@@ -85,7 +91,7 @@ pub mod acme_heater {
             self
         }
 
-        /// Outdoor sensor · of the domain `sensor` · section `expert`
+        /// Outdoor sensor · of the domain `sensor` (any entity is taken: the compiler does not check this) · section `expert`
         #[must_use]
         pub fn outdoor_sensor(mut self, value: impl entity::Entity) -> Self {
             self.outdoor_sensor = Some(entity::Entity::id(&value));
@@ -94,8 +100,8 @@ pub mod acme_heater {
 
         /// Power limit · The most power to draw, in percent. · 10–100 · section `expert` · only for entities that support it
         #[must_use]
-        pub fn power_limit(mut self, value: f64) -> Self {
-            self.power_limit = Some(value);
+        pub fn power_limit(mut self, value: impl Into<f64>) -> Self {
+            self.power_limit = Some(value.into());
             self
         }
 
@@ -122,8 +128,8 @@ pub mod acme_heater {
 
         /// Temperature · The temperature to reach. · 30–75 °C
         #[must_use]
-        pub fn temperature(mut self, value: f64) -> Self {
-            self.temperature = Some(value);
+        pub fn temperature(mut self, value: impl Into<f64>) -> Self {
+            self.temperature = Some(value.into());
             self
         }
     }
@@ -139,20 +145,24 @@ pub mod acme_heater {
 
         fn data(&self) -> service::Map<String, service::Value> {
             let mut data = service::Map::new();
-            service::put_some(&mut data, "announce", &self.announce);
-            service::put(&mut data, "duration", &self.duration);
-            service::put_some(&mut data, "mode", &self.mode);
-            service::put_some(&mut data, "note", &self.note);
-            service::put_some(&mut data, "outdoor_sensor", &self.outdoor_sensor);
-            service::put_some(&mut data, "power_limit", &self.power_limit);
-            service::put_some(&mut data, "profile", &self.profile);
-            service::put_some(&mut data, "raw_payload", &self.raw_payload);
-            service::put_some(&mut data, "schedule", &self.schedule);
-            service::put_some(&mut data, "temperature", &self.temperature);
+            service::codegen::put_some(&mut data, "announce", &self.announce);
+            service::codegen::put(&mut data, "duration", &self.duration);
+            service::codegen::put_some(&mut data, "mode", &self.mode);
+            service::codegen::put_some(&mut data, "note", &self.note);
+            service::codegen::put_some(
+                &mut data,
+                "outdoor_sensor",
+                &self.outdoor_sensor,
+            );
+            service::codegen::put_some(&mut data, "power_limit", &self.power_limit);
+            service::codegen::put_some(&mut data, "profile", &self.profile);
+            service::codegen::put_some(&mut data, "raw_payload", &self.raw_payload);
+            service::codegen::put_some(&mut data, "schedule", &self.schedule);
+            service::codegen::put_some(&mut data, "temperature", &self.temperature);
             data
         }
     }
-    impl service::Accepts<entity::GenericEntity> for Boost {}
+    impl service::Accepts<super::super::entities::water_heater::WaterHeater> for Boost {}
     impl service::Accepts<entity::EntityId> for Boost {}
 
     /// The choices of the field `mode` of `acme_heater.boost`.
@@ -175,7 +185,7 @@ pub mod acme_heater {
         }
     }
 
-    impl service::FieldValue for BoostMode {
+    impl service::codegen::FieldValue for BoostMode {
         fn to_value(&self) -> service::Value {
             service::Value::from(self.as_str())
         }
@@ -254,7 +264,7 @@ pub mod climate {
 
         fn data(&self) -> service::Map<String, service::Value> {
             let mut data = service::Map::new();
-            service::put(&mut data, "hvac_mode", &self.hvac_mode);
+            service::codegen::put(&mut data, "hvac_mode", &self.hvac_mode);
             data
         }
     }
@@ -298,22 +308,22 @@ pub mod climate {
 
         /// Upper target temperature · The max temperature setpoint. · 0–250 · section `temperature_range` · only for entities that support it
         #[must_use]
-        pub fn target_temp_high(mut self, value: f64) -> Self {
-            self.target_temp_high = Some(value);
+        pub fn target_temp_high(mut self, value: impl Into<f64>) -> Self {
+            self.target_temp_high = Some(value.into());
             self
         }
 
         /// Lower target temperature · The min temperature setpoint. · 0–250 · section `temperature_range` · only for entities that support it
         #[must_use]
-        pub fn target_temp_low(mut self, value: f64) -> Self {
-            self.target_temp_low = Some(value);
+        pub fn target_temp_low(mut self, value: impl Into<f64>) -> Self {
+            self.target_temp_low = Some(value.into());
             self
         }
 
         /// Target temperature · The temperature setpoint. · 0–250 · only for entities that support it
         #[must_use]
-        pub fn temperature(mut self, value: f64) -> Self {
-            self.temperature = Some(value);
+        pub fn temperature(mut self, value: impl Into<f64>) -> Self {
+            self.temperature = Some(value.into());
             self
         }
     }
@@ -329,10 +339,18 @@ pub mod climate {
 
         fn data(&self) -> service::Map<String, service::Value> {
             let mut data = service::Map::new();
-            service::put_some(&mut data, "hvac_mode", &self.hvac_mode);
-            service::put_some(&mut data, "target_temp_high", &self.target_temp_high);
-            service::put_some(&mut data, "target_temp_low", &self.target_temp_low);
-            service::put_some(&mut data, "temperature", &self.temperature);
+            service::codegen::put_some(&mut data, "hvac_mode", &self.hvac_mode);
+            service::codegen::put_some(
+                &mut data,
+                "target_temp_high",
+                &self.target_temp_high,
+            );
+            service::codegen::put_some(
+                &mut data,
+                "target_temp_low",
+                &self.target_temp_low,
+            );
+            service::codegen::put_some(&mut data, "temperature", &self.temperature);
             data
         }
     }
@@ -405,7 +423,7 @@ pub mod homeassistant {
             service::Map::new()
         }
     }
-    impl<E: entity::Entity> service::Accepts<E> for TurnOff {}
+    impl<__E: entity::Entity> service::Accepts<__E> for TurnOff {}
 }
 
 /// The services of the `light` domain.
@@ -421,7 +439,7 @@ pub mod light {
     pub struct TurnOff {
         target: service::Target,
         flash: Option<TurnOffFlash>,
-        transition: Option<i64>,
+        transition: Option<f64>,
     }
 
     impl TurnOff {
@@ -444,8 +462,8 @@ pub mod light {
 
         /// Transition · Duration it takes to get to next state. · 0–300 seconds · only for entities that support it
         #[must_use]
-        pub fn transition(mut self, value: i64) -> Self {
-            self.transition = Some(value);
+        pub fn transition(mut self, value: impl Into<f64>) -> Self {
+            self.transition = Some(value.into());
             self
         }
     }
@@ -461,8 +479,8 @@ pub mod light {
 
         fn data(&self) -> service::Map<String, service::Value> {
             let mut data = service::Map::new();
-            service::put_some(&mut data, "flash", &self.flash);
-            service::put_some(&mut data, "transition", &self.transition);
+            service::codegen::put_some(&mut data, "flash", &self.flash);
+            service::codegen::put_some(&mut data, "transition", &self.transition);
             data
         }
     }
@@ -489,7 +507,7 @@ pub mod light {
         }
     }
 
-    impl service::FieldValue for TurnOffFlash {
+    impl service::codegen::FieldValue for TurnOffFlash {
         fn to_value(&self) -> service::Value {
             service::Value::from(self.as_str())
         }
@@ -503,10 +521,10 @@ pub mod light {
     #[derive(Debug, Clone, PartialEq)]
     pub struct TurnOn {
         target: service::Target,
-        brightness: Option<i64>,
-        brightness_pct: Option<i64>,
-        brightness_step: Option<i64>,
-        brightness_step_pct: Option<i64>,
+        brightness: Option<f64>,
+        brightness_pct: Option<f64>,
+        brightness_step: Option<f64>,
+        brightness_step_pct: Option<f64>,
         color_name: Option<TurnOnColorName>,
         color_temp_kelvin: Option<u32>,
         effect: Option<String>,
@@ -516,7 +534,7 @@ pub mod light {
         rgb_color: Option<service::Rgb>,
         rgbw_color: Option<service::Value>,
         rgbww_color: Option<service::Value>,
-        transition: Option<i64>,
+        transition: Option<f64>,
         white: bool,
         xy_color: Option<service::Value>,
     }
@@ -548,29 +566,29 @@ pub mod light {
 
         /// Brightness value · Number indicating brightness, where 0 turns the light off, 1 is the minimum brightness, and 255 is the maximum brightness. · 0–255 · section `additional_fields` · only for entities that support it
         #[must_use]
-        pub fn brightness(mut self, value: i64) -> Self {
-            self.brightness = Some(value);
+        pub fn brightness(mut self, value: impl Into<f64>) -> Self {
+            self.brightness = Some(value.into());
             self
         }
 
         /// Brightness · Number indicating the percentage of full brightness, where 0 turns the light off, 1 is the minimum brightness, and 100 is the maximum brightness. · 0–100 % · only for entities that support it
         #[must_use]
-        pub fn brightness_pct(mut self, value: i64) -> Self {
-            self.brightness_pct = Some(value);
+        pub fn brightness_pct(mut self, value: impl Into<f64>) -> Self {
+            self.brightness_pct = Some(value.into());
             self
         }
 
         /// Brightness step value · Change brightness by an amount. · -255–255 · section `additional_fields` · only for entities that support it
         #[must_use]
-        pub fn brightness_step(mut self, value: i64) -> Self {
-            self.brightness_step = Some(value);
+        pub fn brightness_step(mut self, value: impl Into<f64>) -> Self {
+            self.brightness_step = Some(value.into());
             self
         }
 
         /// Brightness step · Change brightness by a percentage. · -100–100 % · only for entities that support it
         #[must_use]
-        pub fn brightness_step_pct(mut self, value: i64) -> Self {
-            self.brightness_step_pct = Some(value);
+        pub fn brightness_step_pct(mut self, value: impl Into<f64>) -> Self {
+            self.brightness_step_pct = Some(value.into());
             self
         }
 
@@ -639,8 +657,8 @@ pub mod light {
 
         /// Transition · Duration it takes to get to next state. · 0–300 seconds · only for entities that support it
         #[must_use]
-        pub fn transition(mut self, value: i64) -> Self {
-            self.transition = Some(value);
+        pub fn transition(mut self, value: impl Into<f64>) -> Self {
+            self.transition = Some(value.into());
             self
         }
 
@@ -670,28 +688,40 @@ pub mod light {
 
         fn data(&self) -> service::Map<String, service::Value> {
             let mut data = service::Map::new();
-            service::put_some(&mut data, "brightness", &self.brightness);
-            service::put_some(&mut data, "brightness_pct", &self.brightness_pct);
-            service::put_some(&mut data, "brightness_step", &self.brightness_step);
-            service::put_some(
+            service::codegen::put_some(&mut data, "brightness", &self.brightness);
+            service::codegen::put_some(
+                &mut data,
+                "brightness_pct",
+                &self.brightness_pct,
+            );
+            service::codegen::put_some(
+                &mut data,
+                "brightness_step",
+                &self.brightness_step,
+            );
+            service::codegen::put_some(
                 &mut data,
                 "brightness_step_pct",
                 &self.brightness_step_pct,
             );
-            service::put_some(&mut data, "color_name", &self.color_name);
-            service::put_some(&mut data, "color_temp_kelvin", &self.color_temp_kelvin);
-            service::put_some(&mut data, "effect", &self.effect);
-            service::put_some(&mut data, "flash", &self.flash);
-            service::put_some(&mut data, "hs_color", &self.hs_color);
-            service::put_some(&mut data, "profile", &self.profile);
-            service::put_some(&mut data, "rgb_color", &self.rgb_color);
-            service::put_some(&mut data, "rgbw_color", &self.rgbw_color);
-            service::put_some(&mut data, "rgbww_color", &self.rgbww_color);
-            service::put_some(&mut data, "transition", &self.transition);
+            service::codegen::put_some(&mut data, "color_name", &self.color_name);
+            service::codegen::put_some(
+                &mut data,
+                "color_temp_kelvin",
+                &self.color_temp_kelvin,
+            );
+            service::codegen::put_some(&mut data, "effect", &self.effect);
+            service::codegen::put_some(&mut data, "flash", &self.flash);
+            service::codegen::put_some(&mut data, "hs_color", &self.hs_color);
+            service::codegen::put_some(&mut data, "profile", &self.profile);
+            service::codegen::put_some(&mut data, "rgb_color", &self.rgb_color);
+            service::codegen::put_some(&mut data, "rgbw_color", &self.rgbw_color);
+            service::codegen::put_some(&mut data, "rgbww_color", &self.rgbww_color);
+            service::codegen::put_some(&mut data, "transition", &self.transition);
             if self.white {
-                service::put(&mut data, "white", &true);
+                service::codegen::put(&mut data, "white", &true);
             }
-            service::put_some(&mut data, "xy_color", &self.xy_color);
+            service::codegen::put_some(&mut data, "xy_color", &self.xy_color);
             data
         }
     }
@@ -1156,7 +1186,7 @@ pub mod light {
         }
     }
 
-    impl service::FieldValue for TurnOnColorName {
+    impl service::codegen::FieldValue for TurnOnColorName {
         fn to_value(&self) -> service::Value {
             service::Value::from(self.as_str())
         }
@@ -1182,7 +1212,7 @@ pub mod light {
         }
     }
 
-    impl service::FieldValue for TurnOnFlash {
+    impl service::codegen::FieldValue for TurnOnFlash {
         fn to_value(&self) -> service::Value {
             service::Value::from(self.as_str())
         }
@@ -1232,7 +1262,7 @@ pub mod media_player {
 
         fn data(&self) -> service::Map<String, service::Value> {
             let mut data = service::Map::new();
-            service::put(&mut data, "source", &self.source);
+            service::codegen::put(&mut data, "source", &self.source);
             data
         }
     }
@@ -1249,7 +1279,6 @@ pub mod notify {
     /// Sends a notification message.
     ///
     /// Aimed at entities of the domain `notify`, or areas, floors and labels.
-    /// The runtime has no handle type for `notify`: a `GenericEntity` of any domain is taken.
     #[derive(Debug, Clone, PartialEq)]
     pub struct SendMessage {
         target: service::Target,
@@ -1292,12 +1321,12 @@ pub mod notify {
 
         fn data(&self) -> service::Map<String, service::Value> {
             let mut data = service::Map::new();
-            service::put(&mut data, "message", &self.message);
-            service::put_some(&mut data, "title", &self.title);
+            service::codegen::put(&mut data, "message", &self.message);
+            service::codegen::put_some(&mut data, "title", &self.title);
             data
         }
     }
-    impl service::Accepts<entity::GenericEntity> for SendMessage {}
+    impl service::Accepts<super::super::entities::notify::Notify> for SendMessage {}
     impl service::Accepts<entity::EntityId> for SendMessage {}
 }
 
@@ -1343,7 +1372,7 @@ pub mod select {
 
         fn data(&self) -> service::Map<String, service::Value> {
             let mut data = service::Map::new();
-            service::put(&mut data, "option", &self.option);
+            service::codegen::put(&mut data, "option", &self.option);
             data
         }
     }
@@ -1437,7 +1466,7 @@ pub mod weather {
 
         fn data(&self) -> service::Map<String, service::Value> {
             let mut data = service::Map::new();
-            service::put(&mut data, "type", &self.r#type);
+            service::codegen::put(&mut data, "type", &self.r#type);
             data
         }
     }
@@ -1467,7 +1496,7 @@ pub mod weather {
         }
     }
 
-    impl service::FieldValue for GetForecastsType {
+    impl service::codegen::FieldValue for GetForecastsType {
         fn to_value(&self) -> service::Value {
             service::Value::from(self.as_str())
         }

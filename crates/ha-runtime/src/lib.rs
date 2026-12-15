@@ -3,7 +3,8 @@
 //! So far this crate has the read side:
 //!
 //! - [`entity`]: [`EntityId`] and one handle type per common domain ([`entity::Light`],
-//!   [`entity::Sensor`], …), which are what generated code consists of.
+//!   [`entity::Sensor`], …), which are what generated code consists of, and
+//!   [`define_handle!`], which makes the handle type of any other domain.
 //! - [`state`]: [`RawState`], the explicit availability of a [`Reading`], and the typed view
 //!   of each domain's state.
 //! - [`cache`]: [`StateCache`], built from `subscribe_entities` events, and [`StateView`],
@@ -97,3 +98,7 @@ pub use ids::{AreaId, FloorId, LabelId};
 pub use jiff::Timestamp;
 pub use live::LiveStates;
 pub use state::{RawState, Reading};
+
+/// `serde`, for the code that [`define_handle!`] expands to in another crate.
+#[doc(hidden)]
+pub use serde as __serde;

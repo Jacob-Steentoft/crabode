@@ -18,8 +18,17 @@
 //!
 //! # The type of a constant
 //!
-//! The domain decides: [`TYPED_DOMAINS`] names the handle type of each domain the runtime knows, and
-//! every other domain gets `GenericEntity`. A sensor is a `Sensor<f64>` when the snapshot says its
+//! The domain decides: [`TYPED_DOMAINS`] names the handle type of each domain the runtime knows.
+//! Every other domain gets a handle type of its own, made in its module of `entities.rs` with one
+//! line (`::ha_runtime::define_handle!(pub Camera, "camera");`): a thin handle like the runtime's,
+//! of that domain alone, with the state read as text. So every domain has a type, a service for
+//! cameras is not given a humidifier, and the services of the domain are methods of its handles.
+//! The type is the domain in upper camel case, or with a number when a constant next to it has
+//! that name (`e::E2` next to the entity `e.e`). A domain that a service is aimed at has its
+//! module and its type also when no entity is in it. `GenericEntity` stays what the runtime has
+//! for an id of any domain; generated code does not use it.
+//!
+//! A sensor is a `Sensor<f64>` when the snapshot says its
 //! state is a number, a `Sensor<Timestamp>` when its device class is `timestamp`, and a
 //! `Sensor<String>` otherwise (a `date` too: the runtime reads no dates).
 //!
@@ -39,25 +48,31 @@
 //! **Targets.** From the target Home Assistant describes, a service gets an `Accepts` for the
 //! handle type of every domain it is restricted to, and one for `EntityId`, which stands for
 //! everything the compiler does not know the domain of: an entity id, an area, a floor, a label, a
-//! `Target`. A domain without a handle type of its own gives `Accepts<GenericEntity>`, which takes
-//! a generic handle of any domain. A target without a restriction by domain (no filter, a filter
-//! without domains, or a description that is not understood) gives `impl<E: Entity> Accepts<E>`.
-//! Restrictions by integration, by supported features and by device class cannot be types: the
-//! doc comment mentions them.
+//! `Target`. Those are the two ways around the check; a `GenericEntity` is not one, because the
+//! compiler knows nothing about its domain. A target without a restriction by domain (no filter, a
+//! filter without domains, or a description that is not understood) gives an `Accepts` for every
+//! `Entity`. Restrictions by integration, by supported features and by device class cannot be
+//! types: the doc comment mentions them. A call that is aimed at a list with nothing in it is
+//! not sent: see `ServiceCall::has_empty_target` in the runtime.
+//!
+//! A *field* that takes an entity takes one of any domain, also where the selector names a domain:
+//! that is a known gap, and the doc comment of the field says so.
 //!
 //! **Methods of handles.** A service that is aimed at exactly the domain it belongs to, where
 //! that domain has a handle type (`light.turn_on`, not `homeassistant.turn_on`), is also a method
-//! in the extension trait of that handle type (`LightExt`), which every target of that kind has:
-//! the handle, and arrays, slices and vectors of it. A method whose name a handle or a list has
-//! already (`id`, `new`, `len`, `clear`, …) gets a trailing `_`: the other one would be called
-//! instead, without a word from the compiler.
+//! in the extension trait of that handle type (`LightExt`, `CameraExt`). The trait is implemented
+//! for everything the runtime's `AsTarget` is, with that handle type as its kind: the handle, and
+//! every list of such handles (an array, a slice, a `Vec`, owned or behind a reference). The
+//! methods only look at what they are called on, so `self.lights.turn_off()` works on a field. A
+//! method whose name a handle or a list has already (`id`, `new`, `len`, `clear`, …) gets a
+//! trailing `_`: the other one would be called instead, without a word from the compiler.
 //!
 //! **The type of a field** comes from its selector:
 //!
 //! | Selector | Type | Sent as |
 //! |---|---|---|
 //! | `boolean` | `bool` | |
-//! | `number` | `i64` when the step and the bounds are whole numbers (without a step: when it has both bounds), else `f64` | |
+//! | `number` | `f64` (takes `impl Into<f64>`: `2`, `0.5`) | a whole number as an integer, another as it is, NaN and the infinities as `null` |
 //! | `text`, `template`, `icon`, `theme`, `state`, `attribute`, `config_entry`, `device`, `conversation_agent`, `assist_pipeline`, `addon`, `backup_location`, `language`, `country`, `statistic` | `String` (takes `impl Into<String>`) | |
 //! | `select` | an enum `<Service><Field>` with a variant per option | the value of the option |
 //! | `select` with `custom_value`, without options, or with options that are not text | `String` | |
@@ -67,6 +82,7 @@
 //! | `color_rgb` | `Rgb` (takes `impl Into<Rgb>`: `[u8; 3]`, a tuple) | `[r, g, b]` |
 //! | `color_temp` | `u32`, with the unit in the doc comment | |
 //! | `duration` | `std::time::Duration` | `{"hours", "minutes", "seconds", "milliseconds"}` |
+//! | `duration` with `allow_negative` | jiff's `SignedDuration` | the same, every part negative for a negative duration |
 //! | `time`, `date`, `datetime` | jiff's civil `Time`, `Date`, `DateTime` | `"06:30:00"`, `"2026-01-05"`, `"2026-01-05 06:30:00"` |
 //! | `constant` | no argument: the method sends the constant | the constant |
 //! | `object`, `action`, `condition`, `trigger`, `location`, `media`, no selector | `serde_json::Value` (takes `impl Into<Value>`) | as it is |
@@ -76,6 +92,17 @@
 //! `Vec` of that type and take any iterator; another kind with it is JSON, with a note. Ranges and
 //! units, the section, `advanced` and whether Home Assistant offers the field only for some
 //! entities are in the doc comment of the method.
+//!
+//! A number is an `f64` whatever the `step` of its selector: Home Assistant puts a step of 1 on
+//! every number that has none, so the step says how the field is shown and not what the service
+//! takes (`transition` is such a field, and half a second is a transition). A whole number is
+//! written as an integer, because some services refuse `50.0` where they expect `50`. A number
+//! that is none has no JSON: it is written as `null`, and `ServiceCall::null_fields` names the
+//! field, so that whatever sends the call can refuse it.
+//!
+//! Home Assistant adds the parts of a duration up, so a negative one is written with every part
+//! negative (`{"hours": -1, "minutes": -30, ..}`). That follows how its `time_period` validation
+//! reads the object; it has not been tried against a running Home Assistant.
 //!
 //! # Names
 //!
@@ -127,7 +154,7 @@
 //! module in it: use `deny` for that lint instead. Lints from clippy's `restriction` group are not
 //! covered; put an `allow` on the `mod generated;` line for those.
 
-use std::collections::BTreeMap;
+use std::collections::{BTreeMap, BTreeSet};
 use std::fmt;
 
 use proc_macro2::{Ident, Literal, Span, TokenStream};
@@ -290,7 +317,9 @@ pub enum GenerateError {
 pub fn generate(snapshot: &Snapshot, options: &Options) -> Result<Generated, GenerateError> {
     let runtime = runtime_path(&options.runtime_crate)?;
     let mut notes = Vec::new();
-    let domains = domains(snapshot, &mut notes);
+    // A domain that a service is aimed at has a handle type too, with or without entities.
+    let aimed_at = services::target_domains(snapshot);
+    let domains = domains(snapshot, &aimed_at, &mut notes);
 
     let mut files = BTreeMap::new();
     let mut add = |file: &'static str, tokens: TokenStream| {
@@ -307,7 +336,7 @@ pub fn generate(snapshot: &Snapshot, options: &Options) -> Result<Generated, Gen
     if !snapshot.labels.is_empty() {
         add("labels.rs", labels_file(snapshot, &runtime, &mut notes))?;
     }
-    let service_domains = services::model(snapshot, &mut notes);
+    let service_domains = services::model(snapshot, &domains, &mut notes);
     if !service_domains.is_empty() {
         add(
             "services.rs",
@@ -356,8 +385,8 @@ enum Handle {
     Typed(&'static str),
     /// `sensor`: `Sensor<T>`, with a `T` per entity.
     Sensor,
-    /// Every other domain: `GenericEntity`.
-    Generic,
+    /// Every other domain: a handle type of its own, made in its module of `entities.rs`.
+    Own,
 }
 
 impl Handle {
@@ -365,16 +394,7 @@ impl Handle {
         match TYPED_DOMAINS.iter().find(|(name, _)| *name == domain) {
             Some((_, "Sensor")) => Self::Sensor,
             Some((_, type_name)) => Self::Typed(type_name),
-            None => Self::Generic,
-        }
-    }
-
-    /// The name of the type, without the `T` of a sensor.
-    fn type_name(self) -> &'static str {
-        match self {
-            Self::Typed(type_name) => type_name,
-            Self::Sensor => "Sensor",
-            Self::Generic => "GenericEntity",
+            None => Self::Own,
         }
     }
 }
@@ -395,13 +415,27 @@ struct Domain<'a> {
     domain: &'a str,
     module: Name,
     handle: Handle,
+    /// The name of the handle type, without the `T` of a sensor: the runtime's, or the one this
+    /// module makes for itself.
+    type_name: Name,
     constants: Vec<Constant<'a>>,
 }
 
-fn domains<'a>(snapshot: &'a Snapshot, notes: &mut Vec<Note>) -> Vec<Domain<'a>> {
+/// The domains that get a module in `entities.rs`: the ones with entities, and of `aimed_at` (the
+/// domains that services are aimed at) the ones the runtime has no handle type for, which need one.
+fn domains<'a>(
+    snapshot: &'a Snapshot,
+    aimed_at: &BTreeSet<&'a str>,
+    notes: &mut Vec<Note>,
+) -> Vec<Domain<'a>> {
     let mut by_domain: BTreeMap<&str, Vec<(&EntityId, &Entity)>> = BTreeMap::new();
     for (id, entity) in &snapshot.entities {
         by_domain.entry(id.domain()).or_default().push((id, entity));
+    }
+    for domain in aimed_at {
+        if Handle::of(domain) == Handle::Own {
+            by_domain.entry(domain).or_default();
+        }
     }
     let domain_ids: Vec<&str> = by_domain.keys().copied().collect();
     let modules = names::assign(&domain_ids, Kind::Module);
@@ -455,14 +489,49 @@ fn domains<'a>(snapshot: &'a Snapshot, notes: &mut Vec<Note>) -> Vec<Domain<'a>>
                 }),
             });
         }
+        let type_name = match handle {
+            Handle::Typed(type_name) => plain_name(type_name),
+            Handle::Sensor => plain_name("Sensor"),
+            Handle::Own => {
+                // Not the name of a constant next to it: a `use` of the two would be one name.
+                let mut taken: BTreeSet<String> =
+                    constants.iter().map(|c| c.name.text.clone()).collect();
+                taken.extend(
+                    RESERVED_NEXT_TO_ENTITIES
+                        .iter()
+                        .map(|&name| name.to_owned()),
+                );
+                let kind = Kind::Type { reserved: &[] };
+                let candidate = names::candidate(domain, kind);
+                let name = names::settle(&[domain], vec![candidate], kind, &mut taken).remove(0);
+                note_renamed(
+                    notes,
+                    &name,
+                    "",
+                    format_args!("the handle type of the domain `{domain}`"),
+                    format_args!("`entities::{}::{}`", module.written(), name.text),
+                );
+                name
+            }
+        };
         domains.push(Domain {
             domain,
             module,
             handle,
+            type_name,
             constants,
         });
     }
     domains
+}
+
+/// A name that is what it is: one of the runtime's.
+fn plain_name(text: &str) -> Name {
+    Name {
+        text: text.to_owned(),
+        raw: false,
+        why: None,
+    }
 }
 
 fn sensor_value(entity: &Entity) -> SensorValue {
@@ -550,7 +619,8 @@ fn entities_file(domains: &[Domain<'_>], runtime: &TokenStream) -> TokenStream {
 
 A constant is the entity's object id in upper case and has the handle type of its domain, so
 reading it from the state cache gives that domain's typed state. A domain the runtime has no
-handle type for gets `GenericEntity`. A sensor is a `Sensor<f64>` when Home Assistant
+handle type for has one in its module here (`camera::Camera`), with the state read as text, so
+that every domain has a type of its own. A sensor is a `Sensor<f64>` when Home Assistant
 describes its state as a number (it has a unit or a state class), a `Sensor<Timestamp>` when
 its device class is `timestamp`, and a `Sensor<String>` otherwise; `cast` reads one as
 another type.
@@ -569,12 +639,13 @@ slice of entity ids, because sensors of different types do not fit in one slice 
                  point in time, `Sensor<String>` for everything else.",
                 domain.domain
             ),
-            Handle::Generic => format!(
-                "Entities of the `{}` domain. The runtime has no handle type for it: these are\n\
-                 `GenericEntity` handles, read as text.",
-                domain.domain
+            Handle::Own => format!(
+                "Entities of the `{}` domain: `{}` handles, read as text. The runtime has no handle\n\
+                 type for this domain, so the module has its own.",
+                domain.domain, domain.type_name.text
             ),
         });
+        let type_name = domain.type_name.ident();
         let has_timestamps = domain
             .constants
             .iter()
@@ -585,15 +656,15 @@ slice of entity ids, because sensors of different types do not fit in one slice 
                 use #runtime::entity::{EntityId, Sensor};
             },
             Handle::Sensor => quote! { use #runtime::entity::{EntityId, Sensor}; },
-            handle => {
-                let type_name = ident(handle.type_name());
-                quote! { use #runtime::entity::#type_name; }
+            Handle::Typed(_) => quote! { use #runtime::entity::#type_name; },
+            Handle::Own => {
+                let domain = Literal::string(domain.domain);
+                quote! { #runtime::define_handle!(pub #type_name, #domain); }
             }
         };
         let constants = domain.constants.iter().map(|constant| {
             let doc = outer_doc(&entity_doc(constant));
             let name = constant.name.ident();
-            let type_name = ident(domain.handle.type_name());
             let parameter = constant.value.map(|value| match value {
                 SensorValue::Number => quote! { <f64> },
                 SensorValue::Timestamp => quote! { <Timestamp> },
@@ -612,15 +683,16 @@ slice of entity ids, because sensors of different types do not fit in one slice 
                 domain.domain
             ),
         });
-        let all = all_constant(domain.handle, domain.constants.iter());
+        let all = all_constant(domain, domain.constants.iter());
         let blank = blank_line();
+        // A domain that only a service names has no entity yet.
+        let constants = (!domain.constants.is_empty()).then(|| quote! { #(#constants)* #blank });
         quote! {
             #doc
             pub mod #module {
                 #imports
                 #blank
-                #(#constants)*
-                #blank
+                #constants
                 #all_doc
                 #all
             }
@@ -631,14 +703,14 @@ slice of entity ids, because sensors of different types do not fit in one slice 
 
 /// `pub const ALL: &[…] = &[…];` for some entities of one domain.
 fn all_constant<'a>(
-    handle: Handle,
+    domain: &Domain<'_>,
     constants: impl Iterator<Item = &'a Constant<'a>>,
 ) -> TokenStream {
     let names = constants.map(|constant| constant.name.ident());
-    match handle {
+    match domain.handle {
         Handle::Sensor => quote! { pub const ALL: &[EntityId] = &[#(#names.id()),*]; },
-        handle => {
-            let type_name = ident(handle.type_name());
+        _ => {
+            let type_name = domain.type_name.ident();
             quote! { pub const ALL: &[#type_name] = &[#(#names),*]; }
         }
     }
@@ -720,11 +792,13 @@ area or else to the area of its device. Entities without an area are only in `en
                     domain.domain
                 ));
                 let module = domain.module.ident();
+                let type_name = domain.type_name.ident();
                 let import = match domain.handle {
                     Handle::Sensor => quote! { use #runtime::entity::EntityId; },
-                    handle => {
-                        let type_name = ident(handle.type_name());
-                        quote! { use #runtime::entity::#type_name; }
+                    Handle::Typed(_) => quote! { use #runtime::entity::#type_name; },
+                    // The domain's own type, from the module its constants come from.
+                    Handle::Own => {
+                        quote! { use super::super::super::entities::#module::#type_name; }
                     }
                 };
                 let constants = domain.constants.iter().filter(in_area);
@@ -740,7 +814,7 @@ area or else to the area of its device. Entities without an area are only in `en
                         domain.domain
                     ),
                 });
-                let all = all_constant(domain.handle, constants);
+                let all = all_constant(domain, constants);
                 let blank = blank_line();
                 // From `<here>::areas::<area>::<domain>` up to `<here>`: wherever the generated
                 // folder is mounted, `entities` is three modules up.

@@ -10,7 +10,14 @@
 //! What a service can be aimed at is part of its type: `light::TurnOn::new` takes lights, lists
 //! of lights, and what the compiler cannot check (an entity id, an area, a floor, a label, a
 //! `Target`), and it does not take a switch. A field with a fixed list of choices has an enum
-//! named after the service and the field.
+//! named after the service and the field. A field that takes an entity takes one of any domain:
+//! there the compiler checks nothing.
+//!
+//! A number is given as a whole number or with a fraction (`.transition(2)`, `.transition(0.5)`),
+//! and a whole number is sent as one. A number that is none (NaN, an infinity) is sent as
+//! `null`, and whatever sends the call refuses it with an error that names the field
+//! (`ServiceCall::null_fields`). A call that is aimed at a list with nothing in it is not sent
+//! either (`ServiceCall::has_empty_target`): there is nothing to do.
 
 /// The services of the `` domain.
 pub mod unnamed {
@@ -140,7 +147,7 @@ pub mod aim {
             service::Map::new()
         }
     }
-    impl<E: entity::Entity> service::Accepts<E> for Anything {}
+    impl<__E: entity::Entity> service::Accepts<__E> for Anything {}
 
     /// `aim.by_integration_only`
     ///
@@ -174,12 +181,11 @@ pub mod aim {
             service::Map::new()
         }
     }
-    impl<E: entity::Entity> service::Accepts<E> for ByIntegrationOnly {}
+    impl<__E: entity::Entity> service::Accepts<__E> for ByIntegrationOnly {}
 
     /// `aim.cameras`
     ///
     /// Aimed at entities of the domain `camera`, or areas, floors and labels.
-    /// The runtime has no handle type for `camera`: a `GenericEntity` of any domain is taken.
     #[derive(Debug, Clone, PartialEq)]
     pub struct Cameras {
         target: service::Target,
@@ -208,13 +214,12 @@ pub mod aim {
             service::Map::new()
         }
     }
-    impl service::Accepts<entity::GenericEntity> for Cameras {}
+    impl service::Accepts<super::super::entities::camera::Camera> for Cameras {}
     impl service::Accepts<entity::EntityId> for Cameras {}
 
     /// `aim.cameras_and_lights`
     ///
     /// Aimed at entities of the domains `camera`, `light`, `siren`, or areas, floors and labels.
-    /// The runtime has no handle type for `camera`, `siren`: a `GenericEntity` of any domain is taken.
     #[derive(Debug, Clone, PartialEq)]
     pub struct CamerasAndLights {
         target: service::Target,
@@ -243,8 +248,9 @@ pub mod aim {
             service::Map::new()
         }
     }
+    impl service::Accepts<super::super::entities::camera::Camera> for CamerasAndLights {}
     impl service::Accepts<entity::Light> for CamerasAndLights {}
-    impl service::Accepts<entity::GenericEntity> for CamerasAndLights {}
+    impl service::Accepts<super::super::entities::siren::Siren> for CamerasAndLights {}
     impl service::Accepts<entity::EntityId> for CamerasAndLights {}
 
     /// `aim.devices_only`
@@ -278,7 +284,40 @@ pub mod aim {
             service::Map::new()
         }
     }
-    impl<E: entity::Entity> service::Accepts<E> for DevicesOnly {}
+    impl<__E: entity::Entity> service::Accepts<__E> for DevicesOnly {}
+
+    /// `aim.e`
+    ///
+    /// Aimed at entities of any domain, areas, floors and labels.
+    #[derive(Debug, Clone, PartialEq)]
+    pub struct E {
+        target: service::Target,
+    }
+
+    impl E {
+        /// A call aimed at `target`: entities of any domain, areas, floors and labels.
+        #[must_use]
+        pub fn new(target: impl service::TargetFor<Self>) -> Self {
+            Self {
+                target: service::IntoTarget::into_target(target),
+            }
+        }
+    }
+
+    impl service::Service for E {
+        const DOMAIN: &'static str = "aim";
+        const SERVICE: &'static str = "e";
+        const RESPONSE: service::ResponseKind = service::ResponseKind::None;
+
+        fn target(&self) -> Option<&service::Target> {
+            Some(&self.target)
+        }
+
+        fn data(&self) -> service::Map<String, service::Value> {
+            service::Map::new()
+        }
+    }
+    impl<__E: entity::Entity> service::Accepts<__E> for E {}
 
     /// `aim.empty_domain_list`
     ///
@@ -311,7 +350,7 @@ pub mod aim {
             service::Map::new()
         }
     }
-    impl<E: entity::Entity> service::Accepts<E> for EmptyDomainList {}
+    impl<__E: entity::Entity> service::Accepts<__E> for EmptyDomainList {}
 
     /// `aim.lights`
     ///
@@ -413,7 +452,7 @@ pub mod aim {
             service::Map::new()
         }
     }
-    impl<E: entity::Entity> service::Accepts<E> for NotAnObject {}
+    impl<__E: entity::Entity> service::Accepts<__E> for NotAnObject {}
 
     /// `aim.of_an_integration`
     ///
@@ -515,7 +554,7 @@ pub mod aim {
             service::Map::new()
         }
     }
-    impl<E: entity::Entity> service::Accepts<E> for OneFilterWithoutDomain {}
+    impl<__E: entity::Entity> service::Accepts<__E> for OneFilterWithoutDomain {}
 
     /// `aim.sensors`
     ///
@@ -548,8 +587,42 @@ pub mod aim {
             service::Map::new()
         }
     }
-    impl<T> service::Accepts<entity::Sensor<T>> for Sensors {}
+    impl<__T> service::Accepts<entity::Sensor<__T>> for Sensors {}
     impl service::Accepts<entity::EntityId> for Sensors {}
+
+    /// `aim.t`
+    ///
+    /// Aimed at entities of the domain `sensor`, or areas, floors and labels.
+    #[derive(Debug, Clone, PartialEq)]
+    pub struct T {
+        target: service::Target,
+    }
+
+    impl T {
+        /// A call aimed at `target`: entities of the domain `sensor`, or areas, floors and labels.
+        #[must_use]
+        pub fn new(target: impl service::TargetFor<Self>) -> Self {
+            Self {
+                target: service::IntoTarget::into_target(target),
+            }
+        }
+    }
+
+    impl service::Service for T {
+        const DOMAIN: &'static str = "aim";
+        const SERVICE: &'static str = "t";
+        const RESPONSE: service::ResponseKind = service::ResponseKind::None;
+
+        fn target(&self) -> Option<&service::Target> {
+            Some(&self.target)
+        }
+
+        fn data(&self) -> service::Map<String, service::Value> {
+            service::Map::new()
+        }
+    }
+    impl<__T> service::Accepts<entity::Sensor<__T>> for T {}
+    impl service::Accepts<entity::EntityId> for T {}
 
     /// `aim.two_filters`
     ///
@@ -586,6 +659,40 @@ pub mod aim {
     impl service::Accepts<entity::Climate> for TwoFilters {}
     impl service::Accepts<entity::Light> for TwoFilters {}
     impl service::Accepts<entity::EntityId> for TwoFilters {}
+
+    /// `aim.v`
+    ///
+    /// Aimed at entities of the domain `sensor`, or areas, floors and labels.
+    #[derive(Debug, Clone, PartialEq)]
+    pub struct V {
+        target: service::Target,
+    }
+
+    impl V {
+        /// A call aimed at `target`: entities of the domain `sensor`, or areas, floors and labels.
+        #[must_use]
+        pub fn new(target: impl service::TargetFor<Self>) -> Self {
+            Self {
+                target: service::IntoTarget::into_target(target),
+            }
+        }
+    }
+
+    impl service::Service for V {
+        const DOMAIN: &'static str = "aim";
+        const SERVICE: &'static str = "v";
+        const RESPONSE: service::ResponseKind = service::ResponseKind::None;
+
+        fn target(&self) -> Option<&service::Target> {
+            Some(&self.target)
+        }
+
+        fn data(&self) -> service::Map<String, service::Value> {
+            service::Map::new()
+        }
+    }
+    impl<__T> service::Accepts<entity::Sensor<__T>> for V {}
+    impl service::Accepts<entity::EntityId> for V {}
 }
 
 /// The services of the `camera` domain.
@@ -595,7 +702,6 @@ pub mod camera {
     /// `camera.snapshot`
     ///
     /// Aimed at entities of the domain `camera`, or areas, floors and labels.
-    /// The runtime has no handle type for `camera`: a `GenericEntity` of any domain is taken.
     #[derive(Debug, Clone, PartialEq)]
     pub struct Snapshot {
         target: service::Target,
@@ -629,11 +735,11 @@ pub mod camera {
 
         fn data(&self) -> service::Map<String, service::Value> {
             let mut data = service::Map::new();
-            service::put(&mut data, "filename", &self.filename);
+            service::codegen::put(&mut data, "filename", &self.filename);
             data
         }
     }
-    impl service::Accepts<entity::GenericEntity> for Snapshot {}
+    impl service::Accepts<super::super::entities::camera::Camera> for Snapshot {}
     impl service::Accepts<entity::EntityId> for Snapshot {}
 }
 
@@ -697,6 +803,78 @@ pub mod crate_ {
             service::Map::new()
         }
     }
+}
+
+/// The services of the `e` domain.
+pub mod e {
+    use ::ha_runtime::{entity, service};
+
+    /// `e.any`
+    ///
+    /// Aimed at entities of any domain, areas, floors and labels.
+    #[derive(Debug, Clone, PartialEq)]
+    pub struct Any {
+        target: service::Target,
+    }
+
+    impl Any {
+        /// A call aimed at `target`: entities of any domain, areas, floors and labels.
+        #[must_use]
+        pub fn new(target: impl service::TargetFor<Self>) -> Self {
+            Self {
+                target: service::IntoTarget::into_target(target),
+            }
+        }
+    }
+
+    impl service::Service for Any {
+        const DOMAIN: &'static str = "e";
+        const SERVICE: &'static str = "any";
+        const RESPONSE: service::ResponseKind = service::ResponseKind::None;
+
+        fn target(&self) -> Option<&service::Target> {
+            Some(&self.target)
+        }
+
+        fn data(&self) -> service::Map<String, service::Value> {
+            service::Map::new()
+        }
+    }
+    impl<__E: entity::Entity> service::Accepts<__E> for Any {}
+
+    /// `e.e`
+    ///
+    /// Aimed at entities of the domain `e`, or areas, floors and labels.
+    #[derive(Debug, Clone, PartialEq)]
+    pub struct E {
+        target: service::Target,
+    }
+
+    impl E {
+        /// A call aimed at `target`: entities of the domain `e`, or areas, floors and labels.
+        #[must_use]
+        pub fn new(target: impl service::TargetFor<Self>) -> Self {
+            Self {
+                target: service::IntoTarget::into_target(target),
+            }
+        }
+    }
+
+    impl service::Service for E {
+        const DOMAIN: &'static str = "e";
+        const SERVICE: &'static str = "e";
+        const RESPONSE: service::ResponseKind = service::ResponseKind::None;
+
+        fn target(&self) -> Option<&service::Target> {
+            Some(&self.target)
+        }
+
+        fn data(&self) -> service::Map<String, service::Value> {
+            service::Map::new()
+        }
+    }
+    impl service::Accepts<super::super::entities::e::E2> for E {}
+    impl service::Accepts<entity::EntityId> for E {}
 }
 
 /// The services of the `entity` domain.
@@ -841,7 +1019,6 @@ pub mod light {
     /// Porch "lamp" \*/ \`x\` \\ \<b\>\[1\]\</b\> /// # 🔥 desrever \*/
     ///
     /// Aimed at entities of the domains `Porch "lamp" */ 'x' \ <b>[1]</b>  /// # 🔥 desrever */`, `light`, or areas, floors and labels.
-    /// The runtime has no handle type for `Porch "lamp" */ 'x' \ <b>[1]</b>  /// # 🔥 desrever */`: a `GenericEntity` of any domain is taken.
     /// Home Assistant takes only entities of one integration: the compiler does not check that.
     ///
     /// Answers with data when it is asked to.
@@ -849,7 +1026,7 @@ pub mod light {
     pub struct Described {
         target: service::Target,
         choice: DescribedChoice,
-        level: Option<i64>,
+        level: Option<f64>,
     }
 
     impl Described {
@@ -870,8 +1047,8 @@ pub mod light {
 
         /// \# Heading · 1. first - second \<b\> · 0–5 Porch "lamp" \*/ \`x\` \\ \<b\>\[1\]\</b\> /// # 🔥 desrever \*/
         #[must_use]
-        pub fn level(mut self, value: i64) -> Self {
-            self.level = Some(value);
+        pub fn level(mut self, value: impl Into<f64>) -> Self {
+            self.level = Some(value.into());
             self
         }
     }
@@ -887,13 +1064,12 @@ pub mod light {
 
         fn data(&self) -> service::Map<String, service::Value> {
             let mut data = service::Map::new();
-            service::put(&mut data, "choice", &self.choice);
-            service::put_some(&mut data, "level", &self.level);
+            service::codegen::put(&mut data, "choice", &self.choice);
+            service::codegen::put_some(&mut data, "level", &self.level);
             data
         }
     }
     impl service::Accepts<entity::Light> for Described {}
-    impl service::Accepts<entity::GenericEntity> for Described {}
     impl service::Accepts<entity::EntityId> for Described {}
 
     /// The choices of the field `choice` of `light.described`.
@@ -918,7 +1094,7 @@ pub mod light {
         }
     }
 
-    impl service::FieldValue for DescribedChoice {
+    impl service::codegen::FieldValue for DescribedChoice {
         fn to_value(&self) -> service::Value {
             service::Value::from(self.as_str())
         }
@@ -1273,8 +1449,8 @@ pub mod light {
 
         /// field `transition` · 0–300
         #[must_use]
-        pub fn transition(mut self, value: f64) -> Self {
-            self.transition = Some(value);
+        pub fn transition(mut self, value: impl Into<f64>) -> Self {
+            self.transition = Some(value.into());
             self
         }
     }
@@ -1290,11 +1466,11 @@ pub mod light {
 
         fn data(&self) -> service::Map<String, service::Value> {
             let mut data = service::Map::new();
-            service::put(&mut data, "level", &self.level);
-            service::put(&mut data, "others", &self.others);
-            service::put(&mut data, "self", &self.self_);
-            service::put_some(&mut data, "set_level", &self.set_level);
-            service::put_some(&mut data, "transition", &self.transition);
+            service::codegen::put(&mut data, "level", &self.level);
+            service::codegen::put(&mut data, "others", &self.others);
+            service::codegen::put(&mut data, "self", &self.self_);
+            service::codegen::put_some(&mut data, "set_level", &self.set_level);
+            service::codegen::put_some(&mut data, "transition", &self.transition);
             data
         }
     }
@@ -1321,7 +1497,7 @@ pub mod light {
         }
     }
 
-    impl service::FieldValue for SetLevelLevel2 {
+    impl service::codegen::FieldValue for SetLevelLevel2 {
         fn to_value(&self) -> service::Value {
             service::Value::from(self.as_str())
         }
@@ -1456,6 +1632,84 @@ pub mod light {
     impl service::Accepts<entity::EntityId> for Type {}
 }
 
+/// The services of the `media__player` domain.
+pub mod media__player {
+    use ::ha_runtime::{entity, service};
+
+    /// `media__player.play`
+    ///
+    /// Aimed at entities of the domain `media__player`, or areas, floors and labels.
+    #[derive(Debug, Clone, PartialEq)]
+    pub struct Play {
+        target: service::Target,
+    }
+
+    impl Play {
+        /// A call aimed at `target`: entities of the domain `media__player`, or areas, floors and labels.
+        #[must_use]
+        pub fn new(target: impl service::TargetFor<Self>) -> Self {
+            Self {
+                target: service::IntoTarget::into_target(target),
+            }
+        }
+    }
+
+    impl service::Service for Play {
+        const DOMAIN: &'static str = "media__player";
+        const SERVICE: &'static str = "play";
+        const RESPONSE: service::ResponseKind = service::ResponseKind::None;
+
+        fn target(&self) -> Option<&service::Target> {
+            Some(&self.target)
+        }
+
+        fn data(&self) -> service::Map<String, service::Value> {
+            service::Map::new()
+        }
+    }
+    impl service::Accepts<super::super::entities::media__player::MediaPlayer> for Play {}
+    impl service::Accepts<entity::EntityId> for Play {}
+}
+
+/// The services of the `media_player` domain.
+pub mod media_player {
+    use ::ha_runtime::{entity, service};
+
+    /// `media_player.play`
+    ///
+    /// Aimed at entities of the domain `media_player`, or areas, floors and labels.
+    #[derive(Debug, Clone, PartialEq)]
+    pub struct Play {
+        target: service::Target,
+    }
+
+    impl Play {
+        /// A call aimed at `target`: entities of the domain `media_player`, or areas, floors and labels.
+        #[must_use]
+        pub fn new(target: impl service::TargetFor<Self>) -> Self {
+            Self {
+                target: service::IntoTarget::into_target(target),
+            }
+        }
+    }
+
+    impl service::Service for Play {
+        const DOMAIN: &'static str = "media_player";
+        const SERVICE: &'static str = "play";
+        const RESPONSE: service::ResponseKind = service::ResponseKind::None;
+
+        fn target(&self) -> Option<&service::Target> {
+            Some(&self.target)
+        }
+
+        fn data(&self) -> service::Map<String, service::Value> {
+            service::Map::new()
+        }
+    }
+    impl service::Accepts<entity::MediaPlayer> for Play {}
+    impl service::Accepts<entity::EntityId> for Play {}
+}
+
 /// The services of the `prelude` domain.
 pub mod prelude {
     use ::ha_runtime::service;
@@ -1536,10 +1790,13 @@ pub mod sensor {
         ///
         /// - `offset`: field `offset`
         #[must_use]
-        pub fn new(target: impl service::TargetFor<Self>, offset: f64) -> Self {
+        pub fn new(
+            target: impl service::TargetFor<Self>,
+            offset: impl Into<f64>,
+        ) -> Self {
             Self {
                 target: service::IntoTarget::into_target(target),
-                offset,
+                offset: offset.into(),
             }
         }
     }
@@ -1555,12 +1812,114 @@ pub mod sensor {
 
         fn data(&self) -> service::Map<String, service::Value> {
             let mut data = service::Map::new();
-            service::put(&mut data, "offset", &self.offset);
+            service::codegen::put(&mut data, "offset", &self.offset);
             data
         }
     }
-    impl<T> service::Accepts<entity::Sensor<T>> for Calibrate {}
+    impl<__T> service::Accepts<entity::Sensor<__T>> for Calibrate {}
     impl service::Accepts<entity::EntityId> for Calibrate {}
+
+    /// `sensor.e`
+    ///
+    /// Aimed at entities of the domain `sensor`, or areas, floors and labels.
+    #[derive(Debug, Clone, PartialEq)]
+    pub struct E {
+        target: service::Target,
+    }
+
+    impl E {
+        /// A call aimed at `target`: entities of the domain `sensor`, or areas, floors and labels.
+        #[must_use]
+        pub fn new(target: impl service::TargetFor<Self>) -> Self {
+            Self {
+                target: service::IntoTarget::into_target(target),
+            }
+        }
+    }
+
+    impl service::Service for E {
+        const DOMAIN: &'static str = "sensor";
+        const SERVICE: &'static str = "e";
+        const RESPONSE: service::ResponseKind = service::ResponseKind::None;
+
+        fn target(&self) -> Option<&service::Target> {
+            Some(&self.target)
+        }
+
+        fn data(&self) -> service::Map<String, service::Value> {
+            service::Map::new()
+        }
+    }
+    impl<__T> service::Accepts<entity::Sensor<__T>> for E {}
+    impl service::Accepts<entity::EntityId> for E {}
+
+    /// `sensor.t`
+    ///
+    /// Aimed at entities of the domain `sensor`, or areas, floors and labels.
+    #[derive(Debug, Clone, PartialEq)]
+    pub struct T {
+        target: service::Target,
+    }
+
+    impl T {
+        /// A call aimed at `target`: entities of the domain `sensor`, or areas, floors and labels.
+        #[must_use]
+        pub fn new(target: impl service::TargetFor<Self>) -> Self {
+            Self {
+                target: service::IntoTarget::into_target(target),
+            }
+        }
+    }
+
+    impl service::Service for T {
+        const DOMAIN: &'static str = "sensor";
+        const SERVICE: &'static str = "t";
+        const RESPONSE: service::ResponseKind = service::ResponseKind::None;
+
+        fn target(&self) -> Option<&service::Target> {
+            Some(&self.target)
+        }
+
+        fn data(&self) -> service::Map<String, service::Value> {
+            service::Map::new()
+        }
+    }
+    impl<__T> service::Accepts<entity::Sensor<__T>> for T {}
+    impl service::Accepts<entity::EntityId> for T {}
+
+    /// `sensor.v`
+    ///
+    /// Aimed at entities of the domain `sensor`, or areas, floors and labels.
+    #[derive(Debug, Clone, PartialEq)]
+    pub struct V {
+        target: service::Target,
+    }
+
+    impl V {
+        /// A call aimed at `target`: entities of the domain `sensor`, or areas, floors and labels.
+        #[must_use]
+        pub fn new(target: impl service::TargetFor<Self>) -> Self {
+            Self {
+                target: service::IntoTarget::into_target(target),
+            }
+        }
+    }
+
+    impl service::Service for V {
+        const DOMAIN: &'static str = "sensor";
+        const SERVICE: &'static str = "v";
+        const RESPONSE: service::ResponseKind = service::ResponseKind::None;
+
+        fn target(&self) -> Option<&service::Target> {
+            Some(&self.target)
+        }
+
+        fn data(&self) -> service::Map<String, service::Value> {
+            service::Map::new()
+        }
+    }
+    impl<__T> service::Accepts<entity::Sensor<__T>> for V {}
+    impl service::Accepts<entity::EntityId> for V {}
 }
 
 /// The services of the `service` domain.
@@ -1623,6 +1982,45 @@ pub mod services {
             service::Map::new()
         }
     }
+}
+
+/// The services of the `siren` domain.
+pub mod siren {
+    use ::ha_runtime::{entity, service};
+
+    /// `siren.sound`
+    ///
+    /// Aimed at entities of the domain `siren`, or areas, floors and labels.
+    #[derive(Debug, Clone, PartialEq)]
+    pub struct Sound {
+        target: service::Target,
+    }
+
+    impl Sound {
+        /// A call aimed at `target`: entities of the domain `siren`, or areas, floors and labels.
+        #[must_use]
+        pub fn new(target: impl service::TargetFor<Self>) -> Self {
+            Self {
+                target: service::IntoTarget::into_target(target),
+            }
+        }
+    }
+
+    impl service::Service for Sound {
+        const DOMAIN: &'static str = "siren";
+        const SERVICE: &'static str = "sound";
+        const RESPONSE: service::ResponseKind = service::ResponseKind::None;
+
+        fn target(&self) -> Option<&service::Target> {
+            Some(&self.target)
+        }
+
+        fn data(&self) -> service::Map<String, service::Value> {
+            service::Map::new()
+        }
+    }
+    impl service::Accepts<super::super::entities::siren::Siren> for Sound {}
+    impl service::Accepts<entity::EntityId> for Sound {}
 }
 
 /// The services of the `std` domain.
@@ -1726,6 +2124,78 @@ pub mod switch {
     impl service::Accepts<entity::EntityId> for TurnOn {}
 }
 
+/// The services of the `t` domain.
+pub mod t {
+    use ::ha_runtime::{entity, service};
+
+    /// `t.any`
+    ///
+    /// Aimed at entities of any domain, areas, floors and labels.
+    #[derive(Debug, Clone, PartialEq)]
+    pub struct Any {
+        target: service::Target,
+    }
+
+    impl Any {
+        /// A call aimed at `target`: entities of any domain, areas, floors and labels.
+        #[must_use]
+        pub fn new(target: impl service::TargetFor<Self>) -> Self {
+            Self {
+                target: service::IntoTarget::into_target(target),
+            }
+        }
+    }
+
+    impl service::Service for Any {
+        const DOMAIN: &'static str = "t";
+        const SERVICE: &'static str = "any";
+        const RESPONSE: service::ResponseKind = service::ResponseKind::None;
+
+        fn target(&self) -> Option<&service::Target> {
+            Some(&self.target)
+        }
+
+        fn data(&self) -> service::Map<String, service::Value> {
+            service::Map::new()
+        }
+    }
+    impl<__E: entity::Entity> service::Accepts<__E> for Any {}
+
+    /// `t.t`
+    ///
+    /// Aimed at entities of the domain `t`, or areas, floors and labels.
+    #[derive(Debug, Clone, PartialEq)]
+    pub struct T {
+        target: service::Target,
+    }
+
+    impl T {
+        /// A call aimed at `target`: entities of the domain `t`, or areas, floors and labels.
+        #[must_use]
+        pub fn new(target: impl service::TargetFor<Self>) -> Self {
+            Self {
+                target: service::IntoTarget::into_target(target),
+            }
+        }
+    }
+
+    impl service::Service for T {
+        const DOMAIN: &'static str = "t";
+        const SERVICE: &'static str = "t";
+        const RESPONSE: service::ResponseKind = service::ResponseKind::None;
+
+        fn target(&self) -> Option<&service::Target> {
+            Some(&self.target)
+        }
+
+        fn data(&self) -> service::Map<String, service::Value> {
+            service::Map::new()
+        }
+    }
+    impl service::Accepts<super::super::entities::t::T2> for T {}
+    impl service::Accepts<entity::EntityId> for T {}
+}
+
 /// The services of the `type` domain.
 pub mod r#type {
     use ::ha_runtime::{entity, service};
@@ -1768,11 +2238,11 @@ pub mod r#type {
 
         fn data(&self) -> service::Map<String, service::Value> {
             let mut data = service::Map::new();
-            service::put_some(&mut data, "type", &self.r#type);
+            service::codegen::put_some(&mut data, "type", &self.r#type);
             data
         }
     }
-    impl<E: entity::Entity> service::Accepts<E> for Unnamed {}
+    impl<__E: entity::Entity> service::Accepts<__E> for Unnamed {}
 
     /// `type.3d`
     ///
@@ -1812,11 +2282,11 @@ pub mod r#type {
 
         fn data(&self) -> service::Map<String, service::Value> {
             let mut data = service::Map::new();
-            service::put_some(&mut data, "type", &self.r#type);
+            service::codegen::put_some(&mut data, "type", &self.r#type);
             data
         }
     }
-    impl<E: entity::Entity> service::Accepts<E> for _3d {}
+    impl<__E: entity::Entity> service::Accepts<__E> for _3d {}
 
     /// `type.Self`
     ///
@@ -2136,49 +2606,53 @@ pub mod r#type {
 
         fn data(&self) -> service::Map<String, service::Value> {
             let mut data = service::Map::new();
-            service::put_some(&mut data, "", &self.unnamed);
-            service::put_some(&mut data, "\"; panic!(); \"", &self.___panic______);
-            service::put_some(&mut data, "3d", &self._3d);
-            service::put_some(&mut data, "Self", &self.self__2);
-            service::put_some(&mut data, "add", &self.add);
-            service::put_some(&mut data, "as_x", &self.as_x);
-            service::put_some(&mut data, "async", &self.r#async);
-            service::put_some(&mut data, "clone", &self.clone_);
-            service::put(&mut data, "data", &self.data_);
-            service::put_some(&mut data, "default", &self.default_);
-            service::put(&mut data, "entity", &self.entity);
-            service::put_some(&mut data, "eq", &self.eq_);
-            service::put_some(&mut data, "fn", &self.r#fn);
-            service::put_some(&mut data, "from", &self.from_);
-            service::put_some(&mut data, "from_x", &self.from_x);
-            service::put_some(&mut data, "gen", &self.r#gen);
-            service::put_some(&mut data, "into", &self.into_);
-            service::put_some(&mut data, "into_x", &self.into_x);
-            service::put_some(&mut data, "is_x", &self.is_x);
-            service::put_some(&mut data, "iterator", &self.iterator);
-            service::put_some(&mut data, "match", &self.r#match);
+            service::codegen::put_some(&mut data, "", &self.unnamed);
+            service::codegen::put_some(
+                &mut data,
+                "\"; panic!(); \"",
+                &self.___panic______,
+            );
+            service::codegen::put_some(&mut data, "3d", &self._3d);
+            service::codegen::put_some(&mut data, "Self", &self.self__2);
+            service::codegen::put_some(&mut data, "add", &self.add);
+            service::codegen::put_some(&mut data, "as_x", &self.as_x);
+            service::codegen::put_some(&mut data, "async", &self.r#async);
+            service::codegen::put_some(&mut data, "clone", &self.clone_);
+            service::codegen::put(&mut data, "data", &self.data_);
+            service::codegen::put_some(&mut data, "default", &self.default_);
+            service::codegen::put(&mut data, "entity", &self.entity);
+            service::codegen::put_some(&mut data, "eq", &self.eq_);
+            service::codegen::put_some(&mut data, "fn", &self.r#fn);
+            service::codegen::put_some(&mut data, "from", &self.from_);
+            service::codegen::put_some(&mut data, "from_x", &self.from_x);
+            service::codegen::put_some(&mut data, "gen", &self.r#gen);
+            service::codegen::put_some(&mut data, "into", &self.into_);
+            service::codegen::put_some(&mut data, "into_x", &self.into_x);
+            service::codegen::put_some(&mut data, "is_x", &self.is_x);
+            service::codegen::put_some(&mut data, "iterator", &self.iterator);
+            service::codegen::put_some(&mut data, "match", &self.r#match);
             if self.neg {
-                service::put(&mut data, "neg", &true);
+                service::codegen::put(&mut data, "neg", &true);
             }
-            service::put_some(&mut data, "new", &self.new_);
+            service::codegen::put_some(&mut data, "new", &self.new_);
             if self.not {
-                service::put(&mut data, "not", &true);
+                service::codegen::put(&mut data, "not", &true);
             }
-            service::put_some(&mut data, "option", &self.option);
-            service::put_some(&mut data, "rgb-color", &self.rgb_color_2);
-            service::put_some(&mut data, "rgb_color", &self.rgb_color);
-            service::put(&mut data, "self", &self.self__3);
-            service::put_some(&mut data, "self_", &self.self_);
-            service::put(&mut data, "service", &self.service);
-            service::put(&mut data, "target", &self.target_);
-            service::put_some(&mut data, "to_owned", &self.to_owned_);
-            service::put_some(&mut data, "to_x", &self.to_x);
-            service::put(&mut data, "type", &self.r#type);
-            service::put(&mut data, "value", &self.value);
+            service::codegen::put_some(&mut data, "option", &self.option);
+            service::codegen::put_some(&mut data, "rgb-color", &self.rgb_color_2);
+            service::codegen::put_some(&mut data, "rgb_color", &self.rgb_color);
+            service::codegen::put(&mut data, "self", &self.self__3);
+            service::codegen::put_some(&mut data, "self_", &self.self_);
+            service::codegen::put(&mut data, "service", &self.service);
+            service::codegen::put(&mut data, "target", &self.target_);
+            service::codegen::put_some(&mut data, "to_owned", &self.to_owned_);
+            service::codegen::put_some(&mut data, "to_x", &self.to_x);
+            service::codegen::put(&mut data, "type", &self.r#type);
+            service::codegen::put(&mut data, "value", &self.value);
             data
         }
     }
-    impl<E: entity::Entity> service::Accepts<E> for Self_ {}
+    impl<__E: entity::Entity> service::Accepts<__E> for Self_ {}
 
     /// The choices of the field `iterator` of `type.Self`.
     #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
@@ -2197,7 +2671,7 @@ pub mod r#type {
         }
     }
 
-    impl service::FieldValue for SelfIterator {
+    impl service::codegen::FieldValue for SelfIterator {
         fn to_value(&self) -> service::Value {
             service::Value::from(self.as_str())
         }
@@ -2220,7 +2694,7 @@ pub mod r#type {
         }
     }
 
-    impl service::FieldValue for SelfOption {
+    impl service::codegen::FieldValue for SelfOption {
         fn to_value(&self) -> service::Value {
             service::Value::from(self.as_str())
         }
@@ -2267,7 +2741,7 @@ pub mod r#type {
 
         fn data(&self) -> service::Map<String, service::Value> {
             let mut data = service::Map::new();
-            service::put_some(
+            service::codegen::put_some(
                 &mut data,
                 "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
                 &self
@@ -2296,7 +2770,7 @@ pub mod r#type {
         }
     }
 
-    impl service::FieldValue
+    impl service::codegen::FieldValue
     for Aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa2 {
         fn to_value(&self) -> service::Value {
             service::Value::from(self.as_str())
@@ -2341,11 +2815,11 @@ pub mod r#type {
 
         fn data(&self) -> service::Map<String, service::Value> {
             let mut data = service::Map::new();
-            service::put_some(&mut data, "type", &self.r#type);
+            service::codegen::put_some(&mut data, "type", &self.r#type);
             data
         }
     }
-    impl<E: entity::Entity> service::Accepts<E> for Data {}
+    impl<__E: entity::Entity> service::Accepts<__E> for Data {}
 
     /// `type.default`
     ///
@@ -2385,11 +2859,11 @@ pub mod r#type {
 
         fn data(&self) -> service::Map<String, service::Value> {
             let mut data = service::Map::new();
-            service::put_some(&mut data, "type", &self.r#type);
+            service::codegen::put_some(&mut data, "type", &self.r#type);
             data
         }
     }
-    impl<E: entity::Entity> service::Accepts<E> for Default_ {}
+    impl<__E: entity::Entity> service::Accepts<__E> for Default_ {}
 
     /// `type.entity`
     ///
@@ -2429,11 +2903,11 @@ pub mod r#type {
 
         fn data(&self) -> service::Map<String, service::Value> {
             let mut data = service::Map::new();
-            service::put_some(&mut data, "type", &self.r#type);
+            service::codegen::put_some(&mut data, "type", &self.r#type);
             data
         }
     }
-    impl<E: entity::Entity> service::Accepts<E> for Entity {}
+    impl<__E: entity::Entity> service::Accepts<__E> for Entity {}
 
     /// `type.into`
     ///
@@ -2473,11 +2947,11 @@ pub mod r#type {
 
         fn data(&self) -> service::Map<String, service::Value> {
             let mut data = service::Map::new();
-            service::put_some(&mut data, "type", &self.r#type);
+            service::codegen::put_some(&mut data, "type", &self.r#type);
             data
         }
     }
-    impl<E: entity::Entity> service::Accepts<E> for Into_ {}
+    impl<__E: entity::Entity> service::Accepts<__E> for Into_ {}
 
     /// `type.into_iterator`
     ///
@@ -2517,11 +2991,11 @@ pub mod r#type {
 
         fn data(&self) -> service::Map<String, service::Value> {
             let mut data = service::Map::new();
-            service::put_some(&mut data, "type", &self.r#type);
+            service::codegen::put_some(&mut data, "type", &self.r#type);
             data
         }
     }
-    impl<E: entity::Entity> service::Accepts<E> for IntoIterator_ {}
+    impl<__E: entity::Entity> service::Accepts<__E> for IntoIterator_ {}
 
     /// `type.iterator`
     ///
@@ -2561,11 +3035,11 @@ pub mod r#type {
 
         fn data(&self) -> service::Map<String, service::Value> {
             let mut data = service::Map::new();
-            service::put_some(&mut data, "type", &self.r#type);
+            service::codegen::put_some(&mut data, "type", &self.r#type);
             data
         }
     }
-    impl<E: entity::Entity> service::Accepts<E> for Iterator_ {}
+    impl<__E: entity::Entity> service::Accepts<__E> for Iterator_ {}
 
     /// `type.loop`
     ///
@@ -2605,11 +3079,11 @@ pub mod r#type {
 
         fn data(&self) -> service::Map<String, service::Value> {
             let mut data = service::Map::new();
-            service::put_some(&mut data, "type", &self.r#type);
+            service::codegen::put_some(&mut data, "type", &self.r#type);
             data
         }
     }
-    impl<E: entity::Entity> service::Accepts<E> for Loop {}
+    impl<__E: entity::Entity> service::Accepts<__E> for Loop {}
 
     /// `type.mode2`
     ///
@@ -2649,11 +3123,11 @@ pub mod r#type {
 
         fn data(&self) -> service::Map<String, service::Value> {
             let mut data = service::Map::new();
-            service::put_some(&mut data, "type", &self.r#type);
+            service::codegen::put_some(&mut data, "type", &self.r#type);
             data
         }
     }
-    impl<E: entity::Entity> service::Accepts<E> for Mode2 {}
+    impl<__E: entity::Entity> service::Accepts<__E> for Mode2 {}
 
     /// `type.mode_2`
     ///
@@ -2693,11 +3167,11 @@ pub mod r#type {
 
         fn data(&self) -> service::Map<String, service::Value> {
             let mut data = service::Map::new();
-            service::put_some(&mut data, "type", &self.r#type);
+            service::codegen::put_some(&mut data, "type", &self.r#type);
             data
         }
     }
-    impl<E: entity::Entity> service::Accepts<E> for Mode2_2 {}
+    impl<__E: entity::Entity> service::Accepts<__E> for Mode2_2 {}
 
     /// `type.new`
     ///
@@ -3017,49 +3491,53 @@ pub mod r#type {
 
         fn data(&self) -> service::Map<String, service::Value> {
             let mut data = service::Map::new();
-            service::put_some(&mut data, "", &self.unnamed);
-            service::put_some(&mut data, "\"; panic!(); \"", &self.___panic______);
-            service::put_some(&mut data, "3d", &self._3d);
-            service::put_some(&mut data, "Self", &self.self__2);
-            service::put_some(&mut data, "add", &self.add);
-            service::put_some(&mut data, "as_x", &self.as_x);
-            service::put_some(&mut data, "async", &self.r#async);
-            service::put_some(&mut data, "clone", &self.clone_);
-            service::put(&mut data, "data", &self.data_);
-            service::put_some(&mut data, "default", &self.default_);
-            service::put(&mut data, "entity", &self.entity);
-            service::put_some(&mut data, "eq", &self.eq_);
-            service::put_some(&mut data, "fn", &self.r#fn);
-            service::put_some(&mut data, "from", &self.from_);
-            service::put_some(&mut data, "from_x", &self.from_x);
-            service::put_some(&mut data, "gen", &self.r#gen);
-            service::put_some(&mut data, "into", &self.into_);
-            service::put_some(&mut data, "into_x", &self.into_x);
-            service::put_some(&mut data, "is_x", &self.is_x);
-            service::put_some(&mut data, "iterator", &self.iterator);
-            service::put_some(&mut data, "match", &self.r#match);
+            service::codegen::put_some(&mut data, "", &self.unnamed);
+            service::codegen::put_some(
+                &mut data,
+                "\"; panic!(); \"",
+                &self.___panic______,
+            );
+            service::codegen::put_some(&mut data, "3d", &self._3d);
+            service::codegen::put_some(&mut data, "Self", &self.self__2);
+            service::codegen::put_some(&mut data, "add", &self.add);
+            service::codegen::put_some(&mut data, "as_x", &self.as_x);
+            service::codegen::put_some(&mut data, "async", &self.r#async);
+            service::codegen::put_some(&mut data, "clone", &self.clone_);
+            service::codegen::put(&mut data, "data", &self.data_);
+            service::codegen::put_some(&mut data, "default", &self.default_);
+            service::codegen::put(&mut data, "entity", &self.entity);
+            service::codegen::put_some(&mut data, "eq", &self.eq_);
+            service::codegen::put_some(&mut data, "fn", &self.r#fn);
+            service::codegen::put_some(&mut data, "from", &self.from_);
+            service::codegen::put_some(&mut data, "from_x", &self.from_x);
+            service::codegen::put_some(&mut data, "gen", &self.r#gen);
+            service::codegen::put_some(&mut data, "into", &self.into_);
+            service::codegen::put_some(&mut data, "into_x", &self.into_x);
+            service::codegen::put_some(&mut data, "is_x", &self.is_x);
+            service::codegen::put_some(&mut data, "iterator", &self.iterator);
+            service::codegen::put_some(&mut data, "match", &self.r#match);
             if self.neg {
-                service::put(&mut data, "neg", &true);
+                service::codegen::put(&mut data, "neg", &true);
             }
-            service::put_some(&mut data, "new", &self.new_);
+            service::codegen::put_some(&mut data, "new", &self.new_);
             if self.not {
-                service::put(&mut data, "not", &true);
+                service::codegen::put(&mut data, "not", &true);
             }
-            service::put_some(&mut data, "option", &self.option);
-            service::put_some(&mut data, "rgb-color", &self.rgb_color_2);
-            service::put_some(&mut data, "rgb_color", &self.rgb_color);
-            service::put(&mut data, "self", &self.self__3);
-            service::put_some(&mut data, "self_", &self.self_);
-            service::put(&mut data, "service", &self.service);
-            service::put(&mut data, "target", &self.target_);
-            service::put_some(&mut data, "to_owned", &self.to_owned_);
-            service::put_some(&mut data, "to_x", &self.to_x);
-            service::put(&mut data, "type", &self.r#type);
-            service::put(&mut data, "value", &self.value);
+            service::codegen::put_some(&mut data, "option", &self.option);
+            service::codegen::put_some(&mut data, "rgb-color", &self.rgb_color_2);
+            service::codegen::put_some(&mut data, "rgb_color", &self.rgb_color);
+            service::codegen::put(&mut data, "self", &self.self__3);
+            service::codegen::put_some(&mut data, "self_", &self.self_);
+            service::codegen::put(&mut data, "service", &self.service);
+            service::codegen::put(&mut data, "target", &self.target_);
+            service::codegen::put_some(&mut data, "to_owned", &self.to_owned_);
+            service::codegen::put_some(&mut data, "to_x", &self.to_x);
+            service::codegen::put(&mut data, "type", &self.r#type);
+            service::codegen::put(&mut data, "value", &self.value);
             data
         }
     }
-    impl<E: entity::Entity> service::Accepts<E> for New {}
+    impl<__E: entity::Entity> service::Accepts<__E> for New {}
 
     /// The choices of the field `iterator` of `type.new`.
     #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
@@ -3078,7 +3556,7 @@ pub mod r#type {
         }
     }
 
-    impl service::FieldValue for NewIterator {
+    impl service::codegen::FieldValue for NewIterator {
         fn to_value(&self) -> service::Value {
             service::Value::from(self.as_str())
         }
@@ -3101,7 +3579,7 @@ pub mod r#type {
         }
     }
 
-    impl service::FieldValue for NewOption {
+    impl service::codegen::FieldValue for NewOption {
         fn to_value(&self) -> service::Value {
             service::Value::from(self.as_str())
         }
@@ -3145,11 +3623,11 @@ pub mod r#type {
 
         fn data(&self) -> service::Map<String, service::Value> {
             let mut data = service::Map::new();
-            service::put_some(&mut data, "type", &self.r#type);
+            service::codegen::put_some(&mut data, "type", &self.r#type);
             data
         }
     }
-    impl<E: entity::Entity> service::Accepts<E> for None_ {}
+    impl<__E: entity::Entity> service::Accepts<__E> for None_ {}
 
     /// `type.option`
     ///
@@ -3189,11 +3667,11 @@ pub mod r#type {
 
         fn data(&self) -> service::Map<String, service::Value> {
             let mut data = service::Map::new();
-            service::put_some(&mut data, "type", &self.r#type);
+            service::codegen::put_some(&mut data, "type", &self.r#type);
             data
         }
     }
-    impl<E: entity::Entity> service::Accepts<E> for Option_ {}
+    impl<__E: entity::Entity> service::Accepts<__E> for Option_ {}
 
     /// `type.self`
     ///
@@ -3513,49 +3991,53 @@ pub mod r#type {
 
         fn data(&self) -> service::Map<String, service::Value> {
             let mut data = service::Map::new();
-            service::put_some(&mut data, "", &self.unnamed);
-            service::put_some(&mut data, "\"; panic!(); \"", &self.___panic______);
-            service::put_some(&mut data, "3d", &self._3d);
-            service::put_some(&mut data, "Self", &self.self__2);
-            service::put_some(&mut data, "add", &self.add);
-            service::put_some(&mut data, "as_x", &self.as_x);
-            service::put_some(&mut data, "async", &self.r#async);
-            service::put_some(&mut data, "clone", &self.clone_);
-            service::put(&mut data, "data", &self.data_);
-            service::put_some(&mut data, "default", &self.default_);
-            service::put(&mut data, "entity", &self.entity);
-            service::put_some(&mut data, "eq", &self.eq_);
-            service::put_some(&mut data, "fn", &self.r#fn);
-            service::put_some(&mut data, "from", &self.from_);
-            service::put_some(&mut data, "from_x", &self.from_x);
-            service::put_some(&mut data, "gen", &self.r#gen);
-            service::put_some(&mut data, "into", &self.into_);
-            service::put_some(&mut data, "into_x", &self.into_x);
-            service::put_some(&mut data, "is_x", &self.is_x);
-            service::put_some(&mut data, "iterator", &self.iterator);
-            service::put_some(&mut data, "match", &self.r#match);
+            service::codegen::put_some(&mut data, "", &self.unnamed);
+            service::codegen::put_some(
+                &mut data,
+                "\"; panic!(); \"",
+                &self.___panic______,
+            );
+            service::codegen::put_some(&mut data, "3d", &self._3d);
+            service::codegen::put_some(&mut data, "Self", &self.self__2);
+            service::codegen::put_some(&mut data, "add", &self.add);
+            service::codegen::put_some(&mut data, "as_x", &self.as_x);
+            service::codegen::put_some(&mut data, "async", &self.r#async);
+            service::codegen::put_some(&mut data, "clone", &self.clone_);
+            service::codegen::put(&mut data, "data", &self.data_);
+            service::codegen::put_some(&mut data, "default", &self.default_);
+            service::codegen::put(&mut data, "entity", &self.entity);
+            service::codegen::put_some(&mut data, "eq", &self.eq_);
+            service::codegen::put_some(&mut data, "fn", &self.r#fn);
+            service::codegen::put_some(&mut data, "from", &self.from_);
+            service::codegen::put_some(&mut data, "from_x", &self.from_x);
+            service::codegen::put_some(&mut data, "gen", &self.r#gen);
+            service::codegen::put_some(&mut data, "into", &self.into_);
+            service::codegen::put_some(&mut data, "into_x", &self.into_x);
+            service::codegen::put_some(&mut data, "is_x", &self.is_x);
+            service::codegen::put_some(&mut data, "iterator", &self.iterator);
+            service::codegen::put_some(&mut data, "match", &self.r#match);
             if self.neg {
-                service::put(&mut data, "neg", &true);
+                service::codegen::put(&mut data, "neg", &true);
             }
-            service::put_some(&mut data, "new", &self.new_);
+            service::codegen::put_some(&mut data, "new", &self.new_);
             if self.not {
-                service::put(&mut data, "not", &true);
+                service::codegen::put(&mut data, "not", &true);
             }
-            service::put_some(&mut data, "option", &self.option);
-            service::put_some(&mut data, "rgb-color", &self.rgb_color_2);
-            service::put_some(&mut data, "rgb_color", &self.rgb_color);
-            service::put(&mut data, "self", &self.self__3);
-            service::put_some(&mut data, "self_", &self.self_);
-            service::put(&mut data, "service", &self.service);
-            service::put(&mut data, "target", &self.target_);
-            service::put_some(&mut data, "to_owned", &self.to_owned_);
-            service::put_some(&mut data, "to_x", &self.to_x);
-            service::put(&mut data, "type", &self.r#type);
-            service::put(&mut data, "value", &self.value);
+            service::codegen::put_some(&mut data, "option", &self.option);
+            service::codegen::put_some(&mut data, "rgb-color", &self.rgb_color_2);
+            service::codegen::put_some(&mut data, "rgb_color", &self.rgb_color);
+            service::codegen::put(&mut data, "self", &self.self__3);
+            service::codegen::put_some(&mut data, "self_", &self.self_);
+            service::codegen::put(&mut data, "service", &self.service);
+            service::codegen::put(&mut data, "target", &self.target_);
+            service::codegen::put_some(&mut data, "to_owned", &self.to_owned_);
+            service::codegen::put_some(&mut data, "to_x", &self.to_x);
+            service::codegen::put(&mut data, "type", &self.r#type);
+            service::codegen::put(&mut data, "value", &self.value);
             data
         }
     }
-    impl<E: entity::Entity> service::Accepts<E> for Self2 {}
+    impl<__E: entity::Entity> service::Accepts<__E> for Self2 {}
 
     /// The choices of the field `iterator` of `type.self`.
     #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
@@ -3574,7 +4056,7 @@ pub mod r#type {
         }
     }
 
-    impl service::FieldValue for Self2Iterator {
+    impl service::codegen::FieldValue for Self2Iterator {
         fn to_value(&self) -> service::Value {
             service::Value::from(self.as_str())
         }
@@ -3597,7 +4079,7 @@ pub mod r#type {
         }
     }
 
-    impl service::FieldValue for Self2Option {
+    impl service::codegen::FieldValue for Self2Option {
         fn to_value(&self) -> service::Value {
             service::Value::from(self.as_str())
         }
@@ -3641,11 +4123,11 @@ pub mod r#type {
 
         fn data(&self) -> service::Map<String, service::Value> {
             let mut data = service::Map::new();
-            service::put_some(&mut data, "type", &self.r#type);
+            service::codegen::put_some(&mut data, "type", &self.r#type);
             data
         }
     }
-    impl<E: entity::Entity> service::Accepts<E> for Service {}
+    impl<__E: entity::Entity> service::Accepts<__E> for Service {}
 
     /// `type.some`
     ///
@@ -3685,11 +4167,11 @@ pub mod r#type {
 
         fn data(&self) -> service::Map<String, service::Value> {
             let mut data = service::Map::new();
-            service::put_some(&mut data, "type", &self.r#type);
+            service::codegen::put_some(&mut data, "type", &self.r#type);
             data
         }
     }
-    impl<E: entity::Entity> service::Accepts<E> for Some_ {}
+    impl<__E: entity::Entity> service::Accepts<__E> for Some_ {}
 
     /// `type.string`
     ///
@@ -3729,11 +4211,11 @@ pub mod r#type {
 
         fn data(&self) -> service::Map<String, service::Value> {
             let mut data = service::Map::new();
-            service::put_some(&mut data, "type", &self.r#type);
+            service::codegen::put_some(&mut data, "type", &self.r#type);
             data
         }
     }
-    impl<E: entity::Entity> service::Accepts<E> for String_ {}
+    impl<__E: entity::Entity> service::Accepts<__E> for String_ {}
 
     /// `type.target`
     ///
@@ -3773,11 +4255,11 @@ pub mod r#type {
 
         fn data(&self) -> service::Map<String, service::Value> {
             let mut data = service::Map::new();
-            service::put_some(&mut data, "type", &self.r#type);
+            service::codegen::put_some(&mut data, "type", &self.r#type);
             data
         }
     }
-    impl<E: entity::Entity> service::Accepts<E> for Target {}
+    impl<__E: entity::Entity> service::Accepts<__E> for Target {}
 
     /// `type.turn on`
     ///
@@ -3817,11 +4299,11 @@ pub mod r#type {
 
         fn data(&self) -> service::Map<String, service::Value> {
             let mut data = service::Map::new();
-            service::put_some(&mut data, "type", &self.r#type);
+            service::codegen::put_some(&mut data, "type", &self.r#type);
             data
         }
     }
-    impl<E: entity::Entity> service::Accepts<E> for TurnOn3 {}
+    impl<__E: entity::Entity> service::Accepts<__E> for TurnOn3 {}
 
     /// `type.turn__on`
     ///
@@ -3861,11 +4343,11 @@ pub mod r#type {
 
         fn data(&self) -> service::Map<String, service::Value> {
             let mut data = service::Map::new();
-            service::put_some(&mut data, "type", &self.r#type);
+            service::codegen::put_some(&mut data, "type", &self.r#type);
             data
         }
     }
-    impl<E: entity::Entity> service::Accepts<E> for TurnOn2 {}
+    impl<__E: entity::Entity> service::Accepts<__E> for TurnOn2 {}
 
     /// `type.turn_on`
     ///
@@ -3905,11 +4387,11 @@ pub mod r#type {
 
         fn data(&self) -> service::Map<String, service::Value> {
             let mut data = service::Map::new();
-            service::put_some(&mut data, "type", &self.r#type);
+            service::codegen::put_some(&mut data, "type", &self.r#type);
             data
         }
     }
-    impl<E: entity::Entity> service::Accepts<E> for TurnOn {}
+    impl<__E: entity::Entity> service::Accepts<__E> for TurnOn {}
 
     /// `type.type`
     ///
@@ -3949,11 +4431,11 @@ pub mod r#type {
 
         fn data(&self) -> service::Map<String, service::Value> {
             let mut data = service::Map::new();
-            service::put_some(&mut data, "type", &self.r#type);
+            service::codegen::put_some(&mut data, "type", &self.r#type);
             data
         }
     }
-    impl<E: entity::Entity> service::Accepts<E> for Type {}
+    impl<__E: entity::Entity> service::Accepts<__E> for Type {}
 
     /// `type.vec`
     ///
@@ -3993,11 +4475,83 @@ pub mod r#type {
 
         fn data(&self) -> service::Map<String, service::Value> {
             let mut data = service::Map::new();
-            service::put_some(&mut data, "type", &self.r#type);
+            service::codegen::put_some(&mut data, "type", &self.r#type);
             data
         }
     }
-    impl<E: entity::Entity> service::Accepts<E> for Vec_ {}
+    impl<__E: entity::Entity> service::Accepts<__E> for Vec_ {}
+}
+
+/// The services of the `v` domain.
+pub mod v {
+    use ::ha_runtime::{entity, service};
+
+    /// `v.any`
+    ///
+    /// Aimed at entities of any domain, areas, floors and labels.
+    #[derive(Debug, Clone, PartialEq)]
+    pub struct Any {
+        target: service::Target,
+    }
+
+    impl Any {
+        /// A call aimed at `target`: entities of any domain, areas, floors and labels.
+        #[must_use]
+        pub fn new(target: impl service::TargetFor<Self>) -> Self {
+            Self {
+                target: service::IntoTarget::into_target(target),
+            }
+        }
+    }
+
+    impl service::Service for Any {
+        const DOMAIN: &'static str = "v";
+        const SERVICE: &'static str = "any";
+        const RESPONSE: service::ResponseKind = service::ResponseKind::None;
+
+        fn target(&self) -> Option<&service::Target> {
+            Some(&self.target)
+        }
+
+        fn data(&self) -> service::Map<String, service::Value> {
+            service::Map::new()
+        }
+    }
+    impl<__E: entity::Entity> service::Accepts<__E> for Any {}
+
+    /// `v.v`
+    ///
+    /// Aimed at entities of the domain `v`, or areas, floors and labels.
+    #[derive(Debug, Clone, PartialEq)]
+    pub struct V {
+        target: service::Target,
+    }
+
+    impl V {
+        /// A call aimed at `target`: entities of the domain `v`, or areas, floors and labels.
+        #[must_use]
+        pub fn new(target: impl service::TargetFor<Self>) -> Self {
+            Self {
+                target: service::IntoTarget::into_target(target),
+            }
+        }
+    }
+
+    impl service::Service for V {
+        const DOMAIN: &'static str = "v";
+        const SERVICE: &'static str = "v";
+        const RESPONSE: service::ResponseKind = service::ResponseKind::None;
+
+        fn target(&self) -> Option<&service::Target> {
+            Some(&self.target)
+        }
+
+        fn data(&self) -> service::Map<String, service::Value> {
+            service::Map::new()
+        }
+    }
+    impl service::Accepts<super::super::entities::v::V2> for V {}
+    impl service::Accepts<entity::EntityId> for V {}
 }
 
 /// The services of the `zoo` domain.
@@ -4084,13 +4638,13 @@ pub mod zoo {
 
         fn data(&self) -> service::Map<String, service::Value> {
             let mut data = service::Map::new();
-            service::put_some(&mut data, "Odd", &self.odd_2);
-            service::put_some(&mut data, "many", &self.many);
-            service::put_some(&mut data, "o-d-d", &self.o_d_d);
-            service::put_some(&mut data, "odd", &self.odd);
-            service::put_some(&mut data, "same_postfix", &self.same_postfix);
-            service::put_some(&mut data, "same_prefix", &self.same_prefix);
-            service::put_some(&mut data, "shouting", &self.shouting);
+            service::codegen::put_some(&mut data, "Odd", &self.odd_2);
+            service::codegen::put_some(&mut data, "many", &self.many);
+            service::codegen::put_some(&mut data, "o-d-d", &self.o_d_d);
+            service::codegen::put_some(&mut data, "odd", &self.odd);
+            service::codegen::put_some(&mut data, "same_postfix", &self.same_postfix);
+            service::codegen::put_some(&mut data, "same_prefix", &self.same_prefix);
+            service::codegen::put_some(&mut data, "shouting", &self.shouting);
             data
         }
     }
@@ -4112,7 +4666,7 @@ pub mod zoo {
         }
     }
 
-    impl service::FieldValue for ChoicesOdd2 {
+    impl service::codegen::FieldValue for ChoicesOdd2 {
         fn to_value(&self) -> service::Value {
             service::Value::from(self.as_str())
         }
@@ -5032,7 +5586,7 @@ pub mod zoo {
         }
     }
 
-    impl service::FieldValue for ChoicesMany {
+    impl service::codegen::FieldValue for ChoicesMany {
         fn to_value(&self) -> service::Value {
             service::Value::from(self.as_str())
         }
@@ -5055,7 +5609,7 @@ pub mod zoo {
         }
     }
 
-    impl service::FieldValue for ChoicesODD {
+    impl service::codegen::FieldValue for ChoicesODD {
         fn to_value(&self) -> service::Value {
             service::Value::from(self.as_str())
         }
@@ -5132,7 +5686,7 @@ pub mod zoo {
         }
     }
 
-    impl service::FieldValue for ChoicesOdd {
+    impl service::codegen::FieldValue for ChoicesOdd {
         fn to_value(&self) -> service::Value {
             service::Value::from(self.as_str())
         }
@@ -5161,7 +5715,7 @@ pub mod zoo {
         }
     }
 
-    impl service::FieldValue for ChoicesSamePostfix {
+    impl service::codegen::FieldValue for ChoicesSamePostfix {
         fn to_value(&self) -> service::Value {
             service::Value::from(self.as_str())
         }
@@ -5190,7 +5744,7 @@ pub mod zoo {
         }
     }
 
-    impl service::FieldValue for ChoicesSamePrefix {
+    impl service::codegen::FieldValue for ChoicesSamePrefix {
         fn to_value(&self) -> service::Value {
             service::Value::from(self.as_str())
         }
@@ -5216,7 +5770,7 @@ pub mod zoo {
         }
     }
 
-    impl service::FieldValue for ChoicesShouting {
+    impl service::codegen::FieldValue for ChoicesShouting {
         fn to_value(&self) -> service::Value {
             service::Value::from(self.as_str())
         }
@@ -5227,7 +5781,6 @@ pub mod zoo {
     /// Porch "lamp" \*/ \`x\` \\ \<b\>\[1\]\</b\> /// # 🔥 desrever \*/
     ///
     /// Aimed at entities of the domains `Porch "lamp" */ 'x' \ <b>[1]</b>  /// # 🔥 desrever */`, `light`, or areas, floors and labels.
-    /// The runtime has no handle type for `Porch "lamp" */ 'x' \ <b>[1]</b>  /// # 🔥 desrever */`: a `GenericEntity` of any domain is taken.
     /// Home Assistant takes only entities of one integration: the compiler does not check that.
     ///
     /// Answers with data when it is asked to.
@@ -5235,7 +5788,7 @@ pub mod zoo {
     pub struct Described {
         target: service::Target,
         choice: Option<DescribedChoice>,
-        level: Option<i64>,
+        level: Option<f64>,
     }
 
     impl Described {
@@ -5258,8 +5811,8 @@ pub mod zoo {
 
         /// \# Heading · 1. first - second \<b\> · 0–5 Porch "lamp" \*/ \`x\` \\ \<b\>\[1\]\</b\> /// # 🔥 desrever \*/
         #[must_use]
-        pub fn level(mut self, value: i64) -> Self {
-            self.level = Some(value);
+        pub fn level(mut self, value: impl Into<f64>) -> Self {
+            self.level = Some(value.into());
             self
         }
     }
@@ -5275,13 +5828,12 @@ pub mod zoo {
 
         fn data(&self) -> service::Map<String, service::Value> {
             let mut data = service::Map::new();
-            service::put_some(&mut data, "choice", &self.choice);
-            service::put_some(&mut data, "level", &self.level);
+            service::codegen::put_some(&mut data, "choice", &self.choice);
+            service::codegen::put_some(&mut data, "level", &self.level);
             data
         }
     }
     impl service::Accepts<entity::Light> for Described {}
-    impl service::Accepts<entity::GenericEntity> for Described {}
     impl service::Accepts<entity::EntityId> for Described {}
 
     /// The choices of the field `choice` of `zoo.described`.
@@ -5306,7 +5858,7 @@ pub mod zoo {
         }
     }
 
-    impl service::FieldValue for DescribedChoice {
+    impl service::codegen::FieldValue for DescribedChoice {
         fn to_value(&self) -> service::Value {
             service::Value::from(self.as_str())
         }
@@ -5342,6 +5894,7 @@ pub mod zoo {
         device: Option<String>,
         device_list: Option<Vec<String>>,
         duration: Option<::core::time::Duration>,
+        duration_signed: Option<service::SignedDuration>,
         entity: Option<entity::EntityId>,
         entity_list: Option<Vec<entity::EntityId>>,
         floor: Option<::ha_runtime::FloorId>,
@@ -5368,9 +5921,9 @@ pub mod zoo {
         trigger: Option<service::Value>,
         unknown: Option<service::Value>,
         unknown_list: Option<service::Value>,
-        whole: Option<i64>,
-        whole_unbounded: Option<i64>,
-        whole_without_step: Option<i64>,
+        whole: Option<f64>,
+        whole_unbounded: Option<f64>,
+        whole_without_step: Option<f64>,
     }
 
     impl EveryKind {
@@ -5580,14 +6133,21 @@ pub mod zoo {
             self
         }
 
-        /// field `entity` · of the domain `sensor`
+        /// field `duration_signed` · whole milliseconds, negative to go back
+        #[must_use]
+        pub fn duration_signed(mut self, value: service::SignedDuration) -> Self {
+            self.duration_signed = Some(value);
+            self
+        }
+
+        /// field `entity` · of the domain `sensor` (any entity is taken: the compiler does not check this)
         #[must_use]
         pub fn entity(mut self, value: impl entity::Entity) -> Self {
             self.entity = Some(entity::Entity::id(&value));
             self
         }
 
-        /// field `entity_list` · of the domain `light`
+        /// field `entity_list` · of the domain `light` (any entity is taken: the compiler does not check this)
         #[must_use]
         pub fn entity_list(
             mut self,
@@ -5608,29 +6168,29 @@ pub mod zoo {
 
         /// field `fraction` · 0–1
         #[must_use]
-        pub fn fraction(mut self, value: f64) -> Self {
-            self.fraction = Some(value);
+        pub fn fraction(mut self, value: impl Into<f64>) -> Self {
+            self.fraction = Some(value.into());
             self
         }
 
         /// field `fraction_any_step` · 0–100
         #[must_use]
-        pub fn fraction_any_step(mut self, value: f64) -> Self {
-            self.fraction_any_step = Some(value);
+        pub fn fraction_any_step(mut self, value: impl Into<f64>) -> Self {
+            self.fraction_any_step = Some(value.into());
             self
         }
 
         /// field `fraction_bound` · 0.5–10
         #[must_use]
-        pub fn fraction_bound(mut self, value: f64) -> Self {
-            self.fraction_bound = Some(value);
+        pub fn fraction_bound(mut self, value: impl Into<f64>) -> Self {
+            self.fraction_bound = Some(value.into());
             self
         }
 
         /// field `fraction_unbounded` · m³/h \*/
         #[must_use]
-        pub fn fraction_unbounded(mut self, value: f64) -> Self {
-            self.fraction_unbounded = Some(value);
+        pub fn fraction_unbounded(mut self, value: impl Into<f64>) -> Self {
+            self.fraction_unbounded = Some(value.into());
             self
         }
 
@@ -5780,22 +6340,22 @@ pub mod zoo {
 
         /// field `whole` · 0–255
         #[must_use]
-        pub fn whole(mut self, value: i64) -> Self {
-            self.whole = Some(value);
+        pub fn whole(mut self, value: impl Into<f64>) -> Self {
+            self.whole = Some(value.into());
             self
         }
 
         /// field `whole_unbounded`
         #[must_use]
-        pub fn whole_unbounded(mut self, value: i64) -> Self {
-            self.whole_unbounded = Some(value);
+        pub fn whole_unbounded(mut self, value: impl Into<f64>) -> Self {
+            self.whole_unbounded = Some(value.into());
             self
         }
 
         /// field `whole_without_step` · -10–10
         #[must_use]
-        pub fn whole_without_step(mut self, value: i64) -> Self {
-            self.whole_without_step = Some(value);
+        pub fn whole_without_step(mut self, value: impl Into<f64>) -> Self {
+            self.whole_without_step = Some(value.into());
             self
         }
     }
@@ -5811,74 +6371,123 @@ pub mod zoo {
 
         fn data(&self) -> service::Map<String, service::Value> {
             let mut data = service::Map::new();
-            service::put_some(&mut data, "action", &self.action);
-            service::put_some(&mut data, "area", &self.area);
-            service::put_some(&mut data, "area_list", &self.area_list);
-            service::put_some(&mut data, "attribute", &self.attribute);
-            service::put_some(&mut data, "boolean", &self.boolean);
-            service::put_some(&mut data, "choice", &self.choice);
-            service::put_some(&mut data, "choice_labelled", &self.choice_labelled);
-            service::put_some(&mut data, "choice_list", &self.choice_list);
-            service::put_some(&mut data, "choice_of_none", &self.choice_of_none);
-            service::put_some(&mut data, "choice_of_numbers", &self.choice_of_numbers);
-            service::put_some(&mut data, "choice_or_custom", &self.choice_or_custom);
-            service::put_some(&mut data, "color_rgb", &self.color_rgb);
-            service::put_some(&mut data, "color_temp", &self.color_temp);
-            service::put_some(&mut data, "color_temp_mired", &self.color_temp_mired);
-            service::put_some(&mut data, "condition", &self.condition);
-            service::put_some(&mut data, "config_entry", &self.config_entry);
+            service::codegen::put_some(&mut data, "action", &self.action);
+            service::codegen::put_some(&mut data, "area", &self.area);
+            service::codegen::put_some(&mut data, "area_list", &self.area_list);
+            service::codegen::put_some(&mut data, "attribute", &self.attribute);
+            service::codegen::put_some(&mut data, "boolean", &self.boolean);
+            service::codegen::put_some(&mut data, "choice", &self.choice);
+            service::codegen::put_some(
+                &mut data,
+                "choice_labelled",
+                &self.choice_labelled,
+            );
+            service::codegen::put_some(&mut data, "choice_list", &self.choice_list);
+            service::codegen::put_some(
+                &mut data,
+                "choice_of_none",
+                &self.choice_of_none,
+            );
+            service::codegen::put_some(
+                &mut data,
+                "choice_of_numbers",
+                &self.choice_of_numbers,
+            );
+            service::codegen::put_some(
+                &mut data,
+                "choice_or_custom",
+                &self.choice_or_custom,
+            );
+            service::codegen::put_some(&mut data, "color_rgb", &self.color_rgb);
+            service::codegen::put_some(&mut data, "color_temp", &self.color_temp);
+            service::codegen::put_some(
+                &mut data,
+                "color_temp_mired",
+                &self.color_temp_mired,
+            );
+            service::codegen::put_some(&mut data, "condition", &self.condition);
+            service::codegen::put_some(&mut data, "config_entry", &self.config_entry);
             if self.constant {
-                service::put(&mut data, "constant", &true);
+                service::codegen::put(&mut data, "constant", &true);
             }
             if self.constant_fraction {
-                service::put(&mut data, "constant_fraction", &1.5f64);
+                service::codegen::put(&mut data, "constant_fraction", &1.5f64);
             }
-            service::put_some(
+            service::codegen::put_some(
                 &mut data,
                 "constant_of_nothing",
                 &self.constant_of_nothing,
             );
             if self.constant_text {
-                service::put(&mut data, "constant_text", "say \"hi\" */");
+                service::codegen::put(&mut data, "constant_text", "say \"hi\" */");
             }
             if self.constant_whole {
-                service::put(&mut data, "constant_whole", &3i64);
+                service::codegen::put(&mut data, "constant_whole", &3i64);
             }
-            service::put_some(&mut data, "conversation_agent", &self.conversation_agent);
-            service::put_some(&mut data, "date", &self.date);
-            service::put_some(&mut data, "datetime", &self.datetime);
-            service::put_some(&mut data, "device", &self.device);
-            service::put_some(&mut data, "device_list", &self.device_list);
-            service::put_some(&mut data, "duration", &self.duration);
-            service::put_some(&mut data, "entity", &self.entity);
-            service::put_some(&mut data, "entity_list", &self.entity_list);
-            service::put_some(&mut data, "floor", &self.floor);
-            service::put_some(&mut data, "fraction", &self.fraction);
-            service::put_some(&mut data, "fraction_any_step", &self.fraction_any_step);
-            service::put_some(&mut data, "fraction_bound", &self.fraction_bound);
-            service::put_some(&mut data, "fraction_unbounded", &self.fraction_unbounded);
-            service::put_some(&mut data, "icon", &self.icon);
-            service::put_some(&mut data, "label", &self.label);
-            service::put_some(&mut data, "label_list", &self.label_list);
-            service::put_some(&mut data, "location", &self.location);
-            service::put_some(&mut data, "media", &self.media);
-            service::put_some(&mut data, "no_selector", &self.no_selector);
-            service::put_some(&mut data, "object", &self.object);
-            service::put_some(&mut data, "state", &self.state);
-            service::put_some(&mut data, "state_list", &self.state_list);
-            service::put_some(&mut data, "statistic", &self.statistic);
-            service::put_some(&mut data, "target_field", &self.target_field);
-            service::put_some(&mut data, "template", &self.template);
-            service::put_some(&mut data, "text", &self.text);
-            service::put_some(&mut data, "text_list", &self.text_list);
-            service::put_some(&mut data, "theme", &self.theme);
-            service::put_some(&mut data, "time", &self.time);
-            service::put_some(&mut data, "trigger", &self.trigger);
-            service::put_some(&mut data, "unknown", &self.unknown);
-            service::put_some(&mut data, "unknown_list", &self.unknown_list);
-            service::put_some(&mut data, "whole", &self.whole);
-            service::put_some(&mut data, "whole_unbounded", &self.whole_unbounded);
-            service::put_some(&mut data, "whole_without_step", &self.whole_without_step);
+            service::codegen::put_some(
+                &mut data,
+                "conversation_agent",
+                &self.conversation_agent,
+            );
+            service::codegen::put_some(&mut data, "date", &self.date);
+            service::codegen::put_some(&mut data, "datetime", &self.datetime);
+            service::codegen::put_some(&mut data, "device", &self.device);
+            service::codegen::put_some(&mut data, "device_list", &self.device_list);
+            service::codegen::put_some(&mut data, "duration", &self.duration);
+            service::codegen::put_some(
+                &mut data,
+                "duration_signed",
+                &self.duration_signed,
+            );
+            service::codegen::put_some(&mut data, "entity", &self.entity);
+            service::codegen::put_some(&mut data, "entity_list", &self.entity_list);
+            service::codegen::put_some(&mut data, "floor", &self.floor);
+            service::codegen::put_some(&mut data, "fraction", &self.fraction);
+            service::codegen::put_some(
+                &mut data,
+                "fraction_any_step",
+                &self.fraction_any_step,
+            );
+            service::codegen::put_some(
+                &mut data,
+                "fraction_bound",
+                &self.fraction_bound,
+            );
+            service::codegen::put_some(
+                &mut data,
+                "fraction_unbounded",
+                &self.fraction_unbounded,
+            );
+            service::codegen::put_some(&mut data, "icon", &self.icon);
+            service::codegen::put_some(&mut data, "label", &self.label);
+            service::codegen::put_some(&mut data, "label_list", &self.label_list);
+            service::codegen::put_some(&mut data, "location", &self.location);
+            service::codegen::put_some(&mut data, "media", &self.media);
+            service::codegen::put_some(&mut data, "no_selector", &self.no_selector);
+            service::codegen::put_some(&mut data, "object", &self.object);
+            service::codegen::put_some(&mut data, "state", &self.state);
+            service::codegen::put_some(&mut data, "state_list", &self.state_list);
+            service::codegen::put_some(&mut data, "statistic", &self.statistic);
+            service::codegen::put_some(&mut data, "target_field", &self.target_field);
+            service::codegen::put_some(&mut data, "template", &self.template);
+            service::codegen::put_some(&mut data, "text", &self.text);
+            service::codegen::put_some(&mut data, "text_list", &self.text_list);
+            service::codegen::put_some(&mut data, "theme", &self.theme);
+            service::codegen::put_some(&mut data, "time", &self.time);
+            service::codegen::put_some(&mut data, "trigger", &self.trigger);
+            service::codegen::put_some(&mut data, "unknown", &self.unknown);
+            service::codegen::put_some(&mut data, "unknown_list", &self.unknown_list);
+            service::codegen::put_some(&mut data, "whole", &self.whole);
+            service::codegen::put_some(
+                &mut data,
+                "whole_unbounded",
+                &self.whole_unbounded,
+            );
+            service::codegen::put_some(
+                &mut data,
+                "whole_without_step",
+                &self.whole_without_step,
+            );
             data
         }
     }
@@ -5903,7 +6512,7 @@ pub mod zoo {
         }
     }
 
-    impl service::FieldValue for EveryKindChoice {
+    impl service::codegen::FieldValue for EveryKindChoice {
         fn to_value(&self) -> service::Value {
             service::Value::from(self.as_str())
         }
@@ -5929,7 +6538,7 @@ pub mod zoo {
         }
     }
 
-    impl service::FieldValue for EveryKindChoiceLabelled {
+    impl service::codegen::FieldValue for EveryKindChoiceLabelled {
         fn to_value(&self) -> service::Value {
             service::Value::from(self.as_str())
         }
@@ -5955,7 +6564,7 @@ pub mod zoo {
         }
     }
 
-    impl service::FieldValue for EveryKindChoiceList {
+    impl service::codegen::FieldValue for EveryKindChoiceList {
         fn to_value(&self) -> service::Value {
             service::Value::from(self.as_str())
         }
@@ -5987,6 +6596,7 @@ pub mod zoo {
         device: String,
         device_list: Vec<String>,
         duration: ::core::time::Duration,
+        duration_signed: service::SignedDuration,
         entity: entity::EntityId,
         entity_list: Vec<entity::EntityId>,
         floor: ::ha_runtime::FloorId,
@@ -6013,9 +6623,9 @@ pub mod zoo {
         trigger: service::Value,
         unknown: service::Value,
         unknown_list: service::Value,
-        whole: i64,
-        whole_unbounded: i64,
-        whole_without_step: i64,
+        whole: f64,
+        whole_unbounded: f64,
+        whole_without_step: f64,
     }
 
     impl EveryKindRequired {
@@ -6067,9 +6677,11 @@ pub mod zoo {
         ///
         /// - `duration`: field `duration` · whole milliseconds
         ///
-        /// - `entity`: field `entity` · of the domain `sensor`
+        /// - `duration_signed`: field `duration_signed` · whole milliseconds, negative to go back
         ///
-        /// - `entity_list`: field `entity_list` · of the domain `light`
+        /// - `entity`: field `entity` · of the domain `sensor` (any entity is taken: the compiler does not check this)
+        ///
+        /// - `entity_list`: field `entity_list` · of the domain `light` (any entity is taken: the compiler does not check this)
         ///
         /// - `floor`: field `floor`
         ///
@@ -6149,13 +6761,14 @@ pub mod zoo {
             device: impl Into<String>,
             device_list: impl IntoIterator<Item = impl Into<String>>,
             duration: ::core::time::Duration,
+            duration_signed: service::SignedDuration,
             entity: impl entity::Entity,
             entity_list: impl IntoIterator<Item = impl entity::Entity>,
             floor: ::ha_runtime::FloorId,
-            fraction: f64,
-            fraction_any_step: f64,
-            fraction_bound: f64,
-            fraction_unbounded: f64,
+            fraction: impl Into<f64>,
+            fraction_any_step: impl Into<f64>,
+            fraction_bound: impl Into<f64>,
+            fraction_unbounded: impl Into<f64>,
             icon: impl Into<String>,
             label: ::ha_runtime::LabelId,
             label_list: impl IntoIterator<Item = ::ha_runtime::LabelId>,
@@ -6175,9 +6788,9 @@ pub mod zoo {
             trigger: impl Into<service::Value>,
             unknown: impl Into<service::Value>,
             unknown_list: impl Into<service::Value>,
-            whole: i64,
-            whole_unbounded: i64,
-            whole_without_step: i64,
+            whole: impl Into<f64>,
+            whole_unbounded: impl Into<f64>,
+            whole_without_step: impl Into<f64>,
         ) -> Self {
             Self {
                 action: action.into(),
@@ -6203,16 +6816,17 @@ pub mod zoo {
                 device: device.into(),
                 device_list: device_list.into_iter().map(|value| value.into()).collect(),
                 duration,
+                duration_signed,
                 entity: entity::Entity::id(&entity),
                 entity_list: entity_list
                     .into_iter()
                     .map(|value| entity::Entity::id(&value))
                     .collect(),
                 floor,
-                fraction,
-                fraction_any_step,
-                fraction_bound,
-                fraction_unbounded,
+                fraction: fraction.into(),
+                fraction_any_step: fraction_any_step.into(),
+                fraction_bound: fraction_bound.into(),
+                fraction_unbounded: fraction_unbounded.into(),
                 icon: icon.into(),
                 label,
                 label_list: label_list.into_iter().collect(),
@@ -6232,9 +6846,9 @@ pub mod zoo {
                 trigger: trigger.into(),
                 unknown: unknown.into(),
                 unknown_list: unknown_list.into(),
-                whole,
-                whole_unbounded,
-                whole_without_step,
+                whole: whole.into(),
+                whole_unbounded: whole_unbounded.into(),
+                whole_without_step: whole_without_step.into(),
             }
         }
     }
@@ -6250,62 +6864,87 @@ pub mod zoo {
 
         fn data(&self) -> service::Map<String, service::Value> {
             let mut data = service::Map::new();
-            service::put(&mut data, "action", &self.action);
-            service::put(&mut data, "area", &self.area);
-            service::put(&mut data, "area_list", &self.area_list);
-            service::put(&mut data, "attribute", &self.attribute);
-            service::put(&mut data, "boolean", &self.boolean);
-            service::put(&mut data, "choice", &self.choice);
-            service::put(&mut data, "choice_labelled", &self.choice_labelled);
-            service::put(&mut data, "choice_list", &self.choice_list);
-            service::put(&mut data, "choice_of_none", &self.choice_of_none);
-            service::put(&mut data, "choice_of_numbers", &self.choice_of_numbers);
-            service::put(&mut data, "choice_or_custom", &self.choice_or_custom);
-            service::put(&mut data, "color_rgb", &self.color_rgb);
-            service::put(&mut data, "color_temp", &self.color_temp);
-            service::put(&mut data, "color_temp_mired", &self.color_temp_mired);
-            service::put(&mut data, "condition", &self.condition);
-            service::put(&mut data, "config_entry", &self.config_entry);
-            service::put(&mut data, "constant", &true);
-            service::put(&mut data, "constant_fraction", &1.5f64);
-            service::put(&mut data, "constant_of_nothing", &self.constant_of_nothing);
-            service::put(&mut data, "constant_text", "say \"hi\" */");
-            service::put(&mut data, "constant_whole", &3i64);
-            service::put(&mut data, "conversation_agent", &self.conversation_agent);
-            service::put(&mut data, "date", &self.date);
-            service::put(&mut data, "datetime", &self.datetime);
-            service::put(&mut data, "device", &self.device);
-            service::put(&mut data, "device_list", &self.device_list);
-            service::put(&mut data, "duration", &self.duration);
-            service::put(&mut data, "entity", &self.entity);
-            service::put(&mut data, "entity_list", &self.entity_list);
-            service::put(&mut data, "floor", &self.floor);
-            service::put(&mut data, "fraction", &self.fraction);
-            service::put(&mut data, "fraction_any_step", &self.fraction_any_step);
-            service::put(&mut data, "fraction_bound", &self.fraction_bound);
-            service::put(&mut data, "fraction_unbounded", &self.fraction_unbounded);
-            service::put(&mut data, "icon", &self.icon);
-            service::put(&mut data, "label", &self.label);
-            service::put(&mut data, "label_list", &self.label_list);
-            service::put(&mut data, "location", &self.location);
-            service::put(&mut data, "media", &self.media);
-            service::put(&mut data, "no_selector", &self.no_selector);
-            service::put(&mut data, "object", &self.object);
-            service::put(&mut data, "state", &self.state);
-            service::put(&mut data, "state_list", &self.state_list);
-            service::put(&mut data, "statistic", &self.statistic);
-            service::put(&mut data, "target_field", &self.target_field);
-            service::put(&mut data, "template", &self.template);
-            service::put(&mut data, "text", &self.text);
-            service::put(&mut data, "text_list", &self.text_list);
-            service::put(&mut data, "theme", &self.theme);
-            service::put(&mut data, "time", &self.time);
-            service::put(&mut data, "trigger", &self.trigger);
-            service::put(&mut data, "unknown", &self.unknown);
-            service::put(&mut data, "unknown_list", &self.unknown_list);
-            service::put(&mut data, "whole", &self.whole);
-            service::put(&mut data, "whole_unbounded", &self.whole_unbounded);
-            service::put(&mut data, "whole_without_step", &self.whole_without_step);
+            service::codegen::put(&mut data, "action", &self.action);
+            service::codegen::put(&mut data, "area", &self.area);
+            service::codegen::put(&mut data, "area_list", &self.area_list);
+            service::codegen::put(&mut data, "attribute", &self.attribute);
+            service::codegen::put(&mut data, "boolean", &self.boolean);
+            service::codegen::put(&mut data, "choice", &self.choice);
+            service::codegen::put(&mut data, "choice_labelled", &self.choice_labelled);
+            service::codegen::put(&mut data, "choice_list", &self.choice_list);
+            service::codegen::put(&mut data, "choice_of_none", &self.choice_of_none);
+            service::codegen::put(
+                &mut data,
+                "choice_of_numbers",
+                &self.choice_of_numbers,
+            );
+            service::codegen::put(&mut data, "choice_or_custom", &self.choice_or_custom);
+            service::codegen::put(&mut data, "color_rgb", &self.color_rgb);
+            service::codegen::put(&mut data, "color_temp", &self.color_temp);
+            service::codegen::put(&mut data, "color_temp_mired", &self.color_temp_mired);
+            service::codegen::put(&mut data, "condition", &self.condition);
+            service::codegen::put(&mut data, "config_entry", &self.config_entry);
+            service::codegen::put(&mut data, "constant", &true);
+            service::codegen::put(&mut data, "constant_fraction", &1.5f64);
+            service::codegen::put(
+                &mut data,
+                "constant_of_nothing",
+                &self.constant_of_nothing,
+            );
+            service::codegen::put(&mut data, "constant_text", "say \"hi\" */");
+            service::codegen::put(&mut data, "constant_whole", &3i64);
+            service::codegen::put(
+                &mut data,
+                "conversation_agent",
+                &self.conversation_agent,
+            );
+            service::codegen::put(&mut data, "date", &self.date);
+            service::codegen::put(&mut data, "datetime", &self.datetime);
+            service::codegen::put(&mut data, "device", &self.device);
+            service::codegen::put(&mut data, "device_list", &self.device_list);
+            service::codegen::put(&mut data, "duration", &self.duration);
+            service::codegen::put(&mut data, "duration_signed", &self.duration_signed);
+            service::codegen::put(&mut data, "entity", &self.entity);
+            service::codegen::put(&mut data, "entity_list", &self.entity_list);
+            service::codegen::put(&mut data, "floor", &self.floor);
+            service::codegen::put(&mut data, "fraction", &self.fraction);
+            service::codegen::put(
+                &mut data,
+                "fraction_any_step",
+                &self.fraction_any_step,
+            );
+            service::codegen::put(&mut data, "fraction_bound", &self.fraction_bound);
+            service::codegen::put(
+                &mut data,
+                "fraction_unbounded",
+                &self.fraction_unbounded,
+            );
+            service::codegen::put(&mut data, "icon", &self.icon);
+            service::codegen::put(&mut data, "label", &self.label);
+            service::codegen::put(&mut data, "label_list", &self.label_list);
+            service::codegen::put(&mut data, "location", &self.location);
+            service::codegen::put(&mut data, "media", &self.media);
+            service::codegen::put(&mut data, "no_selector", &self.no_selector);
+            service::codegen::put(&mut data, "object", &self.object);
+            service::codegen::put(&mut data, "state", &self.state);
+            service::codegen::put(&mut data, "state_list", &self.state_list);
+            service::codegen::put(&mut data, "statistic", &self.statistic);
+            service::codegen::put(&mut data, "target_field", &self.target_field);
+            service::codegen::put(&mut data, "template", &self.template);
+            service::codegen::put(&mut data, "text", &self.text);
+            service::codegen::put(&mut data, "text_list", &self.text_list);
+            service::codegen::put(&mut data, "theme", &self.theme);
+            service::codegen::put(&mut data, "time", &self.time);
+            service::codegen::put(&mut data, "trigger", &self.trigger);
+            service::codegen::put(&mut data, "unknown", &self.unknown);
+            service::codegen::put(&mut data, "unknown_list", &self.unknown_list);
+            service::codegen::put(&mut data, "whole", &self.whole);
+            service::codegen::put(&mut data, "whole_unbounded", &self.whole_unbounded);
+            service::codegen::put(
+                &mut data,
+                "whole_without_step",
+                &self.whole_without_step,
+            );
             data
         }
     }
@@ -6330,7 +6969,7 @@ pub mod zoo {
         }
     }
 
-    impl service::FieldValue for EveryKindRequiredChoice {
+    impl service::codegen::FieldValue for EveryKindRequiredChoice {
         fn to_value(&self) -> service::Value {
             service::Value::from(self.as_str())
         }
@@ -6356,7 +6995,7 @@ pub mod zoo {
         }
     }
 
-    impl service::FieldValue for EveryKindRequiredChoiceLabelled {
+    impl service::codegen::FieldValue for EveryKindRequiredChoiceLabelled {
         fn to_value(&self) -> service::Value {
             service::Value::from(self.as_str())
         }
@@ -6382,7 +7021,7 @@ pub mod zoo {
         }
     }
 
-    impl service::FieldValue for EveryKindRequiredChoiceList {
+    impl service::codegen::FieldValue for EveryKindRequiredChoiceList {
         fn to_value(&self) -> service::Value {
             service::Value::from(self.as_str())
         }
@@ -6439,7 +7078,7 @@ pub mod zoo {
 
         fn data(&self) -> service::Map<String, service::Value> {
             let mut data = service::Map::new();
-            service::put(&mut data, "constant", "always");
+            service::codegen::put(&mut data, "constant", "always");
             data
         }
     }

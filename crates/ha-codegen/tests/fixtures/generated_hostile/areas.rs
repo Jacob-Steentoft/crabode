@@ -109,12 +109,12 @@ pub mod a_b__c____ {
 
     /// This area's entities of the `camera` domain.
     pub mod camera {
-        use ::ha_runtime::entity::GenericEntity;
+        use super::super::super::entities::camera::Camera;
 
         pub use super::super::super::entities::camera::PORCH;
 
         /// This area's entities of the `camera` domain, in the order of this file.
-        pub const ALL: &[GenericEntity] = &[PORCH];
+        pub const ALL: &[Camera] = &[PORCH];
     }
 }
 
@@ -167,12 +167,12 @@ pub mod areas {
 
     /// This area's entities of the `areas` domain.
     pub mod areas {
-        use ::ha_runtime::entity::GenericEntity;
+        use super::super::super::entities::areas::Areas;
 
         pub use super::super::super::entities::areas::PORCH;
 
         /// This area's entities of the `areas` domain, in the order of this file.
-        pub const ALL: &[GenericEntity] = &[PORCH];
+        pub const ALL: &[Areas] = &[PORCH];
     }
 }
 
@@ -187,12 +187,12 @@ pub mod core {
 
     /// This area's entities of the `core` domain.
     pub mod core {
-        use ::ha_runtime::entity::GenericEntity;
+        use super::super::super::entities::core::Core;
 
         pub use super::super::super::entities::core::PORCH;
 
         /// This area's entities of the `core` domain, in the order of this file.
-        pub const ALL: &[GenericEntity] = &[PORCH];
+        pub const ALL: &[Core] = &[PORCH];
     }
 }
 
@@ -227,12 +227,12 @@ pub mod entities {
 
     /// This area's entities of the `entities` domain.
     pub mod entities {
-        use ::ha_runtime::entity::GenericEntity;
+        use super::super::super::entities::entities::Entities;
 
         pub use super::super::super::entities::entities::PORCH;
 
         /// This area's entities of the `entities` domain, in the order of this file.
-        pub const ALL: &[GenericEntity] = &[PORCH];
+        pub const ALL: &[Entities] = &[PORCH];
     }
 }
 
@@ -347,12 +347,12 @@ pub mod porch {
 
     /// This area's entities of the `str` domain.
     pub mod str {
-        use ::ha_runtime::entity::GenericEntity;
+        use super::super::super::entities::str::Str;
 
         pub use super::super::super::entities::str::PORCH;
 
         /// This area's entities of the `str` domain, in the order of this file.
-        pub const ALL: &[GenericEntity] = &[PORCH];
+        pub const ALL: &[Str] = &[PORCH];
     }
 }
 
@@ -392,12 +392,12 @@ pub mod std {
 
     /// This area's entities of the `std` domain.
     pub mod std {
-        use ::ha_runtime::entity::GenericEntity;
+        use super::super::super::entities::std::Std;
 
         pub use super::super::super::entities::std::PORCH;
 
         /// This area's entities of the `std` domain, in the order of this file.
-        pub const ALL: &[GenericEntity] = &[PORCH];
+        pub const ALL: &[Std] = &[PORCH];
     }
 }
 
@@ -412,12 +412,12 @@ pub mod str {
 
     /// This area's entities of the `str` domain.
     pub mod str {
-        use ::ha_runtime::entity::GenericEntity;
+        use super::super::super::entities::str::Str;
 
         pub use super::super::super::entities::str::OTHER;
 
         /// This area's entities of the `str` domain, in the order of this file.
-        pub const ALL: &[GenericEntity] = &[OTHER];
+        pub const ALL: &[Str] = &[OTHER];
     }
 }
 
@@ -462,271 +462,271 @@ pub mod r#type {
 
     /// This area's entities of the `3d` domain.
     pub mod _3d_2 {
-        use ::ha_runtime::entity::GenericEntity;
+        use super::super::super::entities::_3d_2::_3d;
 
         pub use super::super::super::entities::_3d_2::_3D;
 
         /// This area's entities of the `3d` domain, in the order of this file.
-        pub const ALL: &[GenericEntity] = &[_3D];
+        pub const ALL: &[_3d] = &[_3D];
     }
 
     /// This area's entities of the `_` domain.
     pub mod unnamed {
-        use ::ha_runtime::entity::GenericEntity;
+        use super::super::super::entities::unnamed::Unnamed;
 
         pub use super::super::super::entities::unnamed::UNNAMED;
 
         /// This area's entities of the `_` domain, in the order of this file.
-        pub const ALL: &[GenericEntity] = &[UNNAMED];
+        pub const ALL: &[Unnamed] = &[UNNAMED];
     }
 
     /// This area's entities of the `_3d` domain.
     pub mod _3d {
-        use ::ha_runtime::entity::GenericEntity;
+        use super::super::super::entities::_3d::_3d;
 
         pub use super::super::super::entities::_3d::_3D;
 
         /// This area's entities of the `_3d` domain, in the order of this file.
-        pub const ALL: &[GenericEntity] = &[_3D];
+        pub const ALL: &[_3d] = &[_3D];
     }
 
     /// This area's entities of the `all` domain.
     pub mod all {
-        use ::ha_runtime::entity::GenericEntity;
+        use super::super::super::entities::all::All;
 
         pub use super::super::super::entities::all::ALL_;
 
         /// This area's entities of the `all` domain, in the order of this file.
-        pub const ALL: &[GenericEntity] = &[ALL_];
+        pub const ALL: &[All] = &[ALL_];
     }
 
     /// This area's entities of the `alloc` domain.
     pub mod alloc {
-        use ::ha_runtime::entity::GenericEntity;
+        use super::super::super::entities::alloc::Alloc;
 
         pub use super::super::super::entities::alloc::ALLOC;
 
         /// This area's entities of the `alloc` domain, in the order of this file.
-        pub const ALL: &[GenericEntity] = &[ALLOC];
+        pub const ALL: &[Alloc] = &[ALLOC];
     }
 
     /// This area's entities of the `area` domain.
     pub mod area {
-        use ::ha_runtime::entity::GenericEntity;
+        use super::super::super::entities::area::Area;
 
         pub use super::super::super::entities::area::AREA;
 
         /// This area's entities of the `area` domain, in the order of this file.
-        pub const ALL: &[GenericEntity] = &[AREA];
+        pub const ALL: &[Area] = &[AREA];
     }
 
     /// This area's entities of the `areas` domain.
     pub mod areas {
-        use ::ha_runtime::entity::GenericEntity;
+        use super::super::super::entities::areas::Areas;
 
         pub use super::super::super::entities::areas::AREAS;
 
         /// This area's entities of the `areas` domain, in the order of this file.
-        pub const ALL: &[GenericEntity] = &[AREAS];
+        pub const ALL: &[Areas] = &[AREAS];
     }
 
     /// This area's entities of the `bool` domain.
     pub mod bool {
-        use ::ha_runtime::entity::GenericEntity;
+        use super::super::super::entities::bool::Bool;
 
         pub use super::super::super::entities::bool::BOOL;
 
         /// This area's entities of the `bool` domain, in the order of this file.
-        pub const ALL: &[GenericEntity] = &[BOOL];
+        pub const ALL: &[Bool] = &[BOOL];
     }
 
     /// This area's entities of the `core` domain.
     pub mod core {
-        use ::ha_runtime::entity::GenericEntity;
+        use super::super::super::entities::core::Core;
 
         pub use super::super::super::entities::core::CORE;
 
         /// This area's entities of the `core` domain, in the order of this file.
-        pub const ALL: &[GenericEntity] = &[CORE];
+        pub const ALL: &[Core] = &[CORE];
     }
 
     /// This area's entities of the `crate` domain.
     pub mod crate_ {
-        use ::ha_runtime::entity::GenericEntity;
+        use super::super::super::entities::crate_::Crate;
 
         pub use super::super::super::entities::crate_::CRATE;
 
         /// This area's entities of the `crate` domain, in the order of this file.
-        pub const ALL: &[GenericEntity] = &[CRATE];
+        pub const ALL: &[Crate] = &[CRATE];
     }
 
     /// This area's entities of the `entities` domain.
     pub mod entities {
-        use ::ha_runtime::entity::GenericEntity;
+        use super::super::super::entities::entities::Entities;
 
         pub use super::super::super::entities::entities::ENTITIES;
 
         /// This area's entities of the `entities` domain, in the order of this file.
-        pub const ALL: &[GenericEntity] = &[ENTITIES];
+        pub const ALL: &[Entities] = &[ENTITIES];
     }
 
     /// This area's entities of the `f64` domain.
     pub mod f64 {
-        use ::ha_runtime::entity::GenericEntity;
+        use super::super::super::entities::f64::F64_2;
 
         pub use super::super::super::entities::f64::F64;
 
         /// This area's entities of the `f64` domain, in the order of this file.
-        pub const ALL: &[GenericEntity] = &[F64];
+        pub const ALL: &[F64_2] = &[F64];
     }
 
     /// This area's entities of the `floors` domain.
     pub mod floors {
-        use ::ha_runtime::entity::GenericEntity;
+        use super::super::super::entities::floors::Floors;
 
         pub use super::super::super::entities::floors::FLOORS;
 
         /// This area's entities of the `floors` domain, in the order of this file.
-        pub const ALL: &[GenericEntity] = &[FLOORS];
+        pub const ALL: &[Floors] = &[FLOORS];
     }
 
     /// This area's entities of the `gen` domain.
     pub mod r#gen {
-        use ::ha_runtime::entity::GenericEntity;
+        use super::super::super::entities::r#gen::Gen;
 
         pub use super::super::super::entities::r#gen::GEN;
 
         /// This area's entities of the `gen` domain, in the order of this file.
-        pub const ALL: &[GenericEntity] = &[GEN];
+        pub const ALL: &[Gen] = &[GEN];
     }
 
     /// This area's entities of the `ha_runtime` domain.
     pub mod ha_runtime {
-        use ::ha_runtime::entity::GenericEntity;
+        use super::super::super::entities::ha_runtime::HaRuntime;
 
         pub use super::super::super::entities::ha_runtime::HA_RUNTIME;
 
         /// This area's entities of the `ha_runtime` domain, in the order of this file.
-        pub const ALL: &[GenericEntity] = &[HA_RUNTIME];
+        pub const ALL: &[HaRuntime] = &[HA_RUNTIME];
     }
 
     /// This area's entities of the `labels` domain.
     pub mod labels {
-        use ::ha_runtime::entity::GenericEntity;
+        use super::super::super::entities::labels::Labels;
 
         pub use super::super::super::entities::labels::LABELS;
 
         /// This area's entities of the `labels` domain, in the order of this file.
-        pub const ALL: &[GenericEntity] = &[LABELS];
+        pub const ALL: &[Labels] = &[LABELS];
     }
 
     /// This area's entities of the `loop` domain.
     pub mod r#loop {
-        use ::ha_runtime::entity::GenericEntity;
+        use super::super::super::entities::r#loop::Loop;
 
         pub use super::super::super::entities::r#loop::LOOP;
 
         /// This area's entities of the `loop` domain, in the order of this file.
-        pub const ALL: &[GenericEntity] = &[LOOP];
+        pub const ALL: &[Loop] = &[LOOP];
     }
 
     /// This area's entities of the `match` domain.
     pub mod r#match {
-        use ::ha_runtime::entity::GenericEntity;
+        use super::super::super::entities::r#match::Match;
 
         pub use super::super::super::entities::r#match::MATCH;
 
         /// This area's entities of the `match` domain, in the order of this file.
-        pub const ALL: &[GenericEntity] = &[MATCH];
+        pub const ALL: &[Match] = &[MATCH];
     }
 
     /// This area's entities of the `mod` domain.
     pub mod r#mod {
-        use ::ha_runtime::entity::GenericEntity;
+        use super::super::super::entities::r#mod::Mod;
 
         pub use super::super::super::entities::r#mod::MOD;
 
         /// This area's entities of the `mod` domain, in the order of this file.
-        pub const ALL: &[GenericEntity] = &[MOD];
+        pub const ALL: &[Mod] = &[MOD];
     }
 
     /// This area's entities of the `name` domain.
     pub mod name {
-        use ::ha_runtime::entity::GenericEntity;
+        use super::super::super::entities::name::Name;
 
         pub use super::super::super::entities::name::NAME;
 
         /// This area's entities of the `name` domain, in the order of this file.
-        pub const ALL: &[GenericEntity] = &[NAME];
+        pub const ALL: &[Name] = &[NAME];
     }
 
     /// This area's entities of the `option` domain.
     pub mod option {
-        use ::ha_runtime::entity::GenericEntity;
+        use super::super::super::entities::option::Option;
 
         pub use super::super::super::entities::option::OPTION;
 
         /// This area's entities of the `option` domain, in the order of this file.
-        pub const ALL: &[GenericEntity] = &[OPTION];
+        pub const ALL: &[Option] = &[OPTION];
     }
 
     /// This area's entities of the `self` domain.
     pub mod self_ {
-        use ::ha_runtime::entity::GenericEntity;
+        use super::super::super::entities::self_::Self_;
 
         pub use super::super::super::entities::self_::SELF;
 
         /// This area's entities of the `self` domain, in the order of this file.
-        pub const ALL: &[GenericEntity] = &[SELF];
+        pub const ALL: &[Self_] = &[SELF];
     }
 
     /// This area's entities of the `std` domain.
     pub mod std {
-        use ::ha_runtime::entity::GenericEntity;
+        use super::super::super::entities::std::Std;
 
         pub use super::super::super::entities::std::STD;
 
         /// This area's entities of the `std` domain, in the order of this file.
-        pub const ALL: &[GenericEntity] = &[STD];
+        pub const ALL: &[Std] = &[STD];
     }
 
     /// This area's entities of the `str` domain.
     pub mod str {
-        use ::ha_runtime::entity::GenericEntity;
+        use super::super::super::entities::str::Str;
 
         pub use super::super::super::entities::str::STR;
 
         /// This area's entities of the `str` domain, in the order of this file.
-        pub const ALL: &[GenericEntity] = &[STR];
+        pub const ALL: &[Str] = &[STR];
     }
 
     /// This area's entities of the `string` domain.
     pub mod string {
-        use ::ha_runtime::entity::GenericEntity;
+        use super::super::super::entities::string::String;
 
         pub use super::super::super::entities::string::STRING;
 
         /// This area's entities of the `string` domain, in the order of this file.
-        pub const ALL: &[GenericEntity] = &[STRING];
+        pub const ALL: &[String] = &[STRING];
     }
 
     /// This area's entities of the `super` domain.
     pub mod super_ {
-        use ::ha_runtime::entity::GenericEntity;
+        use super::super::super::entities::super_::Super;
 
         pub use super::super::super::entities::super_::SUPER;
 
         /// This area's entities of the `super` domain, in the order of this file.
-        pub const ALL: &[GenericEntity] = &[SUPER];
+        pub const ALL: &[Super] = &[SUPER];
     }
 
     /// This area's entities of the `type` domain.
     pub mod r#type {
-        use ::ha_runtime::entity::GenericEntity;
+        use super::super::super::entities::r#type::Type;
 
         pub use super::super::super::entities::r#type::TYPE;
 
         /// This area's entities of the `type` domain, in the order of this file.
-        pub const ALL: &[GenericEntity] = &[TYPE];
+        pub const ALL: &[Type] = &[TYPE];
     }
 }

@@ -4,7 +4,8 @@
 //!
 //! A constant is the entity's object id in upper case and has the handle type of its domain, so
 //! reading it from the state cache gives that domain's typed state. A domain the runtime has no
-//! handle type for gets `GenericEntity`. A sensor is a `Sensor<f64>` when Home Assistant
+//! handle type for has one in its module here (`camera::Camera`), with the state read as text, so
+//! that every domain has a type of its own. A sensor is a `Sensor<f64>` when Home Assistant
 //! describes its state as a number (it has a unit or a state class), a `Sensor<Timestamp>` when
 //! its device class is `timestamp`, and a `Sensor<String>` otherwise; `cast` reads one as
 //! another type.
@@ -12,216 +13,228 @@
 //! Every module has an `ALL` with its entities in the order of this file. In `sensor` that is a
 //! slice of entity ids, because sensors of different types do not fit in one slice of handles.
 
-/// Entities of the `3d` domain. The runtime has no handle type for it: these are
-/// `GenericEntity` handles, read as text.
+/// Entities of the `3d` domain: `_3d` handles, read as text. The runtime has no handle
+/// type for this domain, so the module has its own.
 pub mod _3d_2 {
-    use ::ha_runtime::entity::GenericEntity;
+    ::ha_runtime::define_handle!(pub _3d, "3d");
 
     /// `3d.3d` · area: Type room
-    pub const _3D: GenericEntity = GenericEntity::new("3d.3d");
+    pub const _3D: _3d = _3d::new("3d.3d");
 
     /// Every entity of the `3d` domain, in the order of this file.
-    pub const ALL: &[GenericEntity] = &[_3D];
+    pub const ALL: &[_3d] = &[_3D];
 }
 
-/// Entities of the `_` domain. The runtime has no handle type for it: these are
-/// `GenericEntity` handles, read as text.
+/// Entities of the `_` domain: `Unnamed` handles, read as text. The runtime has no handle
+/// type for this domain, so the module has its own.
 pub mod unnamed {
-    use ::ha_runtime::entity::GenericEntity;
+    ::ha_runtime::define_handle!(pub Unnamed, "_");
 
     /// `_._` · area: Type room
-    pub const UNNAMED: GenericEntity = GenericEntity::new("_._");
+    pub const UNNAMED: Unnamed = Unnamed::new("_._");
 
     /// Every entity of the `_` domain, in the order of this file.
-    pub const ALL: &[GenericEntity] = &[UNNAMED];
+    pub const ALL: &[Unnamed] = &[UNNAMED];
 }
 
-/// Entities of the `_3d` domain. The runtime has no handle type for it: these are
-/// `GenericEntity` handles, read as text.
+/// Entities of the `_3d` domain: `_3d` handles, read as text. The runtime has no handle
+/// type for this domain, so the module has its own.
 pub mod _3d {
-    use ::ha_runtime::entity::GenericEntity;
+    ::ha_runtime::define_handle!(pub _3d, "_3d");
 
     /// `_3d._3d` · area: Type room
-    pub const _3D: GenericEntity = GenericEntity::new("_3d._3d");
+    pub const _3D: _3d = _3d::new("_3d._3d");
 
     /// Every entity of the `_3d` domain, in the order of this file.
-    pub const ALL: &[GenericEntity] = &[_3D];
+    pub const ALL: &[_3d] = &[_3D];
 }
 
-/// Entities of the `all` domain. The runtime has no handle type for it: these are
-/// `GenericEntity` handles, read as text.
+/// Entities of the `all` domain: `All` handles, read as text. The runtime has no handle
+/// type for this domain, so the module has its own.
 pub mod all {
-    use ::ha_runtime::entity::GenericEntity;
+    ::ha_runtime::define_handle!(pub All, "all");
 
     /// `all.all` · area: Type room
-    pub const ALL_: GenericEntity = GenericEntity::new("all.all");
+    pub const ALL_: All = All::new("all.all");
 
     /// Every entity of the `all` domain, in the order of this file.
-    pub const ALL: &[GenericEntity] = &[ALL_];
+    pub const ALL: &[All] = &[ALL_];
 }
 
-/// Entities of the `alloc` domain. The runtime has no handle type for it: these are
-/// `GenericEntity` handles, read as text.
+/// Entities of the `alloc` domain: `Alloc` handles, read as text. The runtime has no handle
+/// type for this domain, so the module has its own.
 pub mod alloc {
-    use ::ha_runtime::entity::GenericEntity;
+    ::ha_runtime::define_handle!(pub Alloc, "alloc");
 
     /// `alloc.alloc` · area: Type room
-    pub const ALLOC: GenericEntity = GenericEntity::new("alloc.alloc");
+    pub const ALLOC: Alloc = Alloc::new("alloc.alloc");
 
     /// Every entity of the `alloc` domain, in the order of this file.
-    pub const ALL: &[GenericEntity] = &[ALLOC];
+    pub const ALL: &[Alloc] = &[ALLOC];
 }
 
-/// Entities of the `area` domain. The runtime has no handle type for it: these are
-/// `GenericEntity` handles, read as text.
+/// Entities of the `area` domain: `Area` handles, read as text. The runtime has no handle
+/// type for this domain, so the module has its own.
 pub mod area {
-    use ::ha_runtime::entity::GenericEntity;
+    ::ha_runtime::define_handle!(pub Area, "area");
 
     /// `area.area` · area: Type room
-    pub const AREA: GenericEntity = GenericEntity::new("area.area");
+    pub const AREA: Area = Area::new("area.area");
 
     /// Every entity of the `area` domain, in the order of this file.
-    pub const ALL: &[GenericEntity] = &[AREA];
+    pub const ALL: &[Area] = &[AREA];
 }
 
-/// Entities of the `areas` domain. The runtime has no handle type for it: these are
-/// `GenericEntity` handles, read as text.
+/// Entities of the `areas` domain: `Areas` handles, read as text. The runtime has no handle
+/// type for this domain, so the module has its own.
 pub mod areas {
-    use ::ha_runtime::entity::GenericEntity;
+    ::ha_runtime::define_handle!(pub Areas, "areas");
 
     /// `areas.areas` · area: Type room
-    pub const AREAS: GenericEntity = GenericEntity::new("areas.areas");
+    pub const AREAS: Areas = Areas::new("areas.areas");
     /// `areas.porch` · area: Areas
-    pub const PORCH: GenericEntity = GenericEntity::new("areas.porch");
+    pub const PORCH: Areas = Areas::new("areas.porch");
 
     /// Every entity of the `areas` domain, in the order of this file.
-    pub const ALL: &[GenericEntity] = &[AREAS, PORCH];
+    pub const ALL: &[Areas] = &[AREAS, PORCH];
 }
 
-/// Entities of the `bool` domain. The runtime has no handle type for it: these are
-/// `GenericEntity` handles, read as text.
+/// Entities of the `bool` domain: `Bool` handles, read as text. The runtime has no handle
+/// type for this domain, so the module has its own.
 pub mod bool {
-    use ::ha_runtime::entity::GenericEntity;
+    ::ha_runtime::define_handle!(pub Bool, "bool");
 
     /// `bool.bool` · area: Type room
-    pub const BOOL: GenericEntity = GenericEntity::new("bool.bool");
+    pub const BOOL: Bool = Bool::new("bool.bool");
 
     /// Every entity of the `bool` domain, in the order of this file.
-    pub const ALL: &[GenericEntity] = &[BOOL];
+    pub const ALL: &[Bool] = &[BOOL];
 }
 
-/// Entities of the `camera` domain. The runtime has no handle type for it: these are
-/// `GenericEntity` handles, read as text.
+/// Entities of the `camera` domain: `Camera` handles, read as text. The runtime has no handle
+/// type for this domain, so the module has its own.
 pub mod camera {
-    use ::ha_runtime::entity::GenericEntity;
+    ::ha_runtime::define_handle!(pub Camera, "camera");
 
     /// `camera.lost`
-    pub const LOST: GenericEntity = GenericEntity::new("camera.lost");
+    pub const LOST: Camera = Camera::new("camera.lost");
     /// `camera.porch` · area: \*/
-    pub const PORCH: GenericEntity = GenericEntity::new("camera.porch");
+    pub const PORCH: Camera = Camera::new("camera.porch");
 
     /// Every entity of the `camera` domain, in the order of this file.
-    pub const ALL: &[GenericEntity] = &[LOST, PORCH];
+    pub const ALL: &[Camera] = &[LOST, PORCH];
 }
 
-/// Entities of the `core` domain. The runtime has no handle type for it: these are
-/// `GenericEntity` handles, read as text.
+/// Entities of the `core` domain: `Core` handles, read as text. The runtime has no handle
+/// type for this domain, so the module has its own.
 pub mod core {
-    use ::ha_runtime::entity::GenericEntity;
+    ::ha_runtime::define_handle!(pub Core, "core");
 
     /// `core.core` · area: Type room
-    pub const CORE: GenericEntity = GenericEntity::new("core.core");
+    pub const CORE: Core = Core::new("core.core");
     /// `core.porch` · area: Core
-    pub const PORCH: GenericEntity = GenericEntity::new("core.porch");
+    pub const PORCH: Core = Core::new("core.porch");
 
     /// Every entity of the `core` domain, in the order of this file.
-    pub const ALL: &[GenericEntity] = &[CORE, PORCH];
+    pub const ALL: &[Core] = &[CORE, PORCH];
 }
 
-/// Entities of the `crate` domain. The runtime has no handle type for it: these are
-/// `GenericEntity` handles, read as text.
+/// Entities of the `crate` domain: `Crate` handles, read as text. The runtime has no handle
+/// type for this domain, so the module has its own.
 pub mod crate_ {
-    use ::ha_runtime::entity::GenericEntity;
+    ::ha_runtime::define_handle!(pub Crate, "crate");
 
     /// `crate.crate` · area: Type room
-    pub const CRATE: GenericEntity = GenericEntity::new("crate.crate");
+    pub const CRATE: Crate = Crate::new("crate.crate");
 
     /// Every entity of the `crate` domain, in the order of this file.
-    pub const ALL: &[GenericEntity] = &[CRATE];
+    pub const ALL: &[Crate] = &[CRATE];
 }
 
-/// Entities of the `entities` domain. The runtime has no handle type for it: these are
-/// `GenericEntity` handles, read as text.
+/// Entities of the `e` domain: `E2` handles, read as text. The runtime has no handle
+/// type for this domain, so the module has its own.
+pub mod e {
+    ::ha_runtime::define_handle!(pub E2, "e");
+
+    /// `e.e`
+    pub const E: E2 = E2::new("e.e");
+
+    /// Every entity of the `e` domain, in the order of this file.
+    pub const ALL: &[E2] = &[E];
+}
+
+/// Entities of the `entities` domain: `Entities` handles, read as text. The runtime has no handle
+/// type for this domain, so the module has its own.
 pub mod entities {
-    use ::ha_runtime::entity::GenericEntity;
+    ::ha_runtime::define_handle!(pub Entities, "entities");
 
     /// `entities.entities` · area: Type room
-    pub const ENTITIES: GenericEntity = GenericEntity::new("entities.entities");
+    pub const ENTITIES: Entities = Entities::new("entities.entities");
     /// `entities.porch` · area: Entities
-    pub const PORCH: GenericEntity = GenericEntity::new("entities.porch");
+    pub const PORCH: Entities = Entities::new("entities.porch");
 
     /// Every entity of the `entities` domain, in the order of this file.
-    pub const ALL: &[GenericEntity] = &[ENTITIES, PORCH];
+    pub const ALL: &[Entities] = &[ENTITIES, PORCH];
 }
 
-/// Entities of the `f64` domain. The runtime has no handle type for it: these are
-/// `GenericEntity` handles, read as text.
+/// Entities of the `f64` domain: `F64_2` handles, read as text. The runtime has no handle
+/// type for this domain, so the module has its own.
 pub mod f64 {
-    use ::ha_runtime::entity::GenericEntity;
+    ::ha_runtime::define_handle!(pub F64_2, "f64");
 
     /// `f64.f64` · area: Type room
-    pub const F64: GenericEntity = GenericEntity::new("f64.f64");
+    pub const F64: F64_2 = F64_2::new("f64.f64");
 
     /// Every entity of the `f64` domain, in the order of this file.
-    pub const ALL: &[GenericEntity] = &[F64];
+    pub const ALL: &[F64_2] = &[F64];
 }
 
-/// Entities of the `floors` domain. The runtime has no handle type for it: these are
-/// `GenericEntity` handles, read as text.
+/// Entities of the `floors` domain: `Floors` handles, read as text. The runtime has no handle
+/// type for this domain, so the module has its own.
 pub mod floors {
-    use ::ha_runtime::entity::GenericEntity;
+    ::ha_runtime::define_handle!(pub Floors, "floors");
 
     /// `floors.floors` · area: Type room
-    pub const FLOORS: GenericEntity = GenericEntity::new("floors.floors");
+    pub const FLOORS: Floors = Floors::new("floors.floors");
 
     /// Every entity of the `floors` domain, in the order of this file.
-    pub const ALL: &[GenericEntity] = &[FLOORS];
+    pub const ALL: &[Floors] = &[FLOORS];
 }
 
-/// Entities of the `gen` domain. The runtime has no handle type for it: these are
-/// `GenericEntity` handles, read as text.
+/// Entities of the `gen` domain: `Gen` handles, read as text. The runtime has no handle
+/// type for this domain, so the module has its own.
 pub mod r#gen {
-    use ::ha_runtime::entity::GenericEntity;
+    ::ha_runtime::define_handle!(pub Gen, "gen");
 
     /// `gen.gen` · area: Type room
-    pub const GEN: GenericEntity = GenericEntity::new("gen.gen");
+    pub const GEN: Gen = Gen::new("gen.gen");
 
     /// Every entity of the `gen` domain, in the order of this file.
-    pub const ALL: &[GenericEntity] = &[GEN];
+    pub const ALL: &[Gen] = &[GEN];
 }
 
-/// Entities of the `ha_runtime` domain. The runtime has no handle type for it: these are
-/// `GenericEntity` handles, read as text.
+/// Entities of the `ha_runtime` domain: `HaRuntime` handles, read as text. The runtime has no handle
+/// type for this domain, so the module has its own.
 pub mod ha_runtime {
-    use ::ha_runtime::entity::GenericEntity;
+    ::ha_runtime::define_handle!(pub HaRuntime, "ha_runtime");
 
     /// `ha_runtime.ha_runtime` · area: Type room
-    pub const HA_RUNTIME: GenericEntity = GenericEntity::new("ha_runtime.ha_runtime");
+    pub const HA_RUNTIME: HaRuntime = HaRuntime::new("ha_runtime.ha_runtime");
 
     /// Every entity of the `ha_runtime` domain, in the order of this file.
-    pub const ALL: &[GenericEntity] = &[HA_RUNTIME];
+    pub const ALL: &[HaRuntime] = &[HA_RUNTIME];
 }
 
-/// Entities of the `labels` domain. The runtime has no handle type for it: these are
-/// `GenericEntity` handles, read as text.
+/// Entities of the `labels` domain: `Labels` handles, read as text. The runtime has no handle
+/// type for this domain, so the module has its own.
 pub mod labels {
-    use ::ha_runtime::entity::GenericEntity;
+    ::ha_runtime::define_handle!(pub Labels, "labels");
 
     /// `labels.labels` · area: Type room
-    pub const LABELS: GenericEntity = GenericEntity::new("labels.labels");
+    pub const LABELS: Labels = Labels::new("labels.labels");
 
     /// Every entity of the `labels` domain, in the order of this file.
-    pub const ALL: &[GenericEntity] = &[LABELS];
+    pub const ALL: &[Labels] = &[LABELS];
 }
 
 /// Entities of the `light` domain: `Light` handles.
@@ -245,76 +258,85 @@ pub mod light {
     pub const ALL: &[Light] = &[ALL__3, ALL_, ALL__2, AREA, NAME, SELF];
 }
 
-/// Entities of the `loop` domain. The runtime has no handle type for it: these are
-/// `GenericEntity` handles, read as text.
+/// Entities of the `loop` domain: `Loop` handles, read as text. The runtime has no handle
+/// type for this domain, so the module has its own.
 pub mod r#loop {
-    use ::ha_runtime::entity::GenericEntity;
+    ::ha_runtime::define_handle!(pub Loop, "loop");
 
     /// `loop.loop` · area: Type room
-    pub const LOOP: GenericEntity = GenericEntity::new("loop.loop");
+    pub const LOOP: Loop = Loop::new("loop.loop");
 
     /// Every entity of the `loop` domain, in the order of this file.
-    pub const ALL: &[GenericEntity] = &[LOOP];
+    pub const ALL: &[Loop] = &[LOOP];
 }
 
-/// Entities of the `match` domain. The runtime has no handle type for it: these are
-/// `GenericEntity` handles, read as text.
+/// Entities of the `match` domain: `Match` handles, read as text. The runtime has no handle
+/// type for this domain, so the module has its own.
 pub mod r#match {
-    use ::ha_runtime::entity::GenericEntity;
+    ::ha_runtime::define_handle!(pub Match, "match");
 
     /// `match.match` · area: Type room
-    pub const MATCH: GenericEntity = GenericEntity::new("match.match");
+    pub const MATCH: Match = Match::new("match.match");
 
     /// Every entity of the `match` domain, in the order of this file.
-    pub const ALL: &[GenericEntity] = &[MATCH];
+    pub const ALL: &[Match] = &[MATCH];
 }
 
-/// Entities of the `mod` domain. The runtime has no handle type for it: these are
-/// `GenericEntity` handles, read as text.
+/// Entities of the `media__player` domain: `MediaPlayer` handles, read as text. The runtime has no handle
+/// type for this domain, so the module has its own.
+pub mod media__player {
+    ::ha_runtime::define_handle!(pub MediaPlayer, "media__player");
+
+    /// Every entity of the `media__player` domain, in the order of this file.
+    pub const ALL: &[MediaPlayer] = &[];
+}
+
+/// Entities of the `mod` domain: `Mod` handles, read as text. The runtime has no handle
+/// type for this domain, so the module has its own.
 pub mod r#mod {
-    use ::ha_runtime::entity::GenericEntity;
+    ::ha_runtime::define_handle!(pub Mod, "mod");
 
     /// `mod.mod` · area: Type room
-    pub const MOD: GenericEntity = GenericEntity::new("mod.mod");
+    pub const MOD: Mod = Mod::new("mod.mod");
 
     /// Every entity of the `mod` domain, in the order of this file.
-    pub const ALL: &[GenericEntity] = &[MOD];
+    pub const ALL: &[Mod] = &[MOD];
 }
 
-/// Entities of the `name` domain. The runtime has no handle type for it: these are
-/// `GenericEntity` handles, read as text.
+/// Entities of the `name` domain: `Name` handles, read as text. The runtime has no handle
+/// type for this domain, so the module has its own.
 pub mod name {
-    use ::ha_runtime::entity::GenericEntity;
+    ::ha_runtime::define_handle!(pub Name, "name");
 
     /// `name.name` · area: Type room
-    pub const NAME: GenericEntity = GenericEntity::new("name.name");
+    pub const NAME: Name = Name::new("name.name");
 
     /// Every entity of the `name` domain, in the order of this file.
-    pub const ALL: &[GenericEntity] = &[NAME];
+    pub const ALL: &[Name] = &[NAME];
 }
 
-/// Entities of the `option` domain. The runtime has no handle type for it: these are
-/// `GenericEntity` handles, read as text.
+/// Entities of the `option` domain: `Option` handles, read as text. The runtime has no handle
+/// type for this domain, so the module has its own.
 pub mod option {
-    use ::ha_runtime::entity::GenericEntity;
+    ::ha_runtime::define_handle!(pub Option, "option");
 
     /// `option.option` · area: Type room
-    pub const OPTION: GenericEntity = GenericEntity::new("option.option");
+    pub const OPTION: Option = Option::new("option.option");
 
     /// Every entity of the `option` domain, in the order of this file.
-    pub const ALL: &[GenericEntity] = &[OPTION];
+    pub const ALL: &[Option] = &[OPTION];
 }
 
-/// Entities of the `self` domain. The runtime has no handle type for it: these are
-/// `GenericEntity` handles, read as text.
+/// Entities of the `self` domain: `Self_` handles, read as text. The runtime has no handle
+/// type for this domain, so the module has its own.
 pub mod self_ {
-    use ::ha_runtime::entity::GenericEntity;
+    ::ha_runtime::define_handle!(pub Self_, "self");
 
     /// `self.self` · area: Type room
-    pub const SELF: GenericEntity = GenericEntity::new("self.self");
+    pub const SELF: Self_ = Self_::new("self.self");
 
     /// Every entity of the `self` domain, in the order of this file.
-    pub const ALL: &[GenericEntity] = &[SELF];
+    pub const ALL: &[Self_] = &[SELF];
 }
 
 /// Entities of the `sensor` domain: `Sensor<f64>` for a number, `Sensor<Timestamp>` for a
@@ -374,58 +396,67 @@ pub mod sensor {
     ];
 }
 
-/// Entities of the `std` domain. The runtime has no handle type for it: these are
-/// `GenericEntity` handles, read as text.
+/// Entities of the `siren` domain: `Siren` handles, read as text. The runtime has no handle
+/// type for this domain, so the module has its own.
+pub mod siren {
+    ::ha_runtime::define_handle!(pub Siren, "siren");
+
+    /// Every entity of the `siren` domain, in the order of this file.
+    pub const ALL: &[Siren] = &[];
+}
+
+/// Entities of the `std` domain: `Std` handles, read as text. The runtime has no handle
+/// type for this domain, so the module has its own.
 pub mod std {
-    use ::ha_runtime::entity::GenericEntity;
+    ::ha_runtime::define_handle!(pub Std, "std");
 
     /// `std.porch` · area: Std
-    pub const PORCH: GenericEntity = GenericEntity::new("std.porch");
+    pub const PORCH: Std = Std::new("std.porch");
     /// `std.std` · area: Type room
-    pub const STD: GenericEntity = GenericEntity::new("std.std");
+    pub const STD: Std = Std::new("std.std");
 
     /// Every entity of the `std` domain, in the order of this file.
-    pub const ALL: &[GenericEntity] = &[PORCH, STD];
+    pub const ALL: &[Std] = &[PORCH, STD];
 }
 
-/// Entities of the `str` domain. The runtime has no handle type for it: these are
-/// `GenericEntity` handles, read as text.
+/// Entities of the `str` domain: `Str` handles, read as text. The runtime has no handle
+/// type for this domain, so the module has its own.
 pub mod str {
-    use ::ha_runtime::entity::GenericEntity;
+    ::ha_runtime::define_handle!(pub Str, "str");
 
     /// `str.other` · area: Str
-    pub const OTHER: GenericEntity = GenericEntity::new("str.other");
+    pub const OTHER: Str = Str::new("str.other");
     /// `str.porch` · area: Porch "lamp" \*/ \`x\` \\ \<b\>\[1\]\</b\> /// # 🔥 desrever \*/
-    pub const PORCH: GenericEntity = GenericEntity::new("str.porch");
+    pub const PORCH: Str = Str::new("str.porch");
     /// `str.str` · area: Type room
-    pub const STR: GenericEntity = GenericEntity::new("str.str");
+    pub const STR: Str = Str::new("str.str");
 
     /// Every entity of the `str` domain, in the order of this file.
-    pub const ALL: &[GenericEntity] = &[OTHER, PORCH, STR];
+    pub const ALL: &[Str] = &[OTHER, PORCH, STR];
 }
 
-/// Entities of the `string` domain. The runtime has no handle type for it: these are
-/// `GenericEntity` handles, read as text.
+/// Entities of the `string` domain: `String` handles, read as text. The runtime has no handle
+/// type for this domain, so the module has its own.
 pub mod string {
-    use ::ha_runtime::entity::GenericEntity;
+    ::ha_runtime::define_handle!(pub String, "string");
 
     /// `string.string` · area: Type room
-    pub const STRING: GenericEntity = GenericEntity::new("string.string");
+    pub const STRING: String = String::new("string.string");
 
     /// Every entity of the `string` domain, in the order of this file.
-    pub const ALL: &[GenericEntity] = &[STRING];
+    pub const ALL: &[String] = &[STRING];
 }
 
-/// Entities of the `super` domain. The runtime has no handle type for it: these are
-/// `GenericEntity` handles, read as text.
+/// Entities of the `super` domain: `Super` handles, read as text. The runtime has no handle
+/// type for this domain, so the module has its own.
 pub mod super_ {
-    use ::ha_runtime::entity::GenericEntity;
+    ::ha_runtime::define_handle!(pub Super, "super");
 
     /// `super.super` · area: Type room
-    pub const SUPER: GenericEntity = GenericEntity::new("super.super");
+    pub const SUPER: Super = Super::new("super.super");
 
     /// Every entity of the `super` domain, in the order of this file.
-    pub const ALL: &[GenericEntity] = &[SUPER];
+    pub const ALL: &[Super] = &[SUPER];
 }
 
 /// Entities of the `switch` domain: `Switch` handles.
@@ -463,14 +494,38 @@ pub mod switch {
     ];
 }
 
-/// Entities of the `type` domain. The runtime has no handle type for it: these are
-/// `GenericEntity` handles, read as text.
+/// Entities of the `t` domain: `T2` handles, read as text. The runtime has no handle
+/// type for this domain, so the module has its own.
+pub mod t {
+    ::ha_runtime::define_handle!(pub T2, "t");
+
+    /// `t.t`
+    pub const T: T2 = T2::new("t.t");
+
+    /// Every entity of the `t` domain, in the order of this file.
+    pub const ALL: &[T2] = &[T];
+}
+
+/// Entities of the `type` domain: `Type` handles, read as text. The runtime has no handle
+/// type for this domain, so the module has its own.
 pub mod r#type {
-    use ::ha_runtime::entity::GenericEntity;
+    ::ha_runtime::define_handle!(pub Type, "type");
 
     /// `type.type` · area: Type room
-    pub const TYPE: GenericEntity = GenericEntity::new("type.type");
+    pub const TYPE: Type = Type::new("type.type");
 
     /// Every entity of the `type` domain, in the order of this file.
-    pub const ALL: &[GenericEntity] = &[TYPE];
+    pub const ALL: &[Type] = &[TYPE];
+}
+
+/// Entities of the `v` domain: `V2` handles, read as text. The runtime has no handle
+/// type for this domain, so the module has its own.
+pub mod v {
+    ::ha_runtime::define_handle!(pub V2, "v");
+
+    /// `v.v`
+    pub const V: V2 = V2::new("v.v");
+
+    /// Every entity of the `v` domain, in the order of this file.
+    pub const ALL: &[V2] = &[V];
 }

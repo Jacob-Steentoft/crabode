@@ -315,7 +315,7 @@ fn generate_writes_what_the_library_generates_and_a_summary() {
         "45 entities in 29 domains\n",
         "  sensor            11\n",
         "7 areas, 3 floors, 2 labels\n",
-        "13 services: 5 enums for fields with fixed choices, 8 methods on handles\n",
+        "13 services: 5 enums for fields with fixed choices, 9 methods on handles\n",
         "5 notes\n",
         "     4  names changed to be valid Rust\n",
         "     1  service fields that take any JSON value\n",

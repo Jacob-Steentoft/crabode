@@ -9,10 +9,10 @@ use serde_json::Value;
 
 use super::names::{self, Kind, Name, Why};
 use super::{
-    Handle, Note, NoteKind, blank_line, doc_code, doc_text, ident, inner_docs, note_renamed,
-    outer_doc, separated,
+    Domain, Handle, Note, NoteKind, blank_line, doc_code, doc_text, ident, inner_docs,
+    note_renamed, outer_doc, separated,
 };
-use crate::schema::{Field, ResponseKind, Selector, Service, Snapshot};
+use crate::schema::{EntityId, Field, ResponseKind, Selector, Service, Snapshot};
 
 /// The names a service module writes without a path. A service or a choice with one of these
 /// names would stand in front of it.
@@ -56,6 +56,7 @@ const RESERVED_METHODS: &[&str] = &[
 /// without a word from the compiler.
 const RESERVED_ON_HANDLES: &[&str] = &[
     // The handle types and the traits of the runtime.
+    "as_target",
     "cast",
     "from_id",
     "id",
@@ -182,6 +183,8 @@ const JSON_SELECTORS: &[&str] = &[
 pub(super) struct ServiceDomain<'a> {
     domain: &'a str,
     module: Name,
+    /// The handle type of the domain, when there is one: what its services are methods of.
+    handle: Option<HandleRef>,
     services: Vec<ServiceModel<'a>>,
 }
 
@@ -190,18 +193,75 @@ struct ServiceModel<'a> {
     service: &'a Service,
     name: Name,
     /// What the service can be aimed at. `None` for a service without a target.
-    accepted: Option<Accepted>,
+    accepted: Option<Accepted<'a>>,
+    /// Whether the handles of the domain get this service as a method: it is aimed at exactly
+    /// the domain it belongs to, and that domain has a handle type.
+    is_method: bool,
     fields: Vec<FieldModel<'a>>,
     enums: Vec<EnumModel>,
 }
 
 /// What the target of a service is restricted to.
-struct Accepted {
+struct Accepted<'a> {
     /// The domains, sorted. `None` when entities of every domain are taken.
-    domains: Option<Vec<String>>,
+    domains: Option<Vec<&'a str>>,
+    /// The handle types of those domains, in their order. A domain whose id is no id has none.
+    handles: Vec<HandleRef>,
     /// Whether Home Assistant restricts the target further, in ways a type cannot show.
     by_integration: bool,
     by_features: bool,
+}
+
+/// The handle type of a domain, as generated code names it.
+#[derive(Debug, Clone)]
+enum HandleRef {
+    /// One of the runtime's, by its name: `entity::Light`.
+    Runtime(&'static str),
+    /// `entity::Sensor<T>`.
+    Sensor,
+    /// The one the domain's module of `entities.rs` makes: `entities::camera::Camera`.
+    Own { module: Name, type_name: Name },
+}
+
+impl HandleRef {
+    fn of(domain: &str, domains: &[Domain<'_>]) -> Option<Self> {
+        match Handle::of(domain) {
+            Handle::Typed(type_name) => Some(Self::Runtime(type_name)),
+            Handle::Sensor => Some(Self::Sensor),
+            Handle::Own => domains
+                .iter()
+                .find(|known| known.domain == domain)
+                .map(|known| Self::Own {
+                    module: known.module.clone(),
+                    type_name: known.type_name.clone(),
+                }),
+        }
+    }
+
+    /// The name of the type, without a path.
+    fn type_name(&self) -> &str {
+        match self {
+            Self::Runtime(type_name) => type_name,
+            Self::Sensor => "Sensor",
+            Self::Own { type_name, .. } => &type_name.text,
+        }
+    }
+
+    /// The type where `entities` is the path of the generated `entities` module (with `::` at its
+    /// end) and `value` the type parameter that stands for what a sensor is read as.
+    fn path(&self, entities: &TokenStream, value: &TokenStream) -> TokenStream {
+        match self {
+            Self::Runtime(type_name) => {
+                let type_name = ident(type_name);
+                quote! { entity::#type_name }
+            }
+            Self::Sensor => quote! { entity::Sensor<#value> },
+            Self::Own { module, type_name } => {
+                let (module, type_name) = (module.ident(), type_name.ident());
+                quote! { #entities #module::#type_name }
+            }
+        }
+    }
 }
 
 struct FieldModel<'a> {
@@ -217,8 +277,7 @@ struct FieldModel<'a> {
 #[derive(Debug, Clone, PartialEq)]
 enum FieldKind {
     Bool,
-    Int,
-    Float,
+    Number,
     Text,
     /// One of the choices of an enum: the index in [`ServiceModel::enums`].
     Choice(usize),
@@ -230,6 +289,8 @@ enum FieldKind {
     Rgb,
     ColorTemp,
     Duration,
+    /// A duration that can be negative.
+    SignedDuration,
     Time,
     Date,
     DateTime,
@@ -258,7 +319,33 @@ enum Shape {
     Choice(Vec<(String, Option<String>)>),
 }
 
-pub(super) fn model<'a>(snapshot: &'a Snapshot, notes: &mut Vec<Note>) -> Vec<ServiceDomain<'a>> {
+/// The domains that services are aimed at, as far as their ids are ids: each needs a handle type.
+pub(super) fn target_domains(snapshot: &Snapshot) -> BTreeSet<&str> {
+    let mut domains = BTreeSet::new();
+    for service in snapshot.services.values().flat_map(BTreeMap::values) {
+        if let Some(target) = &service.target {
+            let (aimed_at, ..) = restrictions(target);
+            domains.extend(
+                aimed_at
+                    .into_iter()
+                    .flatten()
+                    .filter(|domain| is_domain(domain)),
+            );
+        }
+    }
+    domains
+}
+
+/// Whether `domain` is shaped like the domain of an entity id.
+fn is_domain(domain: &str) -> bool {
+    EntityId::new(&format!("{domain}.x")).is_some()
+}
+
+pub(super) fn model<'a>(
+    snapshot: &'a Snapshot,
+    entity_domains: &[Domain<'_>],
+    notes: &mut Vec<Note>,
+) -> Vec<ServiceDomain<'a>> {
     let domain_ids: Vec<&str> = snapshot
         .services
         .iter()
@@ -293,7 +380,14 @@ pub(super) fn model<'a>(snapshot: &'a Snapshot, notes: &mut Vec<Note>) -> Vec<Se
                 format_args!("the service `{}`", shown(domain, id)),
                 format_args!("`{path}`"),
             );
-            models.push(service_model(domain, id, service, name, &path, notes));
+            let mut model = service_model(domain, id, service, name, &path, notes);
+            if let Some(target) = &service.target {
+                let accepted = accepted(target, entity_domains);
+                model.is_method =
+                    accepted.domains.as_deref() == Some(&[domain]) && !accepted.handles.is_empty();
+                model.accepted = Some(accepted);
+            }
+            models.push(model);
         }
         // The enums come after every struct of the module has its name: `<Struct><Field>`.
         for model in &mut models {
@@ -302,6 +396,7 @@ pub(super) fn model<'a>(snapshot: &'a Snapshot, notes: &mut Vec<Note>) -> Vec<Se
         domains.push(ServiceDomain {
             domain,
             module,
+            handle: HandleRef::of(domain, entity_domains),
             services: models,
         });
     }
@@ -390,7 +485,9 @@ fn service_model<'a>(
         id,
         service,
         name,
-        accepted: service.target.as_ref().map(accepted),
+        // `model` fills these in: they need the handle types.
+        accepted: None,
+        is_method: false,
         fields,
         enums,
     }
@@ -485,8 +582,9 @@ fn name_enums(
     }
 }
 
-/// Reads the target description of a service.
-fn accepted(target: &Value) -> Accepted {
+/// Reads the target description of a service: the domains it is restricted to (`None` for any),
+/// and whether there is a restriction by integration and one by what an entity supports.
+fn restrictions(target: &Value) -> (Option<Vec<&str>>, bool, bool) {
     // A list of filters, or a single one as older descriptions have it.
     let filters: Vec<&Value> = match target.get("entity") {
         Some(Value::Array(filters)) => filters.iter().collect(),
@@ -500,10 +598,10 @@ fn accepted(target: &Value) -> Accepted {
     for filter in filters {
         match filter.get("domain") {
             Some(Value::String(domain)) => {
-                domains.insert(domain.clone());
+                domains.insert(domain.as_str());
             }
             Some(Value::Array(list)) if !list.is_empty() && list.iter().all(Value::is_string) => {
-                domains.extend(list.iter().filter_map(Value::as_str).map(str::to_owned));
+                domains.extend(list.iter().filter_map(Value::as_str));
             }
             _ => any = true,
         }
@@ -511,8 +609,21 @@ fn accepted(target: &Value) -> Accepted {
         by_features |=
             filter.get("supported_features").is_some() || filter.get("device_class").is_some();
     }
+    let domains = (!any).then(|| domains.into_iter().collect());
+    (domains, by_integration, by_features)
+}
+
+fn accepted<'a>(target: &'a Value, entity_domains: &[Domain<'_>]) -> Accepted<'a> {
+    let (domains, by_integration, by_features) = restrictions(target);
+    let handles = domains
+        .iter()
+        .flatten()
+        .filter(|domain| is_domain(domain))
+        .filter_map(|domain| HandleRef::of(domain, entity_domains))
+        .collect();
     Accepted {
-        domains: (!any).then(|| domains.into_iter().collect()),
+        domains,
+        handles,
         by_integration,
         by_features,
     }
@@ -529,13 +640,9 @@ fn shape(selector: Option<&Selector>) -> (Shape, bool, Option<String>) {
     let multiple = config("multiple") == Some(&Value::Bool(true));
     let kind = match selector.kind.as_str() {
         "boolean" => FieldKind::Bool,
-        "number" => {
-            if whole_numbers(&selector.config) {
-                FieldKind::Int
-            } else {
-                FieldKind::Float
-            }
-        }
+        // Whatever its step: Home Assistant puts a step of 1 on every number that has none, so
+        // the step says how the field is shown, not what the service takes.
+        "number" => FieldKind::Number,
         "select" => {
             let options = choices(config("options"));
             let custom = config("custom_value") == Some(&Value::Bool(true));
@@ -551,6 +658,9 @@ fn shape(selector: Option<&Selector>) -> (Shape, bool, Option<String>) {
         "target" => FieldKind::Target,
         "color_rgb" => FieldKind::Rgb,
         "color_temp" => FieldKind::ColorTemp,
+        "duration" if config("allow_negative") == Some(&Value::Bool(true)) => {
+            FieldKind::SignedDuration
+        }
         "duration" => FieldKind::Duration,
         "time" => FieldKind::Time,
         "date" => FieldKind::Date,
@@ -596,22 +706,6 @@ fn shape(selector: Option<&Selector>) -> (Shape, bool, Option<String>) {
     (Shape::Plain(kind), multiple, None)
 }
 
-/// Whether a `number` selector describes whole numbers: its step is a whole number (without a step,
-/// it has both bounds), and the bounds it has are whole numbers.
-fn whole_numbers(config: &Value) -> bool {
-    let whole = |value: &Value| value.as_f64().is_some_and(|number| number.fract() == 0.0);
-    let bounds: Vec<&Value> = ["min", "max"]
-        .iter()
-        .filter_map(|key| config.get(key))
-        .collect();
-    let step = match config.get("step") {
-        Some(step @ Value::Number(_)) => whole(step) && step.as_f64() != Some(0.0),
-        Some(_) => false,
-        None => bounds.len() == 2,
-    };
-    step && bounds.into_iter().all(whole)
-}
-
 /// The options of a `select` as `(value, label)`, without repeats. `None` when there are none, or
 /// when one of them is not a string or a `{label, value}` pair: then the field is text.
 fn choices(options: Option<&Value>) -> Option<Vec<(String, Option<String>)>> {
@@ -644,17 +738,6 @@ impl ServiceModel<'_> {
     fn required(&self) -> impl Iterator<Item = &FieldModel<'_>> {
         self.fields.iter().filter(|field| field.is_parameter())
     }
-
-    /// Whether the methods of a handle type get this service: it is aimed at exactly the domain it
-    /// belongs to, and that domain has a handle type.
-    fn extends(&self, domain: &str) -> bool {
-        Handle::of(domain) != Handle::Generic
-            && self
-                .accepted
-                .as_ref()
-                .and_then(|accepted| accepted.domains.as_deref())
-                .is_some_and(|domains| domains == [domain])
-    }
 }
 
 impl FieldModel<'_> {
@@ -677,8 +760,7 @@ impl FieldModel<'_> {
     ) -> TokenStream {
         match &self.kind {
             FieldKind::Bool | FieldKind::Constant(_) => quote! { bool },
-            FieldKind::Int => quote! { i64 },
-            FieldKind::Float => quote! { f64 },
+            FieldKind::Number => quote! { f64 },
             FieldKind::Text => quote! { String },
             FieldKind::Choice(index) => {
                 let name = model.enums[*index].name.ident();
@@ -692,6 +774,7 @@ impl FieldModel<'_> {
             FieldKind::Rgb => quote! { service::Rgb },
             FieldKind::ColorTemp => quote! { u32 },
             FieldKind::Duration => quote! { ::core::time::Duration },
+            FieldKind::SignedDuration => quote! { service::SignedDuration },
             FieldKind::Time => quote! { service::Time },
             FieldKind::Date => quote! { service::Date },
             FieldKind::DateTime => quote! { service::DateTime },
@@ -723,6 +806,7 @@ impl FieldModel<'_> {
     ) -> TokenStream {
         let value = self.value_type(model, enums, runtime);
         let one = match self.kind {
+            FieldKind::Number => quote! { impl Into<f64> },
             FieldKind::Text => quote! { impl Into<String> },
             FieldKind::Entity => quote! { impl entity::Entity },
             FieldKind::Target => quote! { impl service::IntoTarget },
@@ -742,7 +826,8 @@ impl FieldModel<'_> {
         self.multiple
             || matches!(
                 self.kind,
-                FieldKind::Text
+                FieldKind::Number
+                    | FieldKind::Text
                     | FieldKind::Rgb
                     | FieldKind::Json
                     | FieldKind::Entity
@@ -753,7 +838,9 @@ impl FieldModel<'_> {
     /// The expression that turns the parameter `name` into what is stored.
     fn stored(&self, name: &proc_macro2::Ident) -> TokenStream {
         let one = |value: TokenStream| match self.kind {
-            FieldKind::Text | FieldKind::Rgb | FieldKind::Json => Some(quote! { #value.into() }),
+            FieldKind::Number | FieldKind::Text | FieldKind::Rgb | FieldKind::Json => {
+                Some(quote! { #value.into() })
+            }
             FieldKind::Entity => Some(quote! { entity::Entity::id(&#value) }),
             FieldKind::Target => Some(quote! { service::IntoTarget::into_target(#value) }),
             _ => None,
@@ -770,7 +857,7 @@ impl FieldModel<'_> {
 }
 
 impl Constant {
-    /// The constant as the reference that `service::put` takes.
+    /// The constant as the reference that `service::codegen::put` takes.
     fn reference(&self) -> TokenStream {
         match self {
             Self::Bool(value) => quote! { &#value },
@@ -853,7 +940,7 @@ fn field_doc(field: &FieldModel<'_>) -> String {
         .map_or(&empty, |selector| &selector.config);
     let text = |key: &str| config.get(key).and_then(Value::as_str);
     match &field.kind {
-        FieldKind::Int | FieldKind::Float => {
+        FieldKind::Number => {
             parts.extend(range(config, text("unit_of_measurement")));
         }
         FieldKind::ColorTemp => {
@@ -866,6 +953,9 @@ fn field_doc(field: &FieldModel<'_>) -> String {
         }
         FieldKind::Constant(constant) => parts.push(format!("sends {}", constant.shown())),
         FieldKind::Duration => parts.push("whole milliseconds".to_owned()),
+        FieldKind::SignedDuration => {
+            parts.push("whole milliseconds, negative to go back".to_owned());
+        }
         FieldKind::Time => parts.push("whole seconds".to_owned()),
         FieldKind::DateTime => {
             parts.push("whole seconds, in the time zone of Home Assistant".to_owned());
@@ -881,7 +971,10 @@ fn field_doc(field: &FieldModel<'_>) -> String {
                 _ => Vec::new(),
             };
             if !domains.is_empty() {
-                parts.push(format!("of the domain {}", domains.join(" or ")));
+                parts.push(format!(
+                    "of the domain {} (any entity is taken: the compiler does not check this)",
+                    domains.join(" or ")
+                ));
             }
         }
         FieldKind::Json => {
@@ -938,7 +1031,7 @@ fn service_doc(domain: &str, model: &ServiceModel<'_>) -> String {
 
 /// What a service can be aimed at, a sentence per line. The first is what the types say, the
 /// others what they cannot.
-fn target_doc(accepted: &Accepted) -> Vec<String> {
+fn target_doc(accepted: &Accepted<'_>) -> Vec<String> {
     let mut doc = vec![match &accepted.domains {
         Some(domains) => {
             let list: Vec<String> = domains.iter().map(|domain| doc_code(domain)).collect();
@@ -950,19 +1043,6 @@ fn target_doc(accepted: &Accepted) -> Vec<String> {
         }
         None => "entities of any domain, areas, floors and labels.".to_owned(),
     }];
-    if let Some(domains) = &accepted.domains {
-        let untyped: Vec<String> = domains
-            .iter()
-            .filter(|domain| Handle::of(domain) == Handle::Generic)
-            .map(|domain| doc_code(domain))
-            .collect();
-        if !untyped.is_empty() {
-            doc.push(format!(
-                "The runtime has no handle type for {}: a `GenericEntity` of any domain is taken.",
-                untyped.join(", ")
-            ));
-        }
-    }
     let further = match (accepted.by_integration, accepted.by_features) {
         (true, true) => Some("of one integration that support this"),
         (true, false) => Some("of one integration"),
@@ -1001,7 +1081,14 @@ the runtime, which turns them into the call that goes to Home Assistant.
 What a service can be aimed at is part of its type: `light::TurnOn::new` takes lights, lists
 of lights, and what the compiler cannot check (an entity id, an area, a floor, a label, a
 `Target`), and it does not take a switch. A field with a fixed list of choices has an enum
-named after the service and the field.",
+named after the service and the field. A field that takes an entity takes one of any domain:
+there the compiler checks nothing.
+
+A number is given as a whole number or with a fraction (`.transition(2)`, `.transition(0.5)`),
+and a whole number is sent as one. A number that is none (NaN, an infinity) is sent as
+`null`, and whatever sends the call refuses it with an error that names the field
+(`ServiceCall::null_fields`). A call that is aimed at a list with nothing in it is not sent
+either (`ServiceCall::has_empty_target`): there is nothing to do.",
     );
     let modules = domains.iter().map(|domain| {
         let module = domain.module.ident();
@@ -1182,19 +1269,19 @@ fn service_items(domain: &str, model: &ServiceModel<'_>, runtime: &TokenStream) 
                 FieldKind::Constant(constant) => {
                     let constant = constant.reference();
                     if field.field.required {
-                        quote! { service::put(&mut data, #key, #constant); }
+                        quote! { service::codegen::put(&mut data, #key, #constant); }
                     } else {
                         quote! {
                             if self.#member {
-                                service::put(&mut data, #key, #constant);
+                                service::codegen::put(&mut data, #key, #constant);
                             }
                         }
                     }
                 }
                 _ if field.field.required => {
-                    quote! { service::put(&mut data, #key, &self.#member); }
+                    quote! { service::codegen::put(&mut data, #key, &self.#member); }
                 }
-                _ => quote! { service::put_some(&mut data, #key, &self.#member); },
+                _ => quote! { service::codegen::put_some(&mut data, #key, &self.#member); },
             }
         })
         .collect();
@@ -1208,23 +1295,19 @@ fn service_items(domain: &str, model: &ServiceModel<'_>, runtime: &TokenStream) 
         }
     };
 
-    // What it can be aimed at.
+    // What it can be aimed at. The type parameters have names that no service can have.
     let accepts = model
         .accepted
         .as_ref()
         .map(|accepted| match &accepted.domains {
-            None => quote! { impl<E: entity::Entity> service::Accepts<E> for #name {} },
-            Some(domains) => {
-                let handles: BTreeSet<Handle> =
-                    domains.iter().map(|domain| Handle::of(domain)).collect();
-                let typed = handles.iter().map(|handle| match handle {
-                    Handle::Sensor => {
-                        quote! { impl<T> service::Accepts<entity::Sensor<T>> for #name {} }
-                    }
-                    handle => {
-                        let handle = ident(handle.type_name());
-                        quote! { impl service::Accepts<entity::#handle> for #name {} }
-                    }
+            None => quote! { impl<__E: entity::Entity> service::Accepts<__E> for #name {} },
+            Some(_) => {
+                // From `<here>::services::<domain>` up to `<here>`.
+                let entities = quote! { super::super::entities:: };
+                let typed = accepted.handles.iter().map(|handle| {
+                    let path = handle.path(&entities, &quote! { __T });
+                    let generics = matches!(handle, HandleRef::Sensor).then(|| quote! { <__T> });
+                    quote! { impl #generics service::Accepts<#path> for #name {} }
                 });
                 quote! {
                     #(#typed)*
@@ -1327,7 +1410,7 @@ fn enum_items(
             }
         }
         #blank
-        impl service::FieldValue for #name {
+        impl service::codegen::FieldValue for #name {
             fn to_value(&self) -> service::Value {
                 service::Value::from(self.as_str())
             }
@@ -1356,7 +1439,7 @@ pub(super) fn counts(domains: &[ServiceDomain<'_>]) -> ServiceCounts {
         for model in &domain.services {
             counts.services += 1;
             counts.enums += model.enums.len();
-            counts.extension_methods += usize::from(model.extends(domain.domain));
+            counts.extension_methods += usize::from(model.is_method);
         }
     }
     counts
@@ -1371,43 +1454,67 @@ pub(super) fn prelude_file(
         "The services of each domain as methods of its handles: `use generated::prelude::*;`.
 
 With the traits of this module in scope, a service that is aimed at the entities of its own
-domain is a method of the handle type of that domain, and of arrays, slices and vectors of
-such handles: `light::PORCH.turn_on()` is `services::light::TurnOn::new(light::PORCH)`. The
-fields the service requires are the arguments of the method, and the others follow as
-methods of what it returns.",
+domain is a method of the handle type of that domain, and of everything that is a list of
+such handles: an array, a slice, a `Vec`, owned or borrowed. `light::PORCH.turn_on()` is
+`services::light::TurnOn::new(light::PORCH)`. The fields the service requires are the
+arguments of the method, and the others follow as methods of what it returns. The handle or
+the list is only looked at, so `self.lights.turn_off()` works on a field.",
     );
-    // By handle type: the trait is named after it.
-    let mut traits: BTreeMap<&'static str, TokenStream> = BTreeMap::new();
-    let mut any = false;
-    for domain in domains {
-        let handle = Handle::of(domain.domain);
-        let extending: Vec<&ServiceModel<'_>> = domain
-            .services
-            .iter()
-            .filter(|model| model.extends(domain.domain))
-            .collect();
-        if extending.is_empty() {
-            continue;
-        }
-        any = true;
-        let ids: Vec<&str> = extending.iter().map(|model| model.id).collect();
-        let methods = names::assign(
+    // The domains whose handles get methods, each with those services.
+    let extended: Vec<(&ServiceDomain<'_>, &HandleRef, Vec<&ServiceModel<'_>>)> = domains
+        .iter()
+        .filter_map(|domain| {
+            let methods: Vec<_> = domain
+                .services
+                .iter()
+                .filter(|model| model.is_method)
+                .collect();
+            Some((domain, domain.handle.as_ref()?, methods)).filter(|(.., m)| !m.is_empty())
+        })
+        .collect();
+    // A trait per handle type, named after it. Two domains can give one name (`media_player`
+    // and `media__player`).
+    let traits = Kind::Type { reserved: &[] };
+    let keys: Vec<&str> = extended.iter().map(|(domain, ..)| domain.domain).collect();
+    let candidates = extended
+        .iter()
+        .map(|(_, handle, _)| Name {
+            text: format!("{}Ext", handle.type_name().trim_end_matches('_')),
+            raw: false,
+            why: None,
+        })
+        .collect();
+    let trait_names = names::settle(&keys, candidates, traits, &mut BTreeSet::new());
+
+    let mut items: BTreeMap<String, TokenStream> = BTreeMap::new();
+    let mut runtime_handles = false;
+    for ((domain, handle, methods), trait_name) in extended.into_iter().zip(trait_names) {
+        note_renamed(
+            notes,
+            &trait_name,
+            "",
+            format_args!(
+                "the trait with the methods of the domain `{}`",
+                domain.domain
+            ),
+            format_args!("`prelude::{}`", trait_name.text),
+        );
+        runtime_handles |= !matches!(handle, HandleRef::Own { .. });
+        let ids: Vec<&str> = methods.iter().map(|model| model.id).collect();
+        let method_names = names::assign(
             &ids,
             Kind::Function {
                 reserved: RESERVED_ON_HANDLES,
             },
         );
         let type_name = handle.type_name();
-        let trait_name = ident(&format!("{type_name}Ext"));
-        let handle_type = ident(type_name);
         let module = domain.module.ident();
+        // From `<here>::prelude` up to `<here>`.
         let enums = quote! { super::services::#module:: };
+        let kind = handle.path(&quote! { super::entities:: }, &quote! { __V });
         let blank = blank_line();
-        let methods = extending
-            .iter()
-            .zip(methods)
-            .enumerate()
-            .map(|(index, (model, method))| {
+        let methods = methods.iter().zip(method_names).enumerate().map(
+            |(index, (model, method))| {
                 note_renamed(
                     notes,
                     &method,
@@ -1416,7 +1523,7 @@ methods of what it returns.",
                         "the service `{}` as a method",
                         shown(domain.domain, model.id)
                     ),
-                    format_args!("`{}` in `prelude::{trait_name}`", method.written()),
+                    format_args!("`{}` in `prelude::{}`", method.written(), trait_name.text),
                 );
                 let method = method.ident();
                 let service = model.name.ident();
@@ -1437,37 +1544,45 @@ methods of what it returns.",
                 });
                 let arguments = model.required().map(|field| field.name.ident());
                 let blank = (index > 0).then(blank_line);
+                // The target is taken as a `Target`, which every service takes: that these are
+                // handles of the right domain is what the trait is implemented for.
                 quote! {
                     #blank
                     #doc
                     #[must_use]
-                    fn #method(self, #(#parameters)*) -> #enums #service {
-                        #enums #service::new(self, #(#arguments),*)
+                    fn #method(&self, #(#parameters)*) -> #enums #service {
+                        #enums #service::new(service::AsTarget::as_target(self), #(#arguments),*)
                     }
                 }
-            });
+            },
+        );
         let doc = outer_doc(&format!(
             "The services of the {} domain as methods of `{type_name}` handles and of lists of \
              them.",
             doc_code(domain.domain)
         ));
-        let (generics, kind) = match handle {
-            Handle::Sensor => (quote! { <V> }, quote! { entity::Sensor<V> }),
-            _ => (TokenStream::new(), quote! { entity::#handle_type }),
+        let trait_name = trait_name.ident();
+        // The type parameters have names that no generated type can have.
+        let (generics, implement) = match handle {
+            HandleRef::Sensor => (
+                quote! { <__V> },
+                quote! {
+                    impl<__V, __T: service::AsTarget<Kind = #kind> + ?Sized> #trait_name<__V>
+                        for __T {}
+                },
+            ),
+            _ => (
+                TokenStream::new(),
+                quote! {
+                    impl<__T: service::AsTarget<Kind = #kind> + ?Sized> #trait_name for __T {}
+                },
+            ),
         };
-        let implement = match handle {
-            Handle::Sensor => quote! {
-                impl<V, T: service::IntoTarget<Kind = #kind>> #trait_name<V> for T {}
-            },
-            _ => quote! {
-                impl<T: service::IntoTarget<Kind = #kind>> #trait_name for T {}
-            },
-        };
-        traits.insert(
-            type_name,
+        items.insert(
+            trait_name.to_string(),
             quote! {
                 #doc
-                pub trait #trait_name #generics: service::IntoTarget<Kind = #kind> + Sized {
+                pub trait #trait_name #generics: service::AsTarget<Kind = #kind> {
                     #(#methods)*
                 }
                 #blank
@@ -1475,13 +1590,20 @@ methods of what it returns.",
             },
         );
     }
-    let import = any.then(|| {
+    let import = (!items.is_empty()).then(|| {
         let blank = blank_line();
-        quote! {
-            #blank
-            use #runtime::{entity, service};
+        if runtime_handles {
+            quote! {
+                #blank
+                use #runtime::{entity, service};
+            }
+        } else {
+            quote! {
+                #blank
+                use #runtime::service;
+            }
         }
     });
     let docs = quote! { #docs #import };
-    separated(docs, traits.into_values())
+    separated(docs, items.into_values())
 }

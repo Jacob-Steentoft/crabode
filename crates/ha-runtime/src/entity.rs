@@ -157,6 +157,14 @@ const fn same(a: &str, b: &str) -> bool {
     true
 }
 
+/// Whether `id` is in `domain`: the check of [`define_handle!`](crate::define_handle), which
+/// has to be made in a `const fn` of another crate.
+#[doc(hidden)]
+#[must_use]
+pub const fn __in_domain(id: EntityId, domain: &str) -> bool {
+    same(id.domain(), domain)
+}
+
 /// Every id that [`EntityId::parse`] has seen, so that each is leaked only once.
 static INTERNED: Mutex<BTreeSet<&'static str>> = Mutex::new(BTreeSet::new());
 
@@ -302,7 +310,8 @@ pub trait Entity: Copy + Send + Sync + 'static {
     fn id(&self) -> EntityId;
 }
 
-/// A handle type that stands for exactly one domain. Every handle but [`GenericEntity`].
+/// A handle type that stands for exactly one domain. Every handle but [`GenericEntity`]: the
+/// ones of this module, and the ones made with [`define_handle!`](crate::define_handle).
 ///
 /// This is what lets the cache list "every light" with the right type.
 pub trait TypedEntity: Entity {
@@ -619,10 +628,162 @@ impl<T: SensorValue> TypedEntity for Sensor<T> {
 
 handle_common!([T] Sensor<T>);
 
-/// An entity of a domain without a typed handle. Its state is read as text
-/// ([`TextState`]), with every attribute available through the raw state.
+/// Defines the handle type of a domain that this crate has none for.
 ///
-/// It accepts an id of any domain, the typed ones included.
+/// `define_handle!(pub Camera, "camera");` makes `Camera`, a handle like [`Switch`] or
+/// [`Scene`]: `Copy`, a constant from a literal that is checked when the constant is
+/// evaluated, [`from_id`](TypedEntity::from_id) for an id that is only known at run time,
+/// `id()`, and the traits [`Entity`], [`TypedEntity`], `Display`, `Serialize` and
+/// `From<Camera> for EntityId`. Its state is read as text ([`TextState`]), with every
+/// attribute available through the raw state.
+///
+/// The code generator writes one for every domain of a home that is not in
+/// [`TYPED_DOMAINS`], so that an entity of every domain has a type of its own and a service
+/// for cameras is not given a humidifier.
+///
+/// ```
+/// use ha_runtime::entity::{Entity, EntityId, TypedEntity};
+///
+/// ha_runtime::define_handle!(pub Camera, "camera");
+///
+/// pub const PORCH: Camera = Camera::new("camera.porch");
+/// assert_eq!(PORCH.id(), EntityId::new("camera.porch"));
+/// assert_eq!(PORCH.to_string(), "camera.porch");
+/// assert_eq!(Camera::DOMAIN, "camera");
+/// assert_eq!(Camera::from_id(EntityId::new("camera.porch")), Ok(PORCH));
+/// assert!(Camera::from_id(EntityId::new("light.porch")).is_err());
+///
+/// fn domain_of<E: TypedEntity>(_: E) -> &'static str {
+///     E::DOMAIN
+/// }
+/// assert_eq!(domain_of(PORCH), "camera");
+/// assert_eq!(Entity::id(&PORCH).domain(), "camera");
+/// ```
+///
+/// An id of another domain in a constant does not compile (E0080, "evaluation panicked":
+/// this entity id is not in the `camera` domain):
+///
+/// ```compile_fail,E0080
+/// ha_runtime::define_handle!(pub Camera, "camera");
+/// const PORCH: Camera = Camera::new("light.porch");
+/// # let _ = PORCH;
+/// ```
+#[macro_export]
+macro_rules! define_handle {
+    ($visibility:vis $name:ident, $domain:literal) => {
+        #[doc = ::core::concat!(
+            "An entity of the `", $domain, "` domain. Its state is read as text, with every \
+             attribute available through the raw state."
+        )]
+        ///
+        /// The runtime has no handle type for this domain, so this one was made for it. It
+        /// stands for this domain alone, like the handle types of the runtime.
+        // Every path is written out: this expands in a module whose names are Home
+        // Assistant's, and the type itself may be called `Result` or `Option`.
+        #[derive(
+            ::core::fmt::Debug,
+            ::core::clone::Clone,
+            ::core::marker::Copy,
+            ::core::cmp::PartialEq,
+            ::core::cmp::Eq,
+            ::core::cmp::PartialOrd,
+            ::core::cmp::Ord,
+            ::core::hash::Hash,
+        )]
+        $visibility struct $name {
+            id: $crate::entity::EntityId,
+        }
+
+        impl $name {
+            /// The domain of this handle type.
+            pub const DOMAIN: &'static str = $domain;
+
+            /// A handle from a literal.
+            ///
+            /// # Panics
+            ///
+            /// If `id` is not a well-formed entity id of this domain. In a `const` that
+            /// is a compile error.
+            #[must_use]
+            pub const fn new(id: &'static str) -> Self {
+                let id = $crate::entity::EntityId::new(id);
+                ::core::assert!(
+                    $crate::entity::__in_domain(id, $domain),
+                    ::core::concat!("this entity id is not in the `", $domain, "` domain")
+                );
+                Self { id }
+            }
+
+            /// A handle from an id that is only known at run time.
+            pub fn from_id(
+                id: $crate::entity::EntityId,
+            ) -> ::core::result::Result<Self, $crate::entity::WrongDomain> {
+                if $crate::entity::__in_domain(id, $domain) {
+                    ::core::result::Result::Ok(Self { id })
+                } else {
+                    ::core::result::Result::Err($crate::entity::WrongDomain {
+                        expected: $domain,
+                        id,
+                    })
+                }
+            }
+
+            /// The id of the entity.
+            #[must_use]
+            pub const fn id(&self) -> $crate::entity::EntityId {
+                self.id
+            }
+        }
+
+        impl $crate::entity::Entity for $name {
+            type State = $crate::state::TextState;
+
+            fn id(&self) -> $crate::entity::EntityId {
+                self.id
+            }
+        }
+
+        impl $crate::entity::TypedEntity for $name {
+            const DOMAIN: &'static str = $domain;
+
+            fn from_id(
+                id: $crate::entity::EntityId,
+            ) -> ::core::result::Result<Self, $crate::entity::WrongDomain> {
+                Self::from_id(id)
+            }
+        }
+
+        impl ::core::convert::From<$name> for $crate::entity::EntityId {
+            fn from(handle: $name) -> Self {
+                handle.id
+            }
+        }
+
+        impl ::core::fmt::Display for $name {
+            fn fmt(&self, f: &mut ::core::fmt::Formatter<'_>) -> ::core::fmt::Result {
+                ::core::fmt::Display::fmt(&self.id, f)
+            }
+        }
+
+        impl $crate::__serde::Serialize for $name {
+            /// Serializes as the entity id, a string.
+            fn serialize<__S: $crate::__serde::Serializer>(
+                &self,
+                serializer: __S,
+            ) -> ::core::result::Result<__S::Ok, __S::Error> {
+                $crate::__serde::Serialize::serialize(&self.id, serializer)
+            }
+        }
+    };
+}
+
+/// An entity of whatever domain its id has: the handle for an id that is only known at run
+/// time, or whose domain does not matter. Its state is read as text ([`TextState`]), with
+/// every attribute available through the raw state.
+///
+/// It accepts an id of any domain, the typed ones included. Because the compiler knows
+/// nothing about its domain, a service that is restricted to some domains does not take
+/// it: pass its [`id`](Self::id) for that.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Hash)]
 pub struct GenericEntity {
     id: EntityId,

@@ -13,8 +13,9 @@
 //!   does not compile.
 //! - [`ServiceCall`]: the fields of a `call_service` WebSocket message. Built from any
 //!   [`Service`], or by hand for a service that has no generated type.
-//! - [`FieldValue`]: how the value of a field is written as JSON, with the small value types
-//!   generated code uses ([`Rgb`], and [`Date`], [`Time`] and [`DateTime`] from `jiff`).
+//! - The value types of fields that have no type of their own in Rust: [`Rgb`], and [`Date`],
+//!   [`Time`], [`DateTime`] and [`SignedDuration`] from `jiff`.
+//! - [`codegen`]: how a field is written as JSON. Plumbing for generated code.
 //!
 //! # Which targets a service accepts
 //!
@@ -32,7 +33,7 @@
 //!
 //! pub struct TurnOn {
 //!     target: Target,
-//!     brightness_pct: Option<i64>,
+//!     brightness_pct: Option<f64>,
 //! }
 //!
 //! impl TurnOn {
@@ -40,8 +41,8 @@
 //!         Self { target: target.into_target(), brightness_pct: None }
 //!     }
 //!
-//!     pub fn brightness_pct(mut self, value: i64) -> Self {
-//!         self.brightness_pct = Some(value);
+//!     pub fn brightness_pct(mut self, value: impl Into<f64>) -> Self {
+//!         self.brightness_pct = Some(value.into());
 //!         self
 //!     }
 //! }
@@ -57,7 +58,7 @@
 //!
 //!     fn data(&self) -> Map<String, Value> {
 //!         let mut data = Map::new();
-//!         ha_runtime::service::put_some(&mut data, "brightness_pct", &self.brightness_pct);
+//!         ha_runtime::service::codegen::put_some(&mut data, "brightness_pct", &self.brightness_pct);
 //!         data
 //!     }
 //! }
@@ -123,14 +124,95 @@
 //! let _ = TurnOn::new(vec![HEATER]);
 //! ```
 //!
+//! A list of handles can be given by reference (`&self.lights`, where that is a `Vec<Light>`).
+//! A single handle cannot: it is `Copy`, and is passed as it is. The compiler says so (E0277:
+//! `&Light` does not implement `IntoTarget`):
+//!
+//! ```compile_fail,E0277
+//! # use ha_runtime::entity::{EntityId, Light};
+//! # use ha_runtime::service::{Accepts, IntoTarget, Target, TargetFor};
+//! # pub struct TurnOn { target: Target }
+//! # impl TurnOn {
+//! #     pub fn new(target: impl TargetFor<Self>) -> Self {
+//! #         Self { target: target.into_target() }
+//! #     }
+//! # }
+//! # impl Accepts<Light> for TurnOn {}
+//! # impl Accepts<EntityId> for TurnOn {}
+//! const PORCH: Light = Light::new("light.porch");
+//! let _ = TurnOn::new(&PORCH);
+//! ```
+//!
+//! A domain the runtime has no handle type for gets one from
+//! [`define_handle!`](crate::define_handle), so that it is checked like the others: a service
+//! for cameras takes neither a humidifier nor a
+//! [`GenericEntity`](crate::entity::GenericEntity), whose domain the compiler does not know
+//! (E0277 both):
+//!
+//! ```compile_fail,E0277
+//! # use ha_runtime::entity::EntityId;
+//! # use ha_runtime::service::{Accepts, IntoTarget, Target, TargetFor};
+//! ha_runtime::define_handle!(pub Camera, "camera");
+//! ha_runtime::define_handle!(pub Humidifier, "humidifier");
+//!
+//! pub struct Snapshot { target: Target }
+//! impl Snapshot {
+//!     pub fn new(target: impl TargetFor<Self>) -> Self {
+//!         Self { target: target.into_target() }
+//!     }
+//! }
+//! impl Accepts<Camera> for Snapshot {}
+//! impl Accepts<EntityId> for Snapshot {}
+//!
+//! let _ = Snapshot::new(Camera::new("camera.porch"));
+//! let _ = Snapshot::new(Humidifier::new("humidifier.attic")); // does not compile
+//! ```
+//!
+//! ```compile_fail,E0277
+//! # use ha_runtime::entity::{EntityId, GenericEntity};
+//! # use ha_runtime::service::{Accepts, IntoTarget, Target, TargetFor};
+//! # ha_runtime::define_handle!(pub Camera, "camera");
+//! # pub struct Snapshot { target: Target }
+//! # impl Snapshot {
+//! #     pub fn new(target: impl TargetFor<Self>) -> Self {
+//! #         Self { target: target.into_target() }
+//! #     }
+//! # }
+//! # impl Accepts<Camera> for Snapshot {}
+//! # impl Accepts<EntityId> for Snapshot {}
+//! let porch = GenericEntity::new("camera.porch");
+//! let _ = Snapshot::new(porch.id()); // the way around the check
+//! let _ = Snapshot::new(porch); // does not compile
+//! ```
+//!
 //! The check is about the type of the handle and nothing more. An area, a floor, a label and
 //! a [`Target`] built by hand are accepted by every service that has a target: Home Assistant
 //! picks the entities in them that the service applies to. An [`EntityId`] is accepted by
 //! every such service too. That is the deliberate way around the check, and the way to aim
 //! one call at entities of several domains.
+//!
+//! # What the sender refuses
+//!
+//! Two things a call can be are mistakes that only show at run time, and [`ServiceCall`] has a
+//! question for each, so that whatever sends the call can refuse it instead of sending it:
+//!
+//! - **An empty target** ([`ServiceCall::has_empty_target`]): a service that takes a target was
+//!   aimed at a list with nothing in it, such as the lights that are on when none is. Home
+//!   Assistant refuses such a call, and a service of a custom integration could read it as
+//!   "everything". The sender skips it: there is nothing to do.
+//! - **A number that is not one** ([`ServiceCall::null_fields`]): a field that was given a NaN
+//!   or an infinity is written as `null`, which JSON has for it and Home Assistant refuses.
+//!   The sender returns an error that names the field.
+//!
+//! # Generated code and this crate belong together
+//!
+//! The types of services are generated against one revision of this crate, and the two are
+//! kept at one revision by whatever builds the automations. That matters for [`Accepts`]:
+//! generated code implements it for its own types, so an implementation for every service
+//! added here later (`impl<S: Service> Accepts<…> for S`) would collide with generated code
+//! until that is generated again.
 
-use std::time::Duration;
-
+pub use jiff::SignedDuration;
 pub use jiff::civil::{Date, DateTime, Time};
 use serde::{Serialize, Serializer};
 pub use serde_json::{Map, Value};
@@ -143,6 +225,8 @@ use crate::ids::{AreaId, FloorId, LabelId};
 // ---------------------------------------------------------------------------------------------
 
 /// What a service call is aimed at: any number of entities, areas, floors, labels and devices.
+///
+/// Each is in it once, in the order it was added first.
 ///
 /// ```
 /// use ha_runtime::entity::Light;
@@ -183,43 +267,44 @@ impl Target {
     /// Adds an entity.
     #[must_use]
     pub fn entity(mut self, entity: impl Entity) -> Self {
-        self.entities.push(entity.id());
+        add(&mut self.entities, entity.id());
         self
     }
 
     /// Adds entities.
     #[must_use]
     pub fn entities<E: Entity>(mut self, entities: impl IntoIterator<Item = E>) -> Self {
-        self.entities
-            .extend(entities.into_iter().map(|entity| entity.id()));
+        for entity in entities {
+            add(&mut self.entities, entity.id());
+        }
         self
     }
 
     /// Adds an area: every entity in it that the service applies to.
     #[must_use]
     pub fn area(mut self, area: AreaId) -> Self {
-        self.areas.push(area);
+        add(&mut self.areas, area);
         self
     }
 
     /// Adds a floor: every entity in its areas that the service applies to.
     #[must_use]
     pub fn floor(mut self, floor: FloorId) -> Self {
-        self.floors.push(floor);
+        add(&mut self.floors, floor);
         self
     }
 
     /// Adds a label: every entity with it that the service applies to.
     #[must_use]
     pub fn label(mut self, label: LabelId) -> Self {
-        self.labels.push(label);
+        add(&mut self.labels, label);
         self
     }
 
     /// Adds a device by its id: every entity of it that the service applies to.
     #[must_use]
     pub fn device(mut self, device_id: impl Into<String>) -> Self {
-        self.devices.push(device_id.into());
+        add(&mut self.devices, device_id.into());
         self
     }
 
@@ -227,11 +312,26 @@ impl Target {
     #[must_use]
     pub fn and(mut self, other: impl IntoTarget) -> Self {
         let other = other.into_target();
-        self.entities.extend(other.entities);
-        self.areas.extend(other.areas);
-        self.floors.extend(other.floors);
-        self.labels.extend(other.labels);
-        self.devices.extend(other.devices);
+        other
+            .entities
+            .into_iter()
+            .for_each(|id| add(&mut self.entities, id));
+        other
+            .areas
+            .into_iter()
+            .for_each(|id| add(&mut self.areas, id));
+        other
+            .floors
+            .into_iter()
+            .for_each(|id| add(&mut self.floors, id));
+        other
+            .labels
+            .into_iter()
+            .for_each(|id| add(&mut self.labels, id));
+        other
+            .devices
+            .into_iter()
+            .for_each(|id| add(&mut self.devices, id));
         self
     }
 
@@ -300,6 +400,14 @@ impl Target {
     }
 }
 
+/// Adds `id` to `ids` unless it is there already. The lists are short: a home has hundreds
+/// of entities, a call names a few.
+fn add<T: PartialEq>(ids: &mut Vec<T>, id: T) {
+    if !ids.contains(&id) {
+        ids.push(id);
+    }
+}
+
 impl Serialize for Target {
     /// Serializes as [`to_json`](Self::to_json).
     fn serialize<S: Serializer>(&self, serializer: S) -> Result<S::Ok, S::Error> {
@@ -307,8 +415,9 @@ impl Serialize for Target {
     }
 }
 
-/// Something a service call can be aimed at: an entity handle, a list of handles of one type,
-/// an area, a floor, a label, lists of those, or a [`Target`].
+/// Something a service call can be aimed at: an entity handle, a list of handles of one type
+/// (an array, a slice or a `Vec`, owned or by reference), an area, a floor, a label, lists of
+/// those, or a [`Target`].
 ///
 /// ```
 /// use ha_runtime::entity::Light;
@@ -318,8 +427,19 @@ impl Serialize for Target {
 /// const PORCH: Light = Light::new("light.porch");
 /// const STUDIO: Light = Light::new("light.studio");
 /// assert_eq!([PORCH, STUDIO].into_target().entity_ids(), [PORCH.id(), STUDIO.id()]);
+/// let lights = vec![PORCH, STUDIO];
+/// assert_eq!((&lights).into_target().entity_ids().len(), 2);
 /// assert_eq!(LabelId::new("energy").into_target().label_ids().len(), 1);
 /// ```
+#[diagnostic::on_unimplemented(
+    message = "a service call cannot be aimed at a `{Self}`",
+    label = "not an entity handle, a list of handles, an area, a floor, a label or a `Target`",
+    note = "a handle is `Copy`: pass it as it is, not by reference (`light` or `*light`, not \
+            `&light`)",
+    note = "a list of handles is an array, a slice or a `Vec` of handles of one type, owned or \
+            by reference; for entities of several domains use their entity ids (`.id()`) or a \
+            `Target`"
+)]
 pub trait IntoTarget {
     /// What the compiler knows about the entities aimed at: the handle type for a handle and
     /// for a list of handles, and [`EntityId`] when it knows nothing (an entity id, an area,
@@ -346,6 +466,14 @@ impl<E: Entity, const N: usize> IntoTarget for [E; N] {
     }
 }
 
+impl<E: Entity, const N: usize> IntoTarget for &[E; N] {
+    type Kind = E;
+
+    fn into_target(self) -> Target {
+        Target::new().entities(self.iter().copied())
+    }
+}
+
 impl<E: Entity> IntoTarget for &[E] {
     type Kind = E;
 
@@ -362,6 +490,14 @@ impl<E: Entity> IntoTarget for Vec<E> {
     }
 }
 
+impl<E: Entity> IntoTarget for &Vec<E> {
+    type Kind = E;
+
+    fn into_target(self) -> Target {
+        Target::new().entities(self.iter().copied())
+    }
+}
+
 impl IntoTarget for Target {
     type Kind = EntityId;
 
@@ -371,13 +507,13 @@ impl IntoTarget for Target {
 }
 
 macro_rules! id_targets {
-    ($( $id:ty, $list:ident; )+) => {
+    ($( $id:ty, $add:ident; )+) => {
         $(
             impl IntoTarget for $id {
                 type Kind = EntityId;
 
                 fn into_target(self) -> Target {
-                    Target { $list: vec![self], ..Target::new() }
+                    Target::new().$add(self)
                 }
             }
 
@@ -385,7 +521,15 @@ macro_rules! id_targets {
                 type Kind = EntityId;
 
                 fn into_target(self) -> Target {
-                    Target { $list: self.into(), ..Target::new() }
+                    self.into_iter().fold(Target::new(), Target::$add)
+                }
+            }
+
+            impl<const N: usize> IntoTarget for &[$id; N] {
+                type Kind = EntityId;
+
+                fn into_target(self) -> Target {
+                    self.iter().copied().fold(Target::new(), Target::$add)
                 }
             }
 
@@ -393,7 +537,7 @@ macro_rules! id_targets {
                 type Kind = EntityId;
 
                 fn into_target(self) -> Target {
-                    Target { $list: self.to_vec(), ..Target::new() }
+                    self.iter().copied().fold(Target::new(), Target::$add)
                 }
             }
 
@@ -401,7 +545,15 @@ macro_rules! id_targets {
                 type Kind = EntityId;
 
                 fn into_target(self) -> Target {
-                    Target { $list: self, ..Target::new() }
+                    self.into_iter().fold(Target::new(), Target::$add)
+                }
+            }
+
+            impl IntoTarget for &Vec<$id> {
+                type Kind = EntityId;
+
+                fn into_target(self) -> Target {
+                    self.iter().copied().fold(Target::new(), Target::$add)
                 }
             }
         )+
@@ -409,9 +561,78 @@ macro_rules! id_targets {
 }
 
 id_targets! {
-    AreaId, areas;
-    FloorId, floors;
-    LabelId, labels;
+    AreaId, area;
+    FloorId, floor;
+    LabelId, label;
+}
+
+/// A handle, or a list of handles of one type, looked at as a target without being given away.
+///
+/// It is implemented for every handle and for every slice of handles, and with that for
+/// everything that is a slice underneath: arrays, vectors, and references to them. The
+/// generated extension traits are built on it, which is why their methods can be called on
+/// a list that is only borrowed:
+///
+/// ```
+/// use ha_runtime::entity::Light;
+/// use ha_runtime::service::AsTarget;
+///
+/// struct Hallway {
+///     lights: Vec<Light>,
+/// }
+///
+/// impl Hallway {
+///     fn count(&self) -> usize {
+///         // `self.lights` stays where it is.
+///         self.lights.as_target().entity_ids().len()
+///     }
+/// }
+///
+/// let hallway = Hallway { lights: vec![Light::new("light.hall"), Light::new("light.stairs")] };
+/// assert_eq!(hallway.count(), 2);
+/// assert_eq!(Light::new("light.hall").as_target().entity_ids().len(), 1);
+/// ```
+///
+/// A trait that is implemented for everything of one kind has its methods on handles of that
+/// kind and on lists of them, and on nothing else. This is the shape of a generated
+/// extension trait, and a switch has no such method (E0599):
+///
+/// ```compile_fail,E0599
+/// use ha_runtime::entity::{Light, Switch};
+/// use ha_runtime::service::{AsTarget, Target};
+///
+/// trait LightExt: AsTarget<Kind = Light> {
+///     fn lights(&self) -> Target {
+///         self.as_target()
+///     }
+/// }
+/// impl<T: AsTarget<Kind = Light> + ?Sized> LightExt for T {}
+///
+/// let _ = [Light::new("light.hall")].lights();
+/// let _ = Switch::new("switch.heater").lights(); // does not compile
+/// ```
+pub trait AsTarget {
+    /// The handle type: see [`IntoTarget::Kind`].
+    type Kind;
+
+    /// The target.
+    fn as_target(&self) -> Target;
+}
+
+impl<E: Entity> AsTarget for E {
+    type Kind = E;
+
+    fn as_target(&self) -> Target {
+        Target::new().entity(*self)
+    }
+}
+
+impl<E: Entity> AsTarget for [E] {
+    type Kind = E;
+
+    fn as_target(&self) -> Target {
+        Target::new().entities(self.iter().copied())
+    }
 }
 
 /// Says that a service can be aimed at targets of the kind `K` (see [`IntoTarget::Kind`]):
@@ -419,9 +640,9 @@ id_targets! {
 ///
 /// Generated code implements it per service, from the target Home Assistant describes:
 ///
-/// - for the handle type of every domain the service is restricted to
-///   ([`GenericEntity`](crate::entity::GenericEntity) for the domains without a handle type
-///   of their own);
+/// - for the handle type of every domain the service is restricted to (a domain the runtime
+///   has no handle type for gets one in the generated code:
+///   [`define_handle!`](crate::define_handle));
 /// - for [`EntityId`], always. That covers entity ids, areas, floors, labels and a
 ///   [`Target`]: everything the compiler does not know the domain of;
 /// - for every `E: Entity` when the service takes entities of any domain.
@@ -430,9 +651,11 @@ id_targets! {
 #[diagnostic::on_unimplemented(
     message = "`{Self}` cannot be aimed at `{K}`",
     label = "this service does not take a `{K}` as its target",
-    note = "Home Assistant describes this service for other domains. To aim it at this entity \
-            anyway, pass its entity id (`.id()`): an `EntityId` is accepted by every service \
-            that has a target"
+    note = "if `{K}` is a reference to a handle (`&light`): a handle is `Copy`, pass it as it \
+            is (`light` or `*light`)",
+    note = "if `{K}` is a handle of another domain: Home Assistant describes this service for \
+            other domains. To aim it at this entity anyway, pass its entity id (`.id()`): an \
+            `EntityId` is accepted by every service that has a target"
 )]
 pub trait Accepts<K> {}
 
@@ -440,6 +663,15 @@ pub trait Accepts<K> {}
 ///
 /// This is what a generated constructor takes: `fn new(target: impl TargetFor<Self>)`. It is
 /// implemented for everything it can be; there is nothing to implement by hand.
+#[diagnostic::on_unimplemented(
+    message = "`{S}` cannot be aimed at a `{Self}`",
+    label = "not a target this service takes",
+    note = "a target is an entity handle, a list of handles of one type (an array, a slice or a \
+            `Vec`, owned or by reference), an `AreaId`, a `FloorId`, a `LabelId`, an `EntityId` \
+            or a `Target`",
+    note = "a handle is `Copy`: pass it as it is, not by reference (`light` or `*light`, not \
+            `&light`)"
+)]
 pub trait TargetFor<S: ?Sized>: IntoTarget {}
 
 impl<S, T> TargetFor<S> for T
@@ -522,11 +754,17 @@ pub trait Service {
 ///     })
 /// );
 /// ```
+///
+/// Before a call is sent, two questions are worth asking it, because the answer shows a
+/// mistake that Home Assistant would only refuse: [`has_empty_target`](Self::has_empty_target)
+/// (a list of entities with nothing in it: the sender skips the call, there is nothing to do)
+/// and [`null_fields`](Self::null_fields) (a number that was NaN or infinite: the sender
+/// returns an error that names the field).
 #[derive(Debug, Clone, PartialEq)]
 pub struct ServiceCall {
     domain: String,
     service: String,
-    service_data: Map<String, Value>,
+    service_data: Value,
     target: Option<Target>,
     return_response: bool,
 }
@@ -538,7 +776,7 @@ impl ServiceCall {
         Self {
             domain: domain.into(),
             service: service.into(),
-            service_data: Map::new(),
+            service_data: Value::Object(Map::new()),
             target: None,
             return_response: false,
         }
@@ -552,7 +790,7 @@ impl ServiceCall {
         Self {
             domain: S::DOMAIN.to_owned(),
             service: S::SERVICE.to_owned(),
-            service_data: service.data(),
+            service_data: Value::Object(service.data()),
             target: service.target().cloned(),
             return_response: S::RESPONSE == ResponseKind::Required,
         }
@@ -561,31 +799,28 @@ impl ServiceCall {
     /// Adds fields: the entries of a JSON object, such as `json!({"message": "Hello"})`. A
     /// field that is there already gets the new value.
     ///
-    /// # Panics
-    ///
-    /// If `data` is not a JSON object.
+    /// The data of a service is an object. Anything else that is given here is kept as it
+    /// is, in place of the fields so far, and sent: Home Assistant refuses it, and the error
+    /// comes back from the call.
     #[must_use]
     pub fn data(mut self, data: Value) -> Self {
-        match data {
-            Value::Object(data) => self.service_data.extend(data),
-            other => panic!(
-                "the data of a service call is a JSON object, not {}",
-                match other {
-                    Value::Null => "null",
-                    Value::Bool(_) => "a boolean",
-                    Value::Number(_) => "a number",
-                    Value::String(_) => "a string",
-                    Value::Array(_) | Value::Object(_) => "an array",
-                }
-            ),
+        match (&mut self.service_data, data) {
+            (Value::Object(fields), Value::Object(data)) => fields.extend(data),
+            (_, data) => self.service_data = data,
         }
         self
     }
 
-    /// Sets one field.
+    /// Sets one field. If the data so far is not an object (see [`data`](Self::data)), the
+    /// field is all that is left of it.
     #[must_use]
     pub fn field(mut self, key: impl Into<String>, value: impl Into<Value>) -> Self {
-        self.service_data.insert(key.into(), value.into());
+        if !self.service_data.is_object() {
+            self.service_data = Value::Object(Map::new());
+        }
+        if let Value::Object(fields) = &mut self.service_data {
+            fields.insert(key.into(), value.into());
+        }
         self
     }
 
@@ -615,9 +850,10 @@ impl ServiceCall {
         &self.service
     }
 
-    /// The fields.
+    /// The data of the call: an object with the fields, unless [`data`](Self::data) was
+    /// given something else.
     #[must_use]
-    pub fn service_data(&self) -> &Map<String, Value> {
+    pub fn service_data(&self) -> &Value {
         &self.service_data
     }
 
@@ -633,6 +869,37 @@ impl ServiceCall {
         self.return_response
     }
 
+    /// Whether the call has a target with nothing in it: it was aimed, and at nothing, such
+    /// as `Vec::<Light>::new()`. A call that was never given a target is not meant here.
+    ///
+    /// Such a call is sent without a `target` (see [`to_command`](Self::to_command)), which
+    /// Home Assistant refuses for its own services and which a service of a custom
+    /// integration could read as "everything". Whatever sends calls asks this first and
+    /// skips the call: with no entity to act on there is nothing to do.
+    #[must_use]
+    pub fn has_empty_target(&self) -> bool {
+        self.target.as_ref().is_some_and(Target::is_empty)
+    }
+
+    /// The keys of the fields whose value is `null`, in the order of the data.
+    ///
+    /// A number field that was given a NaN or an infinity is written as `null`, because JSON
+    /// has no such numbers. Home Assistant refuses a `null` where it expects a value, with
+    /// an error that does not say how it came about. Whatever sends calls asks this first
+    /// and returns an error that names the fields. (A `null` that was put there on purpose,
+    /// in a field that takes any JSON, is listed too.)
+    #[must_use]
+    pub fn null_fields(&self) -> Vec<&str> {
+        match &self.service_data {
+            Value::Object(fields) => fields
+                .iter()
+                .filter(|(_, value)| value.is_null())
+                .map(|(key, _)| key.as_str())
+                .collect(),
+            _ => Vec::new(),
+        }
+    }
+
     /// The fields of a `call_service` WebSocket message: `domain`, `service`, and
     /// `service_data`, `target` and `return_response` when there are fields, the target
     /// names something, and the answer is asked for. The `type` and the `id` of the
@@ -642,11 +909,9 @@ impl ServiceCall {
         let mut command = Map::new();
         command.insert("domain".to_owned(), Value::from(self.domain.as_str()));
         command.insert("service".to_owned(), Value::from(self.service.as_str()));
-        if !self.service_data.is_empty() {
-            command.insert(
-                "service_data".to_owned(),
-                Value::Object(self.service_data.clone()),
-            );
+        let no_fields = matches!(&self.service_data, Value::Object(fields) if fields.is_empty());
+        if !no_fields {
+            command.insert("service_data".to_owned(), self.service_data.clone());
         }
         if let Some(target) = self.target.as_ref().filter(|target| !target.is_empty()) {
             command.insert("target".to_owned(), Value::Object(target.to_json()));
@@ -667,134 +932,6 @@ impl<S: Service + ?Sized> From<&S> for ServiceCall {
 // ---------------------------------------------------------------------------------------------
 // Field values
 // ---------------------------------------------------------------------------------------------
-
-/// A value of a service field, and how Home Assistant wants it written.
-///
-/// | Type | JSON |
-/// |---|---|
-/// | `bool`, `i64`, `u32`, `f64` | the value (a number that is not finite: `null`) |
-/// | `String`, `str` | a string |
-/// | [`EntityId`], [`AreaId`], [`FloorId`], [`LabelId`] | the id, a string |
-/// | [`Target`] | `{"entity_id": [..], "area_id": [..], …}` |
-/// | [`Rgb`] | `[red, green, blue]` |
-/// | [`Duration`] | `{"hours": .., "minutes": .., "seconds": .., "milliseconds": ..}` |
-/// | [`Date`] | `"2026-01-05"` |
-/// | [`Time`] | `"06:30:00"` (whole seconds) |
-/// | [`DateTime`] | `"2026-01-05 06:30:00"` (whole seconds, in Home Assistant's time zone) |
-/// | `Vec<T>` | an array |
-/// | [`Value`] | itself |
-///
-/// Generated code implements it for the enum of each `select` field.
-pub trait FieldValue {
-    /// The value as JSON.
-    fn to_value(&self) -> Value;
-}
-
-/// Puts the field `key` into the data of a service call.
-pub fn put<T: FieldValue + ?Sized>(data: &mut Map<String, Value>, key: &str, value: &T) {
-    data.insert(key.to_owned(), value.to_value());
-}
-
-/// Puts the field `key` into the data of a service call, if it has a value.
-pub fn put_some<T: FieldValue>(data: &mut Map<String, Value>, key: &str, value: &Option<T>) {
-    if let Some(value) = value {
-        put(data, key, value);
-    }
-}
-
-macro_rules! plain_field_values {
-    ($($type:ty),+) => {
-        $(
-            impl FieldValue for $type {
-                fn to_value(&self) -> Value {
-                    Value::from(*self)
-                }
-            }
-        )+
-    };
-}
-
-plain_field_values!(bool, i64, u32, f64);
-
-macro_rules! id_field_values {
-    ($($type:ty),+) => {
-        $(
-            impl FieldValue for $type {
-                fn to_value(&self) -> Value {
-                    Value::from(self.as_str())
-                }
-            }
-        )+
-    };
-}
-
-id_field_values!(String, EntityId, AreaId, FloorId, LabelId);
-
-impl FieldValue for str {
-    fn to_value(&self) -> Value {
-        Value::from(self)
-    }
-}
-
-impl FieldValue for Value {
-    fn to_value(&self) -> Value {
-        self.clone()
-    }
-}
-
-impl FieldValue for Target {
-    fn to_value(&self) -> Value {
-        Value::Object(self.to_json())
-    }
-}
-
-impl<T: FieldValue> FieldValue for Vec<T> {
-    fn to_value(&self) -> Value {
-        Value::Array(self.iter().map(FieldValue::to_value).collect())
-    }
-}
-
-impl FieldValue for Duration {
-    /// Hours, minutes, seconds and milliseconds, as Home Assistant's own duration fields
-    /// write them. What is finer than a millisecond is dropped.
-    fn to_value(&self) -> Value {
-        let seconds = self.as_secs();
-        let mut duration = Map::new();
-        duration.insert("hours".to_owned(), Value::from(seconds / 3600));
-        duration.insert("minutes".to_owned(), Value::from(seconds % 3600 / 60));
-        duration.insert("seconds".to_owned(), Value::from(seconds % 60));
-        duration.insert("milliseconds".to_owned(), Value::from(self.subsec_millis()));
-        Value::Object(duration)
-    }
-}
-
-impl FieldValue for Date {
-    fn to_value(&self) -> Value {
-        Value::from(self.to_string())
-    }
-}
-
-/// `06:30:00`. Home Assistant reads whole seconds only.
-fn time_text(time: Time) -> String {
-    format!(
-        "{:02}:{:02}:{:02}",
-        time.hour(),
-        time.minute(),
-        time.second()
-    )
-}
-
-impl FieldValue for Time {
-    fn to_value(&self) -> Value {
-        Value::from(time_text(*self))
-    }
-}
-
-impl FieldValue for DateTime {
-    fn to_value(&self) -> Value {
-        Value::from(format!("{} {}", self.date(), time_text(self.time())))
-    }
-}
 
 /// A colour as red, green and blue, each from 0 to 255.
 ///
@@ -834,22 +971,208 @@ impl From<(u8, u8, u8)> for Rgb {
     }
 }
 
-impl FieldValue for Rgb {
-    fn to_value(&self) -> Value {
-        Value::from(vec![self.red, self.green, self.blue])
+/// Plumbing for generated code: how the value of a field is written as JSON.
+///
+/// The types of services that `ha-codegen` writes call these from their
+/// [`Service::data`]. Nothing here is meant to be called by hand, and
+/// it changes with the generator.
+pub mod codegen {
+    use std::time::Duration;
+
+    use super::{
+        AreaId, Date, DateTime, EntityId, FloorId, LabelId, Map, Rgb, SignedDuration, Target, Time,
+        Value,
+    };
+
+    /// A value of a service field, and how Home Assistant wants it written.
+    ///
+    /// | Type | JSON |
+    /// |---|---|
+    /// | `bool`, `i64`, `u32` | the value |
+    /// | `f64` | a whole number as an integer (`50`, not `50.0`), any other as it is, and one that is not finite as `null` |
+    /// | `String`, `str` | a string |
+    /// | [`EntityId`], [`AreaId`], [`FloorId`], [`LabelId`] | the id, a string |
+    /// | [`Target`] | `{"entity_id": [..], "area_id": [..], …}` |
+    /// | [`Rgb`] | `[red, green, blue]` |
+    /// | [`Duration`] | `{"hours": .., "minutes": .., "seconds": .., "milliseconds": ..}` |
+    /// | [`SignedDuration`] | the same, with every part negative for a negative duration |
+    /// | [`Date`] | `"2026-01-05"` |
+    /// | [`Time`] | `"06:30:00"` (whole seconds) |
+    /// | [`DateTime`] | `"2026-01-05 06:30:00"` (whole seconds, in Home Assistant's time zone) |
+    /// | `Vec<T>` | an array |
+    /// | [`Value`] | itself |
+    ///
+    /// Generated code implements it for the enum of each `select` field.
+    pub trait FieldValue {
+        /// The value as JSON.
+        fn to_value(&self) -> Value;
+    }
+
+    /// Puts the field `key` into the data of a service call.
+    pub fn put<T: FieldValue + ?Sized>(data: &mut Map<String, Value>, key: &str, value: &T) {
+        data.insert(key.to_owned(), value.to_value());
+    }
+
+    /// Puts the field `key` into the data of a service call, if it has a value.
+    pub fn put_some<T: FieldValue>(data: &mut Map<String, Value>, key: &str, value: &Option<T>) {
+        if let Some(value) = value {
+            put(data, key, value);
+        }
+    }
+
+    macro_rules! plain_field_values {
+        ($($type:ty),+) => {
+            $(
+                impl FieldValue for $type {
+                    fn to_value(&self) -> Value {
+                        Value::from(*self)
+                    }
+                }
+            )+
+        };
+    }
+
+    plain_field_values!(bool, i64, u32);
+
+    /// The largest whole number up to which every whole number is an `f64`: 2^53.
+    const EXACT: f64 = 9_007_199_254_740_992.0;
+
+    impl FieldValue for f64 {
+        /// A whole number is written as an integer, because some services take nothing else
+        /// where they expect one: `50`, not `50.0`. A number that is not finite is `null`:
+        /// see [`ServiceCall::null_fields`](super::ServiceCall::null_fields).
+        fn to_value(&self) -> Value {
+            if self.fract() == 0.0 && self.abs() <= EXACT {
+                // Whole and within the range of an `i64`: the cast is exact.
+                #[allow(clippy::cast_possible_truncation)]
+                Value::from(*self as i64)
+            } else {
+                // `null` for NaN and the infinities.
+                Value::from(*self)
+            }
+        }
+    }
+
+    macro_rules! id_field_values {
+        ($($type:ty),+) => {
+            $(
+                impl FieldValue for $type {
+                    fn to_value(&self) -> Value {
+                        Value::from(self.as_str())
+                    }
+                }
+            )+
+        };
+    }
+
+    id_field_values!(String, EntityId, AreaId, FloorId, LabelId);
+
+    impl FieldValue for str {
+        fn to_value(&self) -> Value {
+            Value::from(self)
+        }
+    }
+
+    impl FieldValue for Value {
+        fn to_value(&self) -> Value {
+            self.clone()
+        }
+    }
+
+    impl FieldValue for Target {
+        fn to_value(&self) -> Value {
+            Value::Object(self.to_json())
+        }
+    }
+
+    impl<T: FieldValue> FieldValue for Vec<T> {
+        fn to_value(&self) -> Value {
+            Value::Array(self.iter().map(FieldValue::to_value).collect())
+        }
+    }
+
+    impl FieldValue for Rgb {
+        fn to_value(&self) -> Value {
+            Value::from(vec![self.red, self.green, self.blue])
+        }
+    }
+
+    /// Home Assistant's own form of a duration. It adds the parts up, so a negative duration
+    /// is one whose parts are all negative.
+    fn duration(seconds: i64, milliseconds: i32) -> Value {
+        let mut duration = Map::new();
+        duration.insert("hours".to_owned(), Value::from(seconds / 3600));
+        duration.insert("minutes".to_owned(), Value::from(seconds % 3600 / 60));
+        duration.insert("seconds".to_owned(), Value::from(seconds % 60));
+        duration.insert("milliseconds".to_owned(), Value::from(milliseconds));
+        Value::Object(duration)
+    }
+
+    impl FieldValue for Duration {
+        /// Hours, minutes, seconds and milliseconds. What is finer than a millisecond is
+        /// dropped, and a duration longer than Home Assistant can hold is as long as it can
+        /// hold.
+        fn to_value(&self) -> Value {
+            let seconds = i64::try_from(self.as_secs()).unwrap_or(i64::MAX);
+            // Below 1000: it fits.
+            duration(seconds, i32::try_from(self.subsec_millis()).unwrap_or(0))
+        }
+    }
+
+    impl FieldValue for SignedDuration {
+        /// Hours, minutes, seconds and milliseconds, each negative or zero for a negative
+        /// duration. What is finer than a millisecond is dropped.
+        fn to_value(&self) -> Value {
+            duration(self.as_secs(), self.subsec_millis())
+        }
+    }
+
+    impl FieldValue for Date {
+        fn to_value(&self) -> Value {
+            Value::from(self.to_string())
+        }
+    }
+
+    /// `06:30:00`. Home Assistant reads whole seconds only.
+    fn time_text(time: Time) -> String {
+        format!(
+            "{:02}:{:02}:{:02}",
+            time.hour(),
+            time.minute(),
+            time.second()
+        )
+    }
+
+    impl FieldValue for Time {
+        fn to_value(&self) -> Value {
+            Value::from(time_text(*self))
+        }
+    }
+
+    impl FieldValue for DateTime {
+        fn to_value(&self) -> Value {
+            Value::from(format!("{} {}", self.date(), time_text(self.time())))
+        }
     }
 }
 
 #[cfg(test)]
+// The borrowed and the owned forms of a list are what is tested here, each on purpose.
+#[allow(
+    clippy::needless_borrow,
+    clippy::needless_borrows_for_generic_args,
+    clippy::useless_vec
+)]
 mod tests {
     use std::time::Duration;
 
     use jiff::civil::{date, time};
     use serde_json::json;
 
+    use super::codegen::{FieldValue, put, put_some};
     use super::{
-        Accepts, FieldValue, IntoTarget, Map, ResponseKind, Rgb, Service, ServiceCall, Target,
-        TargetFor, Value, put, put_some,
+        Accepts, AsTarget, IntoTarget, Map, ResponseKind, Rgb, Service, ServiceCall,
+        SignedDuration, Target, TargetFor, Value,
     };
     use crate::entity::{Entity, EntityId, GenericEntity, Light, Sensor, Switch};
     use crate::ids::{AreaId, FloorId, LabelId};
@@ -929,6 +1252,52 @@ mod tests {
     }
 
     #[test]
+    fn a_target_names_everything_once_in_the_order_it_came_first() {
+        let target = Target::new()
+            .entity(STUDIO)
+            .entities([PORCH, STUDIO, PORCH])
+            .entity(PORCH.id())
+            .area(ATTIC)
+            .area(ATTIC)
+            .floor(UPSTAIRS)
+            .floor(UPSTAIRS)
+            .label(ENERGY)
+            .label(ENERGY)
+            .device("d")
+            .device(String::from("d"))
+            .and(
+                Target::new()
+                    .entity(PORCH)
+                    .entity(HEATER)
+                    .area(ATTIC)
+                    .device("d"),
+            )
+            .and([CELLAR, ATTIC]);
+        assert_eq!(
+            json_of(target),
+            json!({
+                "entity_id": ["light.studio", "light.porch", "switch.heater"],
+                "area_id": ["attic", "cellar"],
+                "floor_id": ["upstairs"],
+                "label_id": ["energy"],
+                "device_id": ["d"],
+            })
+        );
+        // Every way into a target does it.
+        let once = json!({"entity_id": ["light.porch"]});
+        assert_eq!(json_of([PORCH, PORCH]), once);
+        assert_eq!(json_of(vec![PORCH, PORCH]), once);
+        assert_eq!(json_of(&[PORCH, PORCH][..]), once);
+        assert_eq!(json_of(&vec![PORCH, PORCH]), once);
+        assert_eq!(Value::Object([PORCH, PORCH].as_target().to_json()), once);
+        assert_eq!(json_of([ATTIC, ATTIC]), json!({"area_id": ["attic"]}));
+        assert_eq!(
+            json_of(vec![ENERGY, ENERGY]),
+            json!({"label_id": ["energy"]})
+        );
+    }
+
+    #[test]
     fn handles_lists_and_ids_are_targets() {
         let lights = json!({"entity_id": ["light.porch", "light.studio"]});
         assert_eq!(json_of(PORCH), json!({"entity_id": ["light.porch"]}));
@@ -936,6 +1305,12 @@ mod tests {
         assert_eq!(json_of(&[PORCH, STUDIO][..]), lights);
         assert_eq!(json_of(vec![PORCH, STUDIO]), lights);
         assert_eq!(json_of(Vec::<Light>::new()), json!({}));
+        // By reference: a list that stays where it is.
+        let list = vec![PORCH, STUDIO];
+        let array = [PORCH, STUDIO];
+        assert_eq!(json_of(&list), lights);
+        assert_eq!(json_of(&array), lights);
+        assert_eq!(list.len() + array.len(), 4);
         // Entity ids, a sensor of any type and a generic handle are entities like the others.
         assert_eq!(
             json_of([PORCH.id(), HEATER.id()]),
@@ -953,8 +1328,10 @@ mod tests {
         let areas = json!({"area_id": ["attic", "cellar"]});
         assert_eq!(json_of(ATTIC), json!({"area_id": ["attic"]}));
         assert_eq!(json_of([ATTIC, CELLAR]), areas);
+        assert_eq!(json_of(&[ATTIC, CELLAR]), areas);
         assert_eq!(json_of(&[ATTIC, CELLAR][..]), areas);
         assert_eq!(json_of(vec![ATTIC, CELLAR]), areas);
+        assert_eq!(json_of(&vec![ATTIC, CELLAR]), areas);
         assert_eq!(json_of(UPSTAIRS), json!({"floor_id": ["upstairs"]}));
         assert_eq!(json_of([UPSTAIRS]), json!({"floor_id": ["upstairs"]}));
         assert_eq!(json_of(vec![UPSTAIRS]), json!({"floor_id": ["upstairs"]}));
@@ -965,12 +1342,65 @@ mod tests {
         assert_eq!(target.clone().into_target(), target);
     }
 
+    /// What a generated extension trait is: methods on everything that is a handle or a slice
+    /// of handles underneath.
+    trait LightExt: AsTarget<Kind = Light> {
+        fn turn_on(&self) -> TurnOn {
+            TurnOn::new(self.as_target())
+        }
+    }
+
+    impl<T: AsTarget<Kind = Light> + ?Sized> LightExt for T {}
+
+    struct Hallway {
+        lights: Vec<Light>,
+        pair: [Light; 2],
+    }
+
+    impl Hallway {
+        /// Behind `&self`: nothing can be moved out, and nothing has to be.
+        fn on(&self) -> (TurnOn, TurnOn) {
+            (self.lights.turn_on(), self.pair.turn_on())
+        }
+    }
+
+    #[test]
+    fn a_borrowed_handle_or_list_is_a_target_without_being_given_away() {
+        let lights = json!({"entity_id": ["light.porch", "light.studio"]});
+        let one = json!({"entity_id": ["light.porch"]});
+        let target = |call: TurnOn| json_of(call.target);
+
+        assert_eq!(target(PORCH.turn_on()), one);
+        assert_eq!(target([PORCH, STUDIO].turn_on()), lights);
+        assert_eq!(target(vec![PORCH, STUDIO].turn_on()), lights);
+        let list = vec![PORCH, STUDIO];
+        let slice: &[Light] = &list;
+        assert_eq!(target(list.turn_on()), lights);
+        assert_eq!(target(slice.turn_on()), lights);
+        assert_eq!(target((&list).turn_on()), lights);
+        assert_eq!(target((&&list).turn_on()), lights);
+        // Still here.
+        assert_eq!(list.len(), 2);
+        let boxed: Box<[Light]> = list.clone().into_boxed_slice();
+        assert_eq!(target(boxed.turn_on()), lights);
+
+        let hallway = Hallway {
+            lights: list,
+            pair: [PORCH, STUDIO],
+        };
+        let (from_vec, from_array) = hallway.on();
+        assert_eq!(target(from_vec), lights);
+        assert_eq!(target(from_array), lights);
+        assert_eq!(target(TurnOn::new(&hallway.lights)), lights);
+        assert_eq!(target(TurnOn::new(&hallway.pair)), lights);
+    }
+
     /// `light.turn_on`, as generated code would write it.
     #[derive(Debug, Clone, PartialEq)]
     struct TurnOn {
         target: Target,
         transition: Option<f64>,
-        brightness_pct: Option<i64>,
+        brightness_pct: Option<f64>,
     }
 
     impl TurnOn {
@@ -980,6 +1410,16 @@ mod tests {
                 transition: None,
                 brightness_pct: None,
             }
+        }
+
+        fn transition(mut self, value: impl Into<f64>) -> Self {
+            self.transition = Some(value.into());
+            self
+        }
+
+        fn brightness_pct(mut self, value: impl Into<f64>) -> Self {
+            self.brightness_pct = Some(value.into());
+            self
         }
     }
 
@@ -1040,8 +1480,10 @@ mod tests {
         let lights = json!({"entity_id": ["light.porch", "light.studio"]});
         for call in [
             TurnOn::new([PORCH, STUDIO]),
+            TurnOn::new(&[PORCH, STUDIO]),
             TurnOn::new(&[PORCH, STUDIO][..]),
             TurnOn::new(vec![PORCH, STUDIO]),
+            TurnOn::new(&vec![PORCH, STUDIO]),
             TurnOn::new([PORCH.id(), STUDIO.id()]),
         ] {
             assert_eq!(json_of(call.target), lights);
@@ -1094,42 +1536,105 @@ mod tests {
 
     #[test]
     fn a_typed_service_becomes_the_exact_command() {
-        let call = TurnOn {
-            transition: Some(1.5),
-            brightness_pct: Some(50),
-            ..TurnOn::new(PORCH)
-        };
+        let call = TurnOn::new(PORCH).transition(1.5).brightness_pct(50);
         let wire = ServiceCall::of(&call);
         assert_eq!(wire, ServiceCall::from(&call));
         assert_eq!(wire.domain(), "light");
         assert_eq!(wire.service(), "turn_on");
-        assert_eq!(wire.service_data().len(), 2);
+        assert_eq!(
+            wire.service_data(),
+            &json!({"transition": 1.5, "brightness_pct": 50})
+        );
         assert_eq!(wire.target_ref(), Some(&Target::new().entity(PORCH)));
         assert!(!wire.returns_response());
-        assert_eq!(
-            wire.to_command(),
-            json!({
-                "domain": "light",
-                "service": "turn_on",
-                "service_data": {"transition": 1.5, "brightness_pct": 50},
-                "target": {"entity_id": ["light.porch"]},
-            })
-        );
+        let expected = json!({
+            "domain": "light",
+            "service": "turn_on",
+            "service_data": {"transition": 1.5, "brightness_pct": 50},
+            "target": {"entity_id": ["light.porch"]},
+        });
+        assert_eq!(wire.to_command(), expected);
+        // To the letter: a whole number is an integer on the wire, not `50.0`.
         assert_eq!(
             wire.to_command().to_string(),
-            serde_json::to_string(&json!({
-                "domain": "light",
-                "service": "turn_on",
-                "service_data": {"transition": 1.5, "brightness_pct": 50},
-                "target": {"entity_id": ["light.porch"]},
-            }))
-            .unwrap()
+            serde_json::to_string(&expected).unwrap()
+        );
+        assert!(
+            wire.to_command()
+                .to_string()
+                .contains("\"brightness_pct\":50,")
         );
 
         // Nothing set and nothing aimed at: neither key is sent.
         assert_eq!(
             ServiceCall::of(&TurnOn::new(Target::new())).to_command(),
             json!({"domain": "light", "service": "turn_on"})
+        );
+    }
+
+    #[test]
+    fn a_number_takes_whole_numbers_and_fractions() {
+        // A whole number as it is written, a float, and the smaller number types.
+        for (call, json) in [
+            (TurnOn::new(PORCH).transition(1), json!(1)),
+            (TurnOn::new(PORCH).transition(0.5), json!(0.5)),
+            (TurnOn::new(PORCH).transition(2.0), json!(2)),
+            (TurnOn::new(PORCH).transition(3_u8), json!(3)),
+            (TurnOn::new(PORCH).transition(-4_i32), json!(-4)),
+            (TurnOn::new(PORCH).transition(0.25_f32), json!(0.25)),
+        ] {
+            assert_eq!(call.data()["transition"], json);
+        }
+    }
+
+    #[test]
+    fn a_call_says_when_it_was_aimed_at_nothing() {
+        // Aimed at a list with nothing in it: no target is sent, and the call says so.
+        let call = ServiceCall::of(&TurnOn::new(Vec::<Light>::new()));
+        assert!(call.has_empty_target());
+        assert_eq!(call.to_command().get("target"), None);
+        assert!(ServiceCall::of(&TurnOn::new(Target::new())).has_empty_target());
+        assert!(
+            ServiceCall::new("light", "turn_off")
+                .target(&[] as &[Light])
+                .has_empty_target()
+        );
+        // Aimed at something, or a call that has no target to begin with.
+        assert!(!ServiceCall::of(&TurnOn::new(PORCH)).has_empty_target());
+        assert!(!ServiceCall::of(&TurnOn::new(ATTIC)).has_empty_target());
+        let events = GetEvents {
+            calendar: EntityId::new("calendar.household"),
+        };
+        assert!(!ServiceCall::of(&events).has_empty_target());
+        assert!(!ServiceCall::new("homeassistant", "restart").has_empty_target());
+    }
+
+    #[test]
+    fn a_call_names_the_fields_that_are_null() {
+        let call = TurnOn::new(PORCH)
+            .transition(f64::NAN)
+            .brightness_pct(f64::INFINITY);
+        let wire = ServiceCall::of(&call);
+        assert_eq!(
+            wire.service_data(),
+            &json!({"transition": null, "brightness_pct": null})
+        );
+        let mut null = wire.null_fields();
+        null.sort_unstable();
+        assert_eq!(null, ["brightness_pct", "transition"]);
+
+        let fine = ServiceCall::of(&TurnOn::new(PORCH).transition(1));
+        assert!(fine.null_fields().is_empty());
+        // Only the fields themselves: what is inside a value is the caller's.
+        let nested = ServiceCall::new("notify", "notify")
+            .field("data", json!({"tag": null}))
+            .field("title", Value::Null);
+        assert_eq!(nested.null_fields(), ["title"]);
+        assert!(
+            ServiceCall::new("notify", "notify")
+                .data(json!([null]))
+                .null_fields()
+                .is_empty()
         );
     }
 
@@ -1184,7 +1689,7 @@ mod tests {
             ServiceCall::new("homeassistant", "check_config").to_command(),
             json!({"domain": "homeassistant", "service": "check_config"})
         );
-        // An empty target is not sent.
+        // An empty target is not sent, and neither is data without fields.
         assert_eq!(
             ServiceCall::new("light", "turn_off")
                 .target(Vec::<Light>::new())
@@ -1195,9 +1700,32 @@ mod tests {
     }
 
     #[test]
-    #[should_panic(expected = "the data of a service call is a JSON object, not an array")]
-    fn data_that_is_not_an_object_is_refused() {
-        let _ = ServiceCall::new("notify", "notify").data(json!(["message"]));
+    fn data_that_is_not_an_object_is_kept_and_sent_for_home_assistant_to_refuse() {
+        let call = ServiceCall::new("notify", "notify")
+            .field("title", "Lost")
+            .data(json!(["message"]));
+        assert_eq!(call.service_data(), &json!(["message"]));
+        assert_eq!(
+            call.to_command(),
+            json!({"domain": "notify", "service": "notify", "service_data": ["message"]})
+        );
+        assert_eq!(
+            ServiceCall::new("notify", "notify")
+                .data(Value::Null)
+                .to_command(),
+            json!({"domain": "notify", "service": "notify", "service_data": null})
+        );
+        // An object after it starts over, and so does a field.
+        assert_eq!(
+            call.clone()
+                .data(json!({"message": "Hello"}))
+                .service_data(),
+            &json!({"message": "Hello"})
+        );
+        assert_eq!(
+            call.field("message", "Hello").service_data(),
+            &json!({"message": "Hello"})
+        );
     }
 
     #[test]
@@ -1206,9 +1734,6 @@ mod tests {
         assert_eq!(42_i64.to_value(), json!(42));
         assert_eq!((-3_i64).to_value(), json!(-3));
         assert_eq!(2700_u32.to_value(), json!(2700));
-        assert_eq!(1.5_f64.to_value(), json!(1.5));
-        assert_eq!(2.0_f64.to_value().to_string(), "2.0");
-        assert_eq!(f64::NAN.to_value(), Value::Null);
         assert_eq!("eco".to_owned().to_value(), json!("eco"));
         assert_eq!(PORCH.id().to_value(), json!("light.porch"));
         assert_eq!(ATTIC.to_value(), json!("attic"));
@@ -1223,6 +1748,45 @@ mod tests {
         assert_eq!(Rgb::new(255, 100, 0).to_value(), json!([255, 100, 0]));
         assert_eq!(Rgb::from([1, 2, 3]), Rgb::from((1, 2, 3)));
 
+        assert_eq!(date(2026, 1, 5).to_value(), json!("2026-01-05"));
+        assert_eq!(time(6, 30, 0, 0).to_value(), json!("06:30:00"));
+        assert_eq!(time(23, 5, 9, 999_000_000).to_value(), json!("23:05:09"));
+        assert_eq!(
+            date(2026, 12, 31).at(6, 5, 0, 0).to_value(),
+            json!("2026-12-31 06:05:00")
+        );
+    }
+
+    #[test]
+    fn a_number_is_an_integer_on_the_wire_when_it_is_whole() {
+        for (number, text) in [
+            (50.0, "50"),
+            (0.0, "0"),
+            (-0.0, "0"),
+            (-255.0, "-255"),
+            (1e3, "1000"),
+            (9_007_199_254_740_992.0, "9007199254740992"),
+            (-9_007_199_254_740_992.0, "-9007199254740992"),
+            (1.5, "1.5"),
+            (-0.25, "-0.25"),
+            (0.1, "0.1"),
+            (f64::NAN, "null"),
+            (f64::INFINITY, "null"),
+            (f64::NEG_INFINITY, "null"),
+        ] {
+            assert_eq!(number.to_value().to_string(), text, "{number}");
+        }
+        assert!(50.0_f64.to_value().is_i64());
+        assert!(1.5_f64.to_value().is_f64());
+        // Whole, but past the numbers an `f64` holds exactly: left as the float it is.
+        for number in [1e16, -1e16, 1e300] {
+            assert!(number.to_value().is_f64(), "{number}");
+            assert_eq!(number.to_value().as_f64(), Some(number));
+        }
+    }
+
+    #[test]
+    fn a_duration_is_hours_minutes_seconds_and_milliseconds() {
         assert_eq!(
             Duration::from_millis(3 * 3_600_000 + 25 * 60_000 + 7_000 + 250).to_value(),
             json!({"hours": 3, "minutes": 25, "seconds": 7, "milliseconds": 250})
@@ -1236,13 +1800,28 @@ mod tests {
             Duration::new(49 * 3600, 1_999_999).to_value(),
             json!({"hours": 49, "minutes": 0, "seconds": 0, "milliseconds": 1})
         );
+        assert_eq!(Duration::MAX.to_value()["hours"], json!(i64::MAX / 3600));
 
-        assert_eq!(date(2026, 1, 5).to_value(), json!("2026-01-05"));
-        assert_eq!(time(6, 30, 0, 0).to_value(), json!("06:30:00"));
-        assert_eq!(time(23, 5, 9, 999_000_000).to_value(), json!("23:05:09"));
+        // With a sign: every part of a negative duration is negative, so that they add up.
         assert_eq!(
-            date(2026, 12, 31).at(6, 5, 0, 0).to_value(),
-            json!("2026-12-31 06:05:00")
+            SignedDuration::from_millis(-(3_600_000 + 30 * 60_000 + 15_000 + 500)).to_value(),
+            json!({"hours": -1, "minutes": -30, "seconds": -15, "milliseconds": -500})
+        );
+        assert_eq!(
+            SignedDuration::from_secs(-30).to_value(),
+            json!({"hours": 0, "minutes": 0, "seconds": -30, "milliseconds": 0})
+        );
+        assert_eq!(
+            SignedDuration::from_millis(-250).to_value(),
+            json!({"hours": 0, "minutes": 0, "seconds": 0, "milliseconds": -250})
+        );
+        assert_eq!(
+            SignedDuration::from_secs(90 * 60).to_value(),
+            json!({"hours": 1, "minutes": 30, "seconds": 0, "milliseconds": 0})
+        );
+        assert_eq!(
+            SignedDuration::ZERO.to_value(),
+            json!({"hours": 0, "minutes": 0, "seconds": 0, "milliseconds": 0})
         );
     }
 

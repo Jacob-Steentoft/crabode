@@ -25,10 +25,10 @@ const _: Sensor<f64> = entities::sensor::ATTIC_TEMPERATURE;
 const _: Sensor<f64> = entities::sensor::_3D_PRINTER_POWER;
 const _: Sensor<String> = entities::sensor::ATTIC_HEATER_MODE;
 const _: Sensor<Timestamp> = entities::sensor::PORCH_LAST_MOTION;
-const _: GenericEntity = entities::camera::PORCH;
+const _: entities::camera::Camera = entities::camera::PORCH;
 const _: &[Light] = entities::light::ALL;
 const _: &[EntityId] = entities::sensor::ALL;
-const _: &[GenericEntity] = entities::water_heater::ALL;
+const _: &[entities::water_heater::WaterHeater] = entities::water_heater::ALL;
 const _: AreaId = areas::porch::AREA;
 const _: &str = areas::porch::NAME;
 const _: &[Switch] = areas::r#box::switch::ALL;
@@ -239,7 +239,8 @@ fn a_service_is_a_method_of_its_handle_and_becomes_the_exact_command() {
     });
     let (porch, studio) = (entities::light::PORCH, entities::light::STUDIO_CEILING);
     assert_eq!(command(&[porch, studio].turn_off().transition(2)), both);
-    assert_eq!(command(&vec![porch, studio].turn_off().transition(2)), both);
+    let list: Vec<Light> = Vec::from([porch, studio]);
+    assert_eq!(command(&list.turn_off().transition(2)), both);
     assert_eq!(
         command(&areas::porch::light::ALL.turn_off()),
         json!({
@@ -330,8 +331,8 @@ fn required_fields_are_arguments_and_the_others_follow() {
             "target": {"entity_id": ["select.cellar_robot_cleaning_mode"]},
         })
     );
-    // A required duration, an enum, an entity and plain values; the target is a generic handle,
-    // because the runtime has no handle type for water heaters.
+    // A required duration, an enum, an entity and plain values; the target is a water heater, a
+    // handle type that the generated code has made for the domain.
     let boost = services::acme_heater::Boost::new(
         entities::water_heater::ATTIC_HEATER,
         Duration::from_secs(90 * 60),
@@ -431,6 +432,133 @@ fn a_service_says_whether_it_answers() {
     );
 }
 
+/// An automation that keeps its lights in a list.
+struct Hallway {
+    lights: Vec<Light>,
+}
+
+impl Hallway {
+    /// Behind `&self`: the list is looked at, not given away.
+    fn off(&self) -> services::light::TurnOff {
+        self.lights.turn_off()
+    }
+}
+
+#[test]
+fn a_list_that_is_only_borrowed_is_aimed_at_too() {
+    let hallway = Hallway {
+        lights: vec![entities::light::PORCH, entities::light::STUDIO_CEILING],
+    };
+    let both = json!({"entity_id": ["light.porch", "light.studio_ceiling"]});
+    assert_eq!(command(&hallway.off())["target"], both);
+    assert_eq!(command(&hallway.lights.turn_on())["target"], both);
+    assert_eq!(
+        command(&services::light::TurnOn::new(&hallway.lights))["target"],
+        both
+    );
+    let slice: &[Light] = &hallway.lights;
+    assert_eq!(command(&slice.turn_on())["target"], both);
+    assert_eq!(hallway.lights.len(), 2);
+    // An entity that is named twice is aimed at once.
+    assert_eq!(
+        command(&[entities::light::PORCH, entities::light::PORCH].turn_off())["target"],
+        json!({"entity_id": ["light.porch"]})
+    );
+}
+
+#[test]
+fn a_number_is_whole_or_a_fraction_and_whole_numbers_are_sent_as_integers() {
+    let porch = entities::light::PORCH;
+    for (call, text) in [
+        (porch.turn_on().transition(2), r#"{"transition":2}"#),
+        (porch.turn_on().transition(0.5), r#"{"transition":0.5}"#),
+        (porch.turn_on().transition(2.0), r#"{"transition":2}"#),
+        (
+            porch.turn_on().brightness_pct(50),
+            r#"{"brightness_pct":50}"#,
+        ),
+        (
+            porch.turn_on().brightness_step_pct(-10),
+            r#"{"brightness_step_pct":-10}"#,
+        ),
+    ] {
+        assert_eq!(Value::Object(call.data()).to_string(), text);
+    }
+    // A number that is none is `null`, and the call says which field it is.
+    let call = ServiceCall::of(&porch.turn_on().transition(f64::NAN).brightness_pct(50));
+    assert_eq!(call.null_fields(), ["transition"]);
+    assert!(
+        ServiceCall::of(&porch.turn_on().transition(1))
+            .null_fields()
+            .is_empty()
+    );
+}
+
+#[test]
+fn a_call_aimed_at_an_empty_list_says_so() {
+    let nothing_on: Vec<Light> = Vec::new();
+    let call = ServiceCall::of(&nothing_on.turn_off());
+    assert!(call.has_empty_target());
+    assert_eq!(
+        call.to_command(),
+        json!({"domain": "light", "service": "turn_off"})
+    );
+    assert!(!ServiceCall::of(&entities::light::PORCH.turn_off()).has_empty_target());
+    assert!(!ServiceCall::of(&services::homeassistant::Restart::new()).has_empty_target());
+}
+
+#[test]
+fn a_domain_without_a_handle_type_in_the_runtime_has_its_own() {
+    use entities::water_heater::WaterHeater;
+
+    let attic: WaterHeater = entities::water_heater::ATTIC_HEATER;
+    assert_eq!(WaterHeater::DOMAIN, "water_heater");
+    assert_eq!(attic.id().as_str(), "water_heater.attic_heater");
+    assert_eq!(attic.to_string(), "water_heater.attic_heater");
+    assert_eq!(WaterHeater::from_id(attic.id()), Ok(attic));
+    assert!(WaterHeater::from_id(entities::light::PORCH.id()).is_err());
+    assert_eq!(
+        WaterHeater::new("water_heater.cellar").id().object_id(),
+        "cellar"
+    );
+    assert_eq!(
+        serde_json::to_value(attic).unwrap(),
+        json!("water_heater.attic_heater")
+    );
+    assert_eq!(EntityId::from(attic), attic.id());
+    // Its state is read as text.
+    let mut cache = StateCache::new();
+    cache
+        .apply(&json!({"a": {"water_heater.attic_heater": entry("eco", json!({}))}}))
+        .unwrap();
+    assert!(cache.get(attic).is_and(|heater| heater.state() == "eco"));
+
+    // The services of its domain are its methods, like those of a light.
+    let household = entities::notify::Notify::new("notify.household");
+    assert_eq!(
+        command(&household.send_message("Hello").title("Laundry")),
+        json!({
+            "domain": "notify",
+            "service": "send_message",
+            "service_data": {"message": "Hello", "title": "Laundry"},
+            "target": {"entity_id": ["notify.household"]},
+        })
+    );
+    // A service that is restricted to water heaters takes those, an entity id as the way around,
+    // and nothing of another domain: `Boost::new(entities::camera::PORCH, ..)` does not compile,
+    // and neither does a `GenericEntity`.
+    let boost = services::acme_heater::Boost::new(attic, Duration::from_secs(60));
+    assert_eq!(
+        command(&boost)["target"],
+        json!({"entity_id": ["water_heater.attic_heater"]})
+    );
+    let _ = services::acme_heater::Boost::new(entities::camera::PORCH.id(), Duration::ZERO);
+    let _ =
+        services::acme_heater::Boost::new(GenericEntity::new("camera.porch").id(), Duration::ZERO);
+    // Without a restriction a generic handle is taken as it is.
+    let _ = services::homeassistant::TurnOff::new(GenericEntity::new("camera.porch"));
+}
+
 /// The keys a call sends, with the service it is for.
 fn sent<S: Service>(call: &S) -> (String, BTreeSet<String>) {
     (
@@ -472,7 +600,7 @@ fn every_service_of_the_fixture_sends_only_keys_the_service_has() {
             "Radio",
         )),
         sent(&services::notify::SendMessage::new(
-            GenericEntity::new("notify.household"),
+            entities::notify::Notify::new("notify.household"),
             "Hello",
         )),
         sent(&services::select::SelectOption::new(
