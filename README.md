@@ -7,10 +7,16 @@ Write Home Assistant automations in Rust.
 - **Runtime**: keeps a local copy of all states and provides waits ("off for at least 30 s"),
   timers and service calls, and restarts automations cleanly when Home Assistant reconnects.
 
-Status: early, nothing is published. What works: the WebSocket client; the read side of the runtime (state
-cache, typed entity handles and states); and in the generator `fetch` (a schema snapshot of a running Home
-Assistant) and `generate` (a constant per entity, grouped by domain and by area). Not yet: waits, timers,
-service calls and the supervisor in the runtime, and typed service calls in the generator. See
+Status: early, nothing is published. What works:
+
+- the WebSocket client;
+- the read side of the runtime: state cache, typed entity handles and states, live changes;
+- the generator: `fetch` (a schema snapshot of a running Home Assistant) and `generate` (a constant per entity
+  grouped by domain and by area, a type per service, and the services as methods of the handles:
+  `light::PORCH.turn_on().brightness_pct(50)`);
+- service calls as data: the generated types build the exact `call_service` message.
+
+Not yet: sending service calls, waits, timers and the supervisor in the runtime. See
 [docs/design.md](docs/design.md).
 
 ## Checks
