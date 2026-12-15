@@ -360,10 +360,14 @@ name = "ha-codegen"
 version = "0.0.0"
 dependencies = [
  "clap",
+ "futures-util",
+ "ha-client",
  "insta",
  "serde",
  "serde_json",
  "thiserror",
+ "tokio",
+ "tokio-tungstenite",
 ]
 
 [[package]]

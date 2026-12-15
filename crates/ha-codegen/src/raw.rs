@@ -79,4 +79,44 @@ impl RawDump {
             service_translations: load_optional("service_translations.json")?,
         })
     }
+
+    /// Writes the dump as the files [`RawDump::from_dir`] reads, and creates the directory if it is
+    /// not there. Without service translations, a `service_translations.json` left by an earlier dump
+    /// is removed, so that the directory always describes one moment.
+    ///
+    /// These files contain live values (states, locations, serial numbers): never commit them.
+    pub fn write_dir(&self, dir: impl AsRef<Path>) -> Result<(), Error> {
+        let dir = dir.as_ref();
+        fs::create_dir_all(dir).map_err(|source| Error::Io {
+            path: dir.to_owned(),
+            source,
+        })?;
+        let files = [
+            ("config.json", Some(&self.config)),
+            ("states.json", Some(&self.states)),
+            ("services.json", Some(&self.services)),
+            ("entity_registry.json", Some(&self.entity_registry)),
+            ("device_registry.json", Some(&self.device_registry)),
+            ("area_registry.json", Some(&self.area_registry)),
+            ("floor_registry.json", Some(&self.floor_registry)),
+            ("label_registry.json", Some(&self.label_registry)),
+            (
+                "service_translations.json",
+                self.service_translations.as_ref(),
+            ),
+        ];
+        for (name, value) in files {
+            let path = dir.join(name);
+            let written = match value {
+                // `{:#}` is pretty-printed JSON.
+                Some(value) => fs::write(&path, format!("{value:#}\n")),
+                None => match fs::remove_file(&path) {
+                    Err(error) if error.kind() != ErrorKind::NotFound => Err(error),
+                    _ => Ok(()),
+                },
+            };
+            written.map_err(|source| Error::Io { path, source })?;
+        }
+        Ok(())
+    }
 }

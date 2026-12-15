@@ -97,6 +97,9 @@ pub enum WarningKind {
     /// Keys in a service, section or field description that this version does not know, or a known key
     /// whose value has an unexpected type; ignored.
     UnexpectedProperty,
+    /// Home Assistant does not know one of the optional commands of a fetch (the floor registry, the
+    /// label registry or the service translations): an older version. Its result was taken as empty.
+    CommandNotSupported,
 }
 
 impl WarningKind {
@@ -121,6 +124,9 @@ impl WarningKind {
             Self::UnexpectedProperty => {
                 "unknown or oddly typed keys in service descriptions (ignored)"
             }
+            Self::CommandNotSupported => {
+                "commands this Home Assistant does not know (taken as empty)"
+            }
         }
     }
 
@@ -144,6 +150,9 @@ impl WarningKind {
             Self::DuplicateField => "appears more than once in this service, one was kept",
             Self::UnknownResponseShape => "has a response description that is not understood",
             Self::UnexpectedProperty => "ignored (not known, or not of the expected type)",
+            Self::CommandNotSupported => {
+                "not a command this Home Assistant knows (an older version), taken as empty"
+            }
         }
     }
 }
@@ -152,7 +161,8 @@ impl WarningKind {
 ///
 /// A warning says *where* the problem is and never *what* was there. The only pieces of input it quotes
 /// are identifiers that the snapshot stores anyway: entity ids, and the keys of services and their
-/// fields when they are plain words. Everything else is named by its position in a list or by a count.
+/// fields when they are plain words (and the names of the commands of a fetch, which are fixed).
+/// Everything else is named by its position in a list or by a count.
 /// No state, no attribute value, no configuration value and no unknown key is ever part of a warning.
 #[derive(Debug, Clone, PartialEq, Eq, PartialOrd, Ord)]
 pub struct Warning {

@@ -9,9 +9,14 @@ publish.workspace = true
 workspace = true
 
 [features]
-default = ["cli"]
+default = ["cli", "fetch"]
 # The `ha-codegen` command line tool. Without it the crate is a library only and does not need clap.
 cli = ["dep:clap"]
+# The network step: `fetch::fetch_raw` and, with `cli`, the `fetch` subcommand. Without it the crate
+# is the snapshot model alone and needs neither tokio nor the WebSocket client.
+fetch = ["dep:ha-client", "dep:tokio"]
+# `https://` and `wss://` URLs for `fetch` (see the `rustls` feature of `ha-client`).
+rustls = ["fetch", "ha-client/rustls"]
 
 [[bin]]
 name = "ha-codegen"
@@ -22,12 +27,22 @@ required-features = ["cli"]
 name = "cli"
 required-features = ["cli"]
 
+[[test]]
+name = "fetch"
+required-features = ["fetch"]
+
 [dependencies]
 clap = { version = "4.6.10", features = ["derive"], optional = true }
+ha-client = { path = "../ha-client", optional = true }
 serde = { version = "1.0.230", features = ["derive"] }
 # `float_roundtrip`: a number read from a snapshot is written back with the same digits.
 serde_json = { version = "1.0.157", features = ["float_roundtrip"] }
 thiserror = "2.0.21"
+# `macros` for `join!` in the library; `rt` and `time` for the runtime and the timeout of the command.
+tokio = { version = "1.54.2", default-features = false, features = ["rt", "time", "macros"], optional = true }
 
 [dev-dependencies]
+futures-util = { version = "0.3.34", default-features = false, features = ["sink", "std"] }
 insta = "1.49.0"
+tokio = { version = "1.54.2", features = ["rt", "macros", "time", "io-util", "net"] }
+tokio-tungstenite = { version = "0.30.0", default-features = false, features = ["handshake"] }
