@@ -34,6 +34,7 @@
 //! then reads the states as they are and goes on from there. That is why a wait here has
 //! no error to return, and why what an automation does should be safe to do twice.
 
+use std::collections::HashMap;
 use std::fmt;
 use std::future::Future;
 use std::panic::AssertUnwindSafe;
@@ -77,10 +78,11 @@ pub(crate) struct Generation {
     pub(crate) zone: TimeZone,
     /// What the date and time is: the system's, or the simulated one of a test.
     pub(crate) clock: Clock,
-    /// Sends the service calls of this generation, or logs them in dry-run mode. It
-    /// shares its memory of the program's own calls with the callers of the generations
-    /// before it.
-    pub(crate) caller: Caller,
+    /// What sends the service calls of each automation of this generation, by its name:
+    /// in the automation's own mode, taking from the bucket that belongs to its name.
+    /// Every one of them shares its memory of the program's own calls with all the others
+    /// and with the callers of the generations before it.
+    pub(crate) callers: HashMap<Arc<str>, Caller>,
     /// The store of the runtime. It outlives the generations.
     pub(crate) store: Store,
 }
@@ -110,6 +112,8 @@ struct Inner {
     generation: Arc<Generation>,
     /// The part of the runtime's store that belongs to this automation.
     store: Store,
+    /// Sends this automation's service calls, in its mode.
+    caller: Caller,
     /// The span of this run: the tasks it spawns log under it.
     span: tracing::Span,
 }
@@ -122,12 +126,18 @@ impl Ha {
         span: tracing::Span,
     ) -> Self {
         let store = generation.store.scoped(&name);
+        let caller = generation
+            .callers
+            .get(&name)
+            .expect("the runtime made a caller for every automation")
+            .clone();
         Self {
             inner: Arc::new(Inner {
                 name,
                 run,
                 generation,
                 store,
+                caller,
                 span,
             }),
         }
@@ -325,9 +335,14 @@ impl Ha {
     ///
     /// The [`Outcome`] says whether it was sent, skipped because its target was an empty
     /// list, or only logged because the runtime is in
-    /// [dry-run mode](crate::runtime::RuntimeBuilder::dry_run). An error is returned and
+    /// [dry-run mode](crate::runtime::RuntimeBuilder::dry_run) (this automation's own
+    /// mode: see [`dry_run_for`](crate::runtime::RuntimeBuilder::dry_run_for)). An error is returned and
     /// nothing is retried; [`ServiceError::outcome_unknown`] says when Home Assistant may
     /// have carried the call out all the same. See [`Caller::call`].
+    ///
+    /// An automation that calls faster than its [limit](crate::limit) allows gets
+    /// [`ServiceErrorKind::RateLimited`](crate::call::ServiceErrorKind::RateLimited):
+    /// the call is not sent, and not delayed.
     ///
     /// The call is made when this method is called, and the returned future waits for the
     /// answer.
@@ -365,16 +380,18 @@ impl Ha {
         self.caller().is_own(change)
     }
 
-    /// Whether service calls are only logged, not sent.
+    /// Whether the service calls of this automation are only logged, not sent. Each
+    /// automation has its own mode: [`RuntimeBuilder::dry_run_for`](crate::runtime::RuntimeBuilder::dry_run_for).
     #[must_use]
     pub fn is_dry_run(&self) -> bool {
         self.caller().is_dry_run()
     }
 
-    /// What sends the service calls of this generation.
+    /// What sends the service calls of this automation: in its mode, under its call limit.
+    /// It shares the memory of the program's own calls with every other automation.
     #[must_use]
     pub fn caller(&self) -> &Caller {
-        &self.inner.generation.caller
+        &self.inner.caller
     }
 
     /// The store of this automation: typed values by key that outlive the generation, and

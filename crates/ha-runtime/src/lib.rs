@@ -51,6 +51,11 @@
 //!   ([`Outcome`], [`ServiceError`]); in dry-run mode ([`call::Mode::DryRun`]) it logs
 //!   them instead; and it remembers the contexts of its calls, so that a change can be
 //!   told from someone else's.
+//! - [`limit`]: [`limit::CallLimit`], a safety net on how fast one automation may call
+//!   services (a burst of 100, then one a second, by default): a call over the limit is
+//!   not sent, and fails with [`call::ServiceErrorKind::RateLimited`]. Each automation can
+//!   also have its own mode, so that a new one runs in dry-run mode next to live ones
+//!   ([`runtime::RuntimeBuilder::dry_run_for`]).
 //!
 //! and, for the little state that must survive a restart of the program:
 //!
@@ -131,6 +136,7 @@ pub mod entity;
 mod error;
 pub mod ha;
 pub mod ids;
+pub mod limit;
 pub mod live;
 pub mod runtime;
 pub mod service;

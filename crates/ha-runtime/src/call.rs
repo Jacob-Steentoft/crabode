@@ -52,6 +52,11 @@
 //!    level. A call that was made *for its answer* cannot be skipped quietly, because there
 //!    is no answer to give: it fails with [`ServiceErrorKind::EmptyTarget`].
 //!
+//! 3. **The [call limit](crate::limit)**: a caller that has made too many calls in a short
+//!    time fails with [`ServiceErrorKind::RateLimited`]. The call is neither sent nor
+//!    delayed, in dry-run mode as well. A caller made by hand has no limit unless it is
+//!    given one; the runtime gives every automation one.
+//!
 //! # Errors, and whether repeating is safe
 //!
 //! Nothing is ever retried. A [`ServiceError`] names the service and says
@@ -59,7 +64,8 @@
 //! three cases:
 //!
 //! - **Certainly not sent** ([`ServiceError::not_sent`]): the fields were refused here, the
-//!   connection had already ended, or dry-run mode kept it back. Home Assistant did nothing.
+//!   connection had already ended, the call limit was used up, or dry-run mode kept it
+//!   back. Home Assistant did nothing.
 //! - **Outcome unknown** ([`ServiceError::outcome_unknown`]): the call was handed to the
 //!   connection, which ended before the reply. Home Assistant may or may not have carried
 //!   it out. Repeating is only safe for a call that is safe to make twice.
@@ -234,6 +240,7 @@ use tokio::time::Instant;
 use tracing::Instrument;
 
 use crate::cache::Change;
+use crate::limit::{CallLimit, Limiter};
 use crate::service::{ResponseKind, Service, ServiceCall, Target};
 use crate::state::Context;
 
@@ -316,6 +323,10 @@ pub struct CallerOptions {
     /// How long the context id of a call is remembered, from its reply on. Default: one
     /// hour.
     pub own_context_lifetime: Duration,
+    /// How fast calls may be made. Default: [no limit](CallLimit::unlimited) (the runtime
+    /// gives each automation [its own, by default 100 calls and one more per
+    /// second](crate::limit)).
+    pub limit: CallLimit,
 }
 
 impl Default for CallerOptions {
@@ -324,6 +335,7 @@ impl Default for CallerOptions {
             mode: Mode::Live,
             own_contexts: 4096,
             own_context_lifetime: Duration::from_secs(60 * 60),
+            limit: CallLimit::unlimited(),
         }
     }
 }
@@ -347,6 +359,13 @@ impl CallerOptions {
     #[must_use]
     pub fn with_own_context_lifetime(mut self, lifetime: Duration) -> Self {
         self.own_context_lifetime = lifetime;
+        self
+    }
+
+    /// Sets [`limit`](Self::limit).
+    #[must_use]
+    pub fn with_limit(mut self, limit: CallLimit) -> Self {
+        self.limit = limit;
         self
     }
 }
@@ -439,7 +458,8 @@ impl ServiceError {
             ServiceErrorKind::NullFields { .. }
             | ServiceErrorKind::NotSent
             | ServiceErrorKind::DryRun
-            | ServiceErrorKind::EmptyTarget => true,
+            | ServiceErrorKind::EmptyTarget
+            | ServiceErrorKind::RateLimited => true,
             ServiceErrorKind::OutcomeUnknown
             | ServiceErrorKind::Refused { .. }
             | ServiceErrorKind::NoResponse => false,
@@ -492,6 +512,10 @@ pub enum ServiceErrorKind {
     /// Nothing was sent.
     #[error("not sent: the target is empty, so there is no answer")]
     EmptyTarget,
+    /// The caller has made calls faster than its [limit](crate::limit) allows. The call
+    /// was not sent and not delayed: it is the loop that has to wait.
+    #[error("not sent: too many service calls too fast (the call limit is used up)")]
+    RateLimited,
     /// Home Assistant carried the call out, and its reply had no response data.
     #[error("Home Assistant carried the call out, but its reply has no response data")]
     NoResponse,
@@ -513,12 +537,15 @@ fn field_list(fields: &[String]) -> String {
 /// Sends service calls over one connection. See the [module documentation](self).
 ///
 /// A `Caller` is a handle: cloning it is cheap, and every clone shares the connection, the
-/// mode and the memory of the calls that were sent.
+/// mode, the [call limit](crate::limit) and the memory of the calls that were sent.
+/// [`with_mode`](Self::with_mode) and [`with_limit`](Self::with_limit) make a clone that
+/// differs in one of those.
 #[derive(Debug, Clone)]
 pub struct Caller {
     client: Client,
     mode: Mode,
     own: Arc<Own>,
+    limiter: Arc<Limiter>,
 }
 
 /// What a call that was not refused here came to.
@@ -581,18 +608,49 @@ impl Caller {
             client,
             mode: options.mode,
             own: Arc::new(Own::new(options.own_contexts, options.own_context_lifetime)),
+            limiter: Limiter::new(None, options.limit),
         }
     }
 
-    /// A caller on another connection that keeps the mode and the memory of this one's
-    /// calls: after a reconnect, the states that this program changed before it are still
-    /// [its own](Self::is_own_context).
+    /// A caller on another connection that keeps the mode, the limit and the memory of
+    /// this one's calls: after a reconnect, the states that this program changed before it
+    /// are still [its own](Self::is_own_context).
     #[must_use]
     pub fn with_client(&self, client: Client) -> Self {
         Self {
             client,
-            mode: self.mode,
-            own: Arc::clone(&self.own),
+            ..self.clone()
+        }
+    }
+
+    /// A caller in another mode on the same connection, with the same memory of the
+    /// program's own calls and the same call limit (and the same bucket of it).
+    ///
+    /// That is how one automation runs in [dry-run mode](Mode::DryRun) next to others that
+    /// are live: what each of them sent is still [the program's own](Self::is_own) for all.
+    #[must_use]
+    pub fn with_mode(&self, mode: Mode) -> Self {
+        Self {
+            mode,
+            ..self.clone()
+        }
+    }
+
+    /// A caller with another [limit](crate::limit), and a new, full bucket of its own; the
+    /// connection, the mode and the memory of the program's own calls stay shared.
+    #[must_use]
+    pub fn with_limit(&self, limit: CallLimit) -> Self {
+        Self {
+            limiter: Limiter::new(None, limit),
+            ..self.clone()
+        }
+    }
+
+    /// A caller that takes its calls out of `limiter`, which belongs to an automation.
+    pub(crate) fn with_limiter(&self, limiter: Arc<Limiter>) -> Self {
+        Self {
+            limiter,
+            ..self.clone()
         }
     }
 
@@ -820,6 +878,10 @@ impl Caller {
                 "service call skipped: its target is empty"
             );
             return Ok(Done::EmptyTarget);
+        }
+        // After the two checks above: what they turn away would not have been sent.
+        if !self.limiter.admit() {
+            return Err(ServiceError::new(call, ServiceErrorKind::RateLimited));
         }
         if self.mode == Mode::DryRun && !even_in_dry_run {
             tracing::info!(

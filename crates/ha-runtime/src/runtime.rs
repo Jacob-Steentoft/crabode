@@ -55,7 +55,7 @@
 //! run inside a span `automation` with the fields `name` and `generation`, so what they log
 //! themselves carries both. The access token is never logged.
 
-use std::collections::BTreeSet;
+use std::collections::{BTreeSet, HashMap};
 use std::fmt;
 use std::future::Future;
 use std::panic::AssertUnwindSafe;
@@ -72,6 +72,7 @@ use tracing::Instrument;
 use crate::call::{Caller, CallerOptions, Mode};
 use crate::clock::{Clock, resolve_time_zone};
 use crate::ha::{Generation, Ha, panic_message};
+use crate::limit::{CallLimit, Limiter};
 use crate::live::LiveStates;
 use crate::store::Store;
 use crate::tasks::Tasks;
@@ -253,6 +254,15 @@ pub enum BuildError {
         /// What is wrong with it.
         reason: &'static str,
     },
+    /// A setting for one automation names one that was not registered:
+    /// [`RuntimeBuilder::dry_run_for`] or [`RuntimeBuilder::call_limit_for`].
+    #[error("{setting} names `{name}`, which no automation is registered under")]
+    UnknownAutomation {
+        /// Which setting.
+        setting: &'static str,
+        /// The name.
+        name: String,
+    },
 }
 
 /// Why [`Runtime::run`] or [`Runtime::run_until`] gave up.
@@ -300,6 +310,9 @@ pub struct RuntimeBuilder {
     automations: Vec<Automation>,
     settings: Settings,
     caller_options: CallerOptions,
+    dry_run_for: Vec<(String, bool)>,
+    call_limit: CallLimit,
+    call_limit_for: Vec<(String, CallLimit)>,
     store: Option<Store>,
     clock: Option<Clock>,
 }
@@ -390,7 +403,8 @@ impl RuntimeBuilder {
     }
 
     /// Whether service calls are only logged and not sent: `true` is
-    /// [`Mode::DryRun`], `false` (the default) is [`Mode::Live`].
+    /// [`Mode::DryRun`], `false` (the default) is [`Mode::Live`]. This is the mode of
+    /// every automation that [`dry_run_for`](Self::dry_run_for) does not name.
     ///
     /// In dry-run mode an automation runs as it would, reads the real states and waits for
     /// the real changes, and every call it makes through [`Ha::call`] is written to the log
@@ -402,8 +416,45 @@ impl RuntimeBuilder {
         self
     }
 
+    /// Sets the mode of one automation, the one registered under `name`, whatever
+    /// [`dry_run`](Self::dry_run) says for the others. That is how a new automation runs
+    /// in dry-run mode next to ones that are live (`dry_run_for("porch_light", true)`), or
+    /// the other way round.
+    ///
+    /// The order of the builder's calls does not matter: it may come before the automation
+    /// is registered. [`build`](Self::build) fails if there is no such automation. The
+    /// last call for a name counts.
+    pub fn dry_run_for(mut self, name: impl Into<String>, dry_run: bool) -> Self {
+        self.dry_run_for.push((name.into(), dry_run));
+        self
+    }
+
+    /// The [limit](crate::limit) on how fast an automation may call services, for every
+    /// automation that [`call_limit_for`](Self::call_limit_for) does not name. The default
+    /// is a burst of 100 calls and one more call every second; [`CallLimit::unlimited`]
+    /// turns the safety net off.
+    ///
+    /// Each automation has a bucket of its own, which lasts as long as the program runs:
+    /// restarts of the automation and reconnects do not refill it.
+    pub fn call_limit(mut self, limit: CallLimit) -> Self {
+        self.call_limit = limit;
+        self
+    }
+
+    /// The [limit](crate::limit) of one automation, the one registered under `name`. Like
+    /// [`dry_run_for`](Self::dry_run_for): the order of calls does not matter, and an
+    /// unknown name is an error from [`build`](Self::build).
+    pub fn call_limit_for(mut self, name: impl Into<String>, limit: CallLimit) -> Self {
+        self.call_limit_for.push((name.into(), limit));
+        self
+    }
+
     /// How service calls are sent: the mode, and how many of the program's own calls are
     /// remembered and for how long. Replaces what [`dry_run`](Self::dry_run) set.
+    ///
+    /// The [`limit`](CallerOptions::limit) in the options is not used by a runtime: each
+    /// automation gets its limit from [`call_limit`](Self::call_limit) and
+    /// [`call_limit_for`](Self::call_limit_for).
     pub fn caller_options(mut self, options: CallerOptions) -> Self {
         self.caller_options = options;
         self
@@ -431,7 +482,9 @@ impl RuntimeBuilder {
     ///
     /// # Errors
     ///
-    /// If it was not told how to connect, two automations have the same name, or a
+    /// If it was not told how to connect, two automations have the same name, a setting
+    /// for one automation names one that does not exist
+    /// ([`dry_run_for`](Self::dry_run_for), [`call_limit_for`](Self::call_limit_for)), or a
     /// setting makes no sense (a wait of zero).
     pub fn build(self) -> Result<Runtime, BuildError> {
         let connector: Arc<dyn Connector> = match self.connection {
@@ -455,6 +508,60 @@ impl RuntimeBuilder {
             .clock
             .or_else(|| connector.clock())
             .unwrap_or_else(Clock::system);
+        for (setting, unknown) in [
+            (
+                "`dry_run_for`",
+                self.dry_run_for
+                    .iter()
+                    .map(|(name, _)| name)
+                    .collect::<Vec<_>>(),
+            ),
+            (
+                "`call_limit_for`",
+                self.call_limit_for
+                    .iter()
+                    .map(|(name, _)| name)
+                    .collect::<Vec<_>>(),
+            ),
+        ] {
+            if let Some(name) = unknown
+                .into_iter()
+                .find(|name| !names.contains(name.as_str()))
+            {
+                return Err(BuildError::UnknownAutomation {
+                    setting,
+                    name: name.clone(),
+                });
+            }
+        }
+        // The last setting for a name counts.
+        let modes: Vec<Mode> = self
+            .automations
+            .iter()
+            .map(|automation| {
+                self.dry_run_for
+                    .iter()
+                    .rev()
+                    .find(|(name, _)| *name == *automation.name)
+                    .map_or(self.caller_options.mode, |(_, dry_run)| {
+                        if *dry_run { Mode::DryRun } else { Mode::Live }
+                    })
+            })
+            .collect();
+        // One bucket per automation for as long as the program runs.
+        let limiters: Vec<Arc<Limiter>> = self
+            .automations
+            .iter()
+            .map(|automation| {
+                let limit = self
+                    .call_limit_for
+                    .iter()
+                    .rev()
+                    .find(|(name, _)| *name == *automation.name)
+                    .map_or(self.call_limit, |(_, limit)| *limit);
+                Limiter::new(Some(Arc::clone(&automation.name)), limit)
+            })
+            .collect();
         let settings = self.settings;
         settings.reconnect.check("reconnect backoff")?;
         settings.restart.check("restart backoff")?;
@@ -474,6 +581,8 @@ impl RuntimeBuilder {
             automations: self.automations.into(),
             settings,
             caller_options: self.caller_options,
+            modes,
+            limiters,
             caller: OnceLock::new(),
             store: self.store.unwrap_or_else(Store::in_memory),
             clock,
@@ -504,6 +613,11 @@ pub struct Runtime {
     automations: Arc<[Automation]>,
     settings: Settings,
     caller_options: CallerOptions,
+    /// The mode of each automation, in the order of `automations`.
+    modes: Vec<Mode>,
+    /// The bucket of each automation, in the order of `automations`. They are made once,
+    /// so that restarts and later generations take from the same one.
+    limiters: Vec<Arc<Limiter>>,
     /// The caller of the first generation. Every later one is made from it, with the new
     /// connection, so that the calls the program made are remembered across reconnects.
     caller: OnceLock<Caller>,
@@ -560,6 +674,9 @@ impl Runtime {
                 startup_poll_interval: Duration::from_secs(5),
             },
             caller_options: CallerOptions::default(),
+            dry_run_for: Vec::new(),
+            call_limit: CallLimit::default(),
+            call_limit_for: Vec::new(),
             store: None,
             clock: None,
         }
@@ -764,11 +881,27 @@ impl Runtime {
             client: client.clone(),
         };
         let entities = states.read(|cache| cache.len());
-        let caller = self
+        let base = self
             .caller
             .get_or_init(|| Caller::with_options(client.clone(), self.caller_options.clone()))
             .with_client(client.clone());
-        let dry_run = caller.is_dry_run();
+        // One caller per automation: its mode and its bucket, the program's memory.
+        let callers: HashMap<Arc<str>, Caller> = self
+            .automations
+            .iter()
+            .zip(self.modes.iter().zip(&self.limiters))
+            .map(|(automation, (mode, limiter))| {
+                let caller = base.with_mode(*mode).with_limiter(Arc::clone(limiter));
+                (Arc::clone(&automation.name), caller)
+            })
+            .collect();
+        let dry_run: Vec<&str> = self
+            .automations
+            .iter()
+            .zip(&self.modes)
+            .filter(|(_, mode)| **mode == Mode::DryRun)
+            .map(|(automation, _)| &*automation.name)
+            .collect();
         let generation = Arc::new(Generation {
             number,
             client: client.clone(),
@@ -777,7 +910,7 @@ impl Runtime {
             zone: resolve_time_zone(config.time_zone.as_deref()),
             time_zone: config.time_zone,
             clock: self.clock.clone(),
-            caller,
+            callers,
             store: self.store.clone(),
         });
         tracing::info!(
@@ -785,7 +918,8 @@ impl Runtime {
             ha_version = client.ha_version(),
             entities,
             automations = self.automations.len(),
-            dry_run,
+            dry_run = dry_run.len() == self.automations.len() && !dry_run.is_empty(),
+            dry_run_automations = ?dry_run,
             "generation started",
         );
         let started = Instant::now();
@@ -888,7 +1022,13 @@ async fn supervise(
         let run = generation.tasks.begin_run(index);
         let span = tracing::info_span!("automation", name = %name, generation = number);
         let ha = Ha::new(Arc::clone(name), run, Arc::clone(&generation), span.clone());
-        tracing::info!(automation = %name, generation = number, start = run.number, "automation started");
+        tracing::info!(
+            automation = %name,
+            generation = number,
+            start = run.number,
+            dry_run = ha.is_dry_run(),
+            "automation started"
+        );
         let started = Instant::now();
         // Inside the block, so that a panic in the function itself, before there is a
         // future, is caught as well.

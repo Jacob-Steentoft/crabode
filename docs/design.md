@@ -220,6 +220,34 @@ made for its answer fails with an error of its own, because there is no answer. 
 the caller's promise. Nothing that was not sent has a context, so in dry-run mode no change is the
 program's own.
 
+*Per automation (implemented).* `RuntimeBuilder::dry_run(bool)` is the default for every automation;
+`dry_run_for("porch_light", true)` overrides it for the one registered under that name, so a new automation
+can run in dry-run next to live ones. A name nobody registered is an error from `build()`, whatever the order
+of the builder's calls. `Ha::is_dry_run`, `call`, `call_for_response`, `query` and `ha.caller()` all follow the
+automation's own mode. The runtime keeps one `Caller` as the base and makes one clone per automation with
+`Caller::with_mode`, so the memory of the program's own call contexts stays shared by all automations and across
+reconnects. The log lines "generation started" (`dry_run`: all automations; `dry_run_automations`: the names that
+are) and "automation started" (`dry_run`) show each automation's mode.
+
+**Limit on calling services (implemented, `ha_runtime::limit`).** A safety net against an automation that goes
+round its loop without waiting (a real incident: a broken loop called services endlessly). A token bucket per
+automation, `CallLimit::new(burst, refill_every)`; the default is a burst of 100 calls and one more per second,
+`CallLimit::unlimited()` turns it off. `RuntimeBuilder::call_limit(..)` sets it for all, `call_limit_for(name,
+..)` for one (an unknown name is a build error, like `dry_run_for`).
+
+- The bucket belongs to the automation's name for the whole run of the program: restarts by the supervisor and
+  new generations take from the same bucket, otherwise a restart would refill it.
+- It counts every call an automation tries to send (`call`, `call_for_response`, `query`), in live and in dry-run
+  mode. Not counted: a call refused for `null` fields or skipped for an empty target, because it would never
+  have been sent.
+- A call that finds the bucket empty is **not sent and not delayed**: it fails at once with
+  `ServiceErrorKind::RateLimited`, which `ServiceError::not_sent()` reports as certainly not sent. With `?` the
+  automation ends, and the supervisor restarts it after its backoff, which is what slows the loop down.
+- A warning names the automation; for a flood it is one at the first refusal and then at most one every ten
+  seconds, with the number refused in between.
+- Time is Tokio's, so tests run on the paused clock. A `Caller` made with `Caller::new` has no limit unless it
+  is given one (`CallerOptions::with_limit`, `Caller::with_limit`).
+
 **Persistent store.** A small file-backed, typed key-value store for the little state that must survive a
 restart of the program (`ha_runtime::store`, implemented): `Store::open(path)`, `get::<T>(key)`,
 `set(key, &value).await`, `remove(key).await`, a view per automation with `scoped("porch_light")`, and
@@ -263,8 +291,8 @@ ended (the automation is cancelled there, so a wait has no error); `ha.call(&ser
 runtime's store that belongs to this automation (its keys are under the automation's name) and
 `ha.shared_store()` is the whole. `RuntimeBuilder::dry_run(true)` puts every call of every automation in dry-run
 mode, and `RuntimeBuilder::store(Store::open(path)?)` gives the file; without it the store is in memory. There
-is one caller per generation, made from the first with the new connection, so the program's own calls are
-remembered across reconnects.
+is one base caller, made from the first with the new connection in every generation, so the program's own calls
+are remembered across reconnects; each automation gets a clone of it in its own mode and under its own limit.
 
 **Escape hatches.** Raw `call` and `subscribe` (`ha.client()`), `render_template`.
 
@@ -510,6 +538,12 @@ camera::PORCH.snapshot("/config/www/porch.jpg");
   `wait_until_subscribed_to_triggers` waits for the automation; subscriptions end with their
   connection. A property-style test checks that the real cache follows the fake's frames to exactly the states that
   were set.
+- `testing::within(limit, future)` guards against hangs. On the paused clock a future that loops without ever
+  really waiting keeps time from moving, so no `tokio::time::timeout` fires and the test hangs for good. `within`
+  fails the test (naming the call site) if the future takes more than `limit` of virtual time, and a plain
+  `std::thread` watches the real clock: after 20 real seconds (`within_real` sets another) it prints which `within`
+  hung and ends the test process with exit code 101. The thread is disarmed when the future completes or is
+  dropped. The tests of the call limit use it, and the `FakeHa` docs show it.
 - The generator is tested with a fictional fixture home and snapshot tests; the generated fixture code must
   compile.
 

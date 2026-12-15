@@ -14,7 +14,7 @@
 //! use ha_runtime::entity::{BinarySensor, Light};
 //! use ha_runtime::runtime::BoxError;
 //! use ha_runtime::service::ServiceCall;
-//! use ha_runtime::testing::{CallReply, FakeHa};
+//! use ha_runtime::testing::{CallReply, FakeHa, within};
 //! use ha_runtime::{Ha, Runtime};
 //! use serde_json::json;
 //! use tokio::sync::oneshot;
@@ -70,7 +70,8 @@
 //!     // The motion stops: two minutes later, and not before, the light goes off.
 //!     let motion_stopped = Instant::now();
 //!     fake.update_state(PORCH_MOTION, "off");
-//!     fake.expect_call("light", "turn_off").await;
+//!     // `within`: if it does not happen, the test fails here, and does not hang.
+//!     within(Duration::from_secs(300), fake.expect_call("light", "turn_off")).await;
 //!     assert!(motion_stopped.elapsed() >= Duration::from_secs(120));
 //!
 //!     // The connection breaks. The runtime reconnects and starts the automation
@@ -101,6 +102,15 @@
 //!
 //! [`FakeHa::settle`] is for the other question, "has everything reacted to what I just
 //! did?". Use it before asserting that something did *not* happen.
+//!
+//! # Hangs
+//!
+//! One thing the paused clock cannot do: if an automation goes round a loop without ever
+//! really waiting, time never moves, so no timeout fires and the test hangs for good.
+//! [`within`] is the helper for that. It fails the test if its future takes longer than a
+//! limit of virtual time, and a guard in real time (a thread of its own, which does not
+//! depend on Tokio) ends the test process with a message that names the hanging call
+//! if the future is still running after [20 real seconds](REAL_TIME_LIMIT).
 //!
 //! A state gets its `last_changed` and `last_updated` from a clock of the fake that
 //! follows Tokio's, starting at an arbitrary moment in 2026 unless [`FakeHa::set_time`]
@@ -162,7 +172,8 @@
 
 use std::collections::{BTreeMap, BTreeSet, HashMap, VecDeque};
 use std::fmt;
-use std::sync::{Arc, Mutex, MutexGuard, PoisonError};
+use std::future::Future;
+use std::sync::{Arc, Condvar, Mutex, MutexGuard, PoisonError};
 use std::time::Duration;
 
 use futures_util::{SinkExt, StreamExt};
@@ -1903,5 +1914,128 @@ impl fmt::Debug for FakeConnector {
         f.debug_struct("FakeConnector")
             .field("options", &self.options)
             .finish_non_exhaustive()
+    }
+}
+
+// ---------------------------------------------------------------------------------------------
+// Against hangs
+// ---------------------------------------------------------------------------------------------
+
+/// How long [`within`] lets its future run in real time before it ends the test process.
+pub const REAL_TIME_LIMIT: Duration = Duration::from_secs(20);
+
+/// The exit code of a process that [`within`] ended: the one a panic gives.
+const HANG_EXIT_CODE: i32 = 101;
+
+/// Fails the test if `future` takes longer than `limit` of virtual time, and ends the
+/// test process if it is still running after [20 seconds of real time](REAL_TIME_LIMIT).
+///
+/// Use it around what an automation test waits for, so that a regression fails the test
+/// instead of hanging it:
+///
+/// ```
+/// use std::time::Duration;
+///
+/// use ha_runtime::testing::within;
+///
+/// # tokio::runtime::Builder::new_current_thread().enable_time().start_paused(true).build().unwrap().block_on(async {
+/// // On the paused clock: ten virtual minutes pass at once, and the limit is an hour.
+/// let answer = within(Duration::from_secs(3600), async {
+///     tokio::time::sleep(Duration::from_secs(600)).await;
+///     42
+/// })
+/// .await;
+/// assert_eq!(answer, 42);
+/// # });
+/// ```
+///
+/// There are two limits because there are two ways to wait forever:
+///
+/// - **Virtual time.** A future that waits for something that never happens would wait
+///   for ever. On the paused clock Tokio moves time forward whenever every task waits, so
+///   the `limit` is reached at once, and `within` panics with the place it was called
+///   from. (This is `tokio::time::timeout`, with a message that says where.)
+/// - **Real time.** A future that never really waits (a loop that calls and calls) keeps
+///   the clock from moving, so the limit of virtual time can never be reached and
+///   Tokio's own timeout never fires. A plain thread, which does not depend on Tokio,
+///   watches the real clock: when the future is still running after the
+///   [real-time limit](REAL_TIME_LIMIT), it prints which call of `within` hung
+///   (file and line) and ends the process with a failure (exit code 101).
+///   [`within_real`] sets another real-time limit.
+///
+/// The guard starts when the future is first polled, and is disarmed when the future
+/// completes or is dropped. The real-time limit counts time in which the thread of the test
+/// does not run as well, so give it room on a busy machine.
+///
+/// # Panics
+///
+/// When the future does not finish within `limit` of virtual time.
+#[track_caller]
+pub fn within<F: Future>(limit: Duration, future: F) -> impl Future<Output = F::Output> {
+    within_real(limit, REAL_TIME_LIMIT, future)
+}
+
+/// Like [`within`], with a real-time limit of your own, for a test that does a lot of
+/// work in no virtual time.
+///
+/// # Panics
+///
+/// When the future does not finish within `limit` of virtual time.
+#[track_caller]
+pub fn within_real<F: Future>(
+    limit: Duration,
+    real_limit: Duration,
+    future: F,
+) -> impl Future<Output = F::Output> {
+    let place = std::panic::Location::caller();
+    async move {
+        let _guard = RealTimeGuard::arm(real_limit, place);
+        match tokio::time::timeout(limit, future).await {
+            Ok(output) => output,
+            Err(_) => panic!("{place}: `within` did not finish in {limit:?} of virtual time"),
+        }
+    }
+}
+
+/// A thread that ends the process when real time runs out, until it is dropped.
+struct RealTimeGuard {
+    disarmed: Arc<(Mutex<bool>, Condvar)>,
+}
+
+impl RealTimeGuard {
+    fn arm(limit: Duration, place: &'static std::panic::Location<'static>) -> Self {
+        let disarmed = Arc::new((Mutex::new(false), Condvar::new()));
+        let watcher = Arc::clone(&disarmed);
+        let spawned = std::thread::Builder::new()
+            .name("ha-runtime-within".to_owned())
+            .spawn(move || {
+                let (flag, wake) = &*watcher;
+                let flag = flag.lock().unwrap_or_else(PoisonError::into_inner);
+                let (flag, _) = wake
+                    .wait_timeout_while(flag, limit, |disarmed| !*disarmed)
+                    .unwrap_or_else(PoisonError::into_inner);
+                if !*flag {
+                    // Not `eprintln!`: a thread started by a test inherits its output
+                    // capture, which would swallow the message as the process ends.
+                    let message = format!(
+                        "\n{place}: `within` is still running after {limit:?} of real time: \
+                         the future never really waits (a loop without an await that takes time?) \
+                         and the paused clock cannot move. Ending the test process.\n"
+                    );
+                    let _ = std::io::Write::write_all(&mut std::io::stderr(), message.as_bytes());
+                    std::process::exit(HANG_EXIT_CODE);
+                }
+            });
+        // Without a thread there is no guard, and the test runs without one.
+        drop(spawned);
+        Self { disarmed }
+    }
+}
+
+impl Drop for RealTimeGuard {
+    fn drop(&mut self) {
+        let (flag, wake) = &*self.disarmed;
+        *flag.lock().unwrap_or_else(PoisonError::into_inner) = true;
+        wake.notify_all();
     }
 }

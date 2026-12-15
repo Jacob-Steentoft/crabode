@@ -16,14 +16,16 @@ Status: early, nothing is published. What works:
 - the runtime itself: generations (connect, wait for `RUNNING`, snapshot, start the automations; any end of the
   feed cancels everything and starts again after a backoff), the supervisor (a failing or panicking automation
   is restarted with backoff, the others are left alone), `Ha::spawn`, clean shutdown on SIGTERM / Ctrl-C;
-- `FakeHa` (cargo feature `testing`): a fake Home Assistant for testing automations on tokio's paused clock;
+- `FakeHa` (cargo feature `testing`): a fake Home Assistant for testing automations on tokio's paused clock,
+  and `within`, which fails a test that would hang;
 - the generator: `fetch` (a schema snapshot of a running Home Assistant) and `generate` (a constant per entity
   grouped by domain and by area, a type per service, and the services as methods of the handles:
   `light::PORCH.turn_on().brightness_pct(50)`);
 - service calls: the generated types build the exact `call_service` message, and the runtime sends it and
   says what became of it (sent, skipped, refused, outcome unknown), returns the data of services that
   answer, and tells the program's own changes from someone else's;
-- dry-run mode: calls are logged instead of sent;
+- dry-run mode, for all automations or one: calls are logged instead of sent; and a limit on how fast an
+  automation may call services (a loop that never waits cannot flood Home Assistant);
 - the wall clock: `ha.now()` in Home Assistant's time zone, `ha.sleep_until(..)` and
   `ha.wait_for_time(time(9, 0, 0, 0))` (daylight saving handled), all testable on a clock the test sets;
 - a small persistent store: typed values by key in one JSON file that survives a crash.
