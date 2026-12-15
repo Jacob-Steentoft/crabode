@@ -1,0 +1,10 @@
+---
+source: crates/ha-codegen/tests/fixture.rs
+expression: warning_lines(&warnings)
+---
+DisabledEntity: sensor.attic_signal_strength: disabled in the entity registry, skipped
+UnexpectedAttributeShape: attribute `min` of sensor.attic_heater_mode: has an unexpected shape, only its type was recorded
+UnexpectedAttributeShape: attribute `options` of sensor.attic_heater_mode: has an unexpected shape, only its type was recorded
+FieldWithoutSelector: acme_heater.boost.expert.raw_payload: has no selector
+NestedSection: acme_heater.boost.expert.deeper: is a section inside a section, skipped
+UnexpectedProperty: `x_vendor_hint` in acme_heater.boost.expert.outdoor_sensor: is unknown or has an unexpected type, ignored

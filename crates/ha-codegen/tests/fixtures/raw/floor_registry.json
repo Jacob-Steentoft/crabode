@@ -1,0 +1,35 @@
+[
+  {
+    "aliases": [
+      "SENTINEL_FLOOR_ALIAS_street_level"
+    ],
+    "created_at": 946684799.123456,
+    "floor_id": "street_level",
+    "icon": "mdi:home-floor-1",
+    "level": 0,
+    "modified_at": 946684799.123456,
+    "name": "Street level"
+  },
+  {
+    "aliases": [
+      "SENTINEL_FLOOR_ALIAS_upstairs"
+    ],
+    "created_at": 946684799.123456,
+    "floor_id": "upstairs",
+    "icon": "mdi:home-floor-1",
+    "level": 1,
+    "modified_at": 946684799.123456,
+    "name": "Upstairs"
+  },
+  {
+    "aliases": [
+      "SENTINEL_FLOOR_ALIAS_basement"
+    ],
+    "created_at": 946684799.123456,
+    "floor_id": "basement",
+    "icon": "mdi:home-floor-1",
+    "level": -1,
+    "modified_at": 946684799.123456,
+    "name": "Basement"
+  }
+]

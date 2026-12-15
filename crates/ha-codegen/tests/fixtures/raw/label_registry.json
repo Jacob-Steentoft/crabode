@@ -1,0 +1,20 @@
+[
+  {
+    "color": "indigo",
+    "created_at": 946684799.123456,
+    "description": "SENTINEL_LABEL_DESCRIPTION_night_mode",
+    "icon": null,
+    "label_id": "night_mode",
+    "modified_at": 946684799.123456,
+    "name": "Night mode"
+  },
+  {
+    "color": "indigo",
+    "created_at": 946684799.123456,
+    "description": "SENTINEL_LABEL_DESCRIPTION_energy",
+    "icon": null,
+    "label_id": "energy",
+    "modified_at": 946684799.123456,
+    "name": "Energy"
+  }
+]

@@ -1,0 +1,812 @@
+[
+  {
+    "entity_id": "light.porch",
+    "state": "on",
+    "attributes": {
+      "min_color_temp_kelvin": 2000,
+      "max_color_temp_kelvin": 6535,
+      "effect_list": [
+        "None",
+        "Candle",
+        "Fire"
+      ],
+      "supported_color_modes": [
+        "xy",
+        "color_temp"
+      ],
+      "effect": "SENTINEL_ATTR_effect",
+      "color_mode": "SENTINEL_ATTR_color_mode",
+      "brightness": 31337,
+      "color_temp_kelvin": null,
+      "hs_color": [
+        31337.5,
+        12.3
+      ],
+      "rgb_color": [
+        31337,
+        180,
+        120
+      ],
+      "xy_color": [
+        0.45,
+        0.4
+      ],
+      "friendly_name": "Porch",
+      "supported_features": 44
+    },
+    "last_changed": "1999-12-31T23:59:59.123456+00:00",
+    "last_reported": "1999-12-31T23:59:59.123456+00:00",
+    "last_updated": "1999-12-31T23:59:59.123456+00:00",
+    "context": {
+      "id": "SENTINEL_CONTEXT_0",
+      "parent_id": null,
+      "user_id": null
+    }
+  },
+  {
+    "entity_id": "light.studio_ceiling",
+    "state": "off",
+    "attributes": {
+      "supported_color_modes": [
+        "brightness"
+      ],
+      "effect_list": null,
+      "color_mode": null,
+      "brightness": null,
+      "friendly_name": "Studio ceiling",
+      "supported_features": 32
+    },
+    "last_changed": "1999-12-31T23:59:59.123456+00:00",
+    "last_reported": "1999-12-31T23:59:59.123456+00:00",
+    "last_updated": "1999-12-31T23:59:59.123456+00:00",
+    "context": {
+      "id": "SENTINEL_CONTEXT_1",
+      "parent_id": null,
+      "user_id": null
+    }
+  },
+  {
+    "entity_id": "switch.garage_plug",
+    "state": "off",
+    "attributes": {
+      "device_class": "outlet",
+      "friendly_name": "Garage plug"
+    },
+    "last_changed": "1999-12-31T23:59:59.123456+00:00",
+    "last_reported": "1999-12-31T23:59:59.123456+00:00",
+    "last_updated": "1999-12-31T23:59:59.123456+00:00",
+    "context": {
+      "id": "SENTINEL_CONTEXT_2",
+      "parent_id": null,
+      "user_id": null
+    }
+  },
+  {
+    "entity_id": "switch.garage_plug_child_lock",
+    "state": "on",
+    "attributes": {
+      "friendly_name": "Garage plug Child lock"
+    },
+    "last_changed": "1999-12-31T23:59:59.123456+00:00",
+    "last_reported": "1999-12-31T23:59:59.123456+00:00",
+    "last_updated": "1999-12-31T23:59:59.123456+00:00",
+    "context": {
+      "id": "SENTINEL_CONTEXT_3",
+      "parent_id": null,
+      "user_id": null
+    }
+  },
+  {
+    "entity_id": "binary_sensor.porch_motion",
+    "state": "off",
+    "attributes": {
+      "device_class": "motion",
+      "friendly_name": "Porch motion"
+    },
+    "last_changed": "1999-12-31T23:59:59.123456+00:00",
+    "last_reported": "1999-12-31T23:59:59.123456+00:00",
+    "last_updated": "1999-12-31T23:59:59.123456+00:00",
+    "context": {
+      "id": "SENTINEL_CONTEXT_4",
+      "parent_id": null,
+      "user_id": null
+    }
+  },
+  {
+    "entity_id": "binary_sensor.garage_door_contact",
+    "state": "on",
+    "attributes": {
+      "device_class": "garage_door",
+      "friendly_name": "Garage door contact"
+    },
+    "last_changed": "1999-12-31T23:59:59.123456+00:00",
+    "last_reported": "1999-12-31T23:59:59.123456+00:00",
+    "last_updated": "1999-12-31T23:59:59.123456+00:00",
+    "context": {
+      "id": "SENTINEL_CONTEXT_5",
+      "parent_id": null,
+      "user_id": null
+    }
+  },
+  {
+    "entity_id": "sensor.attic_temperature",
+    "state": "7777.7777",
+    "attributes": {
+      "state_class": "measurement",
+      "unit_of_measurement": "°C",
+      "device_class": "temperature",
+      "friendly_name": "Attic temperature"
+    },
+    "last_changed": "1999-12-31T23:59:59.123456+00:00",
+    "last_reported": "1999-12-31T23:59:59.123456+00:00",
+    "last_updated": "1999-12-31T23:59:59.123456+00:00",
+    "context": {
+      "id": "SENTINEL_CONTEXT_6",
+      "parent_id": null,
+      "user_id": null
+    }
+  },
+  {
+    "entity_id": "sensor.3d_printer_power",
+    "state": "unavailable",
+    "attributes": {
+      "state_class": "measurement",
+      "unit_of_measurement": "W",
+      "device_class": "power",
+      "friendly_name": "3D printer Power"
+    },
+    "last_changed": "1999-12-31T23:59:59.123456+00:00",
+    "last_reported": "1999-12-31T23:59:59.123456+00:00",
+    "last_updated": "1999-12-31T23:59:59.123456+00:00",
+    "context": {
+      "id": "SENTINEL_CONTEXT_7",
+      "parent_id": null,
+      "user_id": null
+    }
+  },
+  {
+    "entity_id": "sensor.cellar_humidity",
+    "state": "7777.7777",
+    "attributes": {
+      "state_class": "measurement",
+      "unit_of_measurement": "%",
+      "device_class": "humidity",
+      "friendly_name": "Cellar humidity"
+    },
+    "last_changed": "1999-12-31T23:59:59.123456+00:00",
+    "last_reported": "1999-12-31T23:59:59.123456+00:00",
+    "last_updated": "1999-12-31T23:59:59.123456+00:00",
+    "context": {
+      "id": "SENTINEL_CONTEXT_8",
+      "parent_id": null,
+      "user_id": null
+    }
+  },
+  {
+    "entity_id": "sensor.cellar__humidity",
+    "state": "7777.7777",
+    "attributes": {
+      "state_class": "measurement",
+      "unit_of_measurement": "%",
+      "device_class": "humidity",
+      "friendly_name": "Cellar humidity (smoothed)"
+    },
+    "last_changed": "1999-12-31T23:59:59.123456+00:00",
+    "last_reported": "1999-12-31T23:59:59.123456+00:00",
+    "last_updated": "1999-12-31T23:59:59.123456+00:00",
+    "context": {
+      "id": "SENTINEL_CONTEXT_9",
+      "parent_id": null,
+      "user_id": null
+    }
+  },
+  {
+    "entity_id": "sensor.studio_co2",
+    "state": "7777.7777",
+    "attributes": {
+      "state_class": "measurement",
+      "unit_of_measurement": "ppm",
+      "device_class": "carbon_dioxide",
+      "friendly_name": "Studio CO2"
+    },
+    "last_changed": "1999-12-31T23:59:59.123456+00:00",
+    "last_reported": "1999-12-31T23:59:59.123456+00:00",
+    "last_updated": "1999-12-31T23:59:59.123456+00:00",
+    "context": {
+      "id": "SENTINEL_CONTEXT_10",
+      "parent_id": null,
+      "user_id": null
+    }
+  },
+  {
+    "entity_id": "sensor.studio_co_2",
+    "state": "unknown",
+    "attributes": {
+      "state_class": "measurement",
+      "unit_of_measurement": "ppm",
+      "device_class": "carbon_dioxide",
+      "friendly_name": "Studio CO2 (hourly mean)"
+    },
+    "last_changed": "1999-12-31T23:59:59.123456+00:00",
+    "last_reported": "1999-12-31T23:59:59.123456+00:00",
+    "last_updated": "1999-12-31T23:59:59.123456+00:00",
+    "context": {
+      "id": "SENTINEL_CONTEXT_11",
+      "parent_id": null,
+      "user_id": null
+    }
+  },
+  {
+    "entity_id": "sensor.porch_last_motion",
+    "state": "1999-12-31T23:59:59+00:00",
+    "attributes": {
+      "device_class": "timestamp",
+      "friendly_name": "Porch last motion"
+    },
+    "last_changed": "1999-12-31T23:59:59.123456+00:00",
+    "last_reported": "1999-12-31T23:59:59.123456+00:00",
+    "last_updated": "1999-12-31T23:59:59.123456+00:00",
+    "context": {
+      "id": "SENTINEL_CONTEXT_12",
+      "parent_id": null,
+      "user_id": null
+    }
+  },
+  {
+    "entity_id": "sensor.garage_plug_energy",
+    "state": "7777.7777",
+    "attributes": {
+      "state_class": "total_increasing",
+      "unit_of_measurement": "kWh",
+      "device_class": "energy",
+      "friendly_name": "Garage plug Energy",
+      "last_reset": "1999-12-31T23:59:59.123456+00:00"
+    },
+    "last_changed": "1999-12-31T23:59:59.123456+00:00",
+    "last_reported": "1999-12-31T23:59:59.123456+00:00",
+    "last_updated": "1999-12-31T23:59:59.123456+00:00",
+    "context": {
+      "id": "SENTINEL_CONTEXT_13",
+      "parent_id": null,
+      "user_id": null
+    }
+  },
+  {
+    "entity_id": "sensor.garage_plug_voltage",
+    "state": "7777.7777",
+    "attributes": {
+      "state_class": "measurement",
+      "unit_of_measurement": "V",
+      "device_class": "voltage",
+      "friendly_name": "Garage plug Voltage"
+    },
+    "last_changed": "1999-12-31T23:59:59.123456+00:00",
+    "last_reported": "1999-12-31T23:59:59.123456+00:00",
+    "last_updated": "1999-12-31T23:59:59.123456+00:00",
+    "context": {
+      "id": "SENTINEL_CONTEXT_14",
+      "parent_id": null,
+      "user_id": null
+    }
+  },
+  {
+    "entity_id": "sensor.hub_status",
+    "state": "SENTINEL_STATE_hub_status",
+    "attributes": {
+      "options": [
+        "online",
+        "offline",
+        "updating"
+      ],
+      "device_class": "enum",
+      "friendly_name": "ACME Hub Status",
+      "firmware": "SENTINEL_ATTR_firmware",
+      "uptime_seconds": 31337
+    },
+    "last_changed": "1999-12-31T23:59:59.123456+00:00",
+    "last_reported": "1999-12-31T23:59:59.123456+00:00",
+    "last_updated": "1999-12-31T23:59:59.123456+00:00",
+    "context": {
+      "id": "SENTINEL_CONTEXT_15",
+      "parent_id": null,
+      "user_id": null
+    }
+  },
+  {
+    "entity_id": "sensor.attic_heater_mode",
+    "state": "SENTINEL_STATE_heater_mode",
+    "attributes": {
+      "friendly_name": "Attic heater Mode",
+      "options": {
+        "profile": "SENTINEL_ATTR_options_as_object"
+      },
+      "min": "SENTINEL_ATTR_min_as_text",
+      "schedule": {
+        "monday": [
+          {
+            "from": "SENTINEL_ATTR_nested_from",
+            "power": 31337
+          }
+        ],
+        "note": "SENTINEL_ATTR_nested_note"
+      },
+      "zones": [
+        "SENTINEL_ATTR_zone_a",
+        "SENTINEL_ATTR_zone_b"
+      ],
+      "restored": true
+    },
+    "last_changed": "1999-12-31T23:59:59.123456+00:00",
+    "last_reported": "1999-12-31T23:59:59.123456+00:00",
+    "last_updated": "1999-12-31T23:59:59.123456+00:00",
+    "context": {
+      "id": "SENTINEL_CONTEXT_16",
+      "parent_id": null,
+      "user_id": null
+    }
+  },
+  {
+    "entity_id": "water_heater.attic_heater",
+    "state": "eco",
+    "attributes": {
+      "min_temp": 30,
+      "max_temp": 75,
+      "operation_list": [
+        "eco",
+        "full",
+        "off"
+      ],
+      "current_temperature": 31337,
+      "temperature": 31337,
+      "operation_mode": "SENTINEL_ATTR_operation_mode",
+      "friendly_name": "Attic heater",
+      "supported_features": 3
+    },
+    "last_changed": "1999-12-31T23:59:59.123456+00:00",
+    "last_reported": "1999-12-31T23:59:59.123456+00:00",
+    "last_updated": "1999-12-31T23:59:59.123456+00:00",
+    "context": {
+      "id": "SENTINEL_CONTEXT_17",
+      "parent_id": null,
+      "user_id": null
+    }
+  },
+  {
+    "entity_id": "climate.studio",
+    "state": "heat",
+    "attributes": {
+      "hvac_modes": [
+        "off",
+        "heat",
+        "auto"
+      ],
+      "min_temp": 7,
+      "max_temp": 35,
+      "target_temp_step": 0.5,
+      "preset_modes": [
+        "none",
+        "away",
+        "boost"
+      ],
+      "fan_modes": [
+        "low",
+        "high"
+      ],
+      "swing_modes": [
+        "off",
+        "vertical"
+      ],
+      "current_temperature": 31337.1,
+      "temperature": 31337.2,
+      "hvac_action": "SENTINEL_ATTR_hvac_action",
+      "preset_mode": "SENTINEL_ATTR_preset_mode",
+      "friendly_name": "Studio thermostat",
+      "supported_features": 441
+    },
+    "last_changed": "1999-12-31T23:59:59.123456+00:00",
+    "last_reported": "1999-12-31T23:59:59.123456+00:00",
+    "last_updated": "1999-12-31T23:59:59.123456+00:00",
+    "context": {
+      "id": "SENTINEL_CONTEXT_18",
+      "parent_id": null,
+      "user_id": null
+    }
+  },
+  {
+    "entity_id": "media_player.studio_speaker",
+    "state": "playing",
+    "attributes": {
+      "source_list": [
+        "Radio",
+        "Line in",
+        "Bluetooth"
+      ],
+      "sound_mode_list": [
+        "Music",
+        "Speech"
+      ],
+      "volume_level": 0.31337,
+      "is_volume_muted": false,
+      "media_title": "SENTINEL_ATTR_media_title",
+      "media_artist": "SENTINEL_ATTR_media_artist",
+      "source": "SENTINEL_ATTR_source",
+      "entity_picture": "/api/media_player_proxy/SENTINEL_ATTR_entity_picture",
+      "device_class": "speaker",
+      "friendly_name": "Studio speaker",
+      "supported_features": 152461
+    },
+    "last_changed": "1999-12-31T23:59:59.123456+00:00",
+    "last_reported": "1999-12-31T23:59:59.123456+00:00",
+    "last_updated": "1999-12-31T23:59:59.123456+00:00",
+    "context": {
+      "id": "SENTINEL_CONTEXT_19",
+      "parent_id": null,
+      "user_id": null
+    }
+  },
+  {
+    "entity_id": "number.studio_speaker_bass",
+    "state": "2",
+    "attributes": {
+      "min": -10,
+      "max": 10,
+      "step": 1,
+      "mode": "auto",
+      "friendly_name": "Studio speaker Bass"
+    },
+    "last_changed": "1999-12-31T23:59:59.123456+00:00",
+    "last_reported": "1999-12-31T23:59:59.123456+00:00",
+    "last_updated": "1999-12-31T23:59:59.123456+00:00",
+    "context": {
+      "id": "SENTINEL_CONTEXT_20",
+      "parent_id": null,
+      "user_id": null
+    }
+  },
+  {
+    "entity_id": "vacuum.cellar_robot",
+    "state": "docked",
+    "attributes": {
+      "fan_speed_list": [
+        "quiet",
+        "standard",
+        "turbo"
+      ],
+      "fan_speed": "SENTINEL_ATTR_fan_speed",
+      "battery_level": 31337,
+      "friendly_name": "Cellar robot",
+      "supported_features": 14204
+    },
+    "last_changed": "1999-12-31T23:59:59.123456+00:00",
+    "last_reported": "1999-12-31T23:59:59.123456+00:00",
+    "last_updated": "1999-12-31T23:59:59.123456+00:00",
+    "context": {
+      "id": "SENTINEL_CONTEXT_21",
+      "parent_id": null,
+      "user_id": null
+    }
+  },
+  {
+    "entity_id": "select.cellar_robot_cleaning_mode",
+    "state": "sweeping",
+    "attributes": {
+      "options": [
+        "sweeping",
+        "mopping",
+        "sweeping_and_mopping"
+      ],
+      "friendly_name": "Cellar robot Cleaning mode"
+    },
+    "last_changed": "1999-12-31T23:59:59.123456+00:00",
+    "last_reported": "1999-12-31T23:59:59.123456+00:00",
+    "last_updated": "1999-12-31T23:59:59.123456+00:00",
+    "context": {
+      "id": "SENTINEL_CONTEXT_22",
+      "parent_id": null,
+      "user_id": null
+    }
+  },
+  {
+    "entity_id": "input_select.house_mode",
+    "state": "Home",
+    "attributes": {
+      "options": [
+        "Home",
+        "Away",
+        "Night"
+      ],
+      "editable": true,
+      "friendly_name": "House mode"
+    },
+    "last_changed": "1999-12-31T23:59:59.123456+00:00",
+    "last_reported": "1999-12-31T23:59:59.123456+00:00",
+    "last_updated": "1999-12-31T23:59:59.123456+00:00",
+    "context": {
+      "id": "SENTINEL_CONTEXT_23",
+      "parent_id": null,
+      "user_id": null
+    }
+  },
+  {
+    "entity_id": "input_boolean.guest_mode",
+    "state": "off",
+    "attributes": {
+      "editable": true,
+      "friendly_name": "Guest mode"
+    },
+    "last_changed": "1999-12-31T23:59:59.123456+00:00",
+    "last_reported": "1999-12-31T23:59:59.123456+00:00",
+    "last_updated": "1999-12-31T23:59:59.123456+00:00",
+    "context": {
+      "id": "SENTINEL_CONTEXT_24",
+      "parent_id": null,
+      "user_id": null
+    }
+  },
+  {
+    "entity_id": "input_number.target_humidity",
+    "state": "45.0",
+    "attributes": {
+      "initial": null,
+      "editable": true,
+      "min": 30.0,
+      "max": 70.0,
+      "step": 5.0,
+      "mode": "slider",
+      "unit_of_measurement": "%",
+      "friendly_name": "Target humidity"
+    },
+    "last_changed": "1999-12-31T23:59:59.123456+00:00",
+    "last_reported": "1999-12-31T23:59:59.123456+00:00",
+    "last_updated": "1999-12-31T23:59:59.123456+00:00",
+    "context": {
+      "id": "SENTINEL_CONTEXT_25",
+      "parent_id": null,
+      "user_id": null
+    }
+  },
+  {
+    "entity_id": "button.hub_restart",
+    "state": "1999-12-31T23:59:59.123456+00:00",
+    "attributes": {
+      "device_class": "restart",
+      "friendly_name": "ACME Hub Restart"
+    },
+    "last_changed": "1999-12-31T23:59:59.123456+00:00",
+    "last_reported": "1999-12-31T23:59:59.123456+00:00",
+    "last_updated": "1999-12-31T23:59:59.123456+00:00",
+    "context": {
+      "id": "SENTINEL_CONTEXT_26",
+      "parent_id": null,
+      "user_id": null
+    }
+  },
+  {
+    "entity_id": "update.hub_firmware",
+    "state": "off",
+    "attributes": {
+      "auto_update": false,
+      "installed_version": "SENTINEL_ATTR_installed_version",
+      "latest_version": "SENTINEL_ATTR_latest_version",
+      "release_url": "https://SENTINEL_ATTR_release_url.example",
+      "in_progress": false,
+      "entity_picture": "https://SENTINEL_ATTR_brand_picture.example/icon.png",
+      "device_class": "firmware",
+      "friendly_name": "ACME Hub Firmware",
+      "supported_features": 5
+    },
+    "last_changed": "1999-12-31T23:59:59.123456+00:00",
+    "last_reported": "1999-12-31T23:59:59.123456+00:00",
+    "last_updated": "1999-12-31T23:59:59.123456+00:00",
+    "context": {
+      "id": "SENTINEL_CONTEXT_27",
+      "parent_id": null,
+      "user_id": null
+    }
+  },
+  {
+    "entity_id": "event.porch_doorbell",
+    "state": "1999-12-31T23:59:59.123456+00:00",
+    "attributes": {
+      "event_types": [
+        "single_press",
+        "double_press"
+      ],
+      "event_type": "SENTINEL_ATTR_event_type",
+      "device_class": "doorbell",
+      "friendly_name": "Porch doorbell"
+    },
+    "last_changed": "1999-12-31T23:59:59.123456+00:00",
+    "last_reported": "1999-12-31T23:59:59.123456+00:00",
+    "last_updated": "1999-12-31T23:59:59.123456+00:00",
+    "context": {
+      "id": "SENTINEL_CONTEXT_28",
+      "parent_id": null,
+      "user_id": null
+    }
+  },
+  {
+    "entity_id": "cover.garage_door",
+    "state": "closed",
+    "attributes": {
+      "current_position": 31337,
+      "device_class": "garage",
+      "friendly_name": "Garage door",
+      "supported_features": 15
+    },
+    "last_changed": "1999-12-31T23:59:59.123456+00:00",
+    "last_reported": "1999-12-31T23:59:59.123456+00:00",
+    "last_updated": "1999-12-31T23:59:59.123456+00:00",
+    "context": {
+      "id": "SENTINEL_CONTEXT_29",
+      "parent_id": null,
+      "user_id": null
+    }
+  },
+  {
+    "entity_id": "camera.porch",
+    "state": "idle",
+    "attributes": {
+      "access_token": "SENTINEL_ATTR_access_token",
+      "entity_picture": "/api/camera_proxy/camera.porch?token=SENTINEL_ATTR_token",
+      "frontend_stream_type": "hls",
+      "friendly_name": "Porch camera",
+      "supported_features": 2
+    },
+    "last_changed": "1999-12-31T23:59:59.123456+00:00",
+    "last_reported": "1999-12-31T23:59:59.123456+00:00",
+    "last_updated": "1999-12-31T23:59:59.123456+00:00",
+    "context": {
+      "id": "SENTINEL_CONTEXT_30",
+      "parent_id": null,
+      "user_id": null
+    }
+  },
+  {
+    "entity_id": "person.alex",
+    "state": "SENTINEL_STATE_person_zone",
+    "attributes": {
+      "editable": true,
+      "id": "SENTINEL_ATTR_person_id",
+      "latitude": 51.987654,
+      "longitude": -3.456789,
+      "gps_accuracy": 31337,
+      "source": "SENTINEL_ATTR_person_source",
+      "user_id": "SENTINEL_ATTR_user_id",
+      "device_trackers": [
+        "SENTINEL_ATTR_person_tracker"
+      ],
+      "friendly_name": "Alex"
+    },
+    "last_changed": "1999-12-31T23:59:59.123456+00:00",
+    "last_reported": "1999-12-31T23:59:59.123456+00:00",
+    "last_updated": "1999-12-31T23:59:59.123456+00:00",
+    "context": {
+      "id": "SENTINEL_CONTEXT_31",
+      "parent_id": null,
+      "user_id": null
+    }
+  },
+  {
+    "entity_id": "device_tracker.alex_phone",
+    "state": "SENTINEL_STATE_tracker_zone",
+    "attributes": {
+      "source_type": "router",
+      "ip": "SENTINEL_ATTR_ip_address",
+      "mac": "SENTINEL_ATTR_mac_address",
+      "host_name": "SENTINEL_ATTR_host_name",
+      "friendly_name": "Alex phone"
+    },
+    "last_changed": "1999-12-31T23:59:59.123456+00:00",
+    "last_reported": "1999-12-31T23:59:59.123456+00:00",
+    "last_updated": "1999-12-31T23:59:59.123456+00:00",
+    "context": {
+      "id": "SENTINEL_CONTEXT_32",
+      "parent_id": null,
+      "user_id": null
+    }
+  },
+  {
+    "entity_id": "weather.forecast",
+    "state": "sunny",
+    "attributes": {
+      "temperature": 31337.3,
+      "temperature_unit": "°C",
+      "humidity": 31337,
+      "wind_bearing": 31337.4,
+      "wind_speed_unit": "km/h",
+      "attribution": "SENTINEL_ATTR_attribution",
+      "friendly_name": "Forecast",
+      "supported_features": 3
+    },
+    "last_changed": "1999-12-31T23:59:59.123456+00:00",
+    "last_reported": "1999-12-31T23:59:59.123456+00:00",
+    "last_updated": "1999-12-31T23:59:59.123456+00:00",
+    "context": {
+      "id": "SENTINEL_CONTEXT_33",
+      "parent_id": null,
+      "user_id": null
+    }
+  },
+  {
+    "entity_id": "automation.porch_light_at_dusk",
+    "state": "on",
+    "attributes": {
+      "id": "SENTINEL_ATTR_automation_id",
+      "last_triggered": "1999-12-31T23:59:59.123456+00:00",
+      "mode": "single",
+      "current": 0,
+      "friendly_name": "Porch light at dusk"
+    },
+    "last_changed": "1999-12-31T23:59:59.123456+00:00",
+    "last_reported": "1999-12-31T23:59:59.123456+00:00",
+    "last_updated": "1999-12-31T23:59:59.123456+00:00",
+    "context": {
+      "id": "SENTINEL_CONTEXT_34",
+      "parent_id": null,
+      "user_id": null
+    }
+  },
+  {
+    "entity_id": "sun.sun",
+    "state": "above_horizon",
+    "attributes": {
+      "next_dawn": "1999-12-31T23:59:59.123456+00:00",
+      "next_dusk": "1999-12-31T23:59:59.123456+00:00",
+      "next_rising": "1999-12-31T23:59:59.123456+00:00",
+      "next_setting": "1999-12-31T23:59:59.123456+00:00",
+      "elevation": 31337.6,
+      "azimuth": 31337.7,
+      "rising": true,
+      "friendly_name": "Sun"
+    },
+    "last_changed": "1999-12-31T23:59:59.123456+00:00",
+    "last_reported": "1999-12-31T23:59:59.123456+00:00",
+    "last_updated": "1999-12-31T23:59:59.123456+00:00",
+    "context": {
+      "id": "SENTINEL_CONTEXT_35",
+      "parent_id": null,
+      "user_id": null
+    }
+  },
+  {
+    "entity_id": "zone.home",
+    "state": "0",
+    "attributes": {
+      "latitude": 51.987654,
+      "longitude": -3.456789,
+      "radius": 424242,
+      "passive": false,
+      "persons": [
+        "SENTINEL_ATTR_zone_person"
+      ],
+      "editable": true,
+      "icon": "mdi:home",
+      "friendly_name": "Home"
+    },
+    "last_changed": "1999-12-31T23:59:59.123456+00:00",
+    "last_reported": "1999-12-31T23:59:59.123456+00:00",
+    "last_updated": "1999-12-31T23:59:59.123456+00:00",
+    "context": {
+      "id": "SENTINEL_CONTEXT_36",
+      "parent_id": null,
+      "user_id": null
+    }
+  },
+  {
+    "entity_id": "conversation.home_assistant",
+    "state": "unknown",
+    "attributes": {
+      "friendly_name": "Home Assistant",
+      "supported_features": 1
+    },
+    "last_changed": "1999-12-31T23:59:59.123456+00:00",
+    "last_reported": "1999-12-31T23:59:59.123456+00:00",
+    "last_updated": "1999-12-31T23:59:59.123456+00:00",
+    "context": {
+      "id": "SENTINEL_CONTEXT_37",
+      "parent_id": null,
+      "user_id": null
+    }
+  }
+]

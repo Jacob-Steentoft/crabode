@@ -1,0 +1,92 @@
+[
+  {
+    "aliases": [
+      "SENTINEL_AREA_ALIAS_porch"
+    ],
+    "area_id": "porch",
+    "created_at": 946684799.123456,
+    "floor_id": "street_level",
+    "humidity_entity_id": null,
+    "icon": "mdi:sofa",
+    "labels": [],
+    "modified_at": 946684799.123456,
+    "name": "Porch",
+    "picture": "/api/image/serve/SENTINEL_AREA_PICTURE_porch/512x512",
+    "temperature_entity_id": null
+  },
+  {
+    "aliases": [
+      "SENTINEL_AREA_ALIAS_garage"
+    ],
+    "area_id": "garage",
+    "created_at": 946684799.123456,
+    "floor_id": "street_level",
+    "humidity_entity_id": null,
+    "icon": "mdi:sofa",
+    "labels": [],
+    "modified_at": 946684799.123456,
+    "name": "Garage",
+    "picture": "/api/image/serve/SENTINEL_AREA_PICTURE_garage/512x512",
+    "temperature_entity_id": null
+  },
+  {
+    "aliases": [
+      "SENTINEL_AREA_ALIAS_studio"
+    ],
+    "area_id": "studio",
+    "created_at": 946684799.123456,
+    "floor_id": "upstairs",
+    "humidity_entity_id": null,
+    "icon": "mdi:sofa",
+    "labels": [],
+    "modified_at": 946684799.123456,
+    "name": "Studio",
+    "picture": "/api/image/serve/SENTINEL_AREA_PICTURE_studio/512x512",
+    "temperature_entity_id": null
+  },
+  {
+    "aliases": [
+      "SENTINEL_AREA_ALIAS_attic"
+    ],
+    "area_id": "attic",
+    "created_at": 946684799.123456,
+    "floor_id": "upstairs",
+    "humidity_entity_id": null,
+    "icon": "mdi:sofa",
+    "labels": [],
+    "modified_at": 946684799.123456,
+    "name": "Attic",
+    "picture": "/api/image/serve/SENTINEL_AREA_PICTURE_attic/512x512",
+    "temperature_entity_id": null
+  },
+  {
+    "aliases": [
+      "SENTINEL_AREA_ALIAS_cellar"
+    ],
+    "area_id": "cellar",
+    "created_at": 946684799.123456,
+    "floor_id": "basement",
+    "humidity_entity_id": null,
+    "icon": "mdi:sofa",
+    "labels": [],
+    "modified_at": 946684799.123456,
+    "name": "Cellar",
+    "picture": "/api/image/serve/SENTINEL_AREA_PICTURE_cellar/512x512",
+    "temperature_entity_id": null
+  },
+  {
+    "aliases": [
+      "SENTINEL_AREA_ALIAS_garden"
+    ],
+    "area_id": "garden",
+    "created_at": 946684799.123456,
+    "floor_id": null,
+    "humidity_entity_id": null,
+    "icon": "mdi:sofa",
+    "labels": [],
+    "modified_at": 946684799.123456,
+    "name": "Garden",
+    "picture": "/api/image/serve/SENTINEL_AREA_PICTURE_garden/512x512",
+    "temperature_entity_id": null
+  }
+]
