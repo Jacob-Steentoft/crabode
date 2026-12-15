@@ -173,6 +173,20 @@ fn the_cli_says_what_is_wrong() {
     assert!(stderr.starts_with("error: cannot access "), "{stderr}");
     assert!(!out.exists());
 
+    // A folder for the output that is not there: said before any work, and by its own name.
+    let (output, stderr) = run(&[
+        p("--raw-dir"),
+        &fixture_dir(),
+        p("--out"),
+        &dir.join("missing").join("snapshot.json"),
+    ]);
+    assert!(!output.status.success());
+    assert!(
+        stderr.contains("missing: the folder for --out does not exist"),
+        "{stderr}"
+    );
+    assert!(!stderr.contains(".tmp"), "{stderr}");
+
     // A previous snapshot that was asked for and is not there, or is not a snapshot.
     let (output, stderr) = run(&[
         p("--raw-dir"),

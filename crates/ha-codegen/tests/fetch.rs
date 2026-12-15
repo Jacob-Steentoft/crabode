@@ -3,6 +3,10 @@
 //! fictional fixture home (`tests/fixtures/raw`). No test connects anywhere else, and the access
 //! token is invented.
 
+// Without the `cli` feature the tests of the program are not built, and parts of the scripted server
+// are only used by them.
+#![cfg_attr(not(feature = "cli"), allow(dead_code))]
+
 use std::future::Future;
 use std::path::{Path, PathBuf};
 use std::time::Duration;
@@ -16,8 +20,9 @@ use tokio::io::{AsyncRead, AsyncWrite};
 use tokio_tungstenite::WebSocketStream;
 use tokio_tungstenite::tungstenite::Message;
 
-/// Invented. The tests check that it is never printed.
-const TOKEN: &str = "invented-token-5f1c9a7e-not-a-real-one";
+/// Invented. The tests check that it is never printed. It is made like an error code of Home
+/// Assistant (lower case, digits, `_`), so that a server can send it back as one.
+const TOKEN: &str = "invented_token_5f1c9a7e_not_a_real_one";
 /// Text the scripted server puts into the messages of its refusals: it must never be passed on.
 const SERVER_TEXT: &str = "SENTINEL_SERVER_TEXT";
 
@@ -50,21 +55,60 @@ enum Reply {
     Refuse(&'static str),
     /// Drop the connection without an answer.
     HangUp,
+    /// Never answer this command, and go on with the others.
+    Stall,
+}
+
+/// What the server answers to the access token.
+#[derive(Debug, Clone, Copy, PartialEq)]
+enum Auth {
+    /// `auth_ok`.
+    Accept,
+    /// `auth_invalid`.
+    Reject,
+    /// A message of a type that does not exist: the token itself, with a terminal escape sequence.
+    Garbage,
+}
+
+/// How a connection ended.
+#[derive(Debug, Clone, Copy, PartialEq)]
+enum End {
+    /// The client sent a WebSocket close frame.
+    CloseFrame,
+    /// The connection just went away.
+    Dropped,
+    /// The server ended it, as the script said.
+    ByTheScript,
+}
+
+/// What the server saw of one connection.
+#[derive(Debug)]
+struct Served {
+    /// The commands the client sent after authenticating, as it sent them.
+    commands: Vec<Value>,
+    end: End,
 }
 
 /// A fictional Home Assistant: it answers the nine commands of a fetch from the fixture, unless the
 /// test says otherwise for a command.
 #[derive(Debug, Clone)]
 struct Script {
-    accept_token: bool,
+    auth: Auth,
     overrides: Vec<(&'static str, Reply)>,
 }
 
 impl Script {
     fn fixture() -> Self {
         Self {
-            accept_token: true,
+            auth: Auth::Accept,
             overrides: Vec::new(),
+        }
+    }
+
+    fn answering_the_token_with(auth: Auth) -> Self {
+        Self {
+            auth,
+            ..Self::fixture()
         }
     }
 
@@ -102,27 +146,31 @@ async fn send<S: AsyncRead + AsyncWrite + Unpin>(ws: &mut WebSocketStream<S>, me
     let _ = ws.send(Message::text(message.to_string())).await;
 }
 
-/// The next message of the client, or `None` when it has hung up.
-async fn receive<S: AsyncRead + AsyncWrite + Unpin>(ws: &mut WebSocketStream<S>) -> Option<Value> {
+/// The next message of the client, or how the connection ended. A close frame and a connection
+/// that just goes away are told apart.
+async fn receive<S: AsyncRead + AsyncWrite + Unpin>(
+    ws: &mut WebSocketStream<S>,
+) -> Result<Value, End> {
     loop {
-        match ws.next().await? {
-            Ok(Message::Text(text)) => {
-                return Some(serde_json::from_str(text.as_str()).expect("JSON from the client"));
+        match ws.next().await {
+            Some(Ok(Message::Text(text))) => {
+                return Ok(serde_json::from_str(text.as_str()).expect("JSON from the client"));
             }
-            Ok(Message::Close(_)) | Err(_) => return None,
-            Ok(_) => {}
+            Some(Ok(Message::Close(_))) => return Err(End::CloseFrame),
+            Some(Err(_)) | None => return Err(End::Dropped),
+            Some(Ok(_)) => {}
         }
     }
 }
 
-/// Serves one connection until the client hangs up or the script does. Returns the commands the
-/// client sent after authenticating, as it sent them.
-async fn serve<S: AsyncRead + AsyncWrite + Unpin>(stream: S, script: Script) -> Vec<Value> {
+/// Serves one connection until the client hangs up or the script does.
+async fn serve<S: AsyncRead + AsyncWrite + Unpin>(stream: S, script: Script) -> Served {
     let raw = fixture_raw();
     let version = raw.config["version"].clone();
     let mut ws = tokio_tungstenite::accept_async(stream)
         .await
         .expect("the WebSocket handshake");
+    let mut commands = Vec::new();
 
     send(
         &mut ws,
@@ -131,18 +179,22 @@ async fn serve<S: AsyncRead + AsyncWrite + Unpin>(stream: S, script: Script) -> 
     .await;
     let auth = receive(&mut ws).await.expect("the auth message");
     assert_eq!(auth, json!({"type": "auth", "access_token": TOKEN}));
-    if !script.accept_token {
-        send(
-            &mut ws,
-            json!({"type": "auth_invalid", "message": SERVER_TEXT}),
-        )
-        .await;
-        return Vec::new();
+    let answer = match script.auth {
+        Auth::Accept => json!({"type": "auth_ok", "ha_version": version}),
+        Auth::Reject => json!({"type": "auth_invalid", "message": SERVER_TEXT}),
+        Auth::Garbage => json!({"type": format!("{TOKEN}\u{1b}[31m{SERVER_TEXT}")}),
+    };
+    send(&mut ws, answer).await;
+    if script.auth != Auth::Accept {
+        let end = End::ByTheScript;
+        return Served { commands, end };
     }
-    send(&mut ws, json!({"type": "auth_ok", "ha_version": version})).await;
 
-    let mut commands = Vec::new();
-    while let Some(command) = receive(&mut ws).await {
+    let end = loop {
+        let command = match receive(&mut ws).await {
+            Ok(command) => command,
+            Err(end) => break end,
+        };
         let id = command["id"].as_u64().expect("an id");
         let kind = command["type"].as_str().expect("a type").to_owned();
         if kind != "supported_features" {
@@ -158,15 +210,16 @@ async fn serve<S: AsyncRead + AsyncWrite + Unpin>(stream: S, script: Script) -> 
                 "success": false,
                 "error": {"code": code, "message": SERVER_TEXT},
             }),
-            Reply::HangUp => break,
+            Reply::HangUp => break End::ByTheScript,
+            Reply::Stall => continue,
         };
         send(&mut ws, answer).await;
-    }
-    commands
+    };
+    Served { commands, end }
 }
 
 /// Runs `fetch_raw` against the script over an in-memory pipe. Also returns what the server saw.
-async fn fetch(script: Script) -> (Result<(RawDump, Vec<Warning>), FetchError>, Vec<Value>) {
+async fn fetch(script: Script) -> (Result<(RawDump, Vec<Warning>), FetchError>, Served) {
     within(async {
         let (client_end, server_end) = tokio::io::duplex(16 * 1024);
         let client = async {
@@ -187,9 +240,10 @@ async fn fetch(script: Script) -> (Result<(RawDump, Vec<Warning>), FetchError>, 
 
 #[tokio::test]
 async fn a_fetch_gives_the_same_snapshot_as_the_fixture_on_disk() {
-    let (fetched, commands) = fetch(Script::fixture()).await;
+    let (fetched, served) = fetch(Script::fixture()).await;
     let (raw, warnings) = fetched.expect("the fetch works");
 
+    assert_eq!(served.end, End::CloseFrame);
     assert_eq!(warnings, []);
     assert_eq!(raw, fixture_raw());
     assert_eq!(
@@ -198,7 +252,8 @@ async fn a_fetch_gives_the_same_snapshot_as_the_fixture_on_disk() {
     );
 
     // Nine commands, each once, all of them read-only, and nothing else.
-    let mut sent: Vec<Value> = commands
+    let mut sent: Vec<Value> = served
+        .commands
         .into_iter()
         .map(|mut command| {
             command.as_object_mut().expect("an object").remove("id");
@@ -392,7 +447,7 @@ mod cli {
 
     /// A scripted server on a local port: its `http://` URL, and a task that ends when the one
     /// connection it serves has.
-    async fn listen(script: Script) -> (String, JoinHandle<Vec<Value>>) {
+    async fn listen(script: Script) -> (String, JoinHandle<Served>) {
         let listener = TcpListener::bind("127.0.0.1:0").await.expect("binding");
         let port = listener.local_addr().expect("an address").port();
         let server = tokio::spawn(async move {
@@ -493,7 +548,9 @@ mod cli {
             .run()
             .await;
         assert!(run.status.success(), "{}", run.stderr);
-        assert_eq!(within(server).await.expect("the server").len(), 9);
+        // The program says goodbye: a close frame, not a connection that just goes away.
+        let served = within(server).await.expect("the server");
+        assert_eq!((served.commands.len(), served.end), (9, End::CloseFrame));
 
         assert_eq!(fs::read_to_string(&out).unwrap(), fixture_snapshot_text());
         assert_eq!(file_names(&dir), ["raw", "snapshot.json", "token.txt"]);
@@ -530,6 +587,16 @@ mod cli {
             ]
         );
         assert_eq!(RawDump::from_dir(&raw_dir).unwrap(), fixture_raw());
+        // They hold live values: where the system has such a thing, only the owner can read them.
+        #[cfg(unix)]
+        for name in file_names(&raw_dir) {
+            use std::os::unix::fs::PermissionsExt as _;
+            let mode = fs::metadata(raw_dir.join(&name))
+                .unwrap()
+                .permissions()
+                .mode();
+            assert_eq!(mode & 0o777, 0o600, "{name}");
+        }
         let warning = run.stderr.lines().last().unwrap();
         assert!(
             warning.starts_with("warning: ")
@@ -553,7 +620,8 @@ mod cli {
             .run()
             .await;
         assert!(run.status.success(), "{}", run.stderr);
-        within(server).await.expect("the server");
+        let served = within(server).await.expect("the server");
+        assert_eq!(served.end, End::CloseFrame);
 
         assert_eq!(fs::read_to_string(&out).unwrap(), fixture_snapshot_text());
         // Nothing but the snapshot, and no word about raw responses.
@@ -569,7 +637,8 @@ mod cli {
             .run()
             .await;
         assert!(run.status.success(), "{}", run.stderr);
-        within(server).await.expect("the server");
+        let served = within(server).await.expect("the server");
+        assert_eq!(served.end, End::CloseFrame);
         assert!(
             run.stderr.contains("merged with the previous snapshot"),
             "{}",
@@ -676,10 +745,7 @@ mod cli {
                 "the connection to Home Assistant ended before the command `",
             ),
             (
-                Script {
-                    accept_token: false,
-                    ..Script::fixture()
-                },
+                Script::answering_the_token_with(Auth::Reject),
                 "rejected the access token. Check the token (--token-file or HA_TOKEN)",
             ),
         ];
@@ -830,5 +896,238 @@ mod cli {
             help.contains("There is deliberately no --token argument"),
             "{help}"
         );
+    }
+
+    #[tokio::test]
+    async fn a_server_that_sends_the_token_back_gets_it_nowhere() {
+        let dir = scratch("fetch-token-echo");
+        let out = dir.join("snapshot.json");
+        // `run` checks every time that the token is not in what the program prints.
+        let fetch = |url: &str| {
+            Fetch::default()
+                .arg("--url", url)
+                .arg("--out", &out)
+                .arg("--save-raw", dir.join("raw"))
+                .env("HA_TOKEN", TOKEN)
+                .run()
+        };
+
+        // As an error code: the one thing of a refusal that is shown.
+        let script = Script::fixture().with("get_states", Reply::Refuse(TOKEN));
+        let (url, server) = listen(script).await;
+        let run = fetch(&url).await;
+        within(server).await.expect("the server");
+        assert_eq!(run.status.code(), Some(1), "{}", run.stderr);
+        assert!(
+            run.stderr
+                .contains("refused the command `get_states` (error code `<the access token>`)"),
+            "{}",
+            run.stderr
+        );
+        assert_eq!(file_names(&dir), [] as [&str; 0]);
+
+        // As the type of the answer to the login, with a terminal escape sequence behind it.
+        let (url, server) = listen(Script::answering_the_token_with(Auth::Garbage)).await;
+        let run = fetch(&url).await;
+        within(server).await.expect("the server");
+        assert_eq!(run.status.code(), Some(1), "{}", run.stderr);
+        assert!(
+            run.stderr
+                .contains("did not answer like Home Assistant. Check the URL"),
+            "{}",
+            run.stderr
+        );
+        assert!(!run.stderr.contains('\u{1b}'), "{:?}", run.stderr);
+        assert_eq!(file_names(&dir), [] as [&str; 0]);
+
+        // In a result: as a state, which only the raw responses would hold; as a name, which the
+        // snapshot would hold; as a key; and as an entity id, which the summary could quote.
+        let fixture = fixture_raw();
+        let mut state = fixture.states.clone();
+        state[0]["state"] = json!(format!("on {TOKEN}"));
+        let mut name = fixture.states.clone();
+        name[0]["attributes"]["friendly_name"] = json!(TOKEN);
+        let mut key = fixture.config.clone();
+        key[TOKEN] = json!(true);
+        let mut entity_id = fixture.states.clone();
+        entity_id[0]["entity_id"] = json!(format!("sensor.{TOKEN}"));
+        for (command, result) in [
+            ("get_states", state),
+            ("get_states", name),
+            ("get_config", key),
+            ("get_states", entity_id),
+        ] {
+            let script = Script::fixture().with(command, Reply::Result(result));
+            let (url, server) = listen(script).await;
+            let run = fetch(&url).await;
+            within(server).await.expect("the server");
+            assert_eq!(run.status.code(), Some(1), "{}", run.stderr);
+            assert!(
+                run.stderr.contains("sent the access token back")
+                    && run.stderr.contains("Nothing was written"),
+                "{}",
+                run.stderr
+            );
+            // Neither the snapshot nor the raw responses.
+            assert_eq!(file_names(&dir), [] as [&str; 0]);
+        }
+
+        // In the previous snapshot, as an attribute key that the merge would keep.
+        let mut previous: Value = serde_json::from_str(&fixture_snapshot_text()).unwrap();
+        previous["entities"]["light.porch"]["attributes"][TOKEN] = json!("string");
+        let before = serde_json::to_string_pretty(&previous).unwrap();
+        assert!(Snapshot::from_json_str(&before).is_ok());
+        fs::write(&out, &before).unwrap();
+        let (url, server) = listen(Script::fixture()).await;
+        let run = fetch(&url).await;
+        within(server).await.expect("the server");
+        assert_eq!(run.status.code(), Some(1), "{}", run.stderr);
+        assert!(
+            run.stderr
+                .contains("the snapshot would contain the access token")
+                && run.stderr.contains("Nothing was written"),
+            "{}",
+            run.stderr
+        );
+        assert_eq!(fs::read_to_string(&out).unwrap(), before);
+        assert_eq!(file_names(&dir), ["snapshot.json"]);
+    }
+
+    #[tokio::test]
+    async fn a_snapshot_that_cannot_be_put_in_place_leaves_nothing_behind() {
+        let dir = scratch("fetch-write-fails");
+        // What is there under the name of the output is a directory: the fetch works, the
+        // temporary file is written, and putting it in place fails.
+        let out = dir.join("snapshot.json");
+        fs::create_dir(&out).unwrap();
+        fs::write(out.join("kept.txt"), "what was there before\n").unwrap();
+        let (url, server) = listen(Script::fixture()).await;
+
+        let run = Fetch::default()
+            .arg("--url", &url)
+            .arg("--out", &out)
+            .flag("--fresh")
+            .env("HA_TOKEN", TOKEN)
+            .run()
+            .await;
+        let served = within(server).await.expect("the server");
+        assert_eq!((served.commands.len(), served.end), (9, End::CloseFrame));
+
+        assert_eq!(run.status.code(), Some(1), "{}", run.stderr);
+        assert!(
+            run.stderr.starts_with("error: cannot access ") && run.stderr.contains("snapshot.json"),
+            "{}",
+            run.stderr
+        );
+        // The error is about the file that was asked for, and the temporary file is gone.
+        assert!(!run.stderr.contains(".tmp"), "{}", run.stderr);
+        assert!(!run.stderr.contains("wrote "), "{}", run.stderr);
+        assert_eq!(file_names(&dir), ["snapshot.json"]);
+        assert_eq!(file_names(&out), ["kept.txt"]);
+        assert_eq!(
+            fs::read_to_string(out.join("kept.txt")).unwrap(),
+            "what was there before\n"
+        );
+    }
+
+    #[tokio::test]
+    async fn a_server_that_stops_answering_after_the_login_runs_into_the_timeout() {
+        let dir = scratch("fetch-stalled");
+        let out = dir.join("snapshot.json");
+        let script = Script::fixture().with("get_services", Reply::Stall);
+        let (url, server) = listen(script).await;
+
+        let run = Fetch::default()
+            .arg("--url", &url)
+            .arg("--out", &out)
+            .arg("--timeout", "1")
+            .env("HA_TOKEN", TOKEN)
+            .run()
+            .await;
+        // The login worked and the other eight commands were answered.
+        let served = within(server).await.expect("the server");
+        assert_eq!(served.commands.len(), 9);
+
+        assert_eq!(run.status.code(), Some(1), "{}", run.stderr);
+        assert!(
+            run.stderr.contains("did not answer everything within 1 s")
+                && run.stderr.contains("--timeout"),
+            "{}",
+            run.stderr
+        );
+        assert_eq!(file_names(&dir), [] as [&str; 0]);
+    }
+
+    #[tokio::test]
+    async fn what_can_be_seen_to_be_wrong_is_refused_before_connecting() {
+        let dir = scratch("fetch-checked-first");
+        let out = dir.join("snapshot.json");
+        // A server that must not get a connection.
+        let listener = TcpListener::bind("127.0.0.1:0").await.expect("binding");
+        let port = listener.local_addr().expect("an address").port();
+        let url = format!("http://127.0.0.1:{port}");
+
+        // The folder of the output is not there.
+        let run = Fetch::default()
+            .arg("--url", &url)
+            .arg("--out", dir.join("missing").join("snapshot.json"))
+            .env("HA_TOKEN", TOKEN)
+            .run()
+            .await;
+        assert_eq!(run.status.code(), Some(1), "{}", run.stderr);
+        assert!(
+            run.stderr.starts_with("error: cannot access ")
+                && run
+                    .stderr
+                    .contains("missing: the folder for --out does not exist"),
+            "{}",
+            run.stderr
+        );
+
+        // The folder that the raw responses go into is not there.
+        let run = Fetch::default()
+            .arg("--url", &url)
+            .arg("--out", &out)
+            .arg("--save-raw", dir.join("absent").join("raw"))
+            .env("HA_TOKEN", TOKEN)
+            .run()
+            .await;
+        assert_eq!(run.status.code(), Some(1), "{}", run.stderr);
+        assert!(
+            run.stderr
+                .contains("absent: the folder for --save-raw does not exist"),
+            "{}",
+            run.stderr
+        );
+
+        // An address with a user name and a password: refused, and not repeated.
+        for address in [
+            format!("http://someone:invented-password@127.0.0.1:{port}"),
+            format!("someone:invented-password@127.0.0.1:{port}/"),
+        ] {
+            let run = Fetch::default()
+                .arg("--url", &address)
+                .arg("--out", &out)
+                .env("HA_TOKEN", TOKEN)
+                .run()
+                .await;
+            assert_eq!(run.status.code(), Some(1), "{}", run.stderr);
+            assert!(
+                run.stderr
+                    .contains("must not contain a user name or a password"),
+                "{}",
+                run.stderr
+            );
+            assert!(
+                !run.stderr.contains("someone") && !run.stderr.contains("invented-password"),
+                "{}",
+                run.stderr
+            );
+        }
+
+        // Nobody connected, and nothing was written.
+        let connection = tokio::time::timeout(Duration::from_millis(200), listener.accept()).await;
+        assert!(connection.is_err(), "the program connected");
+        assert_eq!(file_names(&dir), [] as [&str; 0]);
     }
 }

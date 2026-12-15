@@ -111,18 +111,52 @@ fn main() -> ExitCode {
 }
 
 fn snapshot(args: &SnapshotArgs) -> Result<(), Error> {
+    check_folder(&args.output.out, "--out")?;
     let raw = RawDump::from_dir(&args.raw_dir)?;
-    write_snapshot(&raw, Vec::new(), &args.output)
+    prepare_snapshot(&raw, Vec::new(), &args.output)?.write()
 }
 
-/// What every command that writes a snapshot does with the raw responses: convert, merge with the
-/// previous snapshot, write, and say on standard error what happened. `warnings` are the ones from
-/// getting the raw responses; those of the conversion are added.
-fn write_snapshot(
+/// The directory that a file or a directory is in.
+fn folder_of(path: &Path) -> &Path {
+    match path.parent() {
+        Some(folder) if !folder.as_os_str().is_empty() => folder,
+        _ => Path::new("."),
+    }
+}
+
+/// Fails when the directory that `path` goes into is not there. Checked before any work is done, so
+/// that a mistyped path does not cost a whole fetch.
+fn check_folder(path: &Path, option: &str) -> Result<(), Error> {
+    let folder = folder_of(path);
+    if folder.is_dir() {
+        return Ok(());
+    }
+    Err(Error::Io {
+        path: folder.to_owned(),
+        source: io::Error::new(
+            io::ErrorKind::NotFound,
+            format!("the folder for {option} does not exist"),
+        ),
+    })
+}
+
+/// A snapshot that is ready to be written: nothing is on disk or on the terminal yet.
+struct Prepared<'a> {
+    /// The file as it will be written.
+    text: String,
+    /// What is said on standard error once it is written.
+    report: String,
+    out: &'a Path,
+}
+
+/// What every command that writes a snapshot does with the raw responses: convert and merge with the
+/// previous snapshot. [`Prepared::write`] does the rest. `warnings` are the ones from getting the raw
+/// responses; those of the conversion are added.
+fn prepare_snapshot<'a>(
     raw: &RawDump,
     mut warnings: Vec<Warning>,
-    output: &OutputArgs,
-) -> Result<(), Error> {
+    output: &'a OutputArgs,
+) -> Result<Prepared<'a>, Error> {
     let (mut snapshot, converting) = Snapshot::from_raw(raw)?;
     warnings.extend(converting);
 
@@ -141,14 +175,29 @@ fn write_snapshot(
         snapshot.merge_previous(&previous);
     }
 
-    write_atomically(&output.out, &snapshot.to_json_string())?;
-    eprint!("{}", summary(&snapshot, &warnings));
+    let mut report = summary(&snapshot, &warnings);
     match previous_path {
-        Some(path) => eprintln!("merged with the previous snapshot {}", path.display()),
-        None => eprintln!("not merged with a previous snapshot"),
+        Some(path) => report.push_str(&format!(
+            "merged with the previous snapshot {}\n",
+            path.display()
+        )),
+        None => report.push_str("not merged with a previous snapshot\n"),
     }
-    eprintln!("wrote {}", output.out.display());
-    Ok(())
+    Ok(Prepared {
+        text: snapshot.to_json_string(),
+        report,
+        out: &output.out,
+    })
+}
+
+impl Prepared<'_> {
+    /// Writes the file and says on standard error what happened.
+    fn write(self) -> Result<(), Error> {
+        write_atomically(self.out, &self.text)?;
+        eprint!("{}", self.report);
+        eprintln!("wrote {}", self.out.display());
+        Ok(())
+    }
 }
 
 fn read_snapshot(path: &Path) -> Result<Snapshot, Error> {
@@ -181,16 +230,16 @@ fn write_atomically(path: &Path, text: &str) -> Result<(), Error> {
         // On disk before the rename, so that a crash cannot leave an empty file under the real name.
         file.sync_all()
     };
-    let written = write()
-        .map_err(|source| (temporary.as_path(), source))
-        .and_then(|()| fs::rename(&temporary, path).map_err(|source| (path, source)));
-    written.map_err(|(failed, source)| {
-        let _ = fs::remove_file(&temporary);
-        Error::Io {
-            path: failed.to_owned(),
-            source,
-        }
-    })
+    write()
+        .and_then(|()| fs::rename(&temporary, path))
+        .map_err(|source| {
+            let _ = fs::remove_file(&temporary);
+            // The temporary file is ours: the error names the file the user asked for.
+            Error::Io {
+                path: path.to_owned(),
+                source,
+            }
+        })
 }
 
 /// What ends up on the terminal after a snapshot: counts and the warnings.
@@ -241,19 +290,26 @@ fn summary(snapshot: &Snapshot, warnings: &[Warning]) -> String {
 }
 
 /// The `fetch` subcommand: the address and the token, the connection, the timeout.
+///
+/// Two rules for everything that is printed here. The token is never part of it. And nothing the
+/// server sent is quoted in an error, apart from an error code that is a plain word: a server is not
+/// always the Home Assistant it was meant to be.
 #[cfg(feature = "fetch")]
 mod fetch {
     use std::cell::Cell;
     use std::env;
+    use std::error::Error as _;
     use std::fs;
+    use std::io;
     use std::path::Path;
     use std::time::Duration;
 
     use ha_client::{Client, ConnectError};
     use ha_codegen::fetch::{FetchError, fetch_raw};
     use ha_codegen::{RawDump, Warning};
+    use serde_json::Value;
 
-    use super::{FetchArgs, write_snapshot};
+    use super::{FetchArgs, Prepared, check_folder, prepare_snapshot};
 
     /// Runs the subcommand. The error is the text for the user.
     pub(super) fn run(args: &FetchArgs) -> Result<(), String> {
@@ -263,9 +319,15 @@ mod fetch {
                 "no address of Home Assistant: pass --url or set the HA_URL environment variable",
             )?,
         };
+        check_url(&url)?;
+        // Before connecting: a mistyped path should not cost a whole fetch.
+        check_folder(&args.output.out, "--out").map_err(|error| error.to_string())?;
+        if let Some(dir) = &args.save_raw {
+            check_folder(dir, "--save-raw").map_err(|error| error.to_string())?;
+        }
         let token = read_token(args.token_file.as_deref())?;
-        // No message below is built from the token. This is for the day a library underneath
-        // starts quoting what it sent.
+        // No message below is built from the token, but a server can send it back, as an error
+        // code for example. Whatever the message is made of, the token does not get out with it.
         fetch_and_write(args, &url, &token)
             .map_err(|message| message.replace(&token, "<the access token>"))
     }
@@ -276,24 +338,91 @@ mod fetch {
             .build()
             .map_err(|error| format!("cannot start the async runtime: {error}"))?;
         let limit = Duration::from_secs(args.timeout);
-        let (raw, warnings) = runtime.block_on(connect_and_fetch(url, token, limit))?;
-        drop(runtime);
+        let fetched = runtime.block_on(connect_and_fetch(url, token, limit));
+        // Not a plain drop: that waits for the threads tokio runs blocking work on, and a name
+        // lookup that hangs sits in one of them, long after the timeout has given up on it.
+        runtime.shutdown_background();
+        let (raw, warnings) = fetched?;
 
-        let saved = match &args.save_raw {
-            Some(dir) => raw.write_dir(dir),
-            None => Ok(()),
-        };
-        let result = saved.and_then(|()| write_snapshot(&raw, warnings, &args.output));
-        // Last, so that it is not lost above a long summary; and also after a failure, because raw
-        // responses are on disk either way.
+        // A Home Assistant has no reason to send the token back. A server that does is broken or
+        // is not Home Assistant, and the token must not end up in a file that gets committed, nor
+        // on the terminal with the summary.
+        let echoed = raw
+            .files()
+            .into_iter()
+            .filter_map(|(_, response)| response)
+            .any(|response| mentions(response, token));
+        if echoed {
+            return Err(format!(
+                "the server at {url} sent the access token back in its answers, which Home \
+                 Assistant never does. Nothing was written. Check that the URL is your Home \
+                 Assistant, and replace the token if it is not"
+            ));
+        }
+        let prepared = prepare_snapshot(&raw, warnings, &args.output);
+        if let Ok(prepared) = &prepared
+            && (prepared.text.contains(token) || prepared.report.contains(token))
+        {
+            return Err(
+                "the snapshot would contain the access token (it is in the previous snapshot). \
+                 Nothing was written. Use --fresh to start without the previous snapshot"
+                    .to_owned(),
+            );
+        }
+
+        // The raw responses are kept also when no snapshot can be made of them: that is when they
+        // are needed most.
+        let mut saved = Ok(());
+        let mut raw_note = None;
         if let Some(dir) = &args.save_raw {
+            saved = raw.write_dir(dir);
+            let holds = match saved {
+                Ok(()) => "now holds the raw responses",
+                Err(_) => "may hold some of the raw responses",
+            };
+            raw_note = Some((dir, holds));
+        }
+        let result = saved
+            .and(prepared)
+            .and_then(Prepared::write)
+            .map_err(|error| error.to_string());
+        // Last, so that it is not lost above a long summary.
+        if let Some((dir, holds)) = raw_note {
             eprintln!(
-                "warning: {} now holds the raw responses of Home Assistant, with live values \
-                 (states, locations, serial numbers). Do not commit that directory.",
+                "warning: {} {holds} of Home Assistant, with live values (states, locations, \
+                 serial numbers). Do not commit that directory.",
                 dir.display()
             );
         }
-        result.map_err(|error| error.to_string())
+        result
+    }
+
+    /// Whether a text is somewhere in a response: in a string or in the key of an object.
+    fn mentions(value: &Value, text: &str) -> bool {
+        match value {
+            Value::String(string) => string.contains(text),
+            Value::Array(items) => items.iter().any(|item| mentions(item, text)),
+            Value::Object(object) => object
+                .iter()
+                .any(|(key, value)| key.contains(text) || mentions(value, text)),
+            Value::Null | Value::Bool(_) | Value::Number(_) => false,
+        }
+    }
+
+    /// Refuses an address with a user name or password in it (`http://user:password@host`). It would
+    /// be repeated in every message about the connection, and the token is the only credential.
+    fn check_url(url: &str) -> Result<(), String> {
+        let rest = url.split_once("://").map_or(url, |(_, rest)| rest);
+        let host = rest.split(['/', '?', '#']).next().unwrap_or(rest);
+        if host.contains('@') {
+            return Err(
+                "the address of Home Assistant must not contain a user name or a password (the \
+                 part before the `@`). Pass the plain address, such as http://host:8123: the access \
+                 token is the only credential"
+                    .to_owned(),
+            );
+        }
+        Ok(())
     }
 
     /// The token from the file or, without one, from `HA_TOKEN`. Never from an argument.
@@ -340,7 +469,7 @@ mod fetch {
         }
     }
 
-    /// Connects, authenticates and fetches, all within `limit`.
+    /// Connects, authenticates, fetches and closes the connection, all within `limit`.
     async fn connect_and_fetch(
         url: &str,
         token: &str,
@@ -353,7 +482,11 @@ mod fetch {
                 .map_err(|error| connect_failure(url, &error))?;
             connected.set(true);
             let fetched = fetch_raw(&client).await;
+            // Say goodbye properly: `close` only asks for it, and nothing runs the connection any
+            // more once this function has returned. When `closed` resolves, the connection task
+            // has handed its close frame to the socket.
             client.close();
+            client.closed().await;
             fetched.map_err(|error| fetch_failure(&error))
         };
         match tokio::time::timeout(limit, work).await {
@@ -375,29 +508,55 @@ mod fetch {
         }
     }
 
-    /// What went wrong while connecting, and what to check. Never quotes what the server sent.
+    /// What went wrong while connecting, and what to check, in words of our own: what the server
+    /// sent is never quoted.
     fn connect_failure(url: &str, error: &ConnectError) -> String {
         match error {
+            // Nothing was sent yet, and these say exactly what is wrong with the address.
+            ConnectError::InvalidUrl { .. } | ConnectError::InvalidOptions { .. } => {
+                error.to_string()
+            }
+            ConnectError::TlsNotEnabled { .. } => format!(
+                "{url} needs TLS, and this ha-codegen was built without it. Build it with the \
+                 `rustls` cargo feature"
+            ),
             ConnectError::AuthInvalid { .. } => format!(
                 "Home Assistant at {url} rejected the access token. Check the token (--token-file or \
                  HA_TOKEN): it must be a long-lived access token of this Home Assistant, made on your \
                  profile page under Security"
             ),
-            ConnectError::Transport(_) => format!(
-                "{error} ({url}). Check the URL, and that Home Assistant is running and can be \
-                 reached from this machine"
+            ConnectError::Closed => format!(
+                "{url} closed the connection before the login was done. Check the URL, and whether \
+                 Home Assistant has finished starting"
             ),
-            ConnectError::Protocol(_) | ConnectError::Closed => format!(
-                "{url} did not answer like Home Assistant ({error}). Check the URL, and whether Home \
-                 Assistant has finished starting"
-            ),
-            ConnectError::TlsNotEnabled { .. } => format!(
-                "{url} needs TLS, and this ha-codegen was built without it. Build it with the \
-                 `rustls` cargo feature"
-            ),
-            // The address or the options are wrong: these say exactly what.
-            _ => error.to_string(),
+            _ => match local_cause(error) {
+                Some(cause) => format!(
+                    "could not connect to Home Assistant at {url}: {cause}. Check the URL, and that \
+                     Home Assistant is running and can be reached from this machine"
+                ),
+                None => format!(
+                    "{url} did not answer like Home Assistant. Check the URL (the address and the \
+                     port), and whether Home Assistant has finished starting"
+                ),
+            },
         }
+    }
+
+    /// Why no connection came about, if this machine can say so: the words of the operating system
+    /// for an error of its own (connection refused, host not found), or else the kind of the error.
+    /// `None` when the failure lies in what the server sent.
+    fn local_cause(error: &ConnectError) -> Option<String> {
+        let mut cause = error.source();
+        while let Some(error) = cause {
+            if let Some(error) = error.downcast_ref::<io::Error>() {
+                return Some(match error.raw_os_error() {
+                    Some(_) => error.to_string(),
+                    None => error.kind().to_string(),
+                });
+            }
+            cause = error.source();
+        }
+        None
     }
 
     fn fetch_failure(error: &FetchError) -> String {

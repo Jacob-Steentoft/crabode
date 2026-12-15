@@ -5,7 +5,7 @@
 //! [`Snapshot`](crate::schema::Snapshot) built from it is.
 
 use std::fs;
-use std::io::ErrorKind;
+use std::io::{self, ErrorKind, Write as _};
 use std::path::Path;
 
 use serde_json::Value;
@@ -80,18 +80,10 @@ impl RawDump {
         })
     }
 
-    /// Writes the dump as the files [`RawDump::from_dir`] reads, and creates the directory if it is
-    /// not there. Without service translations, a `service_translations.json` left by an earlier dump
-    /// is removed, so that the directory always describes one moment.
-    ///
-    /// These files contain live values (states, locations, serial numbers): never commit them.
-    pub fn write_dir(&self, dir: impl AsRef<Path>) -> Result<(), Error> {
-        let dir = dir.as_ref();
-        fs::create_dir_all(dir).map_err(|source| Error::Io {
-            path: dir.to_owned(),
-            source,
-        })?;
-        let files = [
+    /// The nine responses with the names of their files in a dump directory. The service translations
+    /// are `None` when the dump has none.
+    pub fn files(&self) -> [(&'static str, Option<&Value>); 9] {
+        [
             ("config.json", Some(&self.config)),
             ("states.json", Some(&self.states)),
             ("services.json", Some(&self.services)),
@@ -104,12 +96,26 @@ impl RawDump {
                 "service_translations.json",
                 self.service_translations.as_ref(),
             ),
-        ];
-        for (name, value) in files {
+        ]
+    }
+
+    /// Writes the dump as the files [`RawDump::from_dir`] reads, and creates the directory if it is
+    /// not there. Without service translations, a `service_translations.json` left by an earlier dump
+    /// is removed, so that the directory always describes one moment.
+    ///
+    /// These files contain live values (states, locations, serial numbers): never commit them. On
+    /// Unix they are readable and writable by their owner only (mode 0600).
+    pub fn write_dir(&self, dir: impl AsRef<Path>) -> Result<(), Error> {
+        let dir = dir.as_ref();
+        fs::create_dir_all(dir).map_err(|source| Error::Io {
+            path: dir.to_owned(),
+            source,
+        })?;
+        for (name, value) in self.files() {
             let path = dir.join(name);
             let written = match value {
                 // `{:#}` is pretty-printed JSON.
-                Some(value) => fs::write(&path, format!("{value:#}\n")),
+                Some(value) => write_private(&path, &format!("{value:#}\n")),
                 None => match fs::remove_file(&path) {
                     Err(error) if error.kind() != ErrorKind::NotFound => Err(error),
                     _ => Ok(()),
@@ -119,4 +125,23 @@ impl RawDump {
         }
         Ok(())
     }
+}
+
+/// Writes a file that only its owner can read, where the operating system has such a thing.
+fn write_private(path: &Path, text: &str) -> io::Result<()> {
+    let mut options = fs::OpenOptions::new();
+    options.write(true).create(true).truncate(true);
+    #[cfg(unix)]
+    {
+        use std::os::unix::fs::OpenOptionsExt as _;
+        // For a file that is created here. One that was already there keeps its mode until below.
+        options.mode(0o600);
+    }
+    let mut file = options.open(path)?;
+    #[cfg(unix)]
+    {
+        use std::os::unix::fs::PermissionsExt as _;
+        file.set_permissions(fs::Permissions::from_mode(0o600))?;
+    }
+    file.write_all(text.as_bytes())
 }

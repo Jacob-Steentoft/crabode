@@ -16,7 +16,7 @@
 //! ```
 //!
 //! - **The address** is `--url`, or else the `HA_URL` environment variable. `https://` needs the
-//!   `rustls` cargo feature.
+//!   `rustls` cargo feature. An address with a user name or a password in it is refused.
 //! - **The access token** is a long-lived access token (made in Home Assistant on your profile page,
 //!   under Security). It is read from the file named with `--token-file`, which holds the token and
 //!   nothing else, or else from the `HA_TOKEN` environment variable. There is deliberately no `--token`
@@ -30,10 +30,13 @@
 //!   another file, `--fresh` with none.
 //! - `--timeout SECONDS` (default 30) bounds connecting and fetching together.
 //! - A summary (counts per domain, and warnings about what was skipped) goes to standard error.
+//! - Errors say what to check and never quote what the server sent. A server that sends the token
+//!   back in an answer gets nothing written at all.
 //!
 //! `--save-raw DIR` also keeps the nine raw responses, one JSON file each. **That directory contains
-//! live values** (states, locations, serial numbers): never commit it. It is there for looking into a
-//! problem, and for building the snapshot again later without a connection:
+//! live values** (states, locations, serial numbers): never commit it. On Unix the files can be read
+//! by their owner only. It is there for looking into a problem, and for building the snapshot again
+//! later without a connection:
 //!
 //! ```text
 //! ha-codegen snapshot --raw-dir DIR --out snapshot.json
