@@ -4,8 +4,9 @@
 //! [`raw::RawDump`]) and writes a [`schema::Snapshot`]: a file with the schema and no live values, meant to
 //! be committed. `generate` turns a snapshot into Rust without needing Home Assistant.
 //!
-//! This crate currently holds the first step: the fetch, the snapshot and the conversion from raw
-//! responses. `generate` is not written yet.
+//! Both steps are here: the fetch, the snapshot and the conversion from raw responses, and
+//! [`generate`], which so far writes the entities, areas, floors and labels. Typed service calls are not
+//! generated yet.
 //!
 //! # Usage
 //!
@@ -45,11 +46,31 @@
 //! From Rust the same steps are `fetch::fetch_raw`, [`Snapshot::from_raw`],
 //! [`Snapshot::merge_previous`] and [`Snapshot::to_json_string`].
 //!
+//! Turn the snapshot into Rust. This needs no Home Assistant and always writes the same bytes for the
+//! same snapshot:
+//!
+//! ```text
+//! ha-codegen generate --snapshot snapshot.json --out-dir src/generated
+//! ```
+//!
+//! - **The folder** belongs to the generator: `mod.rs`, `entities.rs`, `areas.rs` and, when the home
+//!   has any, `floors.rs` and `labels.rs`. Mount it with `mod generated;`. A file whose content did not
+//!   change is not written, so nothing is rebuilt because of it; a generated file that is no longer
+//!   produced is removed; a folder that holds anything the generator did not write is refused.
+//! - `--check` writes nothing, lists the files that would change and fails if there are any: for CI.
+//! - `--runtime-crate PATH` (default `::ha_runtime`) is the path the generated code names the runtime
+//!   by, such as `crate::ha` for a crate that re-exports it.
+//! - A summary goes to standard error: entities per domain, and a note for every name that could not
+//!   be the plain id (a leading digit, a Rust keyword, two ids with the same name).
+//!
+//! From Rust that is [`generate::generate`]; what the output looks like is described in [`generate`].
+//!
 //! # Cargo features
 //!
 //! - `cli` (default): the `ha-codegen` program.
 //! - `fetch` (default): the network step, `fetch::fetch_raw` and the `fetch` subcommand. Without it
-//!   the crate is the snapshot model alone and needs neither tokio nor the WebSocket client.
+//!   the crate is the snapshot model and the generator, and needs neither tokio nor the WebSocket
+//!   client.
 //! - `rustls`: `https://` and `wss://` addresses for `fetch`.
 //!
 //! See `docs/design.md` in the repository root.

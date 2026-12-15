@@ -123,37 +123,77 @@ two different types become `mixed`; a capability that is missing now is kept; an
 values keeps its order; an entity without a state keeps what its state said last time. An entity that no longer
 exists is gone. The merge depends only on the two snapshots.
 
-**Output.**
+**Output.** A folder of modules that belongs to the generator, mounted with `mod generated;` anywhere in a
+crate (paths inside it are relative, and the runtime is named `::ha_runtime` unless `--runtime-crate` says
+otherwise). Entities, areas, floors and labels are implemented; services are the next step.
 
 ```rust
+// entities.rs
 pub mod light {
-    /// Porch (area: Porch)
+    use ::ha_runtime::entity::Light;
+
+    /// Porch · `light.porch` · area: Porch
     pub const PORCH: Light = Light::new("light.porch");
+
+    /// Every entity of the `light` domain, in the order of this file.
+    pub const ALL: &[Light] = &[PORCH];
 }
-pub mod area {
-    pub mod porch {
-        pub use super::super::light::PORCH;
-    }
+pub mod sensor {
+    /// Attic temperature · `sensor.attic_temperature` · area: Attic · temperature, °C
+    pub const ATTIC_TEMPERATURE: Sensor<f64> = Sensor::new("sensor.attic_temperature");
+    pub const ALL: &[EntityId] = &[ATTIC_TEMPERATURE.id()];
 }
-pub mod services {
+
+// areas.rs
+/// Porch · area `porch` · floor: Street level
+pub mod porch {
+    pub const AREA: AreaId = AreaId::new("porch");
+    pub const NAME: &str = "Porch";
     pub mod light {
-        /// color_temp_kelvin: 2000–6500 K · transition: 0–300 s
-        pub struct TurnOn { /* one Option<T> per field */ }
-        pub enum Flash { Long, Short }
+        pub use super::super::super::entities::light::PORCH;
+        pub const ALL: &[Light] = &[PORCH];
     }
+}
+
+// floors.rs, labels.rs (when the home has any)
+pub const STREET_LEVEL: FloorId = FloorId::new("street_level");
+
+// services.rs (not implemented yet)
+pub mod light {
+    /// color_temp_kelvin: 2000–6500 K · transition: 0–300 s
+    pub struct TurnOn { /* one Option<T> per field */ }
+    pub enum Flash { Long, Short }
 }
 ```
 
+- `mod.rs` declares the modules, marks them `#[rustfmt::skip]` and excuses generated code from the lints of
+  the crate it is mounted in. Only `mod.rs` names the Home Assistant version, so an update of Home Assistant
+  alone changes one small file. No file has a time or a path in it.
+- `generate` writes a file only when its content changed, removes generated files it no longer produces, and
+  refuses a folder that holds anything it did not write. `--check` writes nothing and fails when a file would
+  change.
 - Handle types (`Light`, `Switch`, `Climate`, `MediaPlayer`, `Sensor`, `BinarySensor`, `Select`, …) with typed
   state and attributes are hand-written in the runtime for the common domains. Every other domain gets the
-  generic `Entity` handle. Entities and services are generated.
+  generic `GenericEntity` handle. Entities and services are generated.
+- A sensor is a `Sensor<f64>` when the snapshot says its state is a number, a `Sensor<Timestamp>` with the
+  device class `timestamp`, and a `Sensor<String>` otherwise. Because sensors are of several types, the `ALL`
+  of a `sensor` module is a list of entity ids, always, so that its type does not change when a sensor is
+  added.
+- An entity belongs to an area module through its own area or its device's. Entities without an area are only
+  under `entities`.
 - Selectors to Rust: `number` → `f64` or an integer, range in the doc comment; `boolean` → `bool`; `select` → a
   generated enum (`String` when custom values are allowed); `text`, `template` → `String`; `entity`, `target` →
   typed handles; `duration`, `time`, `date` → time types; `color_rgb`, `color_temp` → small value types;
   `object` and selectors the generator does not know → `serde_json::Value`. Services of custom integrations go
   through the same path.
-- Names: an entity id becomes `SCREAMING_SNAKE`. An id that is not a valid identifier gets a prefix and a
-  collision gets a suffix; both are reported. Disabled entities are skipped, hidden ones are kept.
+- Names: a constant is the object id in upper case (`sensor.cellar__humidity` is `CELLAR__HUMIDITY`, so two
+  ids are never one name). A leading digit gets `_` in front; an entity called `all` becomes `ALL_`, because
+  `ALL` is the list of its module; a module named like a Rust keyword is a raw identifier (`areas::r#box`);
+  characters that cannot be in a name become `_`; names that are then the same get `_2`, `_3`, …, and an id
+  that needed no change always keeps its plain name. Every such change is reported. Disabled entities are
+  skipped, hidden ones are kept (and say so in their doc comment).
+- Friendly names are free text. In a doc comment they are put on one line with Markdown escaped; the code is
+  built as tokens, so a name cannot end a comment or a string.
 - An entity that disappears from Home Assistant disappears from the next `generate`; the build then fails at
   every place that used it.
 

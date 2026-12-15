@@ -13,7 +13,7 @@ default = ["cli", "fetch"]
 # The `ha-codegen` command line tool. Without it the crate is a library only and does not need clap.
 cli = ["dep:clap"]
 # The network step: `fetch::fetch_raw` and, with `cli`, the `fetch` subcommand. Without it the crate
-# is the snapshot model alone and needs neither tokio nor the WebSocket client.
+# is the snapshot model and the generator, and needs neither tokio nor the WebSocket client.
 fetch = ["dep:ha-client", "dep:tokio"]
 # `https://` and `wss://` URLs for `fetch` (see the `rustls` feature of `ha-client`).
 rustls = ["fetch", "ha-client/rustls"]
@@ -34,6 +34,8 @@ required-features = ["fetch"]
 [dependencies]
 clap = { version = "4.6.10", features = ["derive"], optional = true }
 ha-client = { path = "../ha-client", optional = true }
+# `generate` builds the code as tokens (proc-macro2, quote), checks that they are Rust (syn) and lays
+# them out (prettyplease).
 prettyplease = "0.3.0"
 proc-macro2 = "1.0.107"
 quote = "1.0.47"
