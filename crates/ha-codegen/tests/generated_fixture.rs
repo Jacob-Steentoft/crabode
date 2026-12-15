@@ -1,13 +1,20 @@
 //! The committed output for the fixture home, mounted as a module and used with the runtime: the
 //! generated code compiles (under the lints of this workspace, with warnings as errors in the clippy
-//! run) and reads states through the typed API. The files are the ones `tests/generate.rs` holds the
-//! generator to.
+//! run), reads states through the typed API and describes service calls. The files are the ones
+//! `tests/generate.rs` holds the generator to.
 
 #[path = "fixtures/generated/mod.rs"]
 mod generated;
 
-use generated::{areas, entities, floors, labels};
+use std::collections::BTreeSet;
+use std::path::Path;
+use std::time::Duration;
+
+use generated::prelude::*;
+use generated::{areas, entities, floors, labels, services};
+use ha_codegen::{RawDump, Snapshot};
 use ha_runtime::entity::{EntityId, GenericEntity, Light, Sensor, Switch, TypedEntity};
+use ha_runtime::service::{ResponseKind, Rgb, Service, ServiceCall, Target};
 use ha_runtime::{AreaId, FloorId, LabelId, Reading, StateCache, Timestamp};
 use serde_json::{Value, json};
 
@@ -196,4 +203,301 @@ fn an_area_module_has_the_id_the_name_and_the_same_constants() {
     assert_eq!(floors::BASEMENT.as_str(), "basement");
     assert_eq!(labels::NIGHT_MODE.as_str(), "night_mode");
     assert_eq!(labels::ENERGY.as_str(), "energy");
+}
+
+// ---------------------------------------------------------------------------------------------
+// Service calls
+// ---------------------------------------------------------------------------------------------
+
+/// The `call_service` command a typed call becomes.
+fn command(call: &impl Service) -> Value {
+    ServiceCall::of(call).to_command()
+}
+
+#[test]
+fn a_service_is_a_method_of_its_handle_and_becomes_the_exact_command() {
+    assert_eq!(
+        command(&entities::light::PORCH.turn_on().brightness_pct(50)),
+        json!({
+            "domain": "light",
+            "service": "turn_on",
+            "service_data": {"brightness_pct": 50},
+            "target": {"entity_id": ["light.porch"]},
+        })
+    );
+    // The same call, written out.
+    assert_eq!(
+        entities::light::PORCH.turn_on().brightness_pct(50),
+        services::light::TurnOn::new(entities::light::PORCH).brightness_pct(50)
+    );
+    // Lists of handles of one type: an array, a slice, a vector.
+    let both = json!({
+        "domain": "light",
+        "service": "turn_off",
+        "service_data": {"transition": 2},
+        "target": {"entity_id": ["light.porch", "light.studio_ceiling"]},
+    });
+    let (porch, studio) = (entities::light::PORCH, entities::light::STUDIO_CEILING);
+    assert_eq!(command(&[porch, studio].turn_off().transition(2)), both);
+    assert_eq!(command(&vec![porch, studio].turn_off().transition(2)), both);
+    assert_eq!(
+        command(&areas::porch::light::ALL.turn_off()),
+        json!({
+            "domain": "light",
+            "service": "turn_off",
+            "target": {"entity_id": ["light.porch"]},
+        })
+    );
+    assert_eq!(
+        command(&entities::switch::BOX_HEATER.toggle()),
+        json!({
+            "domain": "switch",
+            "service": "toggle",
+            "target": {"entity_id": ["switch.box_heater"]},
+        })
+    );
+}
+
+#[test]
+fn a_service_is_aimed_at_areas_floors_labels_and_entity_ids_too() {
+    type TurnOn = services::light::TurnOn;
+    let target = |call: TurnOn| command(&call)["target"].clone();
+    assert_eq!(
+        target(TurnOn::new(areas::porch::AREA)),
+        json!({"area_id": ["porch"]})
+    );
+    assert_eq!(
+        target(TurnOn::new([floors::STREET_LEVEL, floors::BASEMENT])),
+        json!({"floor_id": ["street_level", "basement"]})
+    );
+    assert_eq!(
+        target(TurnOn::new(labels::NIGHT_MODE)),
+        json!({"label_id": ["night_mode"]})
+    );
+    assert_eq!(
+        target(TurnOn::new(
+            Target::new()
+                .entity(entities::light::PORCH)
+                .area(areas::attic::AREA)
+        )),
+        json!({"entity_id": ["light.porch"], "area_id": ["attic"]})
+    );
+    // An entity id is the way around the check of the domain, for a mixed list too.
+    assert_eq!(
+        target(TurnOn::new([
+            entities::light::PORCH.id(),
+            entities::switch::BOX_HEATER.id()
+        ])),
+        json!({"entity_id": ["light.porch", "switch.box_heater"]})
+    );
+
+    // A service without a restriction takes any handle.
+    assert_eq!(
+        command(&services::homeassistant::TurnOff::new(
+            entities::switch::BOX_HEATER
+        )),
+        json!({
+            "domain": "homeassistant",
+            "service": "turn_off",
+            "target": {"entity_id": ["switch.box_heater"]},
+        })
+    );
+    let _ = services::homeassistant::TurnOff::new(entities::camera::PORCH);
+    let _ = services::homeassistant::TurnOff::new(entities::sensor::ATTIC_TEMPERATURE);
+    let _ = services::homeassistant::TurnOff::new(areas::porch::AREA);
+}
+
+#[test]
+fn a_service_without_a_target_has_none() {
+    let restart = services::homeassistant::Restart::new();
+    assert_eq!(restart, services::homeassistant::Restart::default());
+    assert_eq!(restart.target(), None);
+    assert_eq!(
+        command(&restart),
+        json!({"domain": "homeassistant", "service": "restart"})
+    );
+}
+
+#[test]
+fn required_fields_are_arguments_and_the_others_follow() {
+    // A required field as the argument of the method of the handle.
+    assert_eq!(
+        command(&entities::select::CELLAR_ROBOT_CLEANING_MODE.select_option("cotton")),
+        json!({
+            "domain": "select",
+            "service": "select_option",
+            "service_data": {"option": "cotton"},
+            "target": {"entity_id": ["select.cellar_robot_cleaning_mode"]},
+        })
+    );
+    // A required duration, an enum, an entity and plain values; the target is a generic handle,
+    // because the runtime has no handle type for water heaters.
+    let boost = services::acme_heater::Boost::new(
+        entities::water_heater::ATTIC_HEATER,
+        Duration::from_secs(90 * 60),
+    )
+    .mode(services::acme_heater::BoostMode::Eco)
+    .outdoor_sensor(entities::sensor::ATTIC_TEMPERATURE)
+    .temperature(60.5)
+    .announce(true)
+    .schedule(json!({"slots": [1, 2]}));
+    assert_eq!(
+        command(&boost),
+        json!({
+            "domain": "acme_heater",
+            "service": "boost",
+            "service_data": {
+                "duration": {"hours": 1, "minutes": 30, "seconds": 0, "milliseconds": 0},
+                "mode": "eco",
+                "outdoor_sensor": "sensor.attic_temperature",
+                "temperature": 60.5,
+                "announce": true,
+                "schedule": {"slots": [1, 2]},
+            },
+            "target": {"entity_id": ["water_heater.attic_heater"]},
+        })
+    );
+    assert_eq!(services::acme_heater::BoostMode::Eco.as_str(), "eco");
+}
+
+#[test]
+fn a_light_takes_colours_enums_and_a_constant() {
+    let call = entities::light::PORCH
+        .turn_on()
+        .rgb_color([255, 100, 0])
+        .color_temp_kelvin(2700)
+        .flash(services::light::TurnOnFlash::Short)
+        .color_name(services::light::TurnOnColorName::Cornflowerblue)
+        .effect("colorloop")
+        .white()
+        .xy_color(json!([0.52, 0.43]));
+    assert_eq!(
+        Value::Object(call.data()),
+        json!({
+            "rgb_color": [255, 100, 0],
+            "color_temp_kelvin": 2700,
+            "flash": "short",
+            "color_name": "cornflowerblue",
+            "effect": "colorloop",
+            "white": true,
+            "xy_color": [0.52, 0.43],
+        })
+    );
+    assert_eq!(
+        entities::light::PORCH
+            .turn_on()
+            .rgb_color(Rgb::new(1, 2, 3)),
+        entities::light::PORCH.turn_on().rgb_color((1, 2, 3))
+    );
+    // Nothing set: no data at all.
+    assert!(entities::light::PORCH.turn_on().data().is_empty());
+}
+
+#[test]
+fn a_service_says_whether_it_answers() {
+    assert_eq!(services::light::TurnOn::RESPONSE, ResponseKind::None);
+    assert_eq!(
+        services::acme_heater::Boost::RESPONSE,
+        ResponseKind::Optional
+    );
+    assert_eq!(
+        services::weather::GetForecasts::RESPONSE,
+        ResponseKind::Required
+    );
+    // One that only works with its answer asks for it; a field called `type` is `r#type`.
+    let forecast =
+        entities::weather::FORECAST.get_forecasts(services::weather::GetForecastsType::Daily);
+    assert_eq!(
+        command(&forecast),
+        json!({
+            "domain": "weather",
+            "service": "get_forecasts",
+            "service_data": {"type": "daily"},
+            "target": {"entity_id": ["weather.forecast"]},
+            "return_response": true,
+        })
+    );
+    assert_eq!(
+        command(&services::acme_heater::GetSchedule::new()),
+        json!({"domain": "acme_heater", "service": "get_schedule", "return_response": true})
+    );
+    // One that can answer does when it is asked to.
+    let boost =
+        services::acme_heater::Boost::new(entities::water_heater::ATTIC_HEATER, Duration::ZERO);
+    assert_eq!(command(&boost).get("return_response"), None);
+    assert_eq!(
+        ServiceCall::of(&boost).return_response(true).to_command()["return_response"],
+        json!(true)
+    );
+}
+
+/// The keys a call sends, with the service it is for.
+fn sent<S: Service>(call: &S) -> (String, BTreeSet<String>) {
+    (
+        format!("{}.{}", S::DOMAIN, S::SERVICE),
+        call.data().keys().cloned().collect(),
+    )
+}
+
+/// Every service of the fixture, built with nothing but what it requires: what it sends are keys
+/// that Home Assistant has for that service, and exactly the required ones. A key that the
+/// generator had changed on the way would be refused by Home Assistant.
+#[test]
+fn every_service_of_the_fixture_sends_only_keys_the_service_has() {
+    let raw = RawDump::from_dir(Path::new(env!("CARGO_MANIFEST_DIR")).join("tests/fixtures/raw"))
+        .unwrap();
+    let snapshot = Snapshot::from_raw(&raw).unwrap().0;
+
+    let attic = entities::water_heater::ATTIC_HEATER;
+    let porch = entities::light::PORCH;
+    let calls = [
+        sent(&services::acme_heater::Boost::new(
+            attic,
+            Duration::from_secs(1),
+        )),
+        sent(&services::acme_heater::GetSchedule::new()),
+        sent(&services::climate::SetHvacMode::new(
+            entities::climate::STUDIO,
+            "heat",
+        )),
+        sent(&services::climate::SetTemperature::new(
+            entities::climate::STUDIO,
+        )),
+        sent(&services::homeassistant::Restart::new()),
+        sent(&services::homeassistant::TurnOff::new(porch)),
+        sent(&services::light::TurnOff::new(porch)),
+        sent(&services::light::TurnOn::new(porch)),
+        sent(&services::media_player::SelectSource::new(
+            entities::media_player::STUDIO_SPEAKER,
+            "Radio",
+        )),
+        sent(&services::notify::SendMessage::new(
+            GenericEntity::new("notify.household"),
+            "Hello",
+        )),
+        sent(&services::select::SelectOption::new(
+            entities::select::CELLAR_ROBOT_CLEANING_MODE,
+            "cotton",
+        )),
+        sent(&services::switch::Toggle::new(entities::switch::BOX_HEATER)),
+        sent(&services::weather::GetForecasts::new(
+            entities::weather::FORECAST,
+            services::weather::GetForecastsType::Hourly,
+        )),
+    ];
+
+    let mut expected = Vec::new();
+    for (domain, services) in &snapshot.services {
+        for (id, service) in services {
+            let required: BTreeSet<String> = service
+                .fields
+                .iter()
+                .filter(|(_, field)| field.required)
+                .map(|(key, _)| key.clone())
+                .collect();
+            expected.push((format!("{domain}.{id}"), required));
+        }
+    }
+    assert_eq!(calls.to_vec(), expected);
+    assert_eq!(calls.len(), 13);
 }

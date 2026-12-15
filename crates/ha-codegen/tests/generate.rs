@@ -8,8 +8,12 @@ use std::path::Path;
 use ha_codegen::generate::{
     GENERATED_MARKER, GenerateError, Generated, NoteKind, Options, TYPED_DOMAINS, generate,
 };
-use ha_codegen::schema::{Area, Entity, EntityId, Floor, Label, SCHEMA_VERSION, StateKind};
+use ha_codegen::schema::{
+    Area, Entity, EntityId, Field, Floor, Label, ResponseKind, SCHEMA_VERSION, Selector, Service,
+    StateKind,
+};
 use ha_codegen::{RawDump, Snapshot};
+use serde_json::{Value, json};
 
 fn manifest_dir() -> &'static Path {
     Path::new(env!("CARGO_MANIFEST_DIR"))
@@ -62,6 +66,67 @@ fn in_area(area_id: &str) -> Entity {
         area_id: Some(area_id.to_owned()),
         ..Entity::default()
     }
+}
+
+/// An optional field with a selector.
+fn field(kind: &str, config: Value) -> Field {
+    Field {
+        section: None,
+        name: None,
+        description: None,
+        required: false,
+        advanced: false,
+        default: None,
+        selector: Some(Selector {
+            kind: kind.to_owned(),
+            config,
+        }),
+        filter: None,
+    }
+}
+
+fn required(field: Field) -> Field {
+    Field {
+        required: true,
+        ..field
+    }
+}
+
+fn text() -> Field {
+    field("text", json!({"multiline": false, "multiple": false}))
+}
+
+fn select(options: Value) -> Field {
+    field(
+        "select",
+        json!({"options": options, "multiple": false, "custom_value": false, "sort": false}),
+    )
+}
+
+fn service(target: Option<Value>, fields: Vec<(&str, Field)>) -> Service {
+    Service {
+        name: None,
+        description: None,
+        target,
+        response: ResponseKind::None,
+        fields: fields
+            .into_iter()
+            .map(|(key, field)| (key.to_owned(), field))
+            .collect(),
+    }
+}
+
+fn add_service(snapshot: &mut Snapshot, domain: &str, id: &str, service: Service) {
+    snapshot
+        .services
+        .entry(domain.to_owned())
+        .or_default()
+        .insert(id.to_owned(), service);
+}
+
+/// The target of a service that is restricted to some domains.
+fn aimed_at(domains: &[&str]) -> Option<Value> {
+    Some(json!({"entity": [{"domain": domains}]}))
 }
 
 fn notes(generated: &Generated, kind: NoteKind) -> Vec<&str> {
@@ -180,8 +245,220 @@ fn the_notes_of_the_fixture_home() {
                 "the area \"box\" is the module `areas::r#box`: the id is a Rust keyword, so it is \
                  written as a raw identifier"
             ),
+            (
+                NoteKind::UntypedField,
+                "the field \"schedule\" of `acme_heater.boost` takes any JSON value: the generator \
+                 does not know the selector \"acme_schedule\""
+            ),
+            (
+                NoteKind::Renamed,
+                "the field \"type\" of `weather.get_forecasts` is `r#type` in \
+                 `services::weather::GetForecasts`: the id is a Rust keyword, so it is written as a \
+                 raw identifier"
+            ),
         ]
     );
+}
+
+#[test]
+fn the_services_of_the_fixture_home_are_counted() {
+    let snapshot = fixture_snapshot();
+    let generated = run(&snapshot);
+    assert_eq!(generated.services.services, 13);
+    assert_eq!(generated.services.enums, 5);
+    // The services that are aimed at exactly their own domain, where that domain has a handle type.
+    assert_eq!(generated.services.extension_methods, 8);
+    let prelude = &generated.files["prelude.rs"];
+    assert_eq!(prelude.matches("\n    fn ").count(), 8);
+    for line in [
+        "pub trait LightExt: service::IntoTarget<Kind = entity::Light> + Sized {",
+        "impl<T: service::IntoTarget<Kind = entity::Light>> LightExt for T {}",
+        "fn turn_on(self) -> super::services::light::TurnOn {",
+    ] {
+        assert!(lines(prelude).contains(&line), "{line}");
+    }
+    // `acme_heater.boost` is aimed at water heaters: no method, and no handle type either.
+    assert!(!prelude.contains("boost") && !prelude.contains("GenericEntity"));
+}
+
+// ---------------------------------------------------------------------------------------------
+// Services
+// ---------------------------------------------------------------------------------------------
+
+/// What every generated service type sends: by `domain.service`, the keys its `data` puts into
+/// the call, read from the source the way the compiler reads it.
+fn keys_sent(source: &str) -> BTreeMap<(String, String), BTreeSet<String>> {
+    fn text(expression: &syn::Expr) -> Option<String> {
+        match expression {
+            syn::Expr::Lit(syn::ExprLit {
+                lit: syn::Lit::Str(text),
+                ..
+            }) => Some(text.value()),
+            _ => None,
+        }
+    }
+    fn puts(statements: &[syn::Stmt], keys: &mut BTreeSet<String>) {
+        for statement in statements {
+            match statement {
+                syn::Stmt::Expr(syn::Expr::Call(call), _) => {
+                    let syn::Expr::Path(function) = &*call.func else {
+                        panic!("a call of something that is not a path");
+                    };
+                    let name = function.path.segments.last().unwrap().ident.to_string();
+                    if name == "put" || name == "put_some" {
+                        let key = text(&call.args[1]).expect("the key is a string literal");
+                        assert!(keys.insert(key.clone()), "{key:?} is put twice");
+                    }
+                }
+                syn::Stmt::Expr(syn::Expr::If(condition), _) => {
+                    puts(&condition.then_branch.stmts, keys);
+                }
+                _ => {}
+            }
+        }
+    }
+    fn walk(items: &[syn::Item], found: &mut BTreeMap<(String, String), BTreeSet<String>>) {
+        for item in items {
+            match item {
+                syn::Item::Mod(module) => walk(&module.content.as_ref().unwrap().1, found),
+                syn::Item::Impl(implementation) => {
+                    let is_service = implementation
+                        .trait_
+                        .as_ref()
+                        .is_some_and(|(path, _)| path.segments.last().unwrap().ident == "Service");
+                    if !is_service {
+                        continue;
+                    }
+                    let (mut domain, mut service) = (None, None);
+                    let mut keys = BTreeSet::new();
+                    for item in &implementation.items {
+                        match item {
+                            syn::ImplItem::Const(constant) if constant.ident == "DOMAIN" => {
+                                domain = text(&constant.expr);
+                            }
+                            syn::ImplItem::Const(constant) if constant.ident == "SERVICE" => {
+                                service = text(&constant.expr);
+                            }
+                            syn::ImplItem::Fn(function) if function.sig.ident == "data" => {
+                                puts(&function.block.stmts, &mut keys);
+                            }
+                            _ => {}
+                        }
+                    }
+                    let id = (domain.unwrap(), service.unwrap());
+                    assert!(
+                        found.insert(id.clone(), keys).is_none(),
+                        "{id:?} is there twice"
+                    );
+                }
+                _ => {}
+            }
+        }
+    }
+    let file = syn::parse_file(source).expect("generated code is Rust");
+    let mut found = BTreeMap::new();
+    walk(&file.items, &mut found);
+    found
+}
+
+/// The guard against a key that was changed on its way: a name can be anything Rust needs it to
+/// be, but what is sent to Home Assistant is the key of the field, letter for letter, and every
+/// field of every service can be sent.
+#[test]
+fn every_service_sends_exactly_the_keys_of_its_fields() {
+    for snapshot in [fixture_snapshot(), hostile_home()] {
+        let generated = run(&snapshot);
+        let sent = keys_sent(&generated.files["services.rs"]);
+        let mut expected = BTreeMap::new();
+        for (domain, services) in &snapshot.services {
+            for (id, service) in services {
+                let keys: BTreeSet<String> = service.fields.keys().cloned().collect();
+                expected.insert((domain.clone(), id.clone()), keys);
+            }
+        }
+        assert!(!expected.is_empty());
+        assert_eq!(sent, expected);
+    }
+}
+
+#[test]
+fn the_names_of_hostile_services_are_changed_and_reported() {
+    let generated = run(&hostile_home());
+    let all: Vec<&str> = generated
+        .notes
+        .iter()
+        .map(|note| note.text.as_str())
+        .collect();
+    for note in [
+        "the service domain \"type\" is the module `services::r#type`: the id is a Rust keyword, so it \
+         is written as a raw identifier",
+        "the service domain \"Sun Room\" is the module `services::sun_room`: the id is not a Rust name \
+         as it is",
+        "the service `type.option` is `services::r#type::Option_`: the generated code uses that name \
+         itself",
+        "the service `type.self` is `services::r#type::Self2`: another id in the same module gives \
+         the same name",
+        "the service `\"type\".\"turn on\"` is `services::r#type::TurnOn3`: another id in the same \
+         module gives the same name",
+        "the field \"data\" of `type.new` is `data_` in `services::r#type::New`: a service type has \
+         something of that name already",
+        "the field \"target\" of `type.new` is `target_` in `services::r#type::New`: a service type \
+         has something of that name already",
+        "the field \"fn\" of `type.new` is `r#fn` in `services::r#type::New`: the id is a Rust \
+         keyword, so it is written as a raw identifier",
+        "the field \"rgb-color\" of `type.new` is `rgb_color_2` in `services::r#type::New`: another \
+         id in the same module gives the same name",
+        "the choices of the field \"level\" of `light.set_level` are \
+         `services::light::SetLevelLevel2`: another type in the same module has the plain name",
+        "the choice \"ON\" of the field \"odd\" of `zoo.choices` is `ChoicesOdd::On2`: another choice \
+         gives the same name",
+        "the service `light.clear` as a method is `clear__2` in `prelude::LightExt`: another id in \
+         the same module gives the same name",
+        "the service `light.len` as a method is `len_` in `prelude::LightExt`: handles and lists of \
+         handles have a method of that name already",
+        "the field \"unknown\" of `zoo.every_kind` takes any JSON value: the generator does not know \
+         the selector \"acme_dial\"",
+        "the field \"unknown_list\" of `zoo.every_kind` takes any JSON value: the generator has no \
+         type for several values of the selector \"color_rgb\"",
+        "the field \"constant_of_nothing\" of `zoo.every_kind` takes any JSON value: its constant is \
+         not a value a field can have",
+    ] {
+        assert!(
+            all.contains(&note),
+            "{note}\nis not in:\n{}",
+            all.join("\n")
+        );
+    }
+    // The selectors that are JSON on purpose are not reported.
+    assert_eq!(notes(&generated, NoteKind::UntypedField).len(), 6);
+}
+
+#[test]
+fn a_home_without_services_has_no_service_modules() {
+    let mut snapshot = empty();
+    // A domain without a service is no module.
+    snapshot
+        .services
+        .insert("light".to_owned(), BTreeMap::new());
+    let generated = run(&snapshot);
+    assert!(!generated.files.contains_key("services.rs"));
+    assert!(!generated.files.contains_key("prelude.rs"));
+    assert_eq!(generated.services.services, 0);
+
+    // With one service that is no method of a handle, the prelude is there and empty: a
+    // `use generated::prelude::*;` does not stop compiling when the last such service goes.
+    add_service(
+        &mut snapshot,
+        "homeassistant",
+        "restart",
+        service(None, Vec::new()),
+    );
+    let generated = run(&snapshot);
+    let prelude = syn::parse_file(&generated.files["prelude.rs"]).unwrap();
+    assert!(prelude.items.is_empty());
+    let mod_file = &generated.files["mod.rs"];
+    assert!(mod_file.contains("pub mod services;") && mod_file.contains("pub mod prelude;"));
+    assert!(lines(&generated.files["services.rs"]).contains(&"use ::ha_runtime::service;"));
 }
 
 #[test]
@@ -649,7 +926,14 @@ fn the_runtime_crate_can_be_named_by_another_path() {
         runtime_crate: "crate::ha".to_owned(),
     };
     let generated = generate(&snapshot, &options).unwrap();
-    for file in ["entities.rs", "areas.rs", "floors.rs", "labels.rs"] {
+    for file in [
+        "entities.rs",
+        "areas.rs",
+        "floors.rs",
+        "labels.rs",
+        "services.rs",
+        "prelude.rs",
+    ] {
         let text = &generated.files[file];
         assert!(text.contains("use crate::ha::"), "{file}");
         assert!(!text.contains("ha_runtime"), "{file}");
@@ -942,7 +1226,479 @@ fn hostile_home() -> Snapshot {
     ] {
         add_entity(&mut snapshot, &format!("sensor.{object_id}"), entity);
     }
+    hostile_services(&mut snapshot);
     snapshot
+}
+
+/// A field of every selector kind the generator has a type for, and of the ones it has none for.
+/// With `required`, every one of them is a parameter of `new`.
+fn every_kind() -> Vec<(&'static str, Field)> {
+    let number = |config: Value| field("number", config);
+    vec![
+        ("boolean", field("boolean", Value::Null)),
+        (
+            "whole",
+            number(json!({"min": 0.0, "max": 255.0, "step": 1.0, "mode": "slider"})),
+        ),
+        ("whole_unbounded", number(json!({"step": 5, "mode": "box"}))),
+        ("whole_without_step", number(json!({"min": -10, "max": 10}))),
+        (
+            "fraction",
+            number(json!({"min": 0.0, "max": 1.0, "step": 0.05})),
+        ),
+        (
+            "fraction_any_step",
+            number(json!({"min": 0, "max": 100, "step": "any"})),
+        ),
+        (
+            "fraction_bound",
+            number(json!({"min": 0.5, "max": 10, "step": 1})),
+        ),
+        (
+            "fraction_unbounded",
+            number(json!({"unit_of_measurement": "m³/h */"})),
+        ),
+        ("text", text()),
+        ("text_list", field("text", json!({"multiple": true}))),
+        ("template", field("template", json!({}))),
+        ("icon", field("icon", json!({}))),
+        ("theme", field("theme", json!({"include_default": true}))),
+        (
+            "state",
+            field("state", json!({"attribute": "effect", "multiple": false})),
+        ),
+        ("state_list", field("state", json!({"multiple": true}))),
+        ("attribute", field("attribute", json!({}))),
+        (
+            "config_entry",
+            field("config_entry", json!({"integration": "acme_heater"})),
+        ),
+        ("device", field("device", json!({"multiple": false}))),
+        ("device_list", field("device", json!({"multiple": true}))),
+        ("conversation_agent", field("conversation_agent", json!({}))),
+        ("statistic", field("statistic", json!({"multiple": false}))),
+        ("choice", select(json!(["low", "high"]))),
+        (
+            "choice_list",
+            field(
+                "select",
+                json!({"options": ["low", "high"], "multiple": true}),
+            ),
+        ),
+        (
+            "choice_labelled",
+            select(json!([
+                {"label": "Slow *and* steady", "value": "slow"},
+                {"label": "Fast", "value": "fast"},
+            ])),
+        ),
+        (
+            "choice_or_custom",
+            field(
+                "select",
+                json!({"options": ["low", "high"], "custom_value": true}),
+            ),
+        ),
+        ("choice_of_none", select(json!([]))),
+        ("choice_of_numbers", select(json!([1, 2, 3]))),
+        (
+            "entity",
+            field("entity", json!({"domain": ["sensor"], "multiple": false})),
+        ),
+        (
+            "entity_list",
+            field("entity", json!({"domain": "light", "multiple": true})),
+        ),
+        ("area", field("area", json!({"multiple": false}))),
+        ("area_list", field("area", json!({"multiple": true}))),
+        ("floor", field("floor", json!({}))),
+        ("label", field("label", json!({}))),
+        ("label_list", field("label", json!({"multiple": true}))),
+        ("target_field", field("target", json!({}))),
+        ("color_rgb", field("color_rgb", json!({}))),
+        (
+            "color_temp",
+            field(
+                "color_temp",
+                json!({"unit": "kelvin", "min": 2000, "max": 6500}),
+            ),
+        ),
+        (
+            "color_temp_mired",
+            field("color_temp", json!({"min": 153, "max": 500})),
+        ),
+        (
+            "duration",
+            field("duration", json!({"enable_second": true})),
+        ),
+        ("time", field("time", json!({}))),
+        ("date", field("date", json!({}))),
+        ("datetime", field("datetime", json!({}))),
+        (
+            "constant",
+            field("constant", json!({"value": true, "label": "Enabled"})),
+        ),
+        (
+            "constant_text",
+            field("constant", json!({"value": "say \"hi\" */"})),
+        ),
+        ("constant_whole", field("constant", json!({"value": 3}))),
+        (
+            "constant_fraction",
+            field("constant", json!({"value": 1.5})),
+        ),
+        (
+            "constant_of_nothing",
+            field("constant", json!({"value": null})),
+        ),
+        ("object", field("object", json!({"multiple": false}))),
+        ("action", field("action", json!({}))),
+        ("condition", field("condition", json!({}))),
+        ("trigger", field("trigger", json!({}))),
+        ("location", field("location", json!({"radius": true}))),
+        ("media", field("media", json!({"multiple": true}))),
+        (
+            "no_selector",
+            Field {
+                selector: None,
+                ..text()
+            },
+        ),
+        ("unknown", field("acme_dial", json!({"notches": 11}))),
+        (
+            "unknown_list",
+            field("color_rgb", json!({"multiple": true})),
+        ),
+    ]
+}
+
+/// Services to go with the hostile home: every selector kind, names that are keywords or that
+/// the generated code uses itself, choices that are no names at all, and targets of every shape.
+fn hostile_services(snapshot: &mut Snapshot) {
+    // Every selector kind, optional and required.
+    add_service(snapshot, "zoo", "every_kind", service(None, every_kind()));
+    let all_required = every_kind()
+        .into_iter()
+        .map(|(key, field)| (key, required(field)))
+        .collect();
+    add_service(
+        snapshot,
+        "zoo",
+        "every_kind_required",
+        service(None, all_required),
+    );
+    add_service(snapshot, "zoo", "nothing", service(None, Vec::new()));
+    let mut answering = service(
+        None,
+        vec![(
+            "constant",
+            required(field("constant", json!({"value": "always"}))),
+        )],
+    );
+    answering.response = ResponseKind::Required;
+    add_service(snapshot, "zoo", "only_a_constant", answering);
+
+    // Choices that are not names, that are the same name, and a great many of them.
+    let many: Vec<String> = (0..300).map(|number| format!("option_{number}")).collect();
+    add_service(
+        snapshot,
+        "zoo",
+        "choices",
+        service(
+            None,
+            vec![
+                (
+                    "odd",
+                    select(json!([
+                        "",
+                        "1",
+                        "2.5",
+                        "on",
+                        "On",
+                        "ON",
+                        "on ",
+                        "say \"hi\"",
+                        "a`b",
+                        "*/",
+                        "Self",
+                        "self",
+                        "None",
+                        "none",
+                        "fan only",
+                        "HEAT_COOL",
+                        "darkBlue",
+                        "on",
+                        "🔥",
+                        "\u{202e}desrever",
+                    ])),
+                ),
+                ("many", select(json!(many))),
+                (
+                    "same_postfix",
+                    select(json!(["low_fan", "high_fan", "auto_fan"])),
+                ),
+                (
+                    "same_prefix",
+                    select(json!(["mode_eco", "mode_boost", "mode_off"])),
+                ),
+                ("shouting", select(json!(["HTTP", "MQTT"]))),
+                // `ChoicesOdd` is taken by the first field: these get a number.
+                ("Odd", select(json!(["a"]))),
+                ("o-d-d", select(json!(["b"]))),
+            ],
+        ),
+    );
+
+    // A domain that is a keyword, with services and fields named like everything a service type
+    // has already, like the names its code uses, and like keywords.
+    let trouble = || {
+        vec![
+            ("target", required(text())),
+            ("self", required(text())),
+            ("type", required(text())),
+            ("service", required(text())),
+            ("entity", required(field("entity", json!({})))),
+            ("data", required(field("object", json!({})))),
+            ("value", required(text())),
+            ("new", field("boolean", json!({}))),
+            ("Self", text()),
+            ("self_", text()),
+            ("fn", text()),
+            ("match", text()),
+            ("async", text()),
+            ("gen", text()),
+            ("default", text()),
+            ("clone", text()),
+            ("into", text()),
+            ("eq", text()),
+            ("from", text()),
+            ("to_owned", text()),
+            ("to_x", text()),
+            ("from_x", text()),
+            ("is_x", field("boolean", json!({}))),
+            ("as_x", text()),
+            ("into_x", text()),
+            ("add", text()),
+            ("not", field("constant", json!({"value": true}))),
+            ("neg", field("constant", json!({"value": true}))),
+            ("3d", text()),
+            ("rgb-color", text()),
+            ("rgb_color", text()),
+            ("", text()),
+            ("\"; panic!(); \"", text()),
+            ("option", select(json!(["a"]))),
+            ("iterator", select(json!(["a"]))),
+        ]
+    };
+    for id in [
+        "new",
+        "Self",
+        "self",
+        "type",
+        "loop",
+        "default",
+        "option",
+        "string",
+        "vec",
+        "some",
+        "none",
+        "into",
+        "into_iterator",
+        "iterator",
+        "service",
+        "entity",
+        "target",
+        "data",
+        "3d",
+        "",
+        "turn on",
+        "turn_on",
+        "turn__on",
+        "mode2",
+        "mode_2",
+    ] {
+        // The first few get every troublesome field, the others one.
+        let fields = match id {
+            "new" | "Self" | "self" => trouble(),
+            _ => vec![("type", text())],
+        };
+        add_service(snapshot, "type", id, service(Some(json!({})), fields));
+    }
+    let long = "a".repeat(300);
+    add_service(
+        snapshot,
+        "type",
+        &long,
+        service(None, vec![(long.as_str(), select(json!([long])))]),
+    );
+    for domain in [
+        "self", "crate", "super", "services", "prelude", "entity", "service", "core", "std", "3d",
+        "", "Sun Room",
+    ] {
+        add_service(snapshot, domain, "reload", service(None, Vec::new()));
+    }
+
+    // Hostile text wherever a service has text.
+    let mut hostile = Field {
+        section: Some(HOSTILE.to_owned()),
+        name: Some(HOSTILE.to_owned()),
+        description: Some(HOSTILE.to_owned()),
+        advanced: true,
+        filter: Some(json!({"supported_features": [1]})),
+        ..select(json!([{"label": HOSTILE, "value": HOSTILE}, "plain"]))
+    };
+    let mut described = service(
+        Some(json!({"entity": [{"domain": ["light", HOSTILE], "integration": HOSTILE}]})),
+        vec![
+            ("choice", hostile.clone()),
+            (
+                "level",
+                Field {
+                    name: Some("# Heading".to_owned()),
+                    description: Some("1. first\n- second <b>".to_owned()),
+                    ..field(
+                        "number",
+                        json!({"min": 0, "max": 5, "step": 1, "unit_of_measurement": HOSTILE}),
+                    )
+                },
+            ),
+        ],
+    );
+    described.name = Some(HOSTILE.to_owned());
+    described.description = Some(HOSTILE.to_owned());
+    described.response = ResponseKind::Optional;
+    hostile.required = true;
+    add_service(snapshot, "zoo", "described", described.clone());
+    described.fields.insert("choice".to_owned(), hostile);
+    add_service(snapshot, "light", "described", described);
+
+    // Targets of every shape.
+    for (id, target) in [
+        ("anything", json!({})),
+        ("lights", json!({"entity": [{"domain": ["light"]}]})),
+        (
+            "lights_and_switches",
+            json!({"entity": [{"domain": ["light", "switch"]}]}),
+        ),
+        (
+            "two_filters",
+            json!({"entity": [{"domain": ["light"]}, {"domain": ["climate"], "supported_features": [1]}]}),
+        ),
+        ("cameras", json!({"entity": [{"domain": ["camera"]}]})),
+        (
+            "cameras_and_lights",
+            json!({"entity": [{"domain": ["camera", "light", "siren"]}]}),
+        ),
+        ("sensors", json!({"entity": [{"domain": ["sensor"]}]})),
+        ("older_shape", json!({"entity": {"domain": "light"}})),
+        (
+            "of_an_integration",
+            json!({"entity": [{"domain": ["light"], "integration": "acme_heater", "supported_features": [4]}]}),
+        ),
+        (
+            "by_integration_only",
+            json!({"entity": [{"integration": "acme_heater"}]}),
+        ),
+        (
+            "one_filter_without_domain",
+            json!({"entity": [{"domain": ["light"]}, {}]}),
+        ),
+        (
+            "devices_only",
+            json!({"device": [{"integration": "acme_heater"}]}),
+        ),
+        ("not_an_object", json!("everything")),
+        ("empty_domain_list", json!({"entity": [{"domain": []}]})),
+    ] {
+        add_service(snapshot, "aim", id, service(Some(target), Vec::new()));
+    }
+
+    // Services that become methods of handles: some with names a handle or a list has already.
+    for id in [
+        "turn_on",
+        "toggle",
+        "clear",
+        "id",
+        "new",
+        "len",
+        "first",
+        "type",
+        "self",
+        "clear_",
+        "into_target",
+        "Turn On",
+    ] {
+        add_service(
+            snapshot,
+            "light",
+            id,
+            service(aimed_at(&["light"]), Vec::new()),
+        );
+    }
+    add_service(
+        snapshot,
+        "light",
+        "set_level",
+        service(
+            aimed_at(&["light"]),
+            vec![
+                ("level", required(select(json!(["low", "high"])))),
+                ("self", required(text())),
+                (
+                    "others",
+                    required(field("entity", json!({"multiple": true}))),
+                ),
+                ("set_level", text()),
+                (
+                    "transition",
+                    field("number", json!({"min": 0, "max": 300, "step": "any"})),
+                ),
+            ],
+        ),
+    );
+    // A struct with the name an enum would have had.
+    add_service(
+        snapshot,
+        "light",
+        "set_level_level",
+        service(None, Vec::new()),
+    );
+    // Not methods: aimed at another domain, at two, or at none.
+    add_service(
+        snapshot,
+        "light",
+        "of_switches",
+        service(aimed_at(&["switch"]), Vec::new()),
+    );
+    add_service(
+        snapshot,
+        "light",
+        "of_both",
+        service(aimed_at(&["light", "switch"]), Vec::new()),
+    );
+    add_service(snapshot, "light", "reload", service(None, Vec::new()));
+    add_service(
+        snapshot,
+        "sensor",
+        "calibrate",
+        service(
+            aimed_at(&["sensor"]),
+            vec![("offset", required(field("number", json!({"step": "any"}))))],
+        ),
+    );
+    add_service(
+        snapshot,
+        "switch",
+        "turn_on",
+        service(aimed_at(&["switch"]), Vec::new()),
+    );
+    // A domain without a handle type has no methods.
+    add_service(
+        snapshot,
+        "camera",
+        "snapshot",
+        service(aimed_at(&["camera"]), vec![("filename", required(text()))]),
+    );
 }
 
 #[test]

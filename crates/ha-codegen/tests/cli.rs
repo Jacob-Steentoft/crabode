@@ -277,12 +277,14 @@ fn file_names(dir: &Path) -> Vec<String> {
     names
 }
 
-const GENERATED_FILES: [&str; 5] = [
+const GENERATED_FILES: [&str; 7] = [
     "areas.rs",
     "entities.rs",
     "floors.rs",
     "labels.rs",
     "mod.rs",
+    "prelude.rs",
+    "services.rs",
 ];
 
 #[test]
@@ -313,14 +315,16 @@ fn generate_writes_what_the_library_generates_and_a_summary() {
         "45 entities in 29 domains\n",
         "  sensor            11\n",
         "7 areas, 3 floors, 2 labels\n",
-        "3 notes\n",
-        "     3  names changed to be valid Rust\n",
+        "13 services: 5 enums for fields with fixed choices, 8 methods on handles\n",
+        "5 notes\n",
+        "     4  names changed to be valid Rust\n",
+        "     1  service fields that take any JSON value\n",
         "note: `light.all` is `entities::light::ALL_`: the generator uses `ALL` itself in that module\n",
         "entities.rs\n",
     ] {
         assert!(stderr.contains(line), "{line:?} is not in:\n{stderr}");
     }
-    assert_eq!(stderr.matches("\nwrote ").count(), 5, "{stderr}");
+    assert_eq!(stderr.matches("\nwrote ").count(), 7, "{stderr}");
     // No temporary file is left behind.
     assert_eq!(file_names(&dir), ["generated", "snapshot.json"]);
 }
@@ -338,7 +342,7 @@ fn generate_leaves_a_file_alone_when_its_content_is_the_same() {
     std::thread::sleep(std::time::Duration::from_millis(1100));
     let stderr = generate_ok(&[p("--snapshot"), &snapshot, p("--out-dir"), &out]);
     assert_eq!(GENERATED_FILES.map(modified), before);
-    assert_eq!(stderr.matches("\nunchanged ").count(), 5, "{stderr}");
+    assert_eq!(stderr.matches("\nunchanged ").count(), 7, "{stderr}");
     assert!(!stderr.contains("\nwrote "), "{stderr}");
 
     // A new entity changes the two files it is in, and only those.
@@ -376,8 +380,8 @@ fn generate_check_writes_nothing_and_fails_when_something_would_change() {
     // Nothing there yet: everything would be written, and still nothing is.
     let (output, stderr) = generate(&args);
     assert_eq!(output.status.code(), Some(1), "{stderr}");
-    assert_eq!(stderr.matches("\nwould write ").count(), 5, "{stderr}");
-    assert!(stderr.contains("5 of its files would change"), "{stderr}");
+    assert_eq!(stderr.matches("\nwould write ").count(), 7, "{stderr}");
+    assert!(stderr.contains("7 of its files would change"), "{stderr}");
     assert!(!out.exists());
 
     generate_ok(&[p("--snapshot"), &snapshot, p("--out-dir"), &out]);
@@ -425,7 +429,14 @@ fn generate_check_writes_nothing_and_fails_when_something_would_change() {
     assert!(stderr.contains("removed "), "{stderr}");
     assert_eq!(
         file_names(&out),
-        ["areas.rs", "entities.rs", "floors.rs", "mod.rs"]
+        [
+            "areas.rs",
+            "entities.rs",
+            "floors.rs",
+            "mod.rs",
+            "prelude.rs",
+            "services.rs"
+        ]
     );
     assert!(
         !fs::read_to_string(out.join("mod.rs"))
@@ -552,7 +563,7 @@ fn generate_takes_a_file_with_windows_line_ends_as_unchanged() {
     assert!(stderr.contains("is up to date\n"), "{stderr}");
     std::thread::sleep(std::time::Duration::from_millis(1100));
     let stderr = generate_ok(&args);
-    assert_eq!(stderr.matches("\nunchanged ").count(), 5, "{stderr}");
+    assert_eq!(stderr.matches("\nunchanged ").count(), 7, "{stderr}");
     assert!(read() == before, "a file was rewritten");
     assert_eq!(modified(), before_modified);
 
@@ -597,7 +608,7 @@ fn generate_replaces_a_file_whose_name_differs_only_in_case() {
         stderr.contains("Entities.rs (the file is spelled entities.rs)\n"),
         "{stderr}"
     );
-    assert!(stderr.contains("7 of its files would change"), "{stderr}");
+    assert!(stderr.contains("9 of its files would change"), "{stderr}");
 
     let stderr = generate_ok(&args);
     assert!(

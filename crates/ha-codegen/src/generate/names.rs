@@ -2,15 +2,20 @@
 //!
 //! The rules, in this order:
 //!
-//! 1. Letters are made lower case for a module and upper case for a constant. Every character that
-//!    is not an ASCII letter, a digit or `_` becomes `_`. What then has no letter or digit left is
-//!    called `unnamed`.
+//! 1. Letters are made lower case for a module or a function and upper case for a constant. Every
+//!    character that is not an ASCII letter, a digit or `_` becomes `_`. A type or a variant is
+//!    written in upper camel case instead: the id is split at every character that is not a letter
+//!    or a digit, each part gets a capital first letter, and a part that is all capitals keeps only
+//!    the first one (`turn_on` is `TurnOn`, `HEAT_COOL` is `HeatCool`). What then has no letter or
+//!    digit left is called `unnamed`.
 //! 2. A leading digit gets an `_` in front, and a name longer than [`MAX_LENGTH`] characters is cut
 //!    off there.
-//! 3. A constant with a name the generator uses itself in that module (`ALL`) gets a trailing `_`.
-//!    A module with the name of a Rust keyword is written as a raw identifier (`r#type`), and with a
-//!    trailing `_` for the four keywords that cannot be raw (`self`, `Self`, `super`, `crate`).
-//! 4. Names that are the same after that are told apart with `_2`, `_3`, … in the order of their ids.
+//! 3. A name the generator uses itself in the same place (`ALL` next to entity constants, `new` among
+//!    the methods of a service) gets a trailing `_`. A module or a function with the name of a Rust
+//!    keyword is written as a raw identifier (`r#type`), and with a trailing `_` for the four
+//!    keywords that cannot be raw (`self`, `Self`, `super`, `crate`).
+//! 4. Names that are the same after that are told apart with `_2`, `_3`, … in the order of their ids
+//!    (a type gets the bare number, `TurnOn2`, which is still camel case to the compiler).
 //!    An id that none of the rules had to change always keeps its plain name, whatever else is in the
 //!    module. That does not hold for the ids a rule did change: among those the order of the ids
 //!    decides, so a new id can move one of them to the next number (with `_3d` in the module, `3d` is
@@ -45,6 +50,18 @@ pub(crate) enum Kind {
     /// A constant: `SCREAMING_SNAKE`, and not one of the names the generator puts in the same module
     /// itself.
     Constant {
+        /// Those names.
+        reserved: &'static [&'static str],
+    },
+    /// A function, a field or a parameter: `snake_case` like a module, and not one of the names
+    /// that mean something else in the same place.
+    Function {
+        /// Those names.
+        reserved: &'static [&'static str],
+    },
+    /// A type or a variant: `UpperCamelCase`, and not one of the names the generated code uses
+    /// itself next to it.
+    Type {
         /// Those names.
         reserved: &'static [&'static str],
     },
@@ -100,32 +117,63 @@ impl Name {
     }
 }
 
+/// An id in upper camel case, and whether it had a character that an id should not have.
+fn camel(id: &str) -> (String, bool) {
+    let mut odd = false;
+    let mut text = String::new();
+    for part in id.split(|c: char| {
+        odd |= !matches!(c, 'a'..='z' | '0'..='9' | '_');
+        !c.is_ascii_alphanumeric()
+    }) {
+        // `HEAT` is `Heat`; `darkBlue` keeps its inner capital.
+        let shouting = part.len() > 1 && !part.bytes().any(|byte| byte.is_ascii_lowercase());
+        for (index, c) in part.chars().enumerate() {
+            text.push(match index {
+                0 => c.to_ascii_uppercase(),
+                _ if shouting => c.to_ascii_lowercase(),
+                _ => c,
+            });
+        }
+    }
+    (text, odd)
+}
+
 /// Rules 1 to 3 for one id.
-fn candidate(id: &str, kind: Kind) -> Name {
+pub(crate) fn candidate(id: &str, kind: Kind) -> Name {
     let mut why = None;
-    let mut text: String = id
-        .chars()
-        .map(|c| match (c, kind) {
-            ('a'..='z', Kind::Constant { .. }) => c.to_ascii_uppercase(),
-            ('a'..='z' | '0'..='9' | '_', _) => c,
-            ('A'..='Z', kind) => {
+    let mut text: String = match kind {
+        Kind::Type { .. } => {
+            let (text, odd) = camel(id);
+            if odd {
                 why = Some(Why::NotAnIdentifier);
-                match kind {
-                    Kind::Module => c.to_ascii_lowercase(),
-                    Kind::Constant { .. } => c,
+            }
+            text
+        }
+        _ => id
+            .chars()
+            .map(|c| match (c, kind) {
+                ('a'..='z', Kind::Constant { .. }) => c.to_ascii_uppercase(),
+                ('a'..='z' | '0'..='9' | '_', _) => c,
+                ('A'..='Z', kind) => {
+                    why = Some(Why::NotAnIdentifier);
+                    match kind {
+                        Kind::Constant { .. } => c,
+                        _ => c.to_ascii_lowercase(),
+                    }
                 }
-            }
-            _ => {
-                why = Some(Why::NotAnIdentifier);
-                '_'
-            }
-        })
-        .collect();
+                _ => {
+                    why = Some(Why::NotAnIdentifier);
+                    '_'
+                }
+            })
+            .collect(),
+    };
     if !text.bytes().any(|byte| byte.is_ascii_alphanumeric()) {
         why = Some(Why::NotAnIdentifier);
         text = match kind {
-            Kind::Module => "unnamed".to_owned(),
+            Kind::Module | Kind::Function { .. } => "unnamed".to_owned(),
             Kind::Constant { .. } => "UNNAMED".to_owned(),
+            Kind::Type { .. } => "Unnamed".to_owned(),
         };
     }
     if text.starts_with(|c: char| c.is_ascii_digit()) {
@@ -138,20 +186,24 @@ fn candidate(id: &str, kind: Kind) -> Name {
         text.truncate(MAX_LENGTH);
     }
     let mut raw = false;
-    match kind {
-        Kind::Module if NEVER_RAW.contains(&text.as_str()) => {
-            why = why.or(Some(Why::Keyword));
-            text.push('_');
+    let snake = matches!(kind, Kind::Module | Kind::Function { .. });
+    let reserved = match kind {
+        Kind::Module => &[][..],
+        Kind::Constant { reserved } | Kind::Function { reserved } | Kind::Type { reserved } => {
+            reserved
         }
-        Kind::Module if KEYWORDS.binary_search(&text.as_str()).is_ok() => {
-            why = why.or(Some(Why::RawKeyword));
-            raw = true;
-        }
-        Kind::Constant { reserved } if reserved.contains(&text.as_str()) => {
-            why = why.or(Some(Why::Reserved));
-            text.push('_');
-        }
-        _ => {}
+    };
+    if (snake && NEVER_RAW.contains(&text.as_str()))
+        || (matches!(kind, Kind::Type { .. }) && text == "Self")
+    {
+        why = why.or(Some(Why::Keyword));
+        text.push('_');
+    } else if snake && KEYWORDS.binary_search(&text.as_str()).is_ok() {
+        why = why.or(Some(Why::RawKeyword));
+        raw = true;
+    } else if reserved.contains(&text.as_str()) {
+        why = why.or(Some(Why::Reserved));
+        text.push('_');
     }
     Name { text, raw, why }
 }
@@ -160,26 +212,50 @@ fn candidate(id: &str, kind: Kind) -> Name {
 ///
 /// The result does not depend on the order of `ids`.
 pub(crate) fn assign(ids: &[&str], kind: Kind) -> Vec<Name> {
-    let mut names: Vec<Name> = ids.iter().map(|id| candidate(id, kind)).collect();
+    let names = ids.iter().map(|id| candidate(id, kind)).collect();
+    settle(ids, names, kind, &mut BTreeSet::new())
+}
+
+/// Rule 4: tells apart the names that are the same, or that are in `taken` already, and adds every
+/// name to `taken`. `keys` decide the order among the names a rule changed, and among unchanged
+/// names that are the same: two ids can be one camel case name (`mode2` and `mode_2`), and then an
+/// id of plain words (`turn_on`) comes before one that is not (`turn__on`).
+pub(crate) fn settle(
+    keys: &[&str],
+    mut names: Vec<Name>,
+    kind: Kind,
+    taken: &mut BTreeSet<String>,
+) -> Vec<Name> {
     // A raw keyword is still the id, letter for letter: it keeps its name like an unchanged one.
     let keeps_its_name = |name: &Name| matches!(name.why, None | Some(Why::RawKeyword));
-    let mut taken: BTreeSet<String> = names
-        .iter()
-        .filter(|name| keeps_its_name(name))
-        .map(|name| name.text.clone())
-        .collect();
-
-    let mut changed: Vec<usize> = (0..ids.len())
-        .filter(|&index| !keeps_its_name(&names[index]))
-        .collect();
-    changed.sort_by_key(|&index| ids[index]);
-    for index in changed {
+    // Words of letters with single underscores between them: the ids that camel case keeps apart.
+    let plain = |key: &str| {
+        key.split('_')
+            .all(|word| word.starts_with(|c: char| c.is_ascii_lowercase()))
+    };
+    let mut order: Vec<usize> = (0..names.len()).collect();
+    order.sort_by_key(|&index| {
+        let keeps = keeps_its_name(&names[index]);
+        (!keeps, keeps && !plain(keys[index]), keys[index])
+    });
+    for index in order {
         let name = &mut names[index];
         if taken.contains(&name.text) {
-            let base = name.text.clone();
+            // `TurnOn_2` and `Self_2` would not be camel case to the compiler; `Mode2_2` is.
+            let is_type = matches!(kind, Kind::Type { .. });
+            let base = if is_type {
+                name.text.trim_end_matches('_').to_owned()
+            } else {
+                name.text.clone()
+            };
+            let bare = is_type && !base.ends_with(|c: char| c.is_ascii_digit());
             let mut number = 2_u32;
             while taken.contains(&name.text) {
-                let suffix = format!("_{number}");
+                let suffix = if bare {
+                    number.to_string()
+                } else {
+                    format!("_{number}")
+                };
                 let kept = base.len().min(MAX_LENGTH - suffix.len());
                 name.text = format!("{}{suffix}", &base[..kept]);
                 number += 1;
@@ -195,7 +271,9 @@ pub(crate) fn assign(ids: &[&str], kind: Kind) -> Vec<Name> {
 
 #[cfg(test)]
 mod tests {
-    use super::{KEYWORDS, Kind, MAX_LENGTH, Why, assign};
+    use std::collections::BTreeSet;
+
+    use super::{KEYWORDS, Kind, MAX_LENGTH, Why, assign, candidate, settle};
 
     const CONSTANT: Kind = Kind::Constant { reserved: &["ALL"] };
 
@@ -353,6 +431,123 @@ mod tests {
         assert_eq!((names[1].raw, names[1].why), (false, Some(Why::Collision)));
         // Without the plain one, the changed id is the raw keyword.
         assert_eq!(written(&["Type"], Kind::Module), ["r#type"]);
+    }
+
+    const FUNCTION: Kind = Kind::Function {
+        reserved: &["new", "data"],
+    };
+    const TYPE: Kind = Kind::Type {
+        reserved: &["Option", "String"],
+    };
+
+    #[test]
+    fn a_function_is_a_module_name_that_avoids_the_reserved_ones() {
+        assert_eq!(
+            written(
+                &[
+                    "transition",
+                    "type",
+                    "self",
+                    "new",
+                    "data",
+                    "data_",
+                    "Brightness",
+                    "3d",
+                    "rgb-color"
+                ],
+                FUNCTION
+            ),
+            [
+                "transition",
+                "r#type",
+                "self_",
+                "new_",
+                "data__2",
+                "data_",
+                "brightness",
+                "_3d",
+                "rgb_color"
+            ]
+        );
+        let names = assign(&["new", "type", "self"], FUNCTION);
+        assert_eq!(names[0].why, Some(Why::Reserved));
+        assert_eq!(names[1].why, Some(Why::RawKeyword));
+        assert_eq!(names[2].why, Some(Why::Keyword));
+    }
+
+    #[test]
+    fn a_type_is_the_id_in_upper_camel_case() {
+        let names = assign(
+            &["turn_on", "set_hvac_mode", "get_2fa", "reload", "x"],
+            TYPE,
+        );
+        assert_eq!(
+            names.iter().map(|name| &name.text).collect::<Vec<_>>(),
+            ["TurnOn", "SetHvacMode", "Get2fa", "Reload", "X"]
+        );
+        assert!(names.iter().all(|name| name.why.is_none() && !name.raw));
+
+        assert_eq!(
+            written(
+                &[
+                    "HEAT_COOL",
+                    "darkBlue",
+                    "fan only",
+                    "2.5",
+                    "",
+                    "--",
+                    "self",
+                    "option",
+                    "string",
+                    "køkken",
+                    "AB",
+                    "A"
+                ],
+                TYPE
+            ),
+            [
+                "HeatCool", "DarkBlue", "FanOnly", "_25", "Unnamed", "Unnamed2", "Self_",
+                "Option_", "String_", "KKken", "Ab", "A"
+            ]
+        );
+        let names = assign(&["Self", "option", "Auto"], TYPE);
+        assert_eq!(names[0].why, Some(Why::NotAnIdentifier));
+        assert_eq!(names[1].why, Some(Why::Reserved));
+        assert_eq!(names[2].why, Some(Why::NotAnIdentifier));
+        assert_eq!(assign(&["self"], TYPE)[0].why, Some(Why::Keyword));
+    }
+
+    #[test]
+    fn types_that_are_the_same_get_a_number_that_stays_camel_case() {
+        // Two unchanged ids can be one name: the order of the ids decides, and the number is
+        // bare unless the name ends in a digit.
+        assert_eq!(
+            written(&["turn_on", "turn__on", "turnon", "TURN_ON"], TYPE),
+            ["TurnOn", "TurnOn2", "Turnon", "TurnOn3"]
+        );
+        assert_eq!(
+            written(&["mode_2", "mode2", "mode_2_2"], TYPE),
+            ["Mode2_2", "Mode2", "Mode22"]
+        );
+        assert_eq!(
+            written(&["auto", "Auto", "AUTO"], TYPE),
+            ["Auto", "Auto3", "Auto2"]
+        );
+        let names = assign(&["mode_2", "mode2"], TYPE);
+        assert_eq!(names[0].why, Some(Why::Collision));
+        assert_eq!(names[1].why, None);
+    }
+
+    #[test]
+    fn names_that_are_taken_already_are_avoided() {
+        let mut taken: BTreeSet<String> = ["TurnOnFlash".to_owned()].into();
+        let ids = ["turn_on_flash", "toggle"];
+        let names: Vec<_> = ids.iter().map(|id| candidate(id, TYPE)).collect();
+        let names = settle(&ids, names, TYPE, &mut taken);
+        assert_eq!(names[0].text, "TurnOnFlash2");
+        assert_eq!(names[0].why, Some(Why::Collision));
+        assert_eq!(names[1].text, "Toggle");
+        assert!(taken.contains("Toggle") && taken.contains("TurnOnFlash2"));
     }
 
     #[test]

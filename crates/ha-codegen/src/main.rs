@@ -102,7 +102,7 @@ struct GenerateArgs {
     /// The schema snapshot, as `fetch` or `snapshot` wrote it.
     #[arg(long, value_name = "FILE")]
     snapshot: PathBuf,
-    /// The folder for the generated modules (mod.rs, entities.rs, areas.rs, …). It is created when
+    /// The folder for the generated modules (mod.rs, entities.rs, areas.rs, services.rs, …). It is created when
     /// it does not exist. A folder with anything in it that the generator did not write is refused.
     #[arg(long, value_name = "DIR")]
     out_dir: PathBuf,
@@ -589,6 +589,12 @@ mod generate {
             snapshot.areas.len(),
             snapshot.floors.len(),
             snapshot.labels.len()
+        );
+        let services = generated.services;
+        let _ = writeln!(
+            out,
+            "{} services: {} enums for fields with fixed choices, {} methods on handles",
+            services.services, services.enums, services.extension_methods
         );
         let mut per_kind: BTreeMap<NoteKind, usize> = BTreeMap::new();
         for note in &generated.notes {

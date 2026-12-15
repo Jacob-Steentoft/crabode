@@ -11,8 +11,10 @@
 //! - `areas.rs`: a module per area with `AREA`, `NAME` and, per domain, the area's entities again
 //!   (`areas::porch::light::PORCH` is `entities::light::PORCH`) with an `ALL` of their own.
 //! - `floors.rs` and `labels.rs`: an id constant per floor and per label, when the snapshot has any.
-//!
-//! Typed service calls are not generated yet.
+//! - `services.rs`: a module per service domain with a type per service
+//!   (`services::light::TurnOn`), when the snapshot has any service.
+//! - `prelude.rs`: the services of a domain as methods of its handles (`light::PORCH.turn_on()`),
+//!   for `use generated::prelude::*;`.
 //!
 //! # The type of a constant
 //!
@@ -25,9 +27,64 @@
 //! ids. That holds for every `sensor` module, also one whose sensors happen to be of one type today:
 //! the type of `ALL` must not change when a sensor is added.
 //!
+//! # Services
+//!
+//! A service is a struct that is the whole call: its target and its fields. `new` takes the target
+//! and the fields the service requires, in the order of their keys; every other field is a method of
+//! its name that takes the value and returns the call. A service without a target and without a
+//! required field has `new()` and `Default`. The struct implements the runtime's `Service` trait,
+//! whose `data` gives the fields that were set under the keys Home Assistant has for them, whatever
+//! the methods had to be called.
+//!
+//! **Targets.** From the target Home Assistant describes, a service gets an `Accepts` for the
+//! handle type of every domain it is restricted to, and one for `EntityId`, which stands for
+//! everything the compiler does not know the domain of: an entity id, an area, a floor, a label, a
+//! `Target`. A domain without a handle type of its own gives `Accepts<GenericEntity>`, which takes
+//! a generic handle of any domain. A target without a restriction by domain (no filter, a filter
+//! without domains, or a description that is not understood) gives `impl<E: Entity> Accepts<E>`.
+//! Restrictions by integration, by supported features and by device class cannot be types: the
+//! doc comment mentions them.
+//!
+//! **Methods of handles.** A service that is aimed at exactly the domain it belongs to, where
+//! that domain has a handle type (`light.turn_on`, not `homeassistant.turn_on`), is also a method
+//! in the extension trait of that handle type (`LightExt`), which every target of that kind has:
+//! the handle, and arrays, slices and vectors of it. A method whose name a handle or a list has
+//! already (`id`, `new`, `len`, `clear`, …) gets a trailing `_`: the other one would be called
+//! instead, without a word from the compiler.
+//!
+//! **The type of a field** comes from its selector:
+//!
+//! | Selector | Type | Sent as |
+//! |---|---|---|
+//! | `boolean` | `bool` | |
+//! | `number` | `i64` when the step and the bounds are whole numbers (without a step: when it has both bounds), else `f64` | |
+//! | `text`, `template`, `icon`, `theme`, `state`, `attribute`, `config_entry`, `device`, `conversation_agent`, `assist_pipeline`, `addon`, `backup_location`, `language`, `country`, `statistic` | `String` (takes `impl Into<String>`) | |
+//! | `select` | an enum `<Service><Field>` with a variant per option | the value of the option |
+//! | `select` with `custom_value`, without options, or with options that are not text | `String` | |
+//! | `entity` | `EntityId` (takes `impl Entity`) | the entity id |
+//! | `area`, `floor`, `label` | `AreaId`, `FloorId`, `LabelId` | the id |
+//! | `target` | `Target` (takes `impl IntoTarget`) | `{"entity_id": [..], …}` |
+//! | `color_rgb` | `Rgb` (takes `impl Into<Rgb>`: `[u8; 3]`, a tuple) | `[r, g, b]` |
+//! | `color_temp` | `u32`, with the unit in the doc comment | |
+//! | `duration` | `std::time::Duration` | `{"hours", "minutes", "seconds", "milliseconds"}` |
+//! | `time`, `date`, `datetime` | jiff's civil `Time`, `Date`, `DateTime` | `"06:30:00"`, `"2026-01-05"`, `"2026-01-05 06:30:00"` |
+//! | `constant` | no argument: the method sends the constant | the constant |
+//! | `object`, `action`, `condition`, `trigger`, `location`, `media`, no selector | `serde_json::Value` (takes `impl Into<Value>`) | as it is |
+//! | any other kind | `serde_json::Value`, with a [`NoteKind::UntypedField`] note | as it is |
+//!
+//! With `multiple: true`, the text kinds, `select`, `entity`, `area`, `floor` and `label` are a
+//! `Vec` of that type and take any iterator; another kind with it is JSON, with a note. Ranges and
+//! units, the section, `advanced` and whether Home Assistant offers the field only for some
+//! entities are in the doc comment of the method.
+//!
 //! # Names
 //!
-//! A constant is the object id in upper case, a module is the domain or the area id. What happens to
+//! A constant is the object id in upper case, a module is the domain or the area id. A service is
+//! its id in upper camel case (`TurnOn`), a field is its key, the enum of a field is
+//! `<Service><Field>` and a choice is its value in upper camel case. A field or a method with the
+//! name of a keyword is a raw identifier (`r#type`); one with a name the type has already (`new`,
+//! `target`, `data`, `clone`, …) and a type with a name its module uses itself (`Option`,
+//! `String`, …) get a trailing `_`. What happens to
 //! an id that is not a Rust name, or to two ids with the same name, is deterministic and comes back as
 //! a [`Note`]. The rules:
 //!
@@ -62,7 +119,10 @@
 //!
 //! `mod.rs` allows the few lints that generated code can set off in the crate it is mounted in:
 //! `dead_code`, `unreachable_pub`, `non_snake_case`, `clippy::module_inception`,
-//! `clippy::used_underscore_items`, `clippy::doc_markdown` and `rustdoc::bare_urls`. An `allow` cannot
+//! `clippy::used_underscore_items`, `clippy::doc_markdown` and `rustdoc::bare_urls`, and for the
+//! services `clippy::too_many_arguments`, `clippy::wrong_self_convention`,
+//! `clippy::should_implement_trait`, `clippy::self_named_constructors` and
+//! `clippy::enum_variant_names`. An `allow` cannot
 //! override a `forbid`, so a crate that forbids one of these does not compile with the generated
 //! module in it: use `deny` for that lint instead. Lints from clippy's `restriction` group are not
 //! covered; put an `allow` on the `mod generated;` line for those.
@@ -76,8 +136,10 @@ use quote::quote;
 use crate::schema::{Area, Entity, EntityId, Snapshot, StateKind};
 
 mod names;
+mod services;
 
 use names::{Kind, Name, Why};
+pub use services::ServiceCounts;
 
 /// How every generated file starts. A file that starts like this belongs to the generator: `ha-codegen
 /// generate` overwrites it, and removes it when it is no longer produced.
@@ -151,6 +213,8 @@ pub struct Generated {
     pub files: BTreeMap<String, String>,
     /// What did not go by the plain rules: names that had to be changed, and things left out.
     pub notes: Vec<Note>,
+    /// How much was generated for the services.
+    pub services: ServiceCounts,
 }
 
 /// The kind of a [`Note`].
@@ -164,6 +228,8 @@ pub enum NoteKind {
     /// An entity names an area that the snapshot does not have. It is generated under `entities`
     /// only.
     UnknownArea,
+    /// A field of a service has a selector the generator has no type for. It takes any JSON value.
+    UntypedField,
 }
 
 impl NoteKind {
@@ -173,6 +239,7 @@ impl NoteKind {
             Self::Renamed => "names changed to be valid Rust",
             Self::Disambiguated => "names told apart with a number",
             Self::UnknownArea => "entities in an area the snapshot does not have",
+            Self::UntypedField => "service fields that take any JSON value",
         }
     }
 }
@@ -240,8 +307,17 @@ pub fn generate(snapshot: &Snapshot, options: &Options) -> Result<Generated, Gen
     if !snapshot.labels.is_empty() {
         add("labels.rs", labels_file(snapshot, &runtime, &mut notes))?;
     }
-    // Typed service calls (`services.rs`) are added here: `domains` has the handle type of every
-    // domain, and `names::assign` names whatever shares a module.
+    let service_domains = services::model(snapshot, &mut notes);
+    if !service_domains.is_empty() {
+        add(
+            "services.rs",
+            services::services_file(&service_domains, &runtime),
+        )?;
+        add(
+            "prelude.rs",
+            services::prelude_file(&service_domains, &runtime, &mut notes),
+        )?;
+    }
 
     let modules: Vec<&str> = files
         .keys()
@@ -254,7 +330,11 @@ pub fn generate(snapshot: &Snapshot, options: &Options) -> Result<Generated, Gen
         message: error.to_string(),
     })?;
     files.insert("mod.rs".to_owned(), mod_file);
-    Ok(Generated { files, notes })
+    Ok(Generated {
+        files,
+        notes,
+        services: services::counts(&service_domains),
+    })
 }
 
 // ---------------------------------------------------------------------------------------------
@@ -270,7 +350,7 @@ enum SensorValue {
 }
 
 /// The handle type of a domain.
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+#[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord)]
 enum Handle {
     /// A domain of [`TYPED_DOMAINS`] other than `sensor`, with the name of its type.
     Typed(&'static str),
@@ -403,6 +483,26 @@ fn note_name(
     what: fmt::Arguments<'_>,
     becomes: fmt::Arguments<'_>,
 ) {
+    let reserved = format!(
+        "the generator uses {} itself in that module",
+        reserved
+            .iter()
+            .map(|name| format!("`{name}`"))
+            .collect::<Vec<_>>()
+            .join(", ")
+    );
+    note_renamed(notes, name, &reserved, what, becomes);
+}
+
+/// Adds a note when `name` is not simply the id. `reserved` is the reason for a name that had to
+/// make way for one the generated code uses itself.
+fn note_renamed(
+    notes: &mut Vec<Note>,
+    name: &Name,
+    reserved: &str,
+    what: fmt::Arguments<'_>,
+    becomes: fmt::Arguments<'_>,
+) {
     let Some(why) = name.why else { return };
     let (kind, reason) = match why {
         Why::NotAnIdentifier => (
@@ -420,17 +520,7 @@ fn note_name(
                 names::MAX_LENGTH
             ),
         ),
-        Why::Reserved => (
-            NoteKind::Renamed,
-            format!(
-                "the generator uses {} itself in that module",
-                reserved
-                    .iter()
-                    .map(|name| format!("`{name}`"))
-                    .collect::<Vec<_>>()
-                    .join(", ")
-            ),
-        ),
+        Why::Reserved => (NoteKind::Renamed, reserved.to_owned()),
         Why::RawKeyword => (
             NoteKind::Renamed,
             "the id is a Rust keyword, so it is written as a raw identifier".to_owned(),
@@ -778,7 +868,7 @@ fn mod_file(ha_version: &str, modules: &[&str]) -> String {
          generate.\n\n"
     );
     text.push_str(
-        "//! What one Home Assistant has, as Rust constants.\n\
+        "//! What one Home Assistant has, as Rust constants and types.\n\
          //!\n\
          //! - [`entities`]: a constant per entity, in a module per domain (`entities::light::PORCH`).\n\
          //! - [`areas`]: a module per area, with its id, its name and its entities by domain\n\
@@ -788,6 +878,15 @@ fn mod_file(ha_version: &str, modules: &[&str]) -> String {
         if modules.contains(&module) {
             text.push_str(&format!("//! - [`{module}`]: the id of every {what}.\n"));
         }
+    }
+    if modules.contains(&"services") {
+        text.push_str(
+            "//! - [`services`]: a type per service, in a module per domain \
+             (`services::light::TurnOn`).\n\
+             //! - [`prelude`]: the services of a domain as methods of its handles \
+             (`light::PORCH.turn_on()`),\n\
+             //!   with `use generated::prelude::*;`.\n",
+        );
     }
     text.push_str(
         "//!\n\
@@ -826,6 +925,15 @@ const ALLOWED_LINTS: &[&str] = &[
     // Names from Home Assistant are free text: `FooBar` or a web address in one is not a mistake.
     "clippy::doc_markdown",
     "rustdoc::bare_urls",
+    // A service takes its target and every field it requires in `new`.
+    "clippy::too_many_arguments",
+    // A field has a method of its name, whatever the name: `is_volume_muted`, `from_date`, `add`.
+    "clippy::wrong_self_convention",
+    "clippy::should_implement_trait",
+    // A service called `new`, or a field with the name of its service.
+    "clippy::self_named_constructors",
+    // The choices of a field are Home Assistant's: `low_fan`, `high_fan`, `auto_fan`.
+    "clippy::enum_variant_names",
 ];
 
 // ---------------------------------------------------------------------------------------------
