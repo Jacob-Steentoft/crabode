@@ -424,6 +424,10 @@ fn the_names_of_hostile_services_are_changed_and_reported() {
          the same module gives the same name",
         "the service `light.len` as a method is `len_` in `prelude::LightExt`: handles and lists of \
          handles have a method of that name already",
+        "the service `light.is` as a method is `is_` in `prelude::LightExt`: handles and lists of \
+         handles have a method of that name already",
+        "the service `light.on` as a method is `on_` in `prelude::LightExt`: handles and lists of \
+         handles have a method of that name already",
         "the field \"unknown\" of `zoo.every_kind` takes any JSON value: the generator does not know \
          the selector \"acme_dial\"",
         "the field \"unknown_list\" of `zoo.every_kind` takes any JSON value: the generator has no \
@@ -518,6 +522,83 @@ fn a_domain_that_a_service_is_aimed_at_has_a_handle_type_with_or_without_entitie
         &"pub trait SirenExt: service::AsTarget<Kind = super::entities::siren::Siren> {"
     ));
     assert_eq!(generated.services.extension_methods, 1);
+}
+
+/// A handle makes conditions (`light::PORCH.on()`, `cover::GARAGE_DOOR.open()`): methods of the
+/// handle type, which would be called instead of a service of the same name.
+#[test]
+fn a_service_named_like_a_condition_of_its_handles_is_a_method_with_another_name() {
+    let mut snapshot = empty();
+    for (domain, id) in [
+        ("light", "on"),
+        ("light", "is"),
+        ("light", "open"),
+        ("cover", "open"),
+        ("cover", "open_cover"),
+        ("lock", "open"),
+        ("lock", "locked"),
+        ("camera", "unavailable"),
+        ("camera", "on"),
+        ("sensor", "above"),
+    ] {
+        add_service(
+            &mut snapshot,
+            domain,
+            id,
+            service(aimed_at(&[domain]), Vec::new()),
+        );
+    }
+    let generated = run(&snapshot);
+    let prelude = lines(&generated.files["prelude.rs"]);
+    for line in [
+        // What every handle has, in a domain of the runtime and in one with a made type.
+        "fn is_(&self) -> super::services::light::Is {",
+        "fn unavailable_(&self) -> super::services::camera::Unavailable {",
+        // What the handles of the domain have, there and nowhere else.
+        "fn on_(&self) -> super::services::light::On {",
+        "fn on(&self) -> super::services::camera::On {",
+        "fn open_(&self) -> super::services::cover::Open {",
+        "fn open_cover(&self) -> super::services::cover::OpenCover {",
+        "fn open(&self) -> super::services::light::Open {",
+        "fn open(&self) -> super::services::lock::Open {",
+        "fn locked_(&self) -> super::services::lock::Locked {",
+        "fn above_(&self) -> super::services::sensor::Above {",
+    ] {
+        assert!(prelude.contains(&line), "{line}");
+    }
+    assert_eq!(generated.services.extension_methods, 10);
+    let renamed: Vec<&str> = notes(&generated, NoteKind::Renamed)
+        .into_iter()
+        .filter(|note| note.contains("as a method"))
+        .collect();
+    let because = "handles and lists of handles have a method of that name already";
+    assert_eq!(
+        renamed,
+        [
+            format!(
+                "the service `camera.unavailable` as a method is `unavailable_` in `prelude::CameraExt`: {because}"
+            ),
+            format!(
+                "the service `cover.open` as a method is `open_` in `prelude::CoverExt`: {because}"
+            ),
+            format!(
+                "the service `light.is` as a method is `is_` in `prelude::LightExt`: {because}"
+            ),
+            format!(
+                "the service `light.on` as a method is `on_` in `prelude::LightExt`: {because}"
+            ),
+            format!(
+                "the service `lock.locked` as a method is `locked_` in `prelude::LockExt`: {because}"
+            ),
+            format!(
+                "the service `sensor.above` as a method is `above_` in `prelude::SensorExt`: {because}"
+            ),
+        ]
+    );
+    // The service types keep their names: only the method had something in its way.
+    let services = lines(&generated.files["services.rs"]);
+    assert!(services.contains(&"pub struct On {"));
+    assert!(services.contains(&"pub struct Is {"));
 }
 
 #[test]
@@ -1817,6 +1898,11 @@ fn hostile_services(snapshot: &mut Snapshot) {
         "clear_",
         "into_target",
         "Turn On",
+        // The names of conditions: `is` of every handle, `on` of a light. `open` is the
+        // condition of a cover, and free on a light.
+        "is",
+        "on",
+        "open",
     ] {
         add_service(
             snapshot,

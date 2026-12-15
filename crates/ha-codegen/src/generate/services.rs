@@ -62,6 +62,14 @@ const RESERVED_ON_HANDLES: &[&str] = &[
     "id",
     "into_target",
     "new",
+    // The conditions every handle makes (`ha_runtime::condition::HANDLE_CONDITIONS`).
+    "has_value",
+    "is",
+    "missing",
+    "not_loaded",
+    "state_is",
+    "unavailable",
+    "unknown",
     // The traits every handle and every list has.
     "as_mut",
     "as_ref",
@@ -145,6 +153,60 @@ const RESERVED_ON_HANDLES: &[&str] = &[
     "truncate",
     "windows",
 ];
+
+/// The conditions that the runtime's handle type of a domain makes besides the ones of every handle:
+/// `light::PORCH.on()`. They are methods of the handle type, so in that domain they are reserved
+/// like [`RESERVED_ON_HANDLES`]: `ha_runtime::condition::DOMAIN_CONDITIONS`, kept here so that this
+/// library does not depend on the runtime. A domain that is not listed has none.
+const CONDITIONS_ON_HANDLES: &[(&str, &[&str])] = &[
+    ("automation", &["off", "on"]),
+    ("binary_sensor", &["off", "on"]),
+    ("cover", &["closed", "open"]),
+    ("device_tracker", &["home", "not_home"]),
+    ("fan", &["off", "on"]),
+    ("input_boolean", &["off", "on"]),
+    ("input_number", &["above", "below", "between"]),
+    ("input_select", &["option_is"]),
+    ("light", &["off", "on"]),
+    ("lock", &["locked", "unlocked"]),
+    ("media_player", &["off", "playing"]),
+    ("number", &["above", "below", "between"]),
+    ("person", &["home", "not_home"]),
+    ("remote", &["off", "on"]),
+    ("script", &["off", "on"]),
+    ("select", &["option_is"]),
+    ("sensor", &["above", "below", "between"]),
+    ("sun", &["above_horizon", "below_horizon"]),
+    ("switch", &["off", "on"]),
+    ("timer", &["active", "idle"]),
+    ("update", &["off", "on"]),
+    ("vacuum", &["cleaning", "docked"]),
+];
+
+/// The names of the services `ids` of `domain` as methods of its handles: the id, unless a handle
+/// or a list of handles has a method of that name already.
+fn method_names(domain: &str, ids: &[&str]) -> Vec<Name> {
+    let kind = Kind::Function {
+        reserved: RESERVED_ON_HANDLES,
+    };
+    let conditions = CONDITIONS_ON_HANDLES
+        .iter()
+        .find(|(of, _)| *of == domain)
+        .map_or(&[][..], |(_, conditions)| conditions);
+    let candidates = ids
+        .iter()
+        .map(|id| {
+            let mut name = names::candidate(id, kind);
+            // Only a name that is still the id can be one of these.
+            if name.why.is_none() && conditions.contains(&name.text.as_str()) {
+                name.text.push('_');
+                name.why = Some(Why::Reserved);
+            }
+            name
+        })
+        .collect();
+    names::settle(ids, candidates, kind, &mut BTreeSet::new())
+}
 
 /// The selectors whose value is a string.
 const TEXT_SELECTORS: &[&str] = &[
@@ -1501,12 +1563,7 @@ the list is only looked at, so `self.lights.turn_off()` works on a field.",
         );
         runtime_handles |= !matches!(handle, HandleRef::Own { .. });
         let ids: Vec<&str> = methods.iter().map(|model| model.id).collect();
-        let method_names = names::assign(
-            &ids,
-            Kind::Function {
-                reserved: RESERVED_ON_HANDLES,
-            },
-        );
+        let method_names = method_names(domain.domain, &ids);
         let type_name = handle.type_name();
         let module = domain.module.ident();
         // From `<here>::prelude` up to `<here>`.
@@ -1606,4 +1663,76 @@ the list is only looked at, so `self.lights.turn_off()` works on a field.",
     });
     let docs = quote! { #docs #import };
     separated(docs, items.into_values())
+}
+
+#[cfg(test)]
+mod tests {
+    use super::{CONDITIONS_ON_HANDLES, RESERVED_ON_HANDLES, method_names};
+    use crate::generate::names::Why;
+
+    /// The generator has its own copy of both tables, so that the library does not need the
+    /// runtime.
+    #[test]
+    fn the_conditions_of_handles_are_the_ones_of_the_runtime() {
+        assert_eq!(
+            CONDITIONS_ON_HANDLES,
+            ha_runtime::condition::DOMAIN_CONDITIONS
+        );
+        for condition in ha_runtime::condition::HANDLE_CONDITIONS {
+            assert!(RESERVED_ON_HANDLES.contains(condition), "{condition}");
+        }
+    }
+
+    #[test]
+    fn a_service_named_like_a_condition_of_its_domain_gets_out_of_the_way() {
+        let written = |domain: &str, ids: &[&str]| -> Vec<(String, Option<Why>)> {
+            method_names(domain, ids)
+                .into_iter()
+                .map(|name| (name.written(), name.why))
+                .collect()
+        };
+        let plain = |name: &str| (name.to_owned(), None);
+        let reserved = |name: &str| (name.to_owned(), Some(Why::Reserved));
+        // What every handle has is reserved in every domain, a made one included.
+        assert_eq!(
+            written("light", &["is", "unavailable", "turn_on", "id"]),
+            [
+                reserved("is_"),
+                reserved("unavailable_"),
+                plain("turn_on"),
+                reserved("id_")
+            ]
+        );
+        assert_eq!(
+            written("camera", &["state_is", "snapshot"]),
+            [reserved("state_is_"), plain("snapshot")]
+        );
+        // What only the handles of some domains have is reserved there, and free elsewhere:
+        // a lock has `open` for its service, a cover has it as a condition.
+        assert_eq!(
+            written("cover", &["open", "open_cover", "closed"]),
+            [reserved("open_"), plain("open_cover"), reserved("closed_")]
+        );
+        assert_eq!(
+            written("lock", &["open", "lock", "locked"]),
+            [plain("open"), plain("lock"), reserved("locked_")]
+        );
+        assert_eq!(
+            written("camera", &["on", "off", "above"]),
+            [plain("on"), plain("off"), plain("above")]
+        );
+        assert_eq!(
+            written("sensor", &["above", "on"]),
+            [reserved("above_"), plain("on")]
+        );
+        // The name with the `_` may be taken by another service: the usual number.
+        assert_eq!(
+            written("light", &["on", "on_", "off"]),
+            [
+                ("on__2".to_owned(), Some(Why::Collision)),
+                plain("on_"),
+                reserved("off_")
+            ]
+        );
+    }
 }

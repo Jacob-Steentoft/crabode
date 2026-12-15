@@ -1202,6 +1202,40 @@ pub mod light {
     impl service::Accepts<entity::Light> for IntoTarget {}
     impl service::Accepts<entity::EntityId> for IntoTarget {}
 
+    /// `light.is`
+    ///
+    /// Aimed at entities of the domain `light`, or areas, floors and labels.
+    #[derive(Debug, Clone, PartialEq)]
+    pub struct Is {
+        target: service::Target,
+    }
+
+    impl Is {
+        /// A call aimed at `target`: entities of the domain `light`, or areas, floors and labels.
+        #[must_use]
+        pub fn new(target: impl service::TargetFor<Self>) -> Self {
+            Self {
+                target: service::IntoTarget::into_target(target),
+            }
+        }
+    }
+
+    impl service::Service for Is {
+        const DOMAIN: &'static str = "light";
+        const SERVICE: &'static str = "is";
+        const RESPONSE: service::ResponseKind = service::ResponseKind::None;
+
+        fn target(&self) -> Option<&service::Target> {
+            Some(&self.target)
+        }
+
+        fn data(&self) -> service::Map<String, service::Value> {
+            service::Map::new()
+        }
+    }
+    impl service::Accepts<entity::Light> for Is {}
+    impl service::Accepts<entity::EntityId> for Is {}
+
     /// `light.len`
     ///
     /// Aimed at entities of the domain `light`, or areas, floors and labels.
@@ -1338,6 +1372,74 @@ pub mod light {
     }
     impl service::Accepts<entity::Switch> for OfSwitches {}
     impl service::Accepts<entity::EntityId> for OfSwitches {}
+
+    /// `light.on`
+    ///
+    /// Aimed at entities of the domain `light`, or areas, floors and labels.
+    #[derive(Debug, Clone, PartialEq)]
+    pub struct On {
+        target: service::Target,
+    }
+
+    impl On {
+        /// A call aimed at `target`: entities of the domain `light`, or areas, floors and labels.
+        #[must_use]
+        pub fn new(target: impl service::TargetFor<Self>) -> Self {
+            Self {
+                target: service::IntoTarget::into_target(target),
+            }
+        }
+    }
+
+    impl service::Service for On {
+        const DOMAIN: &'static str = "light";
+        const SERVICE: &'static str = "on";
+        const RESPONSE: service::ResponseKind = service::ResponseKind::None;
+
+        fn target(&self) -> Option<&service::Target> {
+            Some(&self.target)
+        }
+
+        fn data(&self) -> service::Map<String, service::Value> {
+            service::Map::new()
+        }
+    }
+    impl service::Accepts<entity::Light> for On {}
+    impl service::Accepts<entity::EntityId> for On {}
+
+    /// `light.open`
+    ///
+    /// Aimed at entities of the domain `light`, or areas, floors and labels.
+    #[derive(Debug, Clone, PartialEq)]
+    pub struct Open {
+        target: service::Target,
+    }
+
+    impl Open {
+        /// A call aimed at `target`: entities of the domain `light`, or areas, floors and labels.
+        #[must_use]
+        pub fn new(target: impl service::TargetFor<Self>) -> Self {
+            Self {
+                target: service::IntoTarget::into_target(target),
+            }
+        }
+    }
+
+    impl service::Service for Open {
+        const DOMAIN: &'static str = "light";
+        const SERVICE: &'static str = "open";
+        const RESPONSE: service::ResponseKind = service::ResponseKind::None;
+
+        fn target(&self) -> Option<&service::Target> {
+            Some(&self.target)
+        }
+
+        fn data(&self) -> service::Map<String, service::Value> {
+            service::Map::new()
+        }
+    }
+    impl service::Accepts<entity::Light> for Open {}
+    impl service::Accepts<entity::EntityId> for Open {}
 
     /// `light.reload`
     #[derive(Debug, Clone, Default, PartialEq)]

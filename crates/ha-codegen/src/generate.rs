@@ -65,7 +65,10 @@
 //! every list of such handles (an array, a slice, a `Vec`, owned or behind a reference). The
 //! methods only look at what they are called on, so `self.lights.turn_off()` works on a field. A
 //! method whose name a handle or a list has already (`id`, `new`, `len`, `clear`, …) gets a
-//! trailing `_`: the other one would be called instead, without a word from the compiler.
+//! trailing `_`: the other one would be called instead, without a word from the compiler. That
+//! includes the conditions a handle makes: `is`, `unavailable` and the others of every handle in
+//! every domain, and those of one domain's handle type in that domain only (`on` and `off` for a
+//! light, `open` for a cover and not for a lock, whose service `lock.open` stays `open()`).
 //!
 //! **The type of a field** comes from its selector:
 //!

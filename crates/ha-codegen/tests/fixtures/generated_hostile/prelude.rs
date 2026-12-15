@@ -80,6 +80,12 @@ pub trait LightExt: service::AsTarget<Kind = entity::Light> {
         super::services::light::IntoTarget::new(service::AsTarget::as_target(self))
     }
 
+    /// `light.is`
+    #[must_use]
+    fn is_(&self) -> super::services::light::Is {
+        super::services::light::Is::new(service::AsTarget::as_target(self))
+    }
+
     /// `light.len`
     #[must_use]
     fn len_(&self) -> super::services::light::Len {
@@ -90,6 +96,18 @@ pub trait LightExt: service::AsTarget<Kind = entity::Light> {
     #[must_use]
     fn new_(&self) -> super::services::light::New {
         super::services::light::New::new(service::AsTarget::as_target(self))
+    }
+
+    /// `light.on`
+    #[must_use]
+    fn on_(&self) -> super::services::light::On {
+        super::services::light::On::new(service::AsTarget::as_target(self))
+    }
+
+    /// `light.open`
+    #[must_use]
+    fn open(&self) -> super::services::light::Open {
+        super::services::light::Open::new(service::AsTarget::as_target(self))
     }
 
     /// `light.self`

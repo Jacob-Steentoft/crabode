@@ -1,6 +1,6 @@
 //! Runtime for automations: state cache, conditions and waits, timers, service calls, supervisor.
 //!
-//! So far this crate has the read side:
+//! So far this crate has the read side and what waits on it:
 //!
 //! - [`entity`]: [`EntityId`] and one handle type per common domain ([`entity::Light`],
 //!   [`entity::Sensor`], …), which are what generated code consists of, and
@@ -14,6 +14,13 @@
 //!   is consistent with each change.
 //! - [`ids`]: [`AreaId`], [`FloorId`] and [`LabelId`], the ids generated code names areas,
 //!   floors and labels by.
+//! - [`condition`]: [`Condition`], a question about the states that every handle can make
+//!   (`PORCH.on()`, `ATTIC_TEMPERATURE.above(28.0)`, `SPOT.unavailable()`), with `all`,
+//!   `any`, `not` and closures over several entities. The module says what is true when.
+//! - [`wait`]: [`LiveStates::wait_until`] and [`LiveStates::wait_until_next`], which wait
+//!   for a condition as a level or as an edge, and [`Wait::for_at_least`], which asks for it
+//!   to stay true.
+//! - [`cooldown`]: [`Cooldown`], which lets something happen and then not again for a while.
 //!
 //! and the description of a service call, which nothing sends yet:
 //!
@@ -78,26 +85,37 @@
 //! assert!(cache.get(GARAGE_DOOR_BATTERY).is_unavailable());
 //! assert!(!cache.get(GARAGE_DOOR_BATTERY).is_and(|battery| *battery.value() < 20.0));
 //! assert!(!cache.get(GARAGE_DOOR_BATTERY).is_and(|battery| *battery.value() >= 20.0));
+//!
+//! // The same questions as conditions, which is what a wait is given.
+//! assert!(ATTIC_TEMPERATURE.below(18.0).holds(&cache));
+//! assert!(GARAGE_DOOR_BATTERY.unavailable().holds(&cache));
+//! assert!(!GARAGE_DOOR_BATTERY.below(20.0).holds(&cache));
 //! # Ok::<(), ha_runtime::cache::CacheError>(())
 //! ```
 //!
 //! See `docs/design.md` in the repository root.
 
 pub mod cache;
+pub mod condition;
+pub mod cooldown;
 pub mod entity;
 mod error;
 pub mod ids;
 pub mod live;
 pub mod service;
 pub mod state;
+pub mod wait;
 
 pub use cache::{Change, StateCache, StateView};
+pub use condition::Condition;
+pub use cooldown::Cooldown;
 pub use entity::{Entity, EntityId, GenericEntity};
 pub use error::Error;
 pub use ids::{AreaId, FloorId, LabelId};
 pub use jiff::Timestamp;
 pub use live::LiveStates;
 pub use state::{RawState, Reading};
+pub use wait::Wait;
 
 /// `serde`, for the code that [`define_handle!`] expands to in another crate.
 #[doc(hidden)]

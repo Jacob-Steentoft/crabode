@@ -732,6 +732,19 @@ fn services_are_methods_of_handles_under_names_that_were_free() {
     assert_eq!(id(&PORCH.into_target_()), "into_target");
     assert_eq!(id(&PORCH.clear_()), "clear_");
     assert_eq!(id(&PORCH.clear__2()), "clear");
+    // A handle makes conditions, and those keep their names: the service of that name is
+    // next to them. `open` is a condition of covers only, so a light has the service.
+    assert_eq!(id(&PORCH.is_()), "is");
+    assert_eq!(id(&PORCH.on_()), "on");
+    assert_eq!(id(&PORCH.open()), "open");
+    assert_eq!(
+        PORCH.is(|light| light.is_on()).to_string(),
+        "is(light.porch, ..)"
+    );
+    assert_eq!(PORCH.on().to_string(), "on(light.porch)");
+    // A list makes no conditions, and has the services under the same names as a handle.
+    assert_eq!(id(&[PORCH, PORCH].on_()), "on");
+    assert_eq!(id(&[PORCH].is_()), "is");
     assert_eq!(PORCH.id(), EntityId::new("light.porch"));
     let mut lights = vec![PORCH];
     assert_eq!(lights.len(), 1);

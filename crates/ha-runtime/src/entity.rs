@@ -400,6 +400,11 @@ macro_rules! typed_handles {
                 }
             }
 
+            // The conditions every handle has: `is`, `unavailable`, …
+            impl $name {
+                crate::__handle_conditions!();
+            }
+
             impl Entity for $name {
                 type State = $state;
 
@@ -733,6 +738,9 @@ macro_rules! define_handle {
             pub const fn id(&self) -> $crate::entity::EntityId {
                 self.id
             }
+
+            // The conditions every handle has: `is`, `unavailable`, …
+            $crate::__handle_conditions!();
         }
 
         impl $crate::entity::Entity for $name {

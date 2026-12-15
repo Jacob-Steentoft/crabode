@@ -55,21 +55,79 @@ written against the current state, so a new generation re-evaluates the world in
 Actions should be safe to repeat (turning off a light that is off). Actions that are not (a notification) need a
 persisted marker or a cooldown. This is the guarantee behind "no double-firing after a reconnect".
 
+A condition (`ha_runtime::condition`, implemented) is a value that names the entities it reads and can be
+asked against any view of the states. Every handle makes its own, as methods of the handle type, so nothing
+is imported for them:
+
+| Handle types | Conditions |
+|---|---|
+| every one (the runtime's, the ones `define_handle!` makes, `Sensor<T>`, `GenericEntity`, `EntityId`) | `is(\|state\| ..)`, `state_is("text")`, `has_value()`, `unavailable()`, `unknown()`, `not_loaded()`, `missing()` |
+| `Light`, `Switch`, `BinarySensor`, `InputBoolean`, `Fan`, `Script`, `Automation`, `Remote`, `Update` | `on()`, `off()` |
+| `Sensor<f64>`, `Sensor<i64>`, `Number`, `InputNumber` | `above(x)`, `below(x)`, `between(low, high)` (both ends included) |
+| `Select`, `InputSelect` | `option_is("text")` |
+| `Person`, `DeviceTracker` | `home()`, `not_home()` |
+| `MediaPlayer` | `playing()`, `off()` |
+| `Cover` | `open()`, `closed()` |
+| `Lock` | `locked()`, `unlocked()` |
+| `Vacuum` | `cleaning()`, `docked()` |
+| `Sun` | `above_horizon()`, `below_horizon()` |
+| `Timer` | `active()`, `idle()` |
+
+The rule behind the table: each `is_x()` of a handle's state type is the condition `x()` of the handle. They
+combine with `a.and(b)`, `a.or(b)`, `not(a)` (also `!a`), `all(list)` and `any(list)`; `all` of nothing is
+true and `any` of nothing is false. `when((A, B), |(a, b)| ..)` is a closure over the readings of exactly the
+entities it names (a tuple, an array, a `Vec` or a slice of handles), for what the rest cannot say, such as
+comparing two sensors.
+
+What is true when:
+
+- A condition about a value is false without a value: unavailable, unknown, not loaded, missing, or a state
+  that cannot be read as the handle's type (a `Sensor<f64>` that says `n/a`). `on()` and `off()` are both
+  false for a light that has lost power.
+- The only way to ask about a missing value is to ask for it: `unavailable()`, `unknown()`, `not_loaded()`,
+  `missing()`, and `has_value()` for the opposite of all of them.
+- `not` is plain negation: `not(light.on())` is true for a light that is unavailable. "It is off" is
+  `light.off()`.
+
+**Edges, when an automation wants one.** `wait_until_next(cond)` waits for the next step from false to true
+and ignores that the condition may hold right now: the trigger for something that happens (a doorbell), where
+"it is pressed right now" must not count again. Only what happens while the wait exists counts.
+
 **Changes are edges, and only live ones.** `ha.changes(entities)` is a stream of `Change { entity, from, to }`
 for changes observed during this generation. The first snapshot never produces a change.
 
 **Not loaded is not unavailable.** At startup Home Assistant shows entities it has only restored from its
 registry as `unavailable` with the attribute `restored: true`, until their integration loads. The cache keeps
-these as *not loaded*: neither on, off nor unavailable, and every condition on them is false. Together with
-waiting for `RUNNING`, a restart of Home Assistant does not look like devices dropping off.
+these as *not loaded*: neither on, off nor unavailable, and every condition on them is false, `unavailable()`
+included; only `not_loaded()` is true. Together with waiting for `RUNNING`, a restart of Home Assistant does
+not look like devices dropping off.
 
 **Waits are futures.** `.for_at_least(duration)`, `any(..)` / `all(..)`, attribute and numeric conditions,
 `sleep`, time-of-day waits in Home Assistant's time zone, sun times from `sun.sun`. Dropping a wait cancels it.
 A hold in progress does not survive a reconnect: it starts over in the next generation.
 
+Waiting for a condition is implemented (`ha_runtime::wait`), on the state feed of one connection
+(`LiveStates::wait_until`, `wait_until_next`); time-of-day and sun waits are not yet.
+
+- A wait follows exactly the entities of its condition, from the moment it is made, and asks the condition
+  again after every single change. Home Assistant sends changes in bundles; a button that went on and off
+  within one bundle is two steps, and `wait_until(button.on())` is met by the first.
+- `.for_at_least(duration)` is met once the wait has seen the condition true for that long without a break.
+  The time starts when the wait sees the condition true (when it is made, if the condition holds then): how
+  long it had been true before is not counted. Every step to false starts it over, also one that is undone
+  in the same bundle. The time is Tokio's, so tests run on the paused clock.
+- A wait is a plain future (`Wait`, `Unpin`): `tokio::time::timeout` gives it a time limit, `select!` races
+  it, and `&mut wait` can be awaited again after an interruption without losing what it has seen.
+- When the state feed ends, a wait resolves to `Err(FeedEnd)`, after the changes that came before the end.
+  A hold that was running is not met, and a wait made after the end reports it even when the condition
+  holds in the last known states. `.or_never()` turns a wait into one that resolves to `()` and stays
+  pending at the end of the feed: that is what automations get, because their task is cancelled then.
+
 **Run modes** come from ordinary async code: a loop handles one thing at a time; "restart on a new trigger" is a
 `select!` over the next change; "in parallel" is a scoped `ha.spawn`, cancelled with the generation. A
-`cooldown(duration)` helper ignores repeats.
+`cooldown(duration)` helper ignores repeats: `Cooldown` (implemented) says yes once per period. It is a
+handle whose clones share the period, so one that is made outside an automation and cloned into each start
+keeps counting across a reconnect; it does not survive a restart of the program.
 
 **Service calls.** A call is data before it is sent. The runtime has the model (`ha_runtime::service`,
 implemented): `Target` (entities, areas, floors, labels, devices) and `IntoTarget` for handles, lists of
@@ -272,7 +330,11 @@ camera::PORCH.snapshot("/config/www/porch.jpg");
   such handles, through an extension trait per handle type in `prelude` (`LightExt`, `CameraExt`). The
   methods take `&self` (the runtime's `AsTarget` is implemented for a handle and for a slice of handles),
   so they work on a list that is only borrowed. Required fields are arguments of the method. A name that
-  a handle or a list has already (`id`, `new`, `len`, `clear`, …) gets a trailing `_` and a note.
+  a handle or a list has already (`id`, `new`, `len`, `clear`, …) gets a trailing `_` and a note. The
+  conditions count: `is`, `unavailable` and the others of every handle in every domain, and those of one
+  domain's handle type in that domain only, so a service `light.on` would be `on_()` while `lock.open`
+  stays `open()` (only a cover has `open()` as a condition). The generator has a copy of the runtime's
+  table (`condition::DOMAIN_CONDITIONS`), and a test holds the two together.
 - Selectors to Rust:
 
   | Selector | Type | Sent as |
