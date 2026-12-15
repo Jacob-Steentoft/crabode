@@ -14,6 +14,13 @@
 //! - [`ids`]: [`AreaId`], [`FloorId`] and [`LabelId`], the ids generated code names areas,
 //!   floors and labels by.
 //!
+//! and the description of a service call, which nothing sends yet:
+//!
+//! - [`service`]: [`service::Target`], the [`service::Service`] trait that the generated type
+//!   of each Home Assistant service implements, [`service::Accepts`], which keeps
+//!   `light.turn_on` away from a switch, and [`service::ServiceCall`], the form a call has on
+//!   the wire.
+//!
 //! Generated code names only paths of this crate. [`Timestamp`] is re-exported for it: the
 //! type a `Sensor<Timestamp>` is read as.
 //!
@@ -80,6 +87,7 @@ pub mod entity;
 mod error;
 pub mod ids;
 pub mod live;
+pub mod service;
 pub mod state;
 
 pub use cache::{Change, StateCache, StateView};
