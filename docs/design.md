@@ -71,10 +71,16 @@ A hold in progress does not survive a reconnect: it starts over in the next gene
 `select!` over the next change; "in parallel" is a scoped `ha.spawn`, cancelled with the generation. A
 `cooldown(duration)` helper ignores repeats.
 
-**Service calls.** Typed builders generated from Home Assistant's own descriptions; targets by entity, area,
-device or label; errors are returned to the automation and never retried silently; response data when the
-service has any. The context id of each call is remembered, so an automation can tell its own changes from
-someone else's.
+**Service calls.** A call is data before it is sent. The runtime has the model (`ha_runtime::service`,
+implemented): `Target` (entities, areas, floors, labels, devices) and `IntoTarget` for handles, lists of
+handles and ids; the `Service` trait (domain, name, whether it answers, target, the fields that were set),
+which the generated type of each service implements; `Accepts<K>`, by which a service says which handle
+types it can be aimed at, so that `light.turn_on` on a switch does not compile, while an entity id, an area,
+a floor, a label and a hand-built `Target` are always taken; and `ServiceCall`, the fields of a
+`call_service` message, built from any `Service` or by hand for a service without a generated type
+(`ServiceCall::new("notify", "mobile_app_x").data(json!({..}))`). Sending is the next step: errors are
+returned to the automation and never retried silently; response data when the service has any. The context
+id of each call is remembered, so an automation can tell its own changes from someone else's.
 
 **Dry-run mode.** Service calls are logged instead of sent, so an automation can run next to the one it replaces.
 
@@ -125,7 +131,7 @@ exists is gone. The merge depends only on the two snapshots.
 
 **Output.** A folder of modules that belongs to the generator, mounted with `mod generated;` anywhere in a
 crate (paths inside it are relative, and the runtime is named `::ha_runtime` unless `--runtime-crate` says
-otherwise). Entities, areas, floors and labels are implemented; services are the next step.
+otherwise). Entities, areas, floors, labels and services are implemented.
 
 ```rust
 // entities.rs
@@ -158,12 +164,32 @@ pub mod porch {
 // floors.rs, labels.rs (when the home has any)
 pub const STREET_LEVEL: FloorId = FloorId::new("street_level");
 
-// services.rs (not implemented yet)
+// services.rs: a struct per service is the whole call, its target and its fields
 pub mod light {
-    /// color_temp_kelvin: 2000–6500 K · transition: 0–300 s
-    pub struct TurnOn { /* one Option<T> per field */ }
-    pub enum Flash { Long, Short }
+    /// Turn on light · `light.turn_on`
+    pub struct TurnOn { /* the target, and an Option<T> per optional field */ }
+    impl TurnOn {
+        /// `target`: entities of the domain `light`, or areas, floors and labels.
+        pub fn new(target: impl service::TargetFor<Self>) -> Self;
+        /// Brightness · 0–100 %
+        pub fn brightness_pct(mut self, value: i64) -> Self;
+        pub fn flash(mut self, value: TurnOnFlash) -> Self;
+    }
+    impl service::Service for TurnOn { /* DOMAIN, SERVICE, RESPONSE, target(), data() */ }
+    impl service::Accepts<entity::Light> for TurnOn {}
+    impl service::Accepts<entity::EntityId> for TurnOn {}
+    pub enum TurnOnFlash { Long, Short }
 }
+
+// prelude.rs: `use generated::prelude::*;` makes a service a method of its handles
+pub trait LightExt: service::IntoTarget<Kind = entity::Light> + Sized {
+    fn turn_on(self) -> super::services::light::TurnOn { .. }
+}
+impl<T: service::IntoTarget<Kind = entity::Light>> LightExt for T {}
+
+// in an automation
+light::PORCH.turn_on().brightness_pct(50);
+[light::PORCH, light::STUDIO_CEILING].turn_off();
 ```
 
 - `mod.rs` declares the modules, marks them `#[rustfmt::skip]` and excuses generated code from the lints of
@@ -175,8 +201,10 @@ pub mod light {
   `.rs` file that starts with the generator's header, whatever its name. `--check` writes nothing and fails
   when a file would change.
 - The lints `mod.rs` allows are the ones generated code can set off: `dead_code`, `unreachable_pub`,
-  `non_snake_case`, `clippy::module_inception`, `clippy::used_underscore_items`, `clippy::doc_markdown` and
-  `rustdoc::bare_urls`. An `allow` cannot override a `forbid` in the user's crate.
+  `non_snake_case`, `clippy::module_inception`, `clippy::used_underscore_items`, `clippy::doc_markdown`,
+  `rustdoc::bare_urls`, and for the services `clippy::too_many_arguments`, `clippy::wrong_self_convention`,
+  `clippy::should_implement_trait`, `clippy::self_named_constructors` and `clippy::enum_variant_names`. An
+  `allow` cannot override a `forbid` in the user's crate.
 - The layout comes from one exact version of `prettyplease`: a new version of the generator may reflow the
   files.
 - Handle types (`Light`, `Switch`, `Climate`, `MediaPlayer`, `Sensor`, `BinarySensor`, `Select`, …) with typed
@@ -188,11 +216,47 @@ pub mod light {
   added.
 - An entity belongs to an area module through its own area or its device's. Entities without an area are only
   under `entities`.
-- Selectors to Rust: `number` → `f64` or an integer, range in the doc comment; `boolean` → `bool`; `select` → a
-  generated enum (`String` when custom values are allowed); `text`, `template` → `String`; `entity`, `target` →
-  typed handles; `duration`, `time`, `date` → time types; `color_rgb`, `color_temp` → small value types;
-  `object` and selectors the generator does not know → `serde_json::Value`. Services of custom integrations go
-  through the same path.
+- A service is a struct that is the whole call. `new` takes the target and the required fields (in the
+  order of their keys); every optional field is a method of its name. A service without a target has no
+  target argument, and `Default` when it requires nothing. What is sent is always the key Home Assistant has
+  for the field, whatever the method had to be called.
+- Targets: a service gets `Accepts<Handle>` for every domain its target is restricted to, and
+  `Accepts<EntityId>` for everything untyped (entity ids, areas, floors, labels, a `Target`). A domain
+  without a handle type gives `Accepts<GenericEntity>`; no restriction by domain gives
+  `impl<E: Entity> Accepts<E>`. Restrictions by integration or by supported features cannot be checked by
+  the compiler and are mentioned in the doc comment.
+- A service that is aimed at exactly its own domain, where that domain has a handle type, is also a method
+  of the handle and of arrays, slices and vectors of it, through an extension trait per handle type in
+  `prelude` (`LightExt`). Required fields are arguments of the method. A name that a handle or a list has
+  already (`id`, `new`, `len`, `clear`, …) gets a trailing `_` and a note.
+- Selectors to Rust:
+
+  | Selector | Type | Sent as |
+  |---|---|---|
+  | `boolean` | `bool` | |
+  | `number` | `i64` when the step and the bounds are whole numbers (no step: both bounds are there and whole), else `f64` | |
+  | `text`, `template`, `icon`, `theme`, `state`, `attribute`, `config_entry`, `device`, `conversation_agent`, `assist_pipeline`, `addon`, `backup_location`, `language`, `country`, `statistic` | `String` (takes `impl Into<String>`) | |
+  | `select` | a generated enum `<Service><Field>` | the value of the option |
+  | `select` with `custom_value`, without options, or with options that are not text | `String` | |
+  | `entity` | `EntityId` (takes `impl Entity`) | the id |
+  | `area`, `floor`, `label` | `AreaId`, `FloorId`, `LabelId` | the id |
+  | `target` (as a field) | `Target` (takes `impl IntoTarget`) | the target object |
+  | `color_rgb` | `Rgb` (takes `[u8; 3]`, a tuple or an `Rgb`) | `[r, g, b]` |
+  | `color_temp` | `u32`, unit in the doc comment | |
+  | `duration` | `std::time::Duration` | `{hours, minutes, seconds, milliseconds}` |
+  | `time`, `date`, `datetime` | jiff's civil `Time`, `Date`, `DateTime` | `06:30:00`, `2026-01-05`, `2026-01-05 06:30:00` |
+  | `constant` | a method without an argument | the constant |
+  | `object`, `action`, `condition`, `trigger`, `location`, `media`, no selector | `serde_json::Value` | as it is |
+  | any other kind | `serde_json::Value`, and a note | as it is |
+
+  With `multiple: true` the text kinds, `select`, `entity`, `area`, `floor` and `label` are a `Vec` and take
+  any iterator. Ranges, units, the section and `advanced` are in the doc comment. Services of custom
+  integrations go through the same path.
+- Names of services: the struct is the service id in upper camel case, a method is the field's key, an enum
+  is `<Service><Field>`, a variant is the option's value in upper camel case. A keyword is a raw identifier
+  (`r#type`); a method with a name the type has already (`new`, `target`, `data`, `clone`, …) and a type
+  with a name the module uses itself (`Option`, `String`, …) get a trailing `_`; names that are then the
+  same get a number. Every such change is reported.
 - Names: a constant is the object id in upper case (`sensor.cellar__humidity` is `CELLAR__HUMIDITY`, so two
   ids are never one name). A leading digit gets `_` in front; an entity called `all` becomes `ALL_`, because
   `ALL` is the list of its module; a module named like a Rust keyword is a raw identifier (`areas::r#box`);
