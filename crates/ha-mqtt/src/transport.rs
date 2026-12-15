@@ -1,0 +1,63 @@
+//! How the client gets a byte stream to the broker: [`Connect`].
+
+use std::future::Future;
+use std::io;
+use std::pin::Pin;
+
+use tokio::io::{AsyncRead, AsyncWrite};
+use tokio::net::TcpStream;
+
+/// A byte stream the client can speak MQTT over: a TCP connection, a TLS session over one,
+/// or an in-memory pipe in a test.
+pub trait Stream: AsyncRead + AsyncWrite + Send + Unpin + 'static {}
+
+impl<T: AsyncRead + AsyncWrite + Send + Unpin + 'static> Stream for T {}
+
+/// The future [`Connect::connect`] returns.
+pub type ConnectFuture<'a> = Pin<Box<dyn Future<Output = io::Result<Box<dyn Stream>>> + Send + 'a>>;
+
+/// Opens a new byte stream to the broker. The client calls it for the first connection and
+/// again for every reconnect.
+///
+/// This is the one place where the transport is chosen:
+///
+/// - [`Tcp`] is a plain TCP connection;
+/// - [`FakeBroker::connector`](crate::testing::FakeBroker::connector) is an in-memory pipe;
+/// - TLS is not built in, and nothing stands in its way: implement `Connect` so that it opens
+///   a TCP connection, runs the TLS handshake with the library of your choice, and returns the
+///   encrypted stream.
+///
+/// There is no timeout here; the client applies
+/// [`Options::connect_timeout`](crate::Options::connect_timeout) to the whole attempt.
+pub trait Connect: Send + Sync + 'static {
+    /// Opens a connection. The MQTT handshake has not started.
+    fn connect(&self) -> ConnectFuture<'_>;
+}
+
+/// A plain TCP connection to `host:port`. The address is resolved again for every
+/// connection.
+#[derive(Debug, Clone)]
+pub struct Tcp {
+    address: String,
+}
+
+impl Tcp {
+    /// The address as `host:port`, for example `localhost:1883`.
+    #[must_use]
+    pub fn new(address: impl Into<String>) -> Self {
+        Self {
+            address: address.into(),
+        }
+    }
+}
+
+impl Connect for Tcp {
+    fn connect(&self) -> ConnectFuture<'_> {
+        Box::pin(async move {
+            let stream = TcpStream::connect(&self.address).await?;
+            // Small packets, and latency matters more than their count: no Nagle.
+            stream.set_nodelay(true)?;
+            Ok(Box::new(stream) as Box<dyn Stream>)
+        })
+    }
+}

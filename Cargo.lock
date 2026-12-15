@@ -376,6 +376,16 @@ dependencies = [
 ]
 
 [[package]]
+name = "ha-mqtt"
+version = "0.0.0"
+dependencies = [
+ "ha-mqtt",
+ "thiserror",
+ "tokio",
+ "tracing",
+]
+
+[[package]]
 name = "ha-runtime"
 version = "0.0.0"
 dependencies = [

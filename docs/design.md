@@ -28,7 +28,7 @@ async fn porch_light(ha: Ha) -> Result<()> {
 | `ha-client` | The WebSocket protocol and nothing else: connect, authenticate, `call(type, json) -> Value`, `subscribe(type, json) -> stream`, coalesced frames, ping, typed errors. No reconnect policy. |
 | `ha-runtime` | Generations and supervisor, state cache, entity handles and per-domain state types, conditions and waits, timers, typed service calls, dry-run mode, a small persistent store. Feature `testing`: a fake Home Assistant with virtual time. |
 | `ha-codegen` | Library and CLI. `fetch` writes a schema snapshot (JSON); `generate` turns a snapshot into Rust. |
-| `ha-mqtt` (later) | Entities owned by the Rust program through MQTT discovery: declare, set state, receive commands as a stream. |
+| `ha-mqtt` | An MQTT 3.1.1 connection that survives its own connections: publish, subscribe as streams, a last will, reconnect with backoff, a hook for every (re)connect, clean shutdown. Feature `testing`: a fake broker that speaks the protocol over an in-memory stream. This is the foundation only; the entities themselves (discovery payloads, typed sensor/select/climate builders, integration with `ha-runtime`'s `Ha`: declare, set state, receive commands as a stream) are the next layer on top of it, not written yet. |
 
 ## Client
 
@@ -40,6 +40,79 @@ async fn porch_light(ha: Ha) -> Result<()> {
   ends and every pending call fails.
 - The client asks for `coalesce_messages` and accepts both a single message and an array of messages per frame.
 - The client never reconnects. Reconnecting is the runtime's job, because it changes what automations may assume.
+
+## MQTT
+
+Home Assistant lets an outside program own real entities only through MQTT discovery, and entities outlive
+any one connection, so `ha-mqtt` is a connection that outlives connections (`Client::start(connector,
+options)`; the task that owns the socket starts at once, `wait_connected` waits for it). This is the
+foundation; discovery and typed entities are written on top of its API.
+
+- **No dependency for the protocol.** MQTT 3.1.1, QoS 0 and 1, plain TCP (`Tcp`) or any stream: a `Connect`
+  opens the byte stream, and TLS is a `Connect` that wraps one (nothing built in, so the default build has
+  no TLS stack). The eleven packets of the subset are encoded by hand (`packet.rs`), with tests for the
+  remaining-length boundaries, strings, packets split across reads, several in one read, and malformed input
+  (an error, never a panic; a test mutates every byte of every packet). Why not `rumqttc`: checked in its
+  source (0.25.1): the event loop opens its own socket (`network_connect` takes a `Transport` of `Tcp`, `Tls`,
+  `Unix`, `Ws`, `Wss`; the `Network` type that wraps a stream is private), so it cannot run over
+  `tokio::io::duplex`, and the tests must run in memory on the paused clock. The codec crates: `mqttbytes` is
+  unmaintained since 2021, `mqtt-protocol` is a blocking-style codec with a large API, `ntex-mqtt` brings a
+  whole framework. The hand-written part is a few hundred lines and sits behind one module.
+- **Reconnects by itself,** unlike the Home Assistant client, because the entities outlive a connection.
+  Backoff 1 s doubling to 60 s, no random part, so exact on the paused clock; a connection that lasted a
+  minute starts it over. The client always asks for a clean session; what survives is kept by the client.
+  `ConnectionState` (`state()`, `watch_state()`, `wait_connected()`) is `Connecting`, `Connected {
+  connections }` (numbered, so a missed reconnect is visible), `Reconnecting { cause, attempt, retry_in }`
+  or `Closed(reason)`.
+- **Subscriptions are streams** (`Subscription::next()`). Dropping the last stream of a filter unsubscribes.
+  The client subscribes again to every live filter after a reconnect, and the streams do not end, only with
+  the client. `subscribe` returns when the broker has accepted (or refused: `SubscribeError::Refused`).
+  Retained messages go to the stream that asked: a stream added to a filter that is already subscribed gets
+  the retained messages (the client subscribes again, which makes the broker resend them) and the older
+  streams do not get them twice; the client knows where the retained messages end because the broker answers
+  a ping after them. After a reconnect every stream gets them once more, with `Message::retain` set, which is
+  how to tell state from news. Each stream whose filter matches gets a message once; a broker may send an
+  overlapping subscription twice, which is documented.
+- **A publish while disconnected.** One rule that is easy to hold in the head: *retained QoS 1 publishes (state)
+  wait for the connection and the latest per topic wins* (the older call returns `Superseded`, the queue holds
+  one message per topic so it cannot grow); *every other publish fails at once with `NotConnected`*. State is
+  where "the newest value, later" is right; an event delivered minutes late and out of order is a surprise,
+  and the caller knows what a missed event means. A message that waits is sent even if its future was dropped.
+  Errors are `NotConnected`, `Superseded`, `Closed`, `Invalid` (all certainly **not sent**) and
+  `OutcomeUnknown` (written to the connection, which ended before the acknowledgement); `not_sent()` tells
+  them apart. Nothing is retried by the client.
+- **The hook for every connection** (`on_connect(|info| vec![messages])`) returns the messages to publish
+  first on each connection (once now if already connected): the "online" availability message and the
+  discovery configs. Order on a new connection: hooks, subscribe again, the publishes that waited. The hook
+  returns messages instead of calling the client, because it runs on the client's own task.
+- **Shutdown.** `shutdown(Some(farewell))` publishes the farewell (5 s to be acknowledged), sends `DISCONNECT`
+  (the broker then discards the last will), and ends the session. Without a connection the farewell cannot go
+  out (`NotConnected`) and the session ends anyway. Dropping every handle closes the connection without
+  `DISCONNECT`, so the will is published, like a crash.
+- **A refused login ends the client.** `BadCredentials`, `NotAuthorized`, a rejected client id and an unsupported
+  protocol version are `LinkError::Refused(..)` with `is_fatal()`: the state becomes `Closed(Fatal(..))`,
+  `wait_connected` returns the error, and nothing is tried again, because retrying a wrong password only
+  fills the broker's log and can lock the account. Like a rejected token for `ha-runtime`: the caller decides.
+  `ServerUnavailable` (the broker is starting) is retried like any lost connection.
+- **Keep-alive.** A ping after `keep_alive` of sending nothing, and a connection with nothing received for 1.5
+  times that is lost (`KeepAliveTimeout`), which finds a connection that died without a sound.
+- **Queues have no limit,** like `ha-client`: what bounds them is the callers (calls wait for their answer),
+  and the queue of waiting state is one per topic.
+
+`ha_mqtt::testing::FakeBroker` (feature `testing`) is a broker over `tokio::io::duplex`, so every test runs on
+the paused clock: wrong password and "not authorized" (`require_credentials`, `refuse_logins_with`), refused
+subscriptions, retained messages (an empty one deletes), wildcards with the `$` rule, QoS 0/1 with
+acknowledgements, one copy per matching subscription at the lower QoS (so overlapping filters give two copies, as in Mosquitto), last wills (on a drop, not after `DISCONNECT`), the
+broker's own keep-alive timeout, a second connection with the same client id replacing the first,
+`drop_connection`, `refuse_connections`, `stop_answering`; and for the test `publish` (as another client, for
+example Home Assistant sending a command), `retained`, `published` / `take_published` / `next_published`,
+`delivered_wills`, `subscriptions`, `connects`, `wait_until_connected`, `wait_until_subscribed`. Like
+`FakeHa`, `connector()` is what the client is built with. The broker itself is tested against a hand-written
+raw client, so what it says on the wire is checked independently of the client. Against a real broker:
+`crates/ha-mqtt/tests/real_broker.rs` (ignored tests, run only when `HA_MQTT_TEST_BROKER` names a throwaway
+Mosquitto) found three places where the fake and the real broker differed: a wrong password is answered with
+"not authorized" (5), not "bad credentials" (4); a message is sent once per matching subscription, not once per
+client; and Mosquitto 2.1 closes the connection on a packet over 2 MiB. The first two are now what the fake does.
 
 ## Runtime
 
@@ -524,6 +597,7 @@ camera::PORCH.snapshot("/config/www/porch.jpg");
 ## Testing
 
 - `ha-client` is tested against a real WebSocket server running inside the test.
+- `ha-mqtt`'s `testing` feature provides `FakeBroker` (see MQTT), the same idea for the broker.
 - `ha-runtime`'s `testing` feature provides `FakeHa`, which speaks the same protocol over an in-memory
   connection, so an automation under test runs through the real code path: `set_state` / `remove` (several in
   one frame with `batch`), restored-only entities, recorded `call_service` calls with a scriptable answer or a

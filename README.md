@@ -28,7 +28,11 @@ Status: early, nothing is published. What works:
   automation may call services (a loop that never waits cannot flood Home Assistant);
 - the wall clock: `ha.now()` in Home Assistant's time zone, `ha.sleep_until(..)` and
   `ha.wait_for_time(time(9, 0, 0, 0))` (daylight saving handled), all testable on a clock the test sets;
-- a small persistent store: typed values by key in one JSON file that survives a crash.
+- a small persistent store: typed values by key in one JSON file that survives a crash;
+- `ha-mqtt`, the foundation for entities of the program's own: an MQTT 3.1.1 connection that reconnects by
+  itself (publish, subscriptions as streams that survive reconnects, a last will, a hook for every connection,
+  clean shutdown) and `FakeBroker` (feature `testing`) for tests on the paused clock. The entities on top of it
+  (discovery, typed sensors and selects) are not written yet.
 
 An automation is an async function that is given an `Ha`:
 
@@ -43,8 +47,8 @@ async fn porch_light(ha: Ha) -> Result<(), BoxError> {
 }
 ```
 
-Not yet: sun waits, entities of the program's own
-(MQTT). Nothing has run against a real Home Assistant for longer than a test. See
+Not yet: sun waits, the entities of the program's own
+(discovery on top of `ha-mqtt`). Nothing has run against a real Home Assistant for longer than a test. See
 [docs/design.md](docs/design.md).
 
 ## Checks
