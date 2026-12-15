@@ -16,10 +16,14 @@ Status: early, nothing is published. What works:
 - the generator: `fetch` (a schema snapshot of a running Home Assistant) and `generate` (a constant per entity
   grouped by domain and by area, a type per service, and the services as methods of the handles:
   `light::PORCH.turn_on().brightness_pct(50)`);
-- service calls as data: the generated types build the exact `call_service` message.
+- service calls: the generated types build the exact `call_service` message, and the runtime sends it and
+  says what became of it (sent, skipped, refused, outcome unknown), returns the data of services that
+  answer, and tells the program's own changes from someone else's;
+- dry-run mode: calls are logged instead of sent;
+- a small persistent store: typed values by key in one JSON file that survives a crash.
 
-Not yet: sending service calls, time-of-day and sun waits, the supervisor and the handle an automation is
-given (`ha.wait_until(..)`) in the runtime. See [docs/design.md](docs/design.md).
+Not yet: time-of-day and sun waits, the supervisor and the handle an automation is given (`ha.wait_until(..)`,
+`ha.call(..)`) in the runtime. See [docs/design.md](docs/design.md).
 
 ## Checks
 

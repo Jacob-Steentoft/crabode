@@ -3,6 +3,8 @@
 use ha_client::{CallError, CloseReason};
 
 use crate::cache::CacheError;
+use crate::call::ServiceError;
+use crate::store::StoreError;
 
 /// Why something in the runtime failed.
 #[derive(Debug, Clone, PartialEq, Eq, thiserror::Error)]
@@ -18,4 +20,11 @@ pub enum Error {
     /// The first snapshot of the states could not be read.
     #[error("the first snapshot of the entity states is malformed: {0}")]
     Snapshot(#[source] CacheError),
+    /// A service call failed. The [`ServiceError`] says which, and whether Home Assistant
+    /// may have carried it out.
+    #[error(transparent)]
+    Call(#[from] ServiceError),
+    /// The persistent store could not be read or written.
+    #[error(transparent)]
+    Store(#[from] StoreError),
 }

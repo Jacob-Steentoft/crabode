@@ -22,12 +22,20 @@
 //!   to stay true.
 //! - [`cooldown`]: [`Cooldown`], which lets something happen and then not again for a while.
 //!
-//! and the description of a service call, which nothing sends yet:
+//! service calls:
 //!
-//! - [`service`]: [`service::Target`], the [`service::Service`] trait that the generated type
-//!   of each Home Assistant service implements, [`service::Accepts`], which keeps
-//!   `light.turn_on` away from a switch, and [`service::ServiceCall`], the form a call has on
-//!   the wire.
+//! - [`service`]: a call as data. [`service::Target`], the [`service::Service`] trait that the
+//!   generated type of each Home Assistant service implements, [`service::Accepts`], which
+//!   keeps `light.turn_on` away from a switch, and [`service::ServiceCall`], the form a call
+//!   has on the wire.
+//! - [`call`]: [`Caller`] sends calls over one connection and says what became of each
+//!   ([`Outcome`], [`ServiceError`]); in dry-run mode ([`call::Mode::DryRun`]) it logs
+//!   them instead; and it remembers the contexts of its calls, so that a change can be
+//!   told from someone else's.
+//!
+//! and, for the little state that must survive a restart of the program:
+//!
+//! - [`store`]: [`Store`], typed values by key in one JSON file that is replaced atomically.
 //!
 //! Generated code names only paths of this crate. [`Timestamp`] is re-exported for it: the
 //! type a `Sensor<Timestamp>` is read as.
@@ -96,6 +104,7 @@
 //! See `docs/design.md` in the repository root.
 
 pub mod cache;
+pub mod call;
 pub mod condition;
 pub mod cooldown;
 pub mod entity;
@@ -104,9 +113,11 @@ pub mod ids;
 pub mod live;
 pub mod service;
 pub mod state;
+pub mod store;
 pub mod wait;
 
 pub use cache::{Change, StateCache, StateView};
+pub use call::{Caller, Outcome, ServiceError};
 pub use condition::Condition;
 pub use cooldown::Cooldown;
 pub use entity::{Entity, EntityId, GenericEntity};
@@ -115,6 +126,7 @@ pub use ids::{AreaId, FloorId, LabelId};
 pub use jiff::Timestamp;
 pub use live::LiveStates;
 pub use state::{RawState, Reading};
+pub use store::{Store, StoreError};
 pub use wait::Wait;
 
 /// `serde`, for the code that [`define_handle!`] expands to in another crate.

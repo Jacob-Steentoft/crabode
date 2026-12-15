@@ -11,12 +11,16 @@ workspace = true
 [dependencies]
 futures-core = { version = "0.3.34", default-features = false }
 ha-client = { version = "0.0.0", path = "../ha-client" }
-jiff = { version = "1.1.1", default-features = false, features = ["std"] }
+# `serde`: a `Timestamp` can be kept in the persistent store as it is.
+jiff = { version = "1.1.1", default-features = false, features = ["std", "serde"] }
 serde = "1.0.230"
 serde_json = "1.0.157"
 thiserror = "2.0.21"
-# `time`: the timer of a wait that holds for a while, and the clock of a cooldown.
+# `time`: the timer of a wait that holds for a while, the clock of a cooldown, and the clock by
+# which a remembered context id expires (it stands still in a test).
 tokio = { version = "1.54.2", default-features = false, features = ["rt", "sync", "macros", "time"] }
+# Logging. Without its macros for attributes (`#[instrument]`), which nothing here uses.
+tracing = { version = "0.1.45", default-features = false, features = ["std"] }
 
 [dev-dependencies]
 futures-util = { version = "0.3.34", default-features = false, features = ["sink", "std"] }

@@ -1,8 +1,8 @@
 //! Service calls as data: what is called, on what, and with which fields.
 //!
-//! Nothing here sends anything. A call is described by a type that implements [`Service`]
-//! (usually a generated one, a struct per Home Assistant service), and [`ServiceCall`] is the
-//! form it has on the wire. The parts:
+//! Nothing here sends anything: [`Caller`](crate::call::Caller) does. A call is described by
+//! a type that implements [`Service`] (usually a generated one, a struct per Home Assistant
+//! service), and [`ServiceCall`] is the form it has on the wire. The parts:
 //!
 //! - [`Target`]: the entities, areas, floors, labels and devices a call is aimed at, and
 //!   [`IntoTarget`], which lets a handle, a list of handles or an area be written where a

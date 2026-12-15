@@ -136,16 +136,42 @@ which the generated type of each service implements; `Accepts<K>`, by which a se
 types it can be aimed at, so that `light.turn_on` on a switch does not compile, while an entity id, an area,
 a floor, a label and a hand-built `Target` are always taken; and `ServiceCall`, the fields of a
 `call_service` message, built from any `Service` or by hand for a service without a generated type
-(`ServiceCall::new("notify", "mobile_app_x").data(json!({..}))`). Sending is the next step: errors are
-returned to the automation and never retried silently; response data when the service has any. The context
-id of each call is remembered, so an automation can tell its own changes from someone else's.
+(`ServiceCall::new("notify", "mobile_app_x").data(json!({..}))`).
+
+**Sending** (`ha_runtime::call`, implemented). A `Caller` sends calls over one connection; it is cheap to
+clone and shared by every automation of that connection. `call` takes a typed service or a `ServiceCall`
+and returns what became of it: *sent* (with the context id Home Assistant gave the call), *skipped* (its
+target was an empty list) or *only logged* (dry run). Errors are returned to the automation and never
+retried. An error names the service and says which of three things is true: the call was certainly **not
+sent**; it was sent and the **outcome is unknown** (the connection ended before the reply); or Home
+Assistant **answered with an error** (code and message). The last does not prove that nothing changed: a
+service that fails half-way reports its error the same way.
 
 Two things a call can be are mistakes that only show at run time, and the sender refuses both instead of
-sending them. A call that was aimed at a list with nothing in it (`lights_that_are_on.turn_off()` when none
-is on) has no target left; Home Assistant refuses that for its own services, and a custom service could read
-it as "everything". `ServiceCall::has_empty_target()` says so, and the sender skips the call: there is
-nothing to do. And a number field that was given a NaN or an infinity is written as `null`, because JSON has
-no such number; `ServiceCall::null_fields()` names the fields, and the sender returns an error with them.
+sending them, in this order and the same in dry-run mode. A number field that was given a NaN or an infinity
+is written as `null`, because JSON has no such number; `ServiceCall::null_fields()` names the fields, and
+the sender returns an error with them. And a call that was aimed at a list with nothing in it
+(`lights_that_are_on.turn_off()` when none is on) has no target left; Home Assistant refuses that for its
+own services, and a custom service could read it as "everything". `ServiceCall::has_empty_target()` says
+so, and the sender skips the call: there is nothing to do. (A call that was made for its answer cannot be
+skipped quietly, since there is no answer to return: that one is an error.)
+
+Responses: `call_for_response` asks for the data a service answers with and returns it. A service that only
+works when asked is always asked, whichever method sends it. Asking a service that never answers does not
+build: the method checks the service's `RESPONSE` in a constant, so generated code needs nothing new. That
+check runs when the program is compiled to code (`cargo build`, `test`, `run`), not in `cargo check` or
+`clippy`. For a call built by hand nothing is known, and Home Assistant's refusal comes back as the error.
+
+Own changes: the sender remembers the context ids of the calls it sent (the last 4096, an hour each; both
+can be set), and `is_own(&change)` says whether a change carries one, as the context of its new state or as
+that context's parent. Home Assistant makes the id and replies when the service has finished, so the state
+change a call causes can arrive *before* the reply to the call; both orders are normal. `is_own` answers
+from what is known at that instant: it is complete for every call that has returned, and says `false` for a
+change whose call is still in flight. `is_own_settled` waits, when it does not know the context, for the
+calls that were in flight when it was asked, and answers then. A call is followed to its reply even if its
+future is dropped. Not recognised: the changes of a call whose reply never came, and changes that arrive
+after the id was forgotten. The context on a state is Home Assistant's attribution, not a proof: a state
+that a device reports by itself shortly after a call gets the call's context, whoever caused it.
 
 The ways around the type check are deliberate and few: an `EntityId` (`handle.id()`), a hand-built `Target`,
 and for a service or a field the generator knows nothing about, `ServiceCall` by hand, which checks nothing
@@ -159,10 +185,33 @@ implement the runtime's `Accepts` for its own types. A blanket implementation ad
 (`impl<S: Service> Accepts<…> for S`) would collide with the generated ones until the files are generated
 again.
 
-**Dry-run mode.** Service calls are logged instead of sent, so an automation can run next to the one it replaces.
+**Dry-run mode.** Service calls are logged instead of sent, so an automation can run next to the one it
+replaces. Each call is one log line at info level with the fields `domain`, `service`, `target` and `data`
+(compact JSON) and `return_response`, to be compared with what the other automation did. A call that was
+made for its answer fails with an error of its own, because there is no answer. For services that only read
+(a weather forecast) there is `query`: the same call, sent in dry-run mode too; that it changes nothing is
+the caller's promise. Nothing that was not sent has a context, so in dry-run mode no change is the
+program's own.
 
 **Persistent store.** A small file-backed, typed key-value store for the little state that must survive a
-restart of the program.
+restart of the program (`ha_runtime::store`, implemented): `Store::open(path)`, `get::<T>(key)`,
+`set(key, &value).await`, `remove(key).await`, a view per automation with `scoped("porch_light")`, and
+`Store::in_memory()` for tests.
+
+- One JSON object in one file, keys sorted, readable by hand: `"porch_light/armed": true`. The values are
+  held in memory; reading never touches the disk.
+- Every `set` writes the whole file anew and is on disk when it returns: a temporary file next to it is
+  written and flushed, then renamed over the old one, then (on Unix) the directory is flushed. A crash
+  leaves the old file or the new one. A temporary file that a crash left behind is overwritten by the next
+  write.
+- A flush takes milliseconds, so the write runs on Tokio's pool for blocking work and `set` is `async`;
+  writes are done one after the other. `open` reads the small file once with plain blocking I/O.
+- A file that cannot be parsed is an error at `open` that names it, and is never replaced. A missing file
+  is an empty store; a missing directory is an error. A value that is not of the type asked for is an
+  error for that key only. When a write fails, nothing changes: the file and what `get` returns keep the old value.
+- One store per file: `open` takes a lock of the operating system on `<name>.lock`, and a second `open`
+  fails, from this program or another. A dry-run twin of a program needs a file of its own.
+- Written for Linux and Windows; it has only been run on Linux.
 
 **Supervisor.** An automation that returns an error or panics is logged and restarted with backoff; the others
 keep running. Structured logs through `tracing`. Clean shutdown on SIGTERM / Ctrl-C.
