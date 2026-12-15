@@ -89,15 +89,39 @@ token), `render_template`.
 
 ## Generator
 
-**Two steps.** `fetch` reads the states, the entity, device, area, floor and label registries and
-`get_services`, and writes a snapshot file. `generate` reads only that file: it is offline and deterministic
-(sorted, stable formatting), so a diff of the generated file shows exactly what changed in Home Assistant. Both
-files are meant to be committed next to the automations; builds need neither Home Assistant nor a token.
+**Two steps.** `fetch` reads the states, the entity, device, area, floor and label registries, `get_services`
+and the English service translations (`frontend/get_translations`, category `services`: Home Assistant sends
+the names and descriptions of most services there and not with `get_services`), and writes a snapshot file.
+`generate` reads only that file: it is offline and deterministic (sorted, stable formatting), so a diff of the
+generated file shows exactly what changed in Home Assistant. Both files are meant to be committed next to the
+automations; builds need neither Home Assistant nor a token. A fetch while Home Assistant is still starting is
+refused: entities whose integration has not loaded yet have no states.
 
-**The snapshot holds schema, never live values.** Entity ids, names, areas, device classes, units, option lists,
-supported features, colour modes and the *keys* of attributes. State values and attribute values (which can
-contain locations, network names and the like) are never written, with one exception: attributes that describe
-what an entity accepts (option lists, min/max/step, supported modes).
+**The snapshot holds schema, never live values.** Entity ids, names, areas, device classes, units, supported
+features and the *keys* of attributes with the JSON type of their value. State values and attribute values
+(which can contain locations, network names and the like) are never written, with one exception: attributes
+that describe what an entity accepts, such as option lists, min/max/step and supported modes. These are a
+fixed table **by domain** (`CAPABILITY_ATTRIBUTES` in `ha-codegen`), because the same name means different
+things elsewhere: `mode` is how a `number` is entered and what a `humidifier` is doing right now. Further:
+
+- The state is not looked at. Whether an entity's state is a number, a time or text is derived from its
+  domain, device class, unit and state class.
+- Attribute keys are kept only when they are plain identifiers (`[a-z][a-z0-9_]*`). Some integrations use
+  dates, names or addresses as keys.
+- Devices are not stored. An entity keeps the id of its device, and the area of the device is resolved onto
+  the entity.
+- Service descriptions are kept: names, descriptions, defaults, selectors, targets and filters, including the
+  texts a user wrote for their own scripts. Examples of field values are not.
+- Everything is sorted by key, the fields of a service too.
+
+**A snapshot is merged with the one before it.** What an entity reports depends on the moment: a light that is
+off has no brightness, an unavailable device has almost nothing, an integration that failed to load has no
+state at all. So that the committed file does not flap, a new snapshot is merged with the previous one
+(`--previous`, by default the file that is about to be overwritten; `--fresh` starts over). For an entity that
+is in both with the same integration: attribute keys are the union; a known type is not replaced by `null`, and
+two different types become `mixed`; a capability that is missing now is kept; an option list with the same
+values keeps its order; an entity without a state keeps what its state said last time. An entity that no longer
+exists is gone. The merge depends only on the two snapshots.
 
 **Output.**
 
@@ -113,7 +137,7 @@ pub mod area {
 }
 pub mod services {
     pub mod light {
-        /// transition: 0–300 s · color_temp_kelvin: 2000–6500 K
+        /// color_temp_kelvin: 2000–6500 K · transition: 0–300 s
         pub struct TurnOn { /* one Option<T> per field */ }
         pub enum Flash { Long, Short }
     }

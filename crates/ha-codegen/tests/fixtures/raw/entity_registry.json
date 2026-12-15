@@ -1,0 +1,1115 @@
+[
+  {
+    "area_id": null,
+    "categories": {},
+    "config_entry_id": "SENTINEL_ENTITY_CONFIG_ENTRY_0",
+    "config_subentry_id": null,
+    "created_at": 946684799.123456,
+    "device_id": "dev_porch_lamp",
+    "disabled_by": null,
+    "entity_category": null,
+    "entity_id": "light.porch",
+    "hidden_by": null,
+    "icon": null,
+    "id": "SENTINEL_REGISTRY_ID_0",
+    "labels": [
+      "night_mode"
+    ],
+    "modified_at": 946684799.123456,
+    "name": null,
+    "next_name_part": "Porch",
+    "options": {
+      "conversation": {
+        "should_expose": false
+      }
+    },
+    "original_name": "Porch",
+    "platform": "acme_light",
+    "translation_key": "acme_light",
+    "unique_id": "SENTINEL_UNIQUE_ID_0"
+  },
+  {
+    "area_id": "studio",
+    "categories": {},
+    "config_entry_id": "SENTINEL_ENTITY_CONFIG_ENTRY_1",
+    "config_subentry_id": null,
+    "created_at": 946684799.123456,
+    "device_id": null,
+    "disabled_by": null,
+    "entity_category": null,
+    "entity_id": "light.studio_ceiling",
+    "hidden_by": null,
+    "icon": null,
+    "id": "SENTINEL_REGISTRY_ID_1",
+    "labels": [],
+    "modified_at": 946684799.123456,
+    "name": "Studio ceiling",
+    "next_name_part": "Ceiling",
+    "options": {
+      "conversation": {
+        "should_expose": false
+      }
+    },
+    "original_name": "Ceiling",
+    "platform": "acme_light",
+    "translation_key": null,
+    "unique_id": "SENTINEL_UNIQUE_ID_1"
+  },
+  {
+    "area_id": null,
+    "categories": {},
+    "config_entry_id": "SENTINEL_ENTITY_CONFIG_ENTRY_2",
+    "config_subentry_id": null,
+    "created_at": 946684799.123456,
+    "device_id": "dev_garage_plug",
+    "disabled_by": null,
+    "entity_category": null,
+    "entity_id": "switch.garage_plug",
+    "hidden_by": null,
+    "icon": null,
+    "id": "SENTINEL_REGISTRY_ID_2",
+    "labels": [],
+    "modified_at": 946684799.123456,
+    "name": null,
+    "next_name_part": "Garage plug",
+    "options": {
+      "conversation": {
+        "should_expose": false
+      }
+    },
+    "original_name": "Garage plug",
+    "platform": "acme_plug",
+    "translation_key": null,
+    "unique_id": "SENTINEL_UNIQUE_ID_2"
+  },
+  {
+    "area_id": null,
+    "categories": {},
+    "config_entry_id": "SENTINEL_ENTITY_CONFIG_ENTRY_3",
+    "config_subentry_id": null,
+    "created_at": 946684799.123456,
+    "device_id": "dev_garage_plug",
+    "disabled_by": null,
+    "entity_category": "config",
+    "entity_id": "switch.garage_plug_child_lock",
+    "hidden_by": null,
+    "icon": null,
+    "id": "SENTINEL_REGISTRY_ID_3",
+    "labels": [],
+    "modified_at": 946684799.123456,
+    "name": null,
+    "next_name_part": "Child lock",
+    "options": {
+      "conversation": {
+        "should_expose": false
+      }
+    },
+    "original_name": "Child lock",
+    "platform": "acme_plug",
+    "translation_key": null,
+    "unique_id": "SENTINEL_UNIQUE_ID_3"
+  },
+  {
+    "area_id": "attic",
+    "categories": {},
+    "config_entry_id": "SENTINEL_ENTITY_CONFIG_ENTRY_4",
+    "config_subentry_id": null,
+    "created_at": 946684799.123456,
+    "device_id": null,
+    "disabled_by": null,
+    "entity_category": null,
+    "entity_id": "switch.attic_fan",
+    "hidden_by": null,
+    "icon": null,
+    "id": "SENTINEL_REGISTRY_ID_4",
+    "labels": [],
+    "modified_at": 946684799.123456,
+    "name": null,
+    "next_name_part": "Attic fan",
+    "options": {
+      "conversation": {
+        "should_expose": false
+      }
+    },
+    "original_name": "Attic fan",
+    "platform": "acme_plug",
+    "translation_key": null,
+    "unique_id": "SENTINEL_UNIQUE_ID_4"
+  },
+  {
+    "area_id": "porch",
+    "categories": {},
+    "config_entry_id": "SENTINEL_ENTITY_CONFIG_ENTRY_5",
+    "config_subentry_id": null,
+    "created_at": 946684799.123456,
+    "device_id": null,
+    "disabled_by": null,
+    "entity_category": null,
+    "entity_id": "binary_sensor.porch_motion",
+    "hidden_by": null,
+    "icon": null,
+    "id": "SENTINEL_REGISTRY_ID_5",
+    "labels": [],
+    "modified_at": 946684799.123456,
+    "name": null,
+    "next_name_part": "Porch motion",
+    "options": {
+      "conversation": {
+        "should_expose": false
+      }
+    },
+    "original_name": "Porch motion",
+    "platform": "acme_hub",
+    "translation_key": null,
+    "unique_id": "SENTINEL_UNIQUE_ID_5"
+  },
+  {
+    "area_id": "garage",
+    "categories": {},
+    "config_entry_id": "SENTINEL_ENTITY_CONFIG_ENTRY_6",
+    "config_subentry_id": null,
+    "created_at": 946684799.123456,
+    "device_id": null,
+    "disabled_by": null,
+    "entity_category": null,
+    "entity_id": "binary_sensor.garage_door_contact",
+    "hidden_by": null,
+    "icon": null,
+    "id": "SENTINEL_REGISTRY_ID_6",
+    "labels": [],
+    "modified_at": 946684799.123456,
+    "name": null,
+    "next_name_part": "Garage door contact",
+    "options": {
+      "conversation": {
+        "should_expose": false
+      }
+    },
+    "original_name": "Garage door contact",
+    "platform": "acme_hub",
+    "translation_key": null,
+    "unique_id": "SENTINEL_UNIQUE_ID_6"
+  },
+  {
+    "area_id": "attic",
+    "categories": {},
+    "config_entry_id": "SENTINEL_ENTITY_CONFIG_ENTRY_7",
+    "config_subentry_id": null,
+    "created_at": 946684799.123456,
+    "device_id": null,
+    "disabled_by": null,
+    "entity_category": null,
+    "entity_id": "sensor.attic_temperature",
+    "hidden_by": null,
+    "icon": null,
+    "id": "SENTINEL_REGISTRY_ID_7",
+    "labels": [],
+    "modified_at": 946684799.123456,
+    "name": null,
+    "next_name_part": "Attic temperature",
+    "options": {
+      "conversation": {
+        "should_expose": false
+      }
+    },
+    "original_name": "Attic temperature",
+    "platform": "acme_hub",
+    "translation_key": null,
+    "unique_id": "SENTINEL_UNIQUE_ID_7"
+  },
+  {
+    "area_id": null,
+    "categories": {},
+    "config_entry_id": "SENTINEL_ENTITY_CONFIG_ENTRY_8",
+    "config_subentry_id": null,
+    "created_at": 946684799.123456,
+    "device_id": "dev_3d_printer",
+    "disabled_by": null,
+    "entity_category": null,
+    "entity_id": "sensor.3d_printer_power",
+    "hidden_by": null,
+    "icon": null,
+    "id": "SENTINEL_REGISTRY_ID_8",
+    "labels": [],
+    "modified_at": 946684799.123456,
+    "name": null,
+    "next_name_part": "Power",
+    "options": {
+      "conversation": {
+        "should_expose": false
+      }
+    },
+    "original_name": "Power",
+    "platform": "acme_plug",
+    "translation_key": null,
+    "unique_id": "SENTINEL_UNIQUE_ID_8"
+  },
+  {
+    "area_id": "cellar",
+    "categories": {},
+    "config_entry_id": "SENTINEL_ENTITY_CONFIG_ENTRY_9",
+    "config_subentry_id": null,
+    "created_at": 946684799.123456,
+    "device_id": null,
+    "disabled_by": null,
+    "entity_category": null,
+    "entity_id": "sensor.cellar_humidity",
+    "hidden_by": null,
+    "icon": null,
+    "id": "SENTINEL_REGISTRY_ID_9",
+    "labels": [],
+    "modified_at": 946684799.123456,
+    "name": null,
+    "next_name_part": "Cellar humidity",
+    "options": {
+      "conversation": {
+        "should_expose": false
+      }
+    },
+    "original_name": "Cellar humidity",
+    "platform": "acme_hub",
+    "translation_key": null,
+    "unique_id": "SENTINEL_UNIQUE_ID_9"
+  },
+  {
+    "area_id": "cellar",
+    "categories": {},
+    "config_entry_id": "SENTINEL_ENTITY_CONFIG_ENTRY_10",
+    "config_subentry_id": null,
+    "created_at": 946684799.123456,
+    "device_id": null,
+    "disabled_by": null,
+    "entity_category": null,
+    "entity_id": "sensor.cellar__humidity",
+    "hidden_by": null,
+    "icon": null,
+    "id": "SENTINEL_REGISTRY_ID_10",
+    "labels": [],
+    "modified_at": 946684799.123456,
+    "name": null,
+    "next_name_part": "Cellar humidity (smoothed)",
+    "options": {
+      "conversation": {
+        "should_expose": false
+      }
+    },
+    "original_name": "Cellar humidity (smoothed)",
+    "platform": "template",
+    "translation_key": null,
+    "unique_id": "SENTINEL_UNIQUE_ID_10"
+  },
+  {
+    "area_id": "studio",
+    "categories": {},
+    "config_entry_id": "SENTINEL_ENTITY_CONFIG_ENTRY_11",
+    "config_subentry_id": null,
+    "created_at": 946684799.123456,
+    "device_id": null,
+    "disabled_by": null,
+    "entity_category": null,
+    "entity_id": "sensor.studio_co2",
+    "hidden_by": null,
+    "icon": null,
+    "id": "SENTINEL_REGISTRY_ID_11",
+    "labels": [],
+    "modified_at": 946684799.123456,
+    "name": null,
+    "next_name_part": "Studio CO2",
+    "options": {
+      "conversation": {
+        "should_expose": false
+      }
+    },
+    "original_name": "Studio CO2",
+    "platform": "acme_hub",
+    "translation_key": null,
+    "unique_id": "SENTINEL_UNIQUE_ID_11"
+  },
+  {
+    "area_id": "studio",
+    "categories": {},
+    "config_entry_id": "SENTINEL_ENTITY_CONFIG_ENTRY_12",
+    "config_subentry_id": null,
+    "created_at": 946684799.123456,
+    "device_id": null,
+    "disabled_by": null,
+    "entity_category": null,
+    "entity_id": "sensor.studio_co_2",
+    "hidden_by": null,
+    "icon": null,
+    "id": "SENTINEL_REGISTRY_ID_12",
+    "labels": [],
+    "modified_at": 946684799.123456,
+    "name": null,
+    "next_name_part": "Studio CO2 (hourly mean)",
+    "options": {
+      "conversation": {
+        "should_expose": false
+      }
+    },
+    "original_name": "Studio CO2 (hourly mean)",
+    "platform": "template",
+    "translation_key": null,
+    "unique_id": "SENTINEL_UNIQUE_ID_12"
+  },
+  {
+    "area_id": "porch",
+    "categories": {},
+    "config_entry_id": "SENTINEL_ENTITY_CONFIG_ENTRY_13",
+    "config_subentry_id": null,
+    "created_at": 946684799.123456,
+    "device_id": null,
+    "disabled_by": null,
+    "entity_category": null,
+    "entity_id": "sensor.porch_last_motion",
+    "hidden_by": null,
+    "icon": null,
+    "id": "SENTINEL_REGISTRY_ID_13",
+    "labels": [],
+    "modified_at": 946684799.123456,
+    "name": null,
+    "next_name_part": "Porch last motion",
+    "options": {
+      "conversation": {
+        "should_expose": false
+      }
+    },
+    "original_name": "Porch last motion",
+    "platform": "template",
+    "translation_key": null,
+    "unique_id": "SENTINEL_UNIQUE_ID_13"
+  },
+  {
+    "area_id": null,
+    "categories": {},
+    "config_entry_id": "SENTINEL_ENTITY_CONFIG_ENTRY_14",
+    "config_subentry_id": null,
+    "created_at": 946684799.123456,
+    "device_id": "dev_garage_plug",
+    "disabled_by": null,
+    "entity_category": null,
+    "entity_id": "sensor.garage_plug_energy",
+    "hidden_by": null,
+    "icon": null,
+    "id": "SENTINEL_REGISTRY_ID_14",
+    "labels": [
+      "energy"
+    ],
+    "modified_at": 946684799.123456,
+    "name": null,
+    "next_name_part": "Energy",
+    "options": {
+      "conversation": {
+        "should_expose": false
+      }
+    },
+    "original_name": "Energy",
+    "platform": "acme_plug",
+    "translation_key": null,
+    "unique_id": "SENTINEL_UNIQUE_ID_14"
+  },
+  {
+    "area_id": null,
+    "categories": {},
+    "config_entry_id": "SENTINEL_ENTITY_CONFIG_ENTRY_15",
+    "config_subentry_id": null,
+    "created_at": 946684799.123456,
+    "device_id": "dev_garage_plug",
+    "disabled_by": null,
+    "entity_category": "diagnostic",
+    "entity_id": "sensor.garage_plug_voltage",
+    "hidden_by": "user",
+    "icon": null,
+    "id": "SENTINEL_REGISTRY_ID_15",
+    "labels": [],
+    "modified_at": 946684799.123456,
+    "name": null,
+    "next_name_part": "Voltage",
+    "options": {
+      "conversation": {
+        "should_expose": false
+      }
+    },
+    "original_name": "Voltage",
+    "platform": "acme_plug",
+    "translation_key": null,
+    "unique_id": "SENTINEL_UNIQUE_ID_15"
+  },
+  {
+    "area_id": null,
+    "categories": {},
+    "config_entry_id": "SENTINEL_ENTITY_CONFIG_ENTRY_16",
+    "config_subentry_id": null,
+    "created_at": 946684799.123456,
+    "device_id": "dev_hub",
+    "disabled_by": null,
+    "entity_category": "diagnostic",
+    "entity_id": "sensor.hub_status",
+    "hidden_by": null,
+    "icon": null,
+    "id": "SENTINEL_REGISTRY_ID_16",
+    "labels": [],
+    "modified_at": 946684799.123456,
+    "name": null,
+    "next_name_part": "Status",
+    "options": {
+      "conversation": {
+        "should_expose": false
+      }
+    },
+    "original_name": "Status",
+    "platform": "acme_hub",
+    "translation_key": "status",
+    "unique_id": "SENTINEL_UNIQUE_ID_16"
+  },
+  {
+    "area_id": "attic",
+    "categories": {},
+    "config_entry_id": "SENTINEL_ENTITY_CONFIG_ENTRY_17",
+    "config_subentry_id": null,
+    "created_at": 946684799.123456,
+    "device_id": null,
+    "disabled_by": "integration",
+    "entity_category": "diagnostic",
+    "entity_id": "sensor.attic_signal_strength",
+    "hidden_by": null,
+    "icon": null,
+    "id": "SENTINEL_REGISTRY_ID_17",
+    "labels": [],
+    "modified_at": 946684799.123456,
+    "name": null,
+    "next_name_part": "Attic signal strength",
+    "options": {
+      "conversation": {
+        "should_expose": false
+      }
+    },
+    "original_name": "Attic signal strength",
+    "platform": "acme_hub",
+    "translation_key": null,
+    "unique_id": "SENTINEL_UNIQUE_ID_17"
+  },
+  {
+    "area_id": null,
+    "categories": {},
+    "config_entry_id": "SENTINEL_ENTITY_CONFIG_ENTRY_18",
+    "config_subentry_id": null,
+    "created_at": 946684799.123456,
+    "device_id": "dev_attic_heater",
+    "disabled_by": null,
+    "entity_category": null,
+    "entity_id": "sensor.attic_heater_mode",
+    "hidden_by": null,
+    "icon": null,
+    "id": "SENTINEL_REGISTRY_ID_18",
+    "labels": [],
+    "modified_at": 946684799.123456,
+    "name": null,
+    "next_name_part": "Mode",
+    "options": {
+      "conversation": {
+        "should_expose": false
+      }
+    },
+    "original_name": "Mode",
+    "platform": "acme_heater",
+    "translation_key": "heater_mode",
+    "unique_id": "SENTINEL_UNIQUE_ID_18"
+  },
+  {
+    "area_id": null,
+    "categories": {},
+    "config_entry_id": "SENTINEL_ENTITY_CONFIG_ENTRY_19",
+    "config_subentry_id": null,
+    "created_at": 946684799.123456,
+    "device_id": "dev_attic_heater",
+    "disabled_by": null,
+    "entity_category": null,
+    "entity_id": "water_heater.attic_heater",
+    "hidden_by": null,
+    "icon": null,
+    "id": "SENTINEL_REGISTRY_ID_19",
+    "labels": [],
+    "modified_at": 946684799.123456,
+    "name": null,
+    "next_name_part": "Attic heater",
+    "options": {
+      "conversation": {
+        "should_expose": false
+      }
+    },
+    "original_name": "Attic heater",
+    "platform": "acme_heater",
+    "translation_key": null,
+    "unique_id": "SENTINEL_UNIQUE_ID_19"
+  },
+  {
+    "area_id": null,
+    "categories": {},
+    "config_entry_id": "SENTINEL_ENTITY_CONFIG_ENTRY_20",
+    "config_subentry_id": null,
+    "created_at": 946684799.123456,
+    "device_id": "dev_studio_thermostat",
+    "disabled_by": null,
+    "entity_category": null,
+    "entity_id": "climate.studio",
+    "hidden_by": null,
+    "icon": null,
+    "id": "SENTINEL_REGISTRY_ID_20",
+    "labels": [],
+    "modified_at": 946684799.123456,
+    "name": null,
+    "next_name_part": "Studio thermostat",
+    "options": {
+      "conversation": {
+        "should_expose": false
+      }
+    },
+    "original_name": "Studio thermostat",
+    "platform": "acme_climate",
+    "translation_key": null,
+    "unique_id": "SENTINEL_UNIQUE_ID_20"
+  },
+  {
+    "area_id": null,
+    "categories": {},
+    "config_entry_id": "SENTINEL_ENTITY_CONFIG_ENTRY_21",
+    "config_subentry_id": null,
+    "created_at": 946684799.123456,
+    "device_id": "dev_studio_speaker",
+    "disabled_by": null,
+    "entity_category": null,
+    "entity_id": "media_player.studio_speaker",
+    "hidden_by": null,
+    "icon": null,
+    "id": "SENTINEL_REGISTRY_ID_21",
+    "labels": [],
+    "modified_at": 946684799.123456,
+    "name": null,
+    "next_name_part": "Studio speaker",
+    "options": {
+      "conversation": {
+        "should_expose": false
+      }
+    },
+    "original_name": "Studio speaker",
+    "platform": "acme_sound",
+    "translation_key": null,
+    "unique_id": "SENTINEL_UNIQUE_ID_21"
+  },
+  {
+    "area_id": null,
+    "categories": {},
+    "config_entry_id": "SENTINEL_ENTITY_CONFIG_ENTRY_22",
+    "config_subentry_id": null,
+    "created_at": 946684799.123456,
+    "device_id": "dev_studio_speaker",
+    "disabled_by": null,
+    "entity_category": "config",
+    "entity_id": "number.studio_speaker_bass",
+    "hidden_by": null,
+    "icon": null,
+    "id": "SENTINEL_REGISTRY_ID_22",
+    "labels": [],
+    "modified_at": 946684799.123456,
+    "name": null,
+    "next_name_part": "Bass",
+    "options": {
+      "conversation": {
+        "should_expose": false
+      }
+    },
+    "original_name": "Bass",
+    "platform": "acme_sound",
+    "translation_key": null,
+    "unique_id": "SENTINEL_UNIQUE_ID_22"
+  },
+  {
+    "area_id": null,
+    "categories": {},
+    "config_entry_id": "SENTINEL_ENTITY_CONFIG_ENTRY_23",
+    "config_subentry_id": null,
+    "created_at": 946684799.123456,
+    "device_id": "dev_cellar_robot",
+    "disabled_by": null,
+    "entity_category": null,
+    "entity_id": "vacuum.cellar_robot",
+    "hidden_by": null,
+    "icon": null,
+    "id": "SENTINEL_REGISTRY_ID_23",
+    "labels": [],
+    "modified_at": 946684799.123456,
+    "name": null,
+    "next_name_part": "Cellar robot",
+    "options": {
+      "conversation": {
+        "should_expose": false
+      }
+    },
+    "original_name": "Cellar robot",
+    "platform": "acme_robot",
+    "translation_key": null,
+    "unique_id": "SENTINEL_UNIQUE_ID_23"
+  },
+  {
+    "area_id": null,
+    "categories": {},
+    "config_entry_id": "SENTINEL_ENTITY_CONFIG_ENTRY_24",
+    "config_subentry_id": null,
+    "created_at": 946684799.123456,
+    "device_id": "dev_cellar_robot",
+    "disabled_by": null,
+    "entity_category": "config",
+    "entity_id": "select.cellar_robot_cleaning_mode",
+    "hidden_by": null,
+    "icon": null,
+    "id": "SENTINEL_REGISTRY_ID_24",
+    "labels": [],
+    "modified_at": 946684799.123456,
+    "name": null,
+    "next_name_part": "Cleaning mode",
+    "options": {
+      "conversation": {
+        "should_expose": false
+      }
+    },
+    "original_name": "Cleaning mode",
+    "platform": "acme_robot",
+    "translation_key": null,
+    "unique_id": "SENTINEL_UNIQUE_ID_24"
+  },
+  {
+    "area_id": "studio",
+    "categories": {},
+    "config_entry_id": "SENTINEL_ENTITY_CONFIG_ENTRY_25",
+    "config_subentry_id": null,
+    "created_at": 946684799.123456,
+    "device_id": null,
+    "disabled_by": null,
+    "entity_category": null,
+    "entity_id": "fan.studio",
+    "hidden_by": null,
+    "icon": null,
+    "id": "SENTINEL_REGISTRY_ID_25",
+    "labels": [],
+    "modified_at": 946684799.123456,
+    "name": null,
+    "next_name_part": "Studio fan",
+    "options": {
+      "conversation": {
+        "should_expose": false
+      }
+    },
+    "original_name": "Studio fan",
+    "platform": "acme_climate",
+    "translation_key": null,
+    "unique_id": "SENTINEL_UNIQUE_ID_25"
+  },
+  {
+    "area_id": "cellar",
+    "categories": {},
+    "config_entry_id": "SENTINEL_ENTITY_CONFIG_ENTRY_26",
+    "config_subentry_id": null,
+    "created_at": 946684799.123456,
+    "device_id": null,
+    "disabled_by": null,
+    "entity_category": null,
+    "entity_id": "humidifier.cellar",
+    "hidden_by": null,
+    "icon": null,
+    "id": "SENTINEL_REGISTRY_ID_26",
+    "labels": [],
+    "modified_at": 946684799.123456,
+    "name": null,
+    "next_name_part": "Cellar dehumidifier",
+    "options": {
+      "conversation": {
+        "should_expose": false
+      }
+    },
+    "original_name": "Cellar dehumidifier",
+    "platform": "acme_climate",
+    "translation_key": null,
+    "unique_id": "SENTINEL_UNIQUE_ID_26"
+  },
+  {
+    "area_id": null,
+    "categories": {},
+    "config_entry_id": "SENTINEL_ENTITY_CONFIG_ENTRY_27",
+    "config_subentry_id": null,
+    "created_at": 946684799.123456,
+    "device_id": null,
+    "disabled_by": null,
+    "entity_category": null,
+    "entity_id": "input_text.gate_code",
+    "hidden_by": null,
+    "icon": null,
+    "id": "SENTINEL_REGISTRY_ID_27",
+    "labels": [],
+    "modified_at": 946684799.123456,
+    "name": null,
+    "next_name_part": "Gate code",
+    "options": {
+      "conversation": {
+        "should_expose": false
+      }
+    },
+    "original_name": "Gate code",
+    "platform": "input_text",
+    "translation_key": null,
+    "unique_id": "SENTINEL_UNIQUE_ID_27"
+  },
+  {
+    "area_id": null,
+    "categories": {},
+    "config_entry_id": "SENTINEL_ENTITY_CONFIG_ENTRY_28",
+    "config_subentry_id": null,
+    "created_at": 946684799.123456,
+    "device_id": null,
+    "disabled_by": null,
+    "entity_category": null,
+    "entity_id": "input_datetime.wake_up",
+    "hidden_by": null,
+    "icon": null,
+    "id": "SENTINEL_REGISTRY_ID_28",
+    "labels": [],
+    "modified_at": 946684799.123456,
+    "name": null,
+    "next_name_part": "Wake up",
+    "options": {
+      "conversation": {
+        "should_expose": false
+      }
+    },
+    "original_name": "Wake up",
+    "platform": "input_datetime",
+    "translation_key": null,
+    "unique_id": "SENTINEL_UNIQUE_ID_28"
+  },
+  {
+    "area_id": null,
+    "categories": {},
+    "config_entry_id": "SENTINEL_ENTITY_CONFIG_ENTRY_29",
+    "config_subentry_id": null,
+    "created_at": 946684799.123456,
+    "device_id": null,
+    "disabled_by": null,
+    "entity_category": null,
+    "entity_id": "input_select.house_mode",
+    "hidden_by": null,
+    "icon": null,
+    "id": "SENTINEL_REGISTRY_ID_29",
+    "labels": [],
+    "modified_at": 946684799.123456,
+    "name": null,
+    "next_name_part": "House mode",
+    "options": {
+      "conversation": {
+        "should_expose": false
+      }
+    },
+    "original_name": "House mode",
+    "platform": "input_select",
+    "translation_key": null,
+    "unique_id": "SENTINEL_UNIQUE_ID_29"
+  },
+  {
+    "area_id": null,
+    "categories": {},
+    "config_entry_id": "SENTINEL_ENTITY_CONFIG_ENTRY_30",
+    "config_subentry_id": null,
+    "created_at": 946684799.123456,
+    "device_id": null,
+    "disabled_by": null,
+    "entity_category": null,
+    "entity_id": "input_boolean.guest_mode",
+    "hidden_by": null,
+    "icon": null,
+    "id": "SENTINEL_REGISTRY_ID_30",
+    "labels": [
+      "night_mode"
+    ],
+    "modified_at": 946684799.123456,
+    "name": null,
+    "next_name_part": "Guest mode",
+    "options": {
+      "conversation": {
+        "should_expose": false
+      }
+    },
+    "original_name": "Guest mode",
+    "platform": "input_boolean",
+    "translation_key": null,
+    "unique_id": "SENTINEL_UNIQUE_ID_30"
+  },
+  {
+    "area_id": null,
+    "categories": {},
+    "config_entry_id": "SENTINEL_ENTITY_CONFIG_ENTRY_31",
+    "config_subentry_id": null,
+    "created_at": 946684799.123456,
+    "device_id": null,
+    "disabled_by": null,
+    "entity_category": null,
+    "entity_id": "input_number.target_humidity",
+    "hidden_by": null,
+    "icon": null,
+    "id": "SENTINEL_REGISTRY_ID_31",
+    "labels": [],
+    "modified_at": 946684799.123456,
+    "name": null,
+    "next_name_part": "Target humidity",
+    "options": {
+      "conversation": {
+        "should_expose": false
+      }
+    },
+    "original_name": "Target humidity",
+    "platform": "input_number",
+    "translation_key": null,
+    "unique_id": "SENTINEL_UNIQUE_ID_31"
+  },
+  {
+    "area_id": null,
+    "categories": {},
+    "config_entry_id": "SENTINEL_ENTITY_CONFIG_ENTRY_32",
+    "config_subentry_id": null,
+    "created_at": 946684799.123456,
+    "device_id": "dev_hub",
+    "disabled_by": null,
+    "entity_category": "config",
+    "entity_id": "button.hub_restart",
+    "hidden_by": null,
+    "icon": null,
+    "id": "SENTINEL_REGISTRY_ID_32",
+    "labels": [],
+    "modified_at": 946684799.123456,
+    "name": null,
+    "next_name_part": "Restart",
+    "options": {
+      "conversation": {
+        "should_expose": false
+      }
+    },
+    "original_name": "Restart",
+    "platform": "acme_hub",
+    "translation_key": null,
+    "unique_id": "SENTINEL_UNIQUE_ID_32"
+  },
+  {
+    "area_id": null,
+    "categories": {},
+    "config_entry_id": "SENTINEL_ENTITY_CONFIG_ENTRY_33",
+    "config_subentry_id": null,
+    "created_at": 946684799.123456,
+    "device_id": "dev_hub",
+    "disabled_by": null,
+    "entity_category": "config",
+    "entity_id": "update.hub_firmware",
+    "hidden_by": null,
+    "icon": null,
+    "id": "SENTINEL_REGISTRY_ID_33",
+    "labels": [],
+    "modified_at": 946684799.123456,
+    "name": null,
+    "next_name_part": "Firmware",
+    "options": {
+      "conversation": {
+        "should_expose": false
+      }
+    },
+    "original_name": "Firmware",
+    "platform": "acme_hub",
+    "translation_key": null,
+    "unique_id": "SENTINEL_UNIQUE_ID_33"
+  },
+  {
+    "area_id": "porch",
+    "categories": {},
+    "config_entry_id": "SENTINEL_ENTITY_CONFIG_ENTRY_34",
+    "config_subentry_id": null,
+    "created_at": 946684799.123456,
+    "device_id": null,
+    "disabled_by": null,
+    "entity_category": null,
+    "entity_id": "event.porch_doorbell",
+    "hidden_by": null,
+    "icon": null,
+    "id": "SENTINEL_REGISTRY_ID_34",
+    "labels": [],
+    "modified_at": 946684799.123456,
+    "name": null,
+    "next_name_part": "Porch doorbell",
+    "options": {
+      "conversation": {
+        "should_expose": false
+      }
+    },
+    "original_name": "Porch doorbell",
+    "platform": "acme_hub",
+    "translation_key": null,
+    "unique_id": "SENTINEL_UNIQUE_ID_34"
+  },
+  {
+    "area_id": "garage",
+    "categories": {},
+    "config_entry_id": "SENTINEL_ENTITY_CONFIG_ENTRY_35",
+    "config_subentry_id": null,
+    "created_at": 946684799.123456,
+    "device_id": null,
+    "disabled_by": null,
+    "entity_category": null,
+    "entity_id": "cover.garage_door",
+    "hidden_by": null,
+    "icon": null,
+    "id": "SENTINEL_REGISTRY_ID_35",
+    "labels": [],
+    "modified_at": 946684799.123456,
+    "name": null,
+    "next_name_part": "Garage door",
+    "options": {
+      "conversation": {
+        "should_expose": false
+      }
+    },
+    "original_name": "Garage door",
+    "platform": "acme_hub",
+    "translation_key": null,
+    "unique_id": "SENTINEL_UNIQUE_ID_35"
+  },
+  {
+    "area_id": "porch",
+    "categories": {},
+    "config_entry_id": "SENTINEL_ENTITY_CONFIG_ENTRY_36",
+    "config_subentry_id": null,
+    "created_at": 946684799.123456,
+    "device_id": null,
+    "disabled_by": null,
+    "entity_category": null,
+    "entity_id": "camera.porch",
+    "hidden_by": null,
+    "icon": null,
+    "id": "SENTINEL_REGISTRY_ID_36",
+    "labels": [],
+    "modified_at": 946684799.123456,
+    "name": null,
+    "next_name_part": "Porch camera",
+    "options": {
+      "conversation": {
+        "should_expose": false
+      }
+    },
+    "original_name": "Porch camera",
+    "platform": "acme_cam",
+    "translation_key": null,
+    "unique_id": "SENTINEL_UNIQUE_ID_36"
+  },
+  {
+    "area_id": null,
+    "categories": {},
+    "config_entry_id": "SENTINEL_ENTITY_CONFIG_ENTRY_37",
+    "config_subentry_id": null,
+    "created_at": 946684799.123456,
+    "device_id": null,
+    "disabled_by": null,
+    "entity_category": null,
+    "entity_id": "person.alex",
+    "hidden_by": null,
+    "icon": null,
+    "id": "SENTINEL_REGISTRY_ID_37",
+    "labels": [],
+    "modified_at": 946684799.123456,
+    "name": null,
+    "next_name_part": "Alex",
+    "options": {
+      "conversation": {
+        "should_expose": false
+      }
+    },
+    "original_name": "Alex",
+    "platform": "person",
+    "translation_key": null,
+    "unique_id": "SENTINEL_UNIQUE_ID_37"
+  },
+  {
+    "area_id": null,
+    "categories": {},
+    "config_entry_id": "SENTINEL_ENTITY_CONFIG_ENTRY_38",
+    "config_subentry_id": null,
+    "created_at": 946684799.123456,
+    "device_id": null,
+    "disabled_by": null,
+    "entity_category": null,
+    "entity_id": "device_tracker.alex_phone",
+    "hidden_by": null,
+    "icon": null,
+    "id": "SENTINEL_REGISTRY_ID_38",
+    "labels": [],
+    "modified_at": 946684799.123456,
+    "name": null,
+    "next_name_part": "Alex phone",
+    "options": {
+      "conversation": {
+        "should_expose": false
+      }
+    },
+    "original_name": "Alex phone",
+    "platform": "acme_router",
+    "translation_key": null,
+    "unique_id": "SENTINEL_UNIQUE_ID_38"
+  },
+  {
+    "area_id": null,
+    "categories": {},
+    "config_entry_id": "SENTINEL_ENTITY_CONFIG_ENTRY_39",
+    "config_subentry_id": null,
+    "created_at": 946684799.123456,
+    "device_id": "dev_forecast_service",
+    "disabled_by": null,
+    "entity_category": null,
+    "entity_id": "weather.forecast",
+    "hidden_by": null,
+    "icon": null,
+    "id": "SENTINEL_REGISTRY_ID_39",
+    "labels": [],
+    "modified_at": 946684799.123456,
+    "name": null,
+    "next_name_part": "Forecast",
+    "options": {
+      "conversation": {
+        "should_expose": false
+      }
+    },
+    "original_name": "Forecast",
+    "platform": "acme_weather",
+    "translation_key": null,
+    "unique_id": "SENTINEL_UNIQUE_ID_39"
+  },
+  {
+    "area_id": null,
+    "categories": {},
+    "config_entry_id": "SENTINEL_ENTITY_CONFIG_ENTRY_40",
+    "config_subentry_id": null,
+    "created_at": 946684799.123456,
+    "device_id": null,
+    "disabled_by": null,
+    "entity_category": null,
+    "entity_id": "automation.porch_light_at_dusk",
+    "hidden_by": null,
+    "icon": null,
+    "id": "SENTINEL_REGISTRY_ID_40",
+    "labels": [],
+    "modified_at": 946684799.123456,
+    "name": null,
+    "next_name_part": "Porch light at dusk",
+    "options": {
+      "conversation": {
+        "should_expose": false
+      }
+    },
+    "original_name": "Porch light at dusk",
+    "platform": "automation",
+    "translation_key": null,
+    "unique_id": "SENTINEL_UNIQUE_ID_40"
+  }
+]

@@ -1,0 +1,50 @@
+{
+  "allowlist_external_dirs": [
+    "/SENTINEL_CONFIG_DIR/www",
+    "/SENTINEL_MEDIA_DIR"
+  ],
+  "allowlist_external_urls": [
+    "https://SENTINEL_ALLOWED_URL.example"
+  ],
+  "components": [
+    "light",
+    "switch",
+    "acme_heater",
+    "sensor",
+    "sun"
+  ],
+  "config_dir": "/SENTINEL_CONFIG_DIR",
+  "config_source": "storage",
+  "country": "SENTINEL_COUNTRY",
+  "currency": "SENTINEL_CURRENCY",
+  "debug": false,
+  "elevation": 424242,
+  "external_url": "https://SENTINEL_EXTERNAL_URL.example",
+  "internal_url": "http://SENTINEL_INTERNAL_URL.example:8123",
+  "language": "SENTINEL_LANGUAGE",
+  "latitude": 51.987654,
+  "location_name": "SENTINEL_LOCATION_NAME",
+  "logging": {
+    "log_file_disabled_reason": "SENTINEL_LOGGING_REASON"
+  },
+  "longitude": -3.456789,
+  "radius": 424242,
+  "recovery_mode": false,
+  "safe_mode": false,
+  "state": "RUNNING",
+  "time_zone": "SENTINEL_Time/Zone",
+  "unit_system": {
+    "length": "km",
+    "accumulated_precipitation": "mm",
+    "area": "m²",
+    "mass": "g",
+    "pressure": "Pa",
+    "temperature": "°C",
+    "volume": "L",
+    "wind_speed": "m/s"
+  },
+  "version": "2026.1.0",
+  "whitelist_external_dirs": [
+    "/SENTINEL_CONFIG_DIR/www"
+  ]
+}

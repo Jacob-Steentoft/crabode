@@ -7,3 +7,27 @@ publish.workspace = true
 
 [lints]
 workspace = true
+
+[features]
+default = ["cli"]
+# The `ha-codegen` command line tool. Without it the crate is a library only and does not need clap.
+cli = ["dep:clap"]
+
+[[bin]]
+name = "ha-codegen"
+path = "src/main.rs"
+required-features = ["cli"]
+
+[[test]]
+name = "cli"
+required-features = ["cli"]
+
+[dependencies]
+clap = { version = "4.6.10", features = ["derive"], optional = true }
+serde = { version = "1.0.230", features = ["derive"] }
+# `float_roundtrip`: a number read from a snapshot is written back with the same digits.
+serde_json = { version = "1.0.157", features = ["float_roundtrip"] }
+thiserror = "2.0.21"
+
+[dev-dependencies]
+insta = "1.49.0"

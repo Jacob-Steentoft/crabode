@@ -1,0 +1,383 @@
+[
+  {
+    "area_id": "porch",
+    "config_entries": [
+      "SENTINEL_CONFIG_ENTRY_dev_porch_lamp"
+    ],
+    "config_entries_subentries": {
+      "SENTINEL_CONFIG_ENTRY_dev_porch_lamp": [
+        null
+      ]
+    },
+    "config_entry_id": "SENTINEL_CONFIG_ENTRY_dev_porch_lamp",
+    "config_subentry_id": null,
+    "configuration_url": "http://SENTINEL_DEVICE_URL_dev_porch_lamp.example",
+    "connections": [
+      [
+        "mac",
+        "SENTINEL_MAC_dev_porch_lamp"
+      ]
+    ],
+    "created_at": 946684799.123456,
+    "disabled_by": null,
+    "entry_type": null,
+    "hw_version": "SENTINEL_HW_dev_porch_lamp",
+    "id": "dev_porch_lamp",
+    "identifiers": [
+      [
+        "acme",
+        "SENTINEL_IDENTIFIER_dev_porch_lamp"
+      ]
+    ],
+    "labels": [],
+    "manufacturer": "SENTINEL_MANUFACTURER_dev_porch_lamp",
+    "model": "SENTINEL_MODEL_dev_porch_lamp",
+    "model_id": "SENTINEL_MODEL_ID_dev_porch_lamp",
+    "modified_at": 946684799.123456,
+    "name": "Porch lamp",
+    "name_by_user": null,
+    "next_name_part": "Porch lamp",
+    "parent_device_id": null,
+    "primary_config_entry": "SENTINEL_CONFIG_ENTRY_dev_porch_lamp",
+    "serial_number": "SENTINEL_SERIAL_dev_porch_lamp",
+    "sw_version": "SENTINEL_SW_dev_porch_lamp",
+    "via_device_id": null
+  },
+  {
+    "area_id": "garage",
+    "config_entries": [
+      "SENTINEL_CONFIG_ENTRY_dev_garage_plug"
+    ],
+    "config_entries_subentries": {
+      "SENTINEL_CONFIG_ENTRY_dev_garage_plug": [
+        null
+      ]
+    },
+    "config_entry_id": "SENTINEL_CONFIG_ENTRY_dev_garage_plug",
+    "config_subentry_id": null,
+    "configuration_url": "http://SENTINEL_DEVICE_URL_dev_garage_plug.example",
+    "connections": [
+      [
+        "mac",
+        "SENTINEL_MAC_dev_garage_plug"
+      ]
+    ],
+    "created_at": 946684799.123456,
+    "disabled_by": null,
+    "entry_type": null,
+    "hw_version": "SENTINEL_HW_dev_garage_plug",
+    "id": "dev_garage_plug",
+    "identifiers": [
+      [
+        "acme",
+        "SENTINEL_IDENTIFIER_dev_garage_plug"
+      ]
+    ],
+    "labels": [],
+    "manufacturer": "SENTINEL_MANUFACTURER_dev_garage_plug",
+    "model": "SENTINEL_MODEL_dev_garage_plug",
+    "model_id": "SENTINEL_MODEL_ID_dev_garage_plug",
+    "modified_at": 946684799.123456,
+    "name": "Garage plug",
+    "name_by_user": null,
+    "next_name_part": "Garage plug",
+    "parent_device_id": null,
+    "primary_config_entry": "SENTINEL_CONFIG_ENTRY_dev_garage_plug",
+    "serial_number": "SENTINEL_SERIAL_dev_garage_plug",
+    "sw_version": "SENTINEL_SW_dev_garage_plug",
+    "via_device_id": "dev_hub"
+  },
+  {
+    "area_id": "garage",
+    "config_entries": [
+      "SENTINEL_CONFIG_ENTRY_dev_3d_printer"
+    ],
+    "config_entries_subentries": {
+      "SENTINEL_CONFIG_ENTRY_dev_3d_printer": [
+        null
+      ]
+    },
+    "config_entry_id": "SENTINEL_CONFIG_ENTRY_dev_3d_printer",
+    "config_subentry_id": null,
+    "configuration_url": "http://SENTINEL_DEVICE_URL_dev_3d_printer.example",
+    "connections": [
+      [
+        "mac",
+        "SENTINEL_MAC_dev_3d_printer"
+      ]
+    ],
+    "created_at": 946684799.123456,
+    "disabled_by": null,
+    "entry_type": null,
+    "hw_version": "SENTINEL_HW_dev_3d_printer",
+    "id": "dev_3d_printer",
+    "identifiers": [
+      [
+        "acme",
+        "SENTINEL_IDENTIFIER_dev_3d_printer"
+      ]
+    ],
+    "labels": [],
+    "manufacturer": "SENTINEL_MANUFACTURER_dev_3d_printer",
+    "model": "SENTINEL_MODEL_dev_3d_printer",
+    "model_id": "SENTINEL_MODEL_ID_dev_3d_printer",
+    "modified_at": 946684799.123456,
+    "name": "3D printer",
+    "name_by_user": null,
+    "next_name_part": "3D printer",
+    "parent_device_id": null,
+    "primary_config_entry": "SENTINEL_CONFIG_ENTRY_dev_3d_printer",
+    "serial_number": "SENTINEL_SERIAL_dev_3d_printer",
+    "sw_version": "SENTINEL_SW_dev_3d_printer",
+    "via_device_id": null
+  },
+  {
+    "area_id": "studio",
+    "config_entries": [
+      "SENTINEL_CONFIG_ENTRY_dev_studio_thermostat"
+    ],
+    "config_entries_subentries": {
+      "SENTINEL_CONFIG_ENTRY_dev_studio_thermostat": [
+        null
+      ]
+    },
+    "config_entry_id": "SENTINEL_CONFIG_ENTRY_dev_studio_thermostat",
+    "config_subentry_id": null,
+    "configuration_url": "http://SENTINEL_DEVICE_URL_dev_studio_thermostat.example",
+    "connections": [
+      [
+        "mac",
+        "SENTINEL_MAC_dev_studio_thermostat"
+      ]
+    ],
+    "created_at": 946684799.123456,
+    "disabled_by": null,
+    "entry_type": null,
+    "hw_version": "SENTINEL_HW_dev_studio_thermostat",
+    "id": "dev_studio_thermostat",
+    "identifiers": [
+      [
+        "acme",
+        "SENTINEL_IDENTIFIER_dev_studio_thermostat"
+      ]
+    ],
+    "labels": [],
+    "manufacturer": "SENTINEL_MANUFACTURER_dev_studio_thermostat",
+    "model": "SENTINEL_MODEL_dev_studio_thermostat",
+    "model_id": "SENTINEL_MODEL_ID_dev_studio_thermostat",
+    "modified_at": 946684799.123456,
+    "name": "Studio thermostat",
+    "name_by_user": null,
+    "next_name_part": "Studio thermostat",
+    "parent_device_id": null,
+    "primary_config_entry": "SENTINEL_CONFIG_ENTRY_dev_studio_thermostat",
+    "serial_number": "SENTINEL_SERIAL_dev_studio_thermostat",
+    "sw_version": "SENTINEL_SW_dev_studio_thermostat",
+    "via_device_id": null
+  },
+  {
+    "area_id": "studio",
+    "config_entries": [
+      "SENTINEL_CONFIG_ENTRY_dev_studio_speaker"
+    ],
+    "config_entries_subentries": {
+      "SENTINEL_CONFIG_ENTRY_dev_studio_speaker": [
+        null
+      ]
+    },
+    "config_entry_id": "SENTINEL_CONFIG_ENTRY_dev_studio_speaker",
+    "config_subentry_id": null,
+    "configuration_url": "http://SENTINEL_DEVICE_URL_dev_studio_speaker.example",
+    "connections": [
+      [
+        "mac",
+        "SENTINEL_MAC_dev_studio_speaker"
+      ]
+    ],
+    "created_at": 946684799.123456,
+    "disabled_by": null,
+    "entry_type": null,
+    "hw_version": "SENTINEL_HW_dev_studio_speaker",
+    "id": "dev_studio_speaker",
+    "identifiers": [
+      [
+        "acme",
+        "SENTINEL_IDENTIFIER_dev_studio_speaker"
+      ]
+    ],
+    "labels": [],
+    "manufacturer": "SENTINEL_MANUFACTURER_dev_studio_speaker",
+    "model": "SENTINEL_MODEL_dev_studio_speaker",
+    "model_id": "SENTINEL_MODEL_ID_dev_studio_speaker",
+    "modified_at": 946684799.123456,
+    "name": "ACME Sound One",
+    "name_by_user": "Studio speaker",
+    "next_name_part": "ACME Sound One",
+    "parent_device_id": null,
+    "primary_config_entry": "SENTINEL_CONFIG_ENTRY_dev_studio_speaker",
+    "serial_number": "SENTINEL_SERIAL_dev_studio_speaker",
+    "sw_version": "SENTINEL_SW_dev_studio_speaker",
+    "via_device_id": null
+  },
+  {
+    "area_id": "cellar",
+    "config_entries": [
+      "SENTINEL_CONFIG_ENTRY_dev_cellar_robot"
+    ],
+    "config_entries_subentries": {
+      "SENTINEL_CONFIG_ENTRY_dev_cellar_robot": [
+        null
+      ]
+    },
+    "config_entry_id": "SENTINEL_CONFIG_ENTRY_dev_cellar_robot",
+    "config_subentry_id": null,
+    "configuration_url": "http://SENTINEL_DEVICE_URL_dev_cellar_robot.example",
+    "connections": [
+      [
+        "mac",
+        "SENTINEL_MAC_dev_cellar_robot"
+      ]
+    ],
+    "created_at": 946684799.123456,
+    "disabled_by": null,
+    "entry_type": null,
+    "hw_version": "SENTINEL_HW_dev_cellar_robot",
+    "id": "dev_cellar_robot",
+    "identifiers": [
+      [
+        "acme",
+        "SENTINEL_IDENTIFIER_dev_cellar_robot"
+      ]
+    ],
+    "labels": [],
+    "manufacturer": "SENTINEL_MANUFACTURER_dev_cellar_robot",
+    "model": "SENTINEL_MODEL_dev_cellar_robot",
+    "model_id": "SENTINEL_MODEL_ID_dev_cellar_robot",
+    "modified_at": 946684799.123456,
+    "name": "Cellar robot",
+    "name_by_user": null,
+    "next_name_part": "Cellar robot",
+    "parent_device_id": null,
+    "primary_config_entry": "SENTINEL_CONFIG_ENTRY_dev_cellar_robot",
+    "serial_number": "SENTINEL_SERIAL_dev_cellar_robot",
+    "sw_version": "SENTINEL_SW_dev_cellar_robot",
+    "via_device_id": null
+  },
+  {
+    "area_id": "attic",
+    "config_entries": [
+      "SENTINEL_CONFIG_ENTRY_dev_attic_heater"
+    ],
+    "config_entries_subentries": {
+      "SENTINEL_CONFIG_ENTRY_dev_attic_heater": [
+        null
+      ]
+    },
+    "config_entry_id": "SENTINEL_CONFIG_ENTRY_dev_attic_heater",
+    "config_subentry_id": null,
+    "configuration_url": "http://SENTINEL_DEVICE_URL_dev_attic_heater.example",
+    "connections": [
+      [
+        "mac",
+        "SENTINEL_MAC_dev_attic_heater"
+      ]
+    ],
+    "created_at": 946684799.123456,
+    "disabled_by": null,
+    "entry_type": null,
+    "hw_version": "SENTINEL_HW_dev_attic_heater",
+    "id": "dev_attic_heater",
+    "identifiers": [
+      [
+        "acme",
+        "SENTINEL_IDENTIFIER_dev_attic_heater"
+      ]
+    ],
+    "labels": [],
+    "manufacturer": "SENTINEL_MANUFACTURER_dev_attic_heater",
+    "model": "SENTINEL_MODEL_dev_attic_heater",
+    "model_id": "SENTINEL_MODEL_ID_dev_attic_heater",
+    "modified_at": 946684799.123456,
+    "name": "Attic heater",
+    "name_by_user": null,
+    "next_name_part": "Attic heater",
+    "parent_device_id": null,
+    "primary_config_entry": "SENTINEL_CONFIG_ENTRY_dev_attic_heater",
+    "serial_number": "SENTINEL_SERIAL_dev_attic_heater",
+    "sw_version": "SENTINEL_SW_dev_attic_heater",
+    "via_device_id": null
+  },
+  {
+    "area_id": null,
+    "config_entries": [
+      "SENTINEL_CONFIG_ENTRY_dev_hub"
+    ],
+    "config_entries_subentries": {
+      "SENTINEL_CONFIG_ENTRY_dev_hub": [
+        null
+      ]
+    },
+    "config_entry_id": "SENTINEL_CONFIG_ENTRY_dev_hub",
+    "config_subentry_id": null,
+    "configuration_url": "http://SENTINEL_DEVICE_URL_dev_hub.example",
+    "connections": [
+      [
+        "mac",
+        "SENTINEL_MAC_dev_hub"
+      ]
+    ],
+    "created_at": 946684799.123456,
+    "disabled_by": null,
+    "entry_type": null,
+    "hw_version": "SENTINEL_HW_dev_hub",
+    "id": "dev_hub",
+    "identifiers": [
+      [
+        "acme",
+        "SENTINEL_IDENTIFIER_dev_hub"
+      ]
+    ],
+    "labels": [],
+    "manufacturer": "SENTINEL_MANUFACTURER_dev_hub",
+    "model": "SENTINEL_MODEL_dev_hub",
+    "model_id": "SENTINEL_MODEL_ID_dev_hub",
+    "modified_at": 946684799.123456,
+    "name": "ACME Hub",
+    "name_by_user": null,
+    "next_name_part": "ACME Hub",
+    "parent_device_id": null,
+    "primary_config_entry": "SENTINEL_CONFIG_ENTRY_dev_hub",
+    "serial_number": "SENTINEL_SERIAL_dev_hub",
+    "sw_version": "SENTINEL_SW_dev_hub",
+    "via_device_id": null
+  },
+  {
+    "area_id": null,
+    "config_entry_id": "SENTINEL_CONFIG_ENTRY_dev_forecast_service",
+    "config_subentry_id": null,
+    "configuration_url": "http://SENTINEL_DEVICE_URL_dev_forecast_service.example",
+    "created_at": 946684799.123456,
+    "disabled_by": null,
+    "entry_type": "service",
+    "hw_version": "SENTINEL_HW_dev_forecast_service",
+    "id": "dev_forecast_service",
+    "identifiers": [
+      [
+        "acme",
+        "SENTINEL_IDENTIFIER_dev_forecast_service"
+      ]
+    ],
+    "labels": [],
+    "manufacturer": "SENTINEL_MANUFACTURER_dev_forecast_service",
+    "model": "SENTINEL_MODEL_dev_forecast_service",
+    "model_id": "SENTINEL_MODEL_ID_dev_forecast_service",
+    "modified_at": 946684799.123456,
+    "name": "Forecast",
+    "name_by_user": null,
+    "next_name_part": "Forecast",
+    "parent_device_id": null,
+    "serial_number": "SENTINEL_SERIAL_dev_forecast_service",
+    "sw_version": "SENTINEL_SW_dev_forecast_service",
+    "via_device_id": null
+  }
+]
