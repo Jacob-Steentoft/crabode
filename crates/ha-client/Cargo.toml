@@ -7,3 +7,20 @@ publish.workspace = true
 
 [lints]
 workspace = true
+
+[dependencies]
+futures-core = "0.3.34"
+futures-util = { version = "0.3.34", default-features = false, features = ["sink", "std"] }
+rustls = { version = "0.23", default-features = false, features = ["ring", "std", "tls12"], optional = true }
+serde_json = "1.0.157"
+thiserror = "2.0.21"
+tokio = { version = "1.54.2", default-features = false, features = ["rt", "sync", "time", "macros", "net"] }
+tokio-tungstenite = { version = "0.30.0", default-features = false, features = ["connect", "handshake"] }
+
+[dev-dependencies]
+tokio = { version = "1.54.2", features = ["rt", "macros", "test-util", "io-util", "net", "time"] }
+
+[features]
+# `https://` and `wss://` URLs: rustls with the `ring` crypto provider and the certificate
+# authorities of the operating system. Off by default: the default build has no TLS stack.
+rustls = ["dep:rustls", "tokio-tungstenite/rustls-tls-native-roots"]
