@@ -13,15 +13,16 @@ use tokio::time::Instant;
 use tokio_tungstenite::WebSocketStream;
 use tokio_tungstenite::tungstenite::{Error as WsError, Message};
 
-use crate::{CallError, ClientOptions, CloseReason, ConnectError};
+use crate::{CallError, ClientOptions, CloseReason, ConnectError, Subscription};
 
 /// How long a requested close may spend sending the WebSocket close frame.
 const CLOSE_TIMEOUT: Duration = Duration::from_secs(5);
 
 /// The reply to a `call`.
 pub(crate) type CallReply = oneshot::Sender<Result<Value, CallError>>;
-/// The reply to a `subscribe`: the id of the subscription.
-pub(crate) type SubscribeReply = oneshot::Sender<Result<u64, CallError>>;
+/// The reply to a `subscribe`. The [`Subscription`] unsubscribes when it is dropped, also
+/// when that happens inside this channel because the caller stopped waiting.
+pub(crate) type SubscribeReply = oneshot::Sender<Result<Subscription, CallError>>;
 
 /// What the handles ask the connection task to do.
 #[derive(Debug)]
@@ -34,7 +35,6 @@ pub(crate) enum Command {
     Subscribe {
         command_type: String,
         fields: Map<String, Value>,
-        events: mpsc::UnboundedSender<Value>,
         reply: SubscribeReply,
     },
     Unsubscribe {
@@ -47,7 +47,11 @@ pub(crate) enum Command {
 #[derive(Debug)]
 enum Waiter {
     Call(CallReply),
-    Subscribe(SubscribeReply),
+    /// The receiving end of the events waits here until the command has succeeded.
+    Subscribe {
+        reply: SubscribeReply,
+        events: mpsc::UnboundedReceiver<Value>,
+    },
     /// A heartbeat ping: the reply is a `pong`, tracked in `Connection::awaiting_pong`.
     Ping,
     /// A command sent by the task itself (`supported_features`, `unsubscribe_events`).
@@ -58,7 +62,7 @@ impl Waiter {
     fn fail(self, error: CallError) {
         match self {
             Self::Call(reply) => drop(reply.send(Err(error))),
-            Self::Subscribe(reply) => drop(reply.send(Err(error))),
+            Self::Subscribe { reply, .. } => drop(reply.send(Err(error))),
             Self::Ping | Self::Nobody => {}
         }
     }
@@ -147,17 +151,27 @@ fn text_field(message: &Value, key: &str) -> String {
         .to_owned()
 }
 
-/// `now + duration`, without overflowing for durations such as `Duration::MAX`.
-fn after(duration: Duration) -> Instant {
-    const FAR: Duration = Duration::from_secs(60 * 60 * 24 * 365 * 30);
-    let now = Instant::now();
-    now.checked_add(duration).unwrap_or(now + FAR)
+/// `now + duration`. `None` means never: the duration is too long to be a point in time
+/// (`Duration::MAX`), and no timer is set for it.
+fn after(duration: Duration) -> Option<Instant> {
+    Instant::now().checked_add(duration)
+}
+
+/// Sleeps until `instant`; for ever when there is none.
+async fn sleep_until(instant: Option<Instant>) {
+    match instant {
+        Some(instant) => tokio::time::sleep_until(instant).await,
+        None => std::future::pending().await,
+    }
 }
 
 /// The state of one authenticated connection. [`Connection::run`] is the background task.
 pub(crate) struct Connection<S> {
     ws: WebSocketStream<S>,
     commands: mpsc::UnboundedReceiver<Command>,
+    /// The sending side of `commands`, for the subscriptions this task hands out. Weak, so
+    /// that the task itself does not keep the connection open.
+    handles: mpsc::WeakUnboundedSender<Command>,
     closed: watch::Sender<Option<CloseReason>>,
     options: ClientOptions,
     next_id: u64,
@@ -169,9 +183,11 @@ pub(crate) struct Connection<S> {
     /// outcome is *unknown*.
     waiters: HashMap<u64, Waiter>,
     subscriptions: HashMap<u64, mpsc::UnboundedSender<Value>>,
-    next_ping: Instant,
-    /// The id of the ping that is not answered yet, and when to give up on it.
-    awaiting_pong: Option<(u64, Instant)>,
+    /// When to send the next ping. `None`: the heartbeat is off.
+    next_ping: Option<Instant>,
+    /// The id of the ping that is not answered yet, and when to give up on the connection
+    /// (`None`: never). Every frame that arrives moves the deadline.
+    awaiting_pong: Option<(u64, Option<Instant>)>,
 }
 
 impl<S> Connection<S>
@@ -181,14 +197,16 @@ where
     pub(crate) fn new(
         ws: WebSocketStream<S>,
         commands: mpsc::UnboundedReceiver<Command>,
+        handles: mpsc::WeakUnboundedSender<Command>,
         closed: watch::Sender<Option<CloseReason>>,
         options: ClientOptions,
     ) -> Self {
         Self {
             ws,
             commands,
+            handles,
             closed,
-            next_ping: after(options.ping_interval),
+            next_ping: options.ping_interval.and_then(after),
             options,
             next_id: 1,
             outbox: VecDeque::new(),
@@ -223,6 +241,10 @@ where
                     &mut self.unflushed,
                 ) => match frame {
                     Ok(Some(frame)) => {
+                        // Any frame shows that Home Assistant is there, not only the pong.
+                        if let Some((_, deadline)) = &mut self.awaiting_pong {
+                            *deadline = after(self.options.pong_timeout);
+                        }
                         if let Err(reason) = self.on_frame(frame) {
                             return reason;
                         }
@@ -235,7 +257,7 @@ where
                     None | Some(Command::Close) => return CloseReason::Requested,
                     Some(command) => self.on_command(command),
                 },
-                () = tokio::time::sleep_until(timer) => {
+                () = sleep_until(timer) => {
                     if self.awaiting_pong.is_some() {
                         return CloseReason::HeartbeatTimeout;
                     }
@@ -274,12 +296,12 @@ where
             Command::Subscribe {
                 command_type,
                 fields,
-                events,
                 reply,
             } => {
                 // The slot exists before the command goes out, so no event can be missed.
-                let id = self.queue(&command_type, fields, Waiter::Subscribe(reply));
-                self.subscriptions.insert(id, events);
+                let (slot, events) = mpsc::unbounded_channel();
+                let id = self.queue(&command_type, fields, Waiter::Subscribe { reply, events });
+                self.subscriptions.insert(id, slot);
             }
             Command::Unsubscribe { id } => self.unsubscribe(id),
             // Handled by `drive`.
@@ -305,12 +327,12 @@ where
                 match value {
                     Value::Array(messages) => {
                         for message in messages {
-                            self.on_message(message);
+                            self.on_message(message)?;
                         }
+                        Ok(())
                     }
                     message => self.on_message(message),
                 }
-                Ok(())
             }
             Message::Close(_) => Err(CloseReason::PeerClosed),
             // Home Assistant sends no binary frames; WebSocket pings are answered by the
@@ -320,34 +342,50 @@ where
     }
 
     /// Handles one message. Unknown types and unknown ids are ignored.
-    fn on_message(&mut self, mut message: Value) {
+    fn on_message(&mut self, mut message: Value) -> Result<(), CloseReason> {
         let Some(id) = message.get("id").and_then(Value::as_u64) else {
-            return;
+            return Ok(());
         };
         match message_type(&message) {
-            "result" => self.on_result(id, message),
+            "result" => return self.on_result(id, message),
             "event" => {
-                if let Some(events) = self.subscriptions.get(&id) {
-                    // Fails only while a dropped subscription's `Unsubscribe` is in flight.
-                    let _ = events.send(message["event"].take());
+                if let Some(events) = self.subscriptions.get(&id)
+                    && events.send(message["event"].take()).is_err()
+                {
+                    // Nobody can read the events any more: the `Subscription` is gone.
+                    self.unsubscribe(id);
                 }
             }
             "pong" => {
-                self.waiters.remove(&id);
+                // Only a ping is answered by a pong: a call with this id keeps waiting.
+                if matches!(self.waiters.get(&id), Some(Waiter::Ping)) {
+                    self.waiters.remove(&id);
+                }
                 if matches!(self.awaiting_pong, Some((ping, _)) if ping == id) {
                     self.awaiting_pong = None;
-                    self.next_ping = after(self.options.ping_interval);
+                    self.next_ping = self.options.ping_interval.and_then(after);
                 }
             }
             _ => {}
         }
+        Ok(())
     }
 
-    fn on_result(&mut self, id: u64, mut message: Value) {
-        let Some(waiter) = self.waiters.remove(&id) else {
-            return;
+    fn on_result(&mut self, id: u64, mut message: Value) -> Result<(), CloseReason> {
+        if !self.waiters.contains_key(&id) {
+            return Ok(());
+        }
+        // A result that does not say whether the command succeeded tells nothing about what
+        // Home Assistant did. Reporting it as refused would claim that nothing happened.
+        let Some(success) = message.get("success").and_then(Value::as_bool) else {
+            return Err(CloseReason::Protocol(
+                "a result without a boolean `success`".to_owned(),
+            ));
         };
-        let outcome = if message.get("success").and_then(Value::as_bool) == Some(true) {
+        let Some(waiter) = self.waiters.remove(&id) else {
+            return Ok(());
+        };
+        let outcome = if success {
             Ok(message["result"].take())
         } else {
             let error = &message["error"];
@@ -358,20 +396,27 @@ where
         };
         match waiter {
             Waiter::Call(reply) => drop(reply.send(outcome)),
-            Waiter::Subscribe(reply) => match outcome {
-                Ok(_) => {
-                    // The caller stopped waiting: nobody would ever drop the subscription.
-                    if reply.send(Ok(id)).is_err() {
-                        self.unsubscribe(id);
-                    }
+            Waiter::Subscribe { reply, events } => match (outcome, self.handles.upgrade()) {
+                (Ok(_), Some(commands)) => {
+                    // From here the `Subscription` owns the slot: wherever it is dropped (in
+                    // this channel, if the caller has stopped waiting or stops before it
+                    // looks) it asks this task to unsubscribe.
+                    drop(reply.send(Ok(Subscription::new(id, events, commands))));
                 }
-                Err(error) => {
+                // No handle is left, so nobody waits, and the connection is about to close.
+                (Ok(_), None) => self.unsubscribe(id),
+                (Err(error), _) => {
                     self.subscriptions.remove(&id);
                     drop(reply.send(Err(error)));
                 }
             },
-            Waiter::Ping | Waiter::Nobody => {}
+            // Not an answer Home Assistant gives; the heartbeat keeps waiting for its pong.
+            Waiter::Ping => {
+                self.waiters.insert(id, Waiter::Ping);
+            }
+            Waiter::Nobody => {}
         }
+        Ok(())
     }
 
     async fn shut_down(mut self, reason: CloseReason) {

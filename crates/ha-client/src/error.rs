@@ -14,6 +14,12 @@ pub enum ConnectError {
         /// What is wrong with it.
         reason: &'static str,
     },
+    /// A setting in [`ClientOptions`](crate::ClientOptions) makes no sense. Nothing was sent.
+    #[error("invalid client options: {reason}")]
+    InvalidOptions {
+        /// What is wrong.
+        reason: &'static str,
+    },
     /// The URL needs TLS (`https://` or `wss://`), and this build has no TLS support.
     #[error("`{url}` needs TLS, but ha-client was built without its `rustls` feature")]
     TlsNotEnabled {
@@ -61,7 +67,11 @@ impl From<tungstenite::Error> for ConnectError {
 ///
 /// The variants tell the caller what Home Assistant may have done, which decides whether
 /// repeating the command is safe. The client itself never retries.
+///
+/// The enum may grow. Code that decides whether to repeat a command should treat a variant
+/// it does not know like [`OutcomeUnknown`](Self::OutcomeUnknown).
 #[derive(Debug, Clone, PartialEq, Eq, thiserror::Error)]
+#[non_exhaustive]
 pub enum CallError {
     /// The connection had already ended. Nothing was sent; Home Assistant did nothing.
     #[error("the command was not sent: the connection is closed")]
@@ -99,7 +109,8 @@ pub enum CloseReason {
     /// The peer sent something that is not valid WebSocket or not valid JSON.
     #[error("protocol error: {0}")]
     Protocol(String),
-    /// No `pong` answered a `ping` within [`ClientOptions::pong_timeout`](crate::ClientOptions).
+    /// After a `ping`, nothing arrived from Home Assistant within
+    /// [`ClientOptions::pong_timeout`](crate::ClientOptions).
     #[error("Home Assistant did not answer a ping in time")]
     HeartbeatTimeout,
 }

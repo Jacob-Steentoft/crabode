@@ -5,42 +5,59 @@ use std::sync::Arc;
 use std::task::{Context, Poll};
 use std::time::Duration;
 
-use futures_core::Stream;
+use futures_util::Stream;
 use serde_json::{Map, Value};
 use tokio::io::{AsyncRead, AsyncWrite};
 use tokio::sync::{mpsc, oneshot, watch};
 use tokio_tungstenite::WebSocketStream;
 use tokio_tungstenite::tungstenite::client::IntoClientRequest;
+use tokio_tungstenite::tungstenite::protocol::WebSocketConfig;
 
 use crate::connection::{Command, Connection, authenticate};
 use crate::{CallError, CloseReason, ConnectError};
 
 /// Settings of a connection. Start from [`ClientOptions::default`].
+///
+/// The settings are checked when connecting: a zero `ping_interval`, `pong_timeout` or
+/// `max_message_size` is refused with [`ConnectError::InvalidOptions`].
 #[derive(Debug, Clone, PartialEq, Eq)]
 #[non_exhaustive]
 pub struct ClientOptions {
-    /// How long after connecting, and after each `pong`, the next `ping` command is sent.
-    /// Default: 30 seconds. `Duration::MAX` turns the heartbeat off.
-    pub ping_interval: Duration,
-    /// How long to wait for the `pong` before the connection is closed with
-    /// [`CloseReason::HeartbeatTimeout`]. Default: 10 seconds.
+    /// The heartbeat: how long after connecting, and after each `pong`, the next `ping`
+    /// command is sent. `None` turns the heartbeat off: no ping is sent and no timer runs.
+    /// Default: 30 seconds.
+    pub ping_interval: Option<Duration>,
+    /// How long after a `ping` the connection may stay silent before it is closed with
+    /// [`CloseReason::HeartbeatTimeout`]. Any frame from Home Assistant counts as a sign of
+    /// life and restarts this time, not only the `pong`. Default: 10 seconds.
+    ///
+    /// A duration too long to be a point in time (`Duration::MAX`) means "never", here and
+    /// for `ping_interval`.
     pub pong_timeout: Duration,
+    /// The largest message, in bytes, that is accepted from Home Assistant. A larger one
+    /// ends the connection with [`CloseReason::Protocol`]. Default: 64 MiB.
+    ///
+    /// Home Assistant sends the result of a command as one message, so this bounds the
+    /// largest result (all states, a registry, a long history) and the memory one message
+    /// can take.
+    pub max_message_size: usize,
 }
 
 impl Default for ClientOptions {
     fn default() -> Self {
         Self {
-            ping_interval: Duration::from_secs(30),
+            ping_interval: Some(Duration::from_secs(30)),
             pong_timeout: Duration::from_secs(10),
+            max_message_size: 64 * 1024 * 1024,
         }
     }
 }
 
 impl ClientOptions {
-    /// Sets [`ping_interval`](Self::ping_interval).
+    /// Sets [`ping_interval`](Self::ping_interval): a `Duration`, or `None` for no heartbeat.
     #[must_use]
-    pub fn with_ping_interval(mut self, ping_interval: Duration) -> Self {
-        self.ping_interval = ping_interval;
+    pub fn with_ping_interval(mut self, ping_interval: impl Into<Option<Duration>>) -> Self {
+        self.ping_interval = ping_interval.into();
         self
     }
 
@@ -49,6 +66,36 @@ impl ClientOptions {
     pub fn with_pong_timeout(mut self, pong_timeout: Duration) -> Self {
         self.pong_timeout = pong_timeout;
         self
+    }
+
+    /// Sets [`max_message_size`](Self::max_message_size).
+    #[must_use]
+    pub fn with_max_message_size(mut self, max_message_size: usize) -> Self {
+        self.max_message_size = max_message_size;
+        self
+    }
+
+    fn validate(&self) -> Result<(), ConnectError> {
+        let reason = if self
+            .ping_interval
+            .is_some_and(|interval| interval.is_zero())
+        {
+            "ping_interval must not be zero (None turns the heartbeat off)"
+        } else if self.pong_timeout.is_zero() {
+            "pong_timeout must not be zero"
+        } else if self.max_message_size == 0 {
+            "max_message_size must not be zero"
+        } else {
+            return Ok(());
+        };
+        Err(ConnectError::InvalidOptions { reason })
+    }
+
+    fn websocket_config(&self) -> WebSocketConfig {
+        // Home Assistant does not split a message into frames: one limit for both.
+        WebSocketConfig::default()
+            .max_message_size(Some(self.max_message_size))
+            .max_frame_size(Some(self.max_message_size))
     }
 }
 
@@ -60,6 +107,18 @@ impl ClientOptions {
 ///
 /// The client never reconnects. When the connection has ended, [`closed`](Self::closed)
 /// resolves, and a new `Client` has to be connected.
+///
+/// # Queues
+///
+/// Commands wait in a queue until the socket takes them, and that queue has no limit: a
+/// call is never refused or delayed because the queue is full. What bounds it is the
+/// callers. A [`call`](Self::call) waits for its reply, so there is at most one queued
+/// command per call that is in flight, plus one `unsubscribe_events` per dropped
+/// [`Subscription`]. The queue only builds up while Home Assistant does not read; if it
+/// has also stopped sending, the heartbeat ends the connection and the commands that were
+/// never written fail with [`CallError::NotSent`].
+///
+/// The events of a subscription are buffered without limit as well: see [`Subscription`].
 #[derive(Debug, Clone)]
 pub struct Client {
     commands: mpsc::UnboundedSender<Command>,
@@ -88,8 +147,10 @@ impl Client {
         token: &str,
         options: ClientOptions,
     ) -> Result<Self, ConnectError> {
+        options.validate()?;
         let websocket_url = crate::url::websocket_url(url)?;
-        if cfg!(not(feature = "rustls")) && websocket_url.starts_with("wss://") {
+        let tls = websocket_url.starts_with("wss://");
+        if tls && cfg!(not(feature = "rustls")) {
             return Err(ConnectError::TlsNotEnabled {
                 url: url.to_owned(),
             });
@@ -101,9 +162,23 @@ impl Client {
                     url: url.to_owned(),
                     reason: "it is not a valid URL",
                 })?;
+        let config = Some(options.websocket_config());
         // Commands are small and latency matters more than packet count: no Nagle.
-        let (ws, _response) =
-            tokio_tungstenite::connect_async_with_config(request, None, true).await?;
+        let no_nagle = true;
+        #[cfg(feature = "rustls")]
+        let connected = {
+            let connector = if tls {
+                Some(crate::tls::connector()?)
+            } else {
+                None
+            };
+            tokio_tungstenite::connect_async_tls_with_config(request, config, no_nagle, connector)
+                .await
+        };
+        #[cfg(not(feature = "rustls"))]
+        let connected =
+            tokio_tungstenite::connect_async_with_config(request, config, no_nagle).await;
+        let (ws, _response) = connected?;
         Self::start(ws, token, options).await
     }
 
@@ -128,9 +203,14 @@ impl Client {
     where
         S: AsyncRead + AsyncWrite + Unpin + Send + 'static,
     {
+        options.validate()?;
         // The host only fills the `Host` header of the WebSocket handshake.
-        let (ws, _response) =
-            tokio_tungstenite::client_async("ws://localhost/api/websocket", stream).await?;
+        let (ws, _response) = tokio_tungstenite::client_async_with_config(
+            "ws://localhost/api/websocket",
+            stream,
+            Some(options.websocket_config()),
+        )
+        .await?;
         Self::start(ws, token, options).await
     }
 
@@ -146,7 +226,8 @@ impl Client {
         let ha_version = authenticate(&mut ws, token).await?;
         let (commands, command_queue) = mpsc::unbounded_channel();
         let (close_reason, closed) = watch::channel(None);
-        tokio::spawn(Connection::new(ws, command_queue, close_reason, options).run());
+        let handles = commands.downgrade();
+        tokio::spawn(Connection::new(ws, command_queue, handles, close_reason, options).run());
         Ok(Self {
             commands,
             closed,
@@ -184,25 +265,23 @@ impl Client {
     ///
     /// `fields` is as for [`call`](Self::call). No event is lost between the command and the
     /// first poll of the stream. See [`Subscription`].
+    ///
+    /// Dropping the returned future is safe at any point: if Home Assistant accepts the
+    /// command all the same, the client unsubscribes again.
     pub async fn subscribe(
         &self,
         command_type: &str,
         fields: Value,
     ) -> Result<Subscription, CallError> {
-        let (events, event_queue) = mpsc::unbounded_channel();
         let (reply, outcome) = oneshot::channel();
         self.send(Command::Subscribe {
             command_type: command_type.to_owned(),
             fields: object(fields)?,
-            events,
             reply,
         })?;
-        let id = outcome.await.unwrap_or(Err(CallError::OutcomeUnknown))?;
-        Ok(Subscription {
-            id,
-            events: event_queue,
-            commands: self.commands.clone(),
-        })
+        // The task builds the `Subscription`. If this future is dropped at any point, the
+        // subscription is dropped with the channel and unsubscribes itself.
+        outcome.await.unwrap_or(Err(CallError::OutcomeUnknown))
     }
 
     /// Closes the connection. Returns at once; [`closed`](Self::closed) tells when it is done.
@@ -227,6 +306,11 @@ impl Client {
         };
         // Without a reason the task was torn down from outside (the runtime shut down).
         reason.unwrap_or_else(|| CloseReason::Io("the connection task was stopped".to_owned()))
+    }
+
+    /// Why the connection ended, or `None` while it is open. Does not wait.
+    pub fn close_reason(&self) -> Option<CloseReason> {
+        self.closed.borrow().clone()
     }
 
     fn send(&self, command: Command) -> Result<(), CallError> {
@@ -260,6 +344,18 @@ pub struct Subscription {
 }
 
 impl Subscription {
+    pub(crate) fn new(
+        id: u64,
+        events: mpsc::UnboundedReceiver<Value>,
+        commands: mpsc::UnboundedSender<Command>,
+    ) -> Self {
+        Self {
+            id,
+            events,
+            commands,
+        }
+    }
+
     /// Waits for the next event. `None` when the connection has ended.
     ///
     /// The same as `StreamExt::next`, without the import. Cancel-safe.
