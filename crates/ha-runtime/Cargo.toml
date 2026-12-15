@@ -13,7 +13,10 @@ futures-core = { version = "0.3.34", default-features = false }
 futures-util = { version = "0.3.34", default-features = false, features = ["std"] }
 ha-client = { version = "0.0.0", path = "../ha-client" }
 # `serde`: a `Timestamp` can be kept in the persistent store as it is.
-jiff = { version = "1.1.1", default-features = false, features = ["std", "serde"] }
+# `tz-system`, `tzdb-zoneinfo`: Home Assistant's time zone by name (`Europe/Berlin`) from the
+# system's time zone database (`/usr/share/zoneinfo`); `tzdb-bundle-platform`: a database of
+# its own on the platforms that have none (Windows).
+jiff = { version = "1.1.1", default-features = false, features = ["std", "serde", "tz-system", "tzdb-zoneinfo", "tzdb-bundle-platform"] }
 serde = "1.0.230"
 serde_json = "1.0.157"
 thiserror = "2.0.21"

@@ -103,7 +103,49 @@
 //! did?". Use it before asserting that something did *not* happen.
 //!
 //! A state gets its `last_changed` and `last_updated` from a clock of the fake that
-//! follows Tokio's, starting at an arbitrary moment in 2026.
+//! follows Tokio's, starting at an arbitrary moment in 2026 unless [`FakeHa::set_time`]
+//! chooses one. A runtime connected through [`FakeHa::connector`] gives its automations
+//! that same clock ([`Ha::now`](crate::Ha::now), [`Ha::wait_for_time`](crate::Ha::wait_for_time)),
+//! so "the sensor changed 37 hours ago" is arithmetic on one time:
+//!
+//! ```
+//! use ha_runtime::runtime::BoxError;
+//! use ha_runtime::testing::FakeHa;
+//! use ha_runtime::{Ha, Runtime};
+//! use jiff::civil::{date, time};
+//! use tokio::sync::{mpsc, oneshot};
+//!
+//! # #[tokio::main(flavor = "current_thread", start_paused = true)]
+//! # async fn main() -> Result<(), BoxError> {
+//! let fake = FakeHa::new();
+//! fake.set_time_zone("Europe/Berlin");
+//! // 18:00 in Berlin on 28 March 2026: the clocks go forward the night after.
+//! fake.set_local_time(date(2026, 3, 28).at(18, 0, 0, 0));
+//!
+//! let (woke, mut wakes) = mpsc::unbounded_channel();
+//! let runtime = Runtime::builder()
+//!     .connector(fake.connector()) // carries the clock of the fake
+//!     .automation("morning", move |ha: Ha| {
+//!         let woke = woke.clone();
+//!         async move {
+//!             let nine = ha.wait_for_time(time(9, 0, 0, 0)).await;
+//!             woke.send((nine, ha.now())).ok();
+//!             Ok::<(), BoxError>(())
+//!         }
+//!     })
+//!     .build()?;
+//! let (stop, stopped) = oneshot::channel::<()>();
+//! let run = tokio::spawn(runtime.run_until(stopped));
+//!
+//! // A day passes in no time. Berlin is on summer time by then: 09:00 is 07:00 UTC.
+//! let (waited_for, now) = wakes.recv().await.expect("the automation woke up");
+//! assert_eq!(waited_for.to_string(), "2026-03-29T09:00:00+02:00[Europe/Berlin]");
+//! assert_eq!(now.timestamp(), waited_for.timestamp());
+//! drop(stop);
+//! run.await??;
+//! # Ok(())
+//! # }
+//! ```
 //!
 //! # What it knows of Home Assistant
 //!
@@ -132,6 +174,7 @@ use tokio::sync::{mpsc, oneshot, watch};
 use tokio_tungstenite::WebSocketStream;
 use tokio_tungstenite::tungstenite::Message;
 
+use crate::clock::Clock;
 use crate::entity::{Entity, EntityId};
 use crate::runtime::{ConnectFuture, Connector};
 use crate::state::{Context, RawState};
@@ -234,25 +277,6 @@ struct Connection {
     event_subscriptions: BTreeMap<u64, Option<String>>,
     /// `subscribe_trigger` subscriptions.
     trigger_subscriptions: BTreeMap<u64, TriggerSubscription>,
-}
-
-/// The clock of the fake: Tokio's, shifted to a date, and never running backwards.
-struct Clock {
-    origin: Option<tokio::time::Instant>,
-    last: i64,
-}
-
-impl Clock {
-    fn now(&mut self) -> Timestamp {
-        let now = tokio::time::Instant::now();
-        let origin = *self.origin.get_or_insert(now);
-        let elapsed = now.saturating_duration_since(origin).as_micros();
-        let micros = CLOCK_START
-            .saturating_add(i64::try_from(elapsed).unwrap_or(i64::MAX))
-            .max(self.last);
-        self.last = micros;
-        Timestamp::from_microsecond(micros).unwrap_or(Timestamp::MAX)
-    }
 }
 
 /// One subscription to triggers (`subscribe_trigger`) that a client made at a [`FakeHa`].
@@ -477,10 +501,9 @@ impl FakeHa {
             rejected_logins: 0,
             clean_closes: 0,
             next_context: 0,
-            clock: Clock {
-                origin: None,
-                last: CLOCK_START,
-            },
+            clock: Clock::simulated(
+                Timestamp::from_microsecond(CLOCK_START).unwrap_or(Timestamp::UNIX_EPOCH),
+            ),
             calls: VecDeque::new(),
             scripted: VecDeque::new(),
             handler: None,
@@ -507,10 +530,12 @@ impl FakeHa {
     /// The connector presents the token that the fake accepts at the time of this call.
     #[must_use]
     pub fn connector(&self) -> FakeConnector {
+        let state = self.lock();
         FakeConnector {
             fake: self.clone(),
-            token: self.lock().token.clone(),
+            token: state.token.clone(),
             options: ClientOptions::default(),
+            clock: state.clock.clone(),
         }
     }
 
@@ -754,6 +779,52 @@ impl FakeHa {
     /// `subscribe_events` get it, with `data` as its data.
     pub fn fire_event(&self, event_type: &str, data: Value) {
         self.step(|state| state.fire_event(event_type, data));
+    }
+
+    /// The clock of this fake: the one it stamps its states with (`last_changed`), and the
+    /// one a runtime connected through [`connector`](Self::connector) gives its automations
+    /// ([`Ha::now`](crate::Ha::now)). It follows Tokio's clock, so on the paused clock it
+    /// moves only when that does.
+    #[must_use]
+    pub fn clock(&self) -> Clock {
+        self.lock().clock.clone()
+    }
+
+    /// The time the fake's clock reads now.
+    #[must_use]
+    pub fn now(&self) -> Timestamp {
+        self.clock().now()
+    }
+
+    /// Sets the date and time of the fake's clock: it reads `time` now and moves with
+    /// Tokio's clock from there. A new fake starts in 2026, at an arbitrary moment.
+    ///
+    /// Call it before the fake is used, so that no state is stamped with the earlier time;
+    /// states that were stamped before keep their stamps. A wait that is in progress has
+    /// looked at the old time and notices the new one when it next looks (within a minute,
+    /// on the clock of the fake).
+    ///
+    /// To state the time as a local time, see [`set_local_time`](Self::set_local_time).
+    pub fn set_time(&self, time: Timestamp) {
+        self.clock().set(time);
+    }
+
+    /// Like [`set_time`](Self::set_time), with a date and time on the clocks of the
+    /// time zone of the fake ([`set_time_zone`](Self::set_time_zone), `UTC` for a new
+    /// fake): set the time zone first. A local time that happens twice is the first of
+    /// them; one that does not exist is the one that far after the jump.
+    ///
+    /// # Panics
+    ///
+    /// If the time zone of the fake is not in the time zone database, or the time is out
+    /// of range.
+    pub fn set_local_time(&self, time: jiff::civil::DateTime) {
+        let zone = jiff::tz::TimeZone::get(&self.lock().time_zone)
+            .expect("the time zone of the fake is in the time zone database");
+        let zoned = time
+            .to_zoned_datetime(zone)
+            .expect("the time is in the range of timestamps");
+        self.set_time(zoned.timestamp());
     }
 
     /// The time zone that `get_config` reports. A new fake says `UTC`.
@@ -1793,6 +1864,7 @@ pub struct FakeConnector {
     fake: FakeHa,
     token: String,
     options: ClientOptions,
+    clock: Clock,
 }
 
 impl FakeConnector {
@@ -1816,6 +1888,12 @@ impl FakeConnector {
 impl Connector for FakeConnector {
     fn connect(&self) -> ConnectFuture<'_> {
         Box::pin(self.fake.connect_with(&self.token, self.options.clone()))
+    }
+
+    /// The clock of the fake: a runtime connected to it reads the time that its states
+    /// are stamped with.
+    fn clock(&self) -> Option<Clock> {
+        Some(self.clock.clone())
     }
 }
 

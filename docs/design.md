@@ -108,7 +108,8 @@ not look like devices dropping off.
 A hold in progress does not survive a reconnect: it starts over in the next generation.
 
 Waiting for a condition is implemented (`ha_runtime::wait`), on the state feed of one connection
-(`LiveStates::wait_until`, `wait_until_next`); time-of-day and sun waits are not yet.
+(`LiveStates::wait_until`, `wait_until_next`); sun waits are not yet. Waits on the wall clock are described
+below.
 
 - A wait follows exactly the entities of its condition, from the moment it is made, and asks the condition
   again after every single change. Home Assistant sends changes in bundles; a button that went on and off
@@ -185,6 +186,31 @@ the files and the runtime they are compiled against). That is what makes it safe
 implement the runtime's `Accepts` for its own types. A blanket implementation added to the runtime later
 (`impl<S: Service> Accepts<…> for S`) would collide with the generated ones until the files are generated
 again.
+
+**The wall clock and the time of day** (`ha_runtime::clock`, implemented). `ha.now()` is the time in Home
+Assistant's time zone (`jiff::ZonedDateTime`; `ha.now_timestamp()` is the plain `Timestamp`). The zone is the
+`time_zone` of `get_config` as of the start of the generation, looked up in the time zone database (jiff's
+`tz-system` and `tzdb-zoneinfo`, with a bundled copy on platforms that have none); if Home Assistant gave none or
+the database does not have it, it is UTC with one warning per generation. Never the machine's own time zone.
+- `ha.sleep_until(timestamp_or_zoned)` ends at an absolute point in time, at once if it has passed. It is not one
+  long Tokio sleep for the difference: it looks at the wall clock again at least every 60 s, so that a stepped
+  system clock (NTP) or a suspended machine cannot make it end at the wrong time (it can end up to a minute
+  late after a suspend, never early).
+- `ha.wait_for_time(time)` waits for the **next** occurrence of a local time strictly after now and returns the
+  moment it waited for, so `loop { ha.wait_for_time(nine).await; act(); }` acts once a day however fast `act`
+  is. A time that does not exist that day (02:30 when the clocks go forward) is the same distance after the
+  jump (03:30; jiff's "compatible" rule); a time that happens twice is waited for once, at the first.
+  `clock::next_occurrence` is the same computation as a function.
+- Nothing is caught up: if the program was not connected at 09:00 the next wait is for tomorrow's. An
+  automation that must catch up keeps the date of its last run in `ha.store()` and compares it with `ha.now()`
+  (an example is in the documentation of `wait_for_time`).
+- Like the other waits, these do not return once the generation has ended.
+- The clock is a `Clock`: the system's in production, and in a test a simulated one that starts at a chosen
+  date-time and moves with Tokio's paused clock. `FakeHa` has one, stamps its states with it, and its connector
+  carries it to the runtime (`Connector::clock`), so a test needs no extra code for `ha.now()` to read the
+  fake's time; `RuntimeBuilder::clock` overrides it. A test chooses the date with `fake.set_time(timestamp)` or
+  `fake.set_local_time(datetime)` (in the fake's time zone, set with `set_time_zone`).
+- Waiting on sunrise and sunset, and counting a hold from an entity's `last_changed`, are not part of this.
 
 **Dry-run mode.** Service calls are logged instead of sent, so an automation can run next to the one it
 replaces. Each call is one log line at info level with the fields `domain`, `service`, `target` and `data`
@@ -474,7 +500,10 @@ camera::PORCH.snapshot("/config/www/porch.jpg");
   connection, so an automation under test runs through the real code path: `set_state` / `remove` (several in
   one frame with `batch`), restored-only entities, recorded `call_service` calls with a scriptable answer or a
   handler that changes states, `drop_connection`, `refuse_connections`, `stop_answering`, `restart` and
-  `finish_startup`, on tokio's paused clock so "for two minutes" takes no time. `FakeHa::settle` lets everything
+  `finish_startup`, on tokio's paused clock so "for two minutes" takes no time. The fake has a clock of its own
+  that follows tokio's from a date the test chooses (`set_time`, `set_local_time`): it stamps the states, and
+  automations read it through `ha.now()`, so "the sensor is 37 hours old" and "every day at 09:00 across the
+  change to summer time" are set up exactly. `FakeHa::settle` lets everything
   react (it moves the clock by 1 ms). It also plays `subscribe_trigger`: `trigger_subscriptions` shows what was
   subscribed, `fire_trigger` (by configuration), `fire_trigger_at_all` and `fire_trigger_with` (any selection, with
   a context) send firings, `refuse_next_trigger_subscription` plays "not an admin" and "invalid trigger", and

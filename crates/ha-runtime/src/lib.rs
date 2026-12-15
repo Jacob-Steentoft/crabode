@@ -34,6 +34,13 @@
 //!   (a device trigger, a webhook, an event, a zone), for what is not a state change. Needs an
 //!   admin token.
 //!
+//! and time:
+//!
+//! - [`clock`]: [`Clock`], the system's or a simulated one that a test chooses the date of,
+//!   behind [`Ha::now`] (the time in Home Assistant's time zone), [`Ha::sleep_until`] (an
+//!   absolute point in time, right even if the system clock is stepped) and
+//!   [`Ha::wait_for_time`] (the next 09:00, with the rules for daylight saving).
+//!
 //! service calls:
 //!
 //! - [`service`]: a call as data. [`service::Target`], the [`service::Service`] trait that the
@@ -117,6 +124,7 @@
 
 pub mod cache;
 pub mod call;
+pub mod clock;
 pub mod condition;
 pub mod cooldown;
 pub mod entity;
@@ -136,6 +144,7 @@ pub mod wait;
 
 pub use cache::{Change, StateCache, StateView};
 pub use call::{Caller, Outcome, ServiceError};
+pub use clock::Clock;
 pub use condition::Condition;
 pub use cooldown::Cooldown;
 pub use entity::{Entity, EntityId, GenericEntity};

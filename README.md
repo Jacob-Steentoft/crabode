@@ -24,6 +24,8 @@ Status: early, nothing is published. What works:
   says what became of it (sent, skipped, refused, outcome unknown), returns the data of services that
   answer, and tells the program's own changes from someone else's;
 - dry-run mode: calls are logged instead of sent;
+- the wall clock: `ha.now()` in Home Assistant's time zone, `ha.sleep_until(..)` and
+  `ha.wait_for_time(time(9, 0, 0, 0))` (daylight saving handled), all testable on a clock the test sets;
 - a small persistent store: typed values by key in one JSON file that survives a crash.
 
 An automation is an async function that is given an `Ha`:
@@ -39,7 +41,7 @@ async fn porch_light(ha: Ha) -> Result<(), BoxError> {
 }
 ```
 
-Not yet: time-of-day and sun waits, entities of the program's own
+Not yet: sun waits, entities of the program's own
 (MQTT). Nothing has run against a real Home Assistant for longer than a test. See
 [docs/design.md](docs/design.md).
 

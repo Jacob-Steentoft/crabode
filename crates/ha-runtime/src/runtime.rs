@@ -70,6 +70,7 @@ use tokio::time::Instant;
 use tracing::Instrument;
 
 use crate::call::{Caller, CallerOptions, Mode};
+use crate::clock::{Clock, resolve_time_zone};
 use crate::ha::{Generation, Ha, panic_message};
 use crate::live::LiveStates;
 use crate::store::Store;
@@ -98,6 +99,16 @@ pub trait Connector: Send + Sync + 'static {
     /// between attempts and gives up on an attempt after
     /// [`RuntimeBuilder::connect_timeout`].
     fn connect(&self) -> ConnectFuture<'_>;
+
+    /// The clock that the automations read the time from ([`Ha::now`]), if this connector
+    /// has one of its own. The default is none, which makes it the system clock.
+    ///
+    /// `FakeHa::connector` has one: the clock the fake stamps its states with, so that a
+    /// test sees the same time as the states it made. [`RuntimeBuilder::clock`] overrides
+    /// it.
+    fn clock(&self) -> Option<Clock> {
+        None
+    }
 }
 
 impl<F, Fut> Connector for F
@@ -290,6 +301,7 @@ pub struct RuntimeBuilder {
     settings: Settings,
     caller_options: CallerOptions,
     store: Option<Store>,
+    clock: Option<Clock>,
 }
 
 impl RuntimeBuilder {
@@ -407,6 +419,14 @@ impl RuntimeBuilder {
         self
     }
 
+    /// The clock that automations read the time from ([`Ha::now`], [`Ha::sleep_until`],
+    /// [`Ha::wait_for_time`]). By default it is the [connector's](Connector::clock) (a
+    /// `FakeHa` has one) or else the system clock.
+    pub fn clock(mut self, clock: Clock) -> Self {
+        self.clock = Some(clock);
+        self
+    }
+
     /// Checks the settings and builds the runtime. Nothing is connected yet.
     ///
     /// # Errors
@@ -431,6 +451,10 @@ impl RuntimeBuilder {
                 });
             }
         }
+        let clock = self
+            .clock
+            .or_else(|| connector.clock())
+            .unwrap_or_else(Clock::system);
         let settings = self.settings;
         settings.reconnect.check("reconnect backoff")?;
         settings.restart.check("restart backoff")?;
@@ -452,6 +476,7 @@ impl RuntimeBuilder {
             caller_options: self.caller_options,
             caller: OnceLock::new(),
             store: self.store.unwrap_or_else(Store::in_memory),
+            clock,
         })
     }
 }
@@ -483,6 +508,7 @@ pub struct Runtime {
     /// connection, so that the calls the program made are remembered across reconnects.
     caller: OnceLock<Caller>,
     store: Store,
+    clock: Clock,
 }
 
 impl fmt::Debug for Runtime {
@@ -535,6 +561,7 @@ impl Runtime {
             },
             caller_options: CallerOptions::default(),
             store: None,
+            clock: None,
         }
     }
 
@@ -747,7 +774,9 @@ impl Runtime {
             client: client.clone(),
             states: states.clone(),
             tasks: Arc::clone(&tasks),
+            zone: resolve_time_zone(config.time_zone.as_deref()),
             time_zone: config.time_zone,
+            clock: self.clock.clone(),
             caller,
             store: self.store.clone(),
         });

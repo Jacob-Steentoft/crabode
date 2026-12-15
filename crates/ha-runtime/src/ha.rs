@@ -42,6 +42,8 @@ use std::time::Duration;
 
 use futures_util::FutureExt;
 use ha_client::Client;
+use jiff::tz::TimeZone;
+use jiff::{Timestamp, ZonedDateTime};
 use tokio::sync::oneshot;
 use tokio::task::AbortHandle;
 use tracing::Instrument;
@@ -51,6 +53,7 @@ use serde_json::Value;
 
 use crate::cache::Change;
 use crate::call::{Caller, Outcome, ServiceError, ToServiceCall};
+use crate::clock::{AsTimestamp, Clock, next_occurrence};
 use crate::condition::Condition;
 use crate::entity::{Entity, EntityId};
 use crate::live::{Changes, LiveStates, Watch};
@@ -70,6 +73,10 @@ pub(crate) struct Generation {
     pub(crate) tasks: Arc<Tasks>,
     /// The time zone Home Assistant is set to, from `get_config` when the generation began.
     pub(crate) time_zone: Option<String>,
+    /// The same, from the time zone database: UTC if Home Assistant's is not in it.
+    pub(crate) zone: TimeZone,
+    /// What the date and time is: the system's, or the simulated one of a test.
+    pub(crate) clock: Clock,
     /// Sends the service calls of this generation, or logs them in dry-run mode. It
     /// shares its memory of the program's own calls with the callers of the generations
     /// before it.
@@ -150,6 +157,38 @@ impl Ha {
     #[must_use]
     pub fn time_zone(&self) -> Option<&str> {
         self.inner.generation.time_zone.as_deref()
+    }
+
+    /// The current time in Home Assistant's time zone ([`time_zone`](Self::time_zone)).
+    ///
+    /// If Home Assistant did not report a time zone, or the time zone database does not
+    /// have the one it reported, this is UTC, and one warning was logged when the
+    /// generation began. The clock is the system's, or in a test the one of the `FakeHa`.
+    ///
+    /// ```no_run
+    /// # async fn example(ha: ha_runtime::Ha) {
+    /// let hour = ha.now().hour();
+    /// let is_night = hour >= 22 || hour < 6;
+    /// # let _ = is_night;
+    /// # }
+    /// ```
+    #[must_use]
+    pub fn now(&self) -> ZonedDateTime {
+        self.now_timestamp()
+            .to_zoned_datetime(self.inner.generation.zone.clone())
+    }
+
+    /// The current time as a [`Timestamp`], the same moment as [`now`](Self::now): for
+    /// comparing with the timestamps of states (`now - last_changed`).
+    #[must_use]
+    pub fn now_timestamp(&self) -> Timestamp {
+        self.inner.generation.clock.now()
+    }
+
+    /// The clock this handle reads the time from.
+    #[must_use]
+    pub fn clock(&self) -> &Clock {
+        &self.inner.generation.clock
     }
 
     /// The connection of this generation: the way to send any command
@@ -361,6 +400,86 @@ impl Ha {
     /// not survive the generation: the automation is cancelled with it and starts over.
     pub async fn sleep(&self, duration: Duration) {
         tokio::time::sleep(duration).await;
+    }
+
+    /// Waits until `when` (a [`Timestamp`] or a [`ZonedDateTime`]); returns at once if it
+    /// has passed.
+    ///
+    /// It is right when the system clock is stepped or the machine is suspended: it looks at
+    /// the clock again at least every 60 seconds instead of sleeping for the difference (see
+    /// [`clock`](crate::clock)). On the simulated clock of a test it is exact.
+    ///
+    /// Like the other waits, it does not return once the generation has ended (a kept
+    /// handle never finishes it); the runtime cancels the automation there.
+    pub async fn sleep_until(&self, when: impl AsTimestamp) {
+        self.clock().sleep_until(when.as_timestamp()).await;
+        self.never_after_the_generation().await;
+    }
+
+    /// Waits for the **next** time the clock in Home Assistant's time zone reads `time`,
+    /// strictly after now, and returns the moment it waited for.
+    ///
+    /// ```no_run
+    /// use ha_runtime::Ha;
+    /// use ha_runtime::runtime::BoxError;
+    /// use jiff::civil::time;
+    ///
+    /// async fn every_morning(ha: Ha) -> Result<(), BoxError> {
+    ///     loop {
+    ///         ha.wait_for_time(time(9, 0, 0, 0)).await;
+    ///         // Once per day, even if this takes no time: the next wait is for tomorrow.
+    ///         println!("good morning");
+    ///     }
+    /// }
+    /// ```
+    ///
+    /// - **Strictly after now**: a wait made at 09:00:00 exactly is for tomorrow's 09:00.
+    /// - **Daylight saving**: a time that does not exist that day (02:30 when the clocks
+    ///   jump from 02:00 to 03:00) is the same distance after the jump, 03:30 ("compatible"
+    ///   in [`jiff`]'s terms). A time that happens twice (the clocks go back) is waited for
+    ///   once, at the first. See [`next_occurrence`].
+    /// - **Nothing is caught up.** If the program was not connected at 09:00 (it was
+    ///   starting, or reconnecting), the next wait is for tomorrow's 09:00. An automation that
+    ///   must catch up keeps the date of its last run in [`store`](Self::store) and compares
+    ///   it with [`now`](Self::now) when it starts:
+    ///
+    /// ```no_run
+    /// use ha_runtime::Ha;
+    /// use ha_runtime::runtime::BoxError;
+    /// use jiff::civil::{Date, time};
+    ///
+    /// async fn daily_report(ha: Ha) -> Result<(), BoxError> {
+    ///     let nine = time(9, 0, 0, 0);
+    ///     loop {
+    ///         let now = ha.now();
+    ///         let last_run: Option<Date> = ha.store().get("last_run")?;
+    ///         // Missed today's run: it is past nine and it did not happen yet today.
+    ///         let missed = now.time() >= nine && last_run != Some(now.date());
+    ///         if !missed {
+    ///             ha.wait_for_time(nine).await;
+    ///         }
+    ///         // ... the report ...
+    ///         ha.store().set("last_run", &ha.now().date()).await?;
+    ///     }
+    /// }
+    /// ```
+    ///
+    /// - Like the other waits, it does not return once the generation has ended.
+    pub async fn wait_for_time(&self, time: jiff::civil::Time) -> ZonedDateTime {
+        let after = self.now_timestamp();
+        let Some(next) = next_occurrence(after, &self.inner.generation.zone, time) else {
+            tracing::warn!(%time, "there is no next time to wait for");
+            return std::future::pending().await;
+        };
+        self.sleep_until(next.timestamp()).await;
+        next
+    }
+
+    /// Never returns when this handle's generation has ended.
+    async fn never_after_the_generation(&self) {
+        if self.states().is_stale() {
+            std::future::pending::<()>().await;
+        }
     }
 
     /// Runs `future` as a task of its own, next to the automation.
