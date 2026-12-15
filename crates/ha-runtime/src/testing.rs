@@ -13,6 +13,7 @@
 //!
 //! use ha_runtime::entity::{BinarySensor, Light};
 //! use ha_runtime::runtime::BoxError;
+//! use ha_runtime::service::ServiceCall;
 //! use ha_runtime::testing::{CallReply, FakeHa};
 //! use ha_runtime::{Ha, Runtime};
 //! use serde_json::json;
@@ -23,24 +24,17 @@
 //! const PORCH_MOTION: BinarySensor = BinarySensor::new("binary_sensor.porch_motion");
 //!
 //! /// The automation under test: the porch light is on while there is motion, and for
-//! /// two minutes after.
+//! /// two minutes after. (Generated code makes the calls `PORCH.turn_on()`.)
 //! async fn porch_light(ha: Ha) -> Result<(), BoxError> {
-//!     let mut motion = ha.watch([PORCH_MOTION.id()]);
 //!     loop {
-//!         let moving = motion.get(PORCH_MOTION).is_and(|motion| motion.is_on());
-//!         if !moving {
-//!             ha.sleep(Duration::from_secs(120)).await;
+//!         if ha.holds(&PORCH_MOTION.on()) {
+//!             ha.call(&ServiceCall::new("light", "turn_on").target(PORCH)).await?;
 //!         }
-//!         let service = if moving { "turn_on" } else { "turn_off" };
-//!         let call = json!({
-//!             "domain": "light",
-//!             "service": service,
-//!             "target": {"entity_id": PORCH.id().as_str()},
-//!         });
-//!         ha.client().call("call_service", call).await?;
-//!         if motion.next().await.is_none() {
-//!             return Ok(());
-//!         }
+//!         ha.wait_until(PORCH_MOTION.off())
+//!             .for_at_least(Duration::from_secs(120))
+//!             .await;
+//!         ha.call(&ServiceCall::new("light", "turn_off").target(PORCH)).await?;
+//!         ha.wait_until(PORCH_MOTION.on()).await;
 //!     }
 //! }
 //!
@@ -69,7 +63,7 @@
 //!
 //!     // There is motion: the light goes on.
 //!     let call = fake.expect_call("light", "turn_on").await;
-//!     assert_eq!(call.target, json!({"entity_id": "light.porch"}));
+//!     assert_eq!(call.target, json!({"entity_id": ["light.porch"]}));
 //!     fake.settle().await;
 //!     assert_eq!(fake.state(PORCH).expect("the porch light").state, "on");
 //!

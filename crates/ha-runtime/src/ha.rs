@@ -10,47 +10,29 @@
 //! use ha_runtime::Ha;
 //! use ha_runtime::entity::{BinarySensor, Light};
 //! use ha_runtime::runtime::BoxError;
-//! use serde_json::json;
+//! use ha_runtime::service::ServiceCall;
 //!
 //! const PORCH: Light = Light::new("light.porch");
 //! const PORCH_MOTION: BinarySensor = BinarySensor::new("binary_sensor.porch_motion");
 //!
-//! /// Says so in the log whenever there is motion on the porch while its light is off.
-//! async fn porch_watcher(ha: Ha) -> Result<(), BoxError> {
-//!     let mut watch = ha.watch([PORCH.id(), PORCH_MOTION.id()]);
-//!     // Until service calls have their own methods, the client is the way to send one.
-//!     let client = ha.client().clone();
+//! /// The porch light follows the motion sensor, and stays on for two minutes after it.
+//! async fn porch_light(ha: Ha) -> Result<(), BoxError> {
 //!     loop {
-//!         if watch.get(PORCH_MOTION).is_and(|motion| motion.is_on())
-//!             && watch.get(PORCH).is_and(|porch| porch.is_off())
-//!         {
-//!             let fields = json!({
-//!                 "domain": "logbook",
-//!                 "service": "log",
-//!                 "service_data": {"name": ha.name(), "message": "motion in the dark"},
-//!             });
-//!             client.call("call_service", fields).await?;
-//!             ha.sleep(Duration::from_secs(60)).await;
-//!         }
-//!         if watch.next().await.is_none() {
-//!             // The generation is over, and so is this start of the automation.
-//!             return Ok(());
-//!         }
+//!         ha.wait_until(PORCH_MOTION.on()).await;
+//!         // Generated code makes this `PORCH.turn_on()`; by hand it is a `ServiceCall`.
+//!         ha.call(&ServiceCall::new("light", "turn_on").target(PORCH)).await?;
+//!         ha.wait_until(PORCH_MOTION.off())
+//!             .for_at_least(Duration::from_secs(120))
+//!             .await;
+//!         ha.call(&ServiceCall::new("light", "turn_off").target(PORCH)).await?;
 //!     }
 //! }
 //! ```
-
-// Where the next parts of the runtime plug in (see `docs/design.md`, "Runtime"):
-//
-// - Conditions and waits (`wait_until(cond).for_at_least(..)`): a method of `Ha` that
-//   builds the wait from `self.states()` (a `Watch` on the entities of the condition).
-//   Nothing else is needed from here: a wait is cancelled by dropping it, and the task
-//   it runs in is cancelled with the generation.
-// - Service calls: methods of `Ha` that send through `self.client()`. What they need per
-//   generation (the remembered context ids, the dry-run switch) belongs in `Generation`
-//   below, which is built in `runtime.rs` (`Runtime::generation`) once per connection.
-// - The persistent store outlives generations: it belongs in the `Runtime` (set on the
-//   `RuntimeBuilder`), with a handle to it in `Generation`, and a `store()` method here.
+//!
+//! The automation never looks at the connection. When it is lost, the runtime cancels the
+//! automation wherever it is waiting and calls the function again after the reconnect: it
+//! then reads the states as they are and goes on from there. That is why a wait here has
+//! no error to return, and why what an automation does should be safe to do twice.
 
 use std::fmt;
 use std::future::Future;
@@ -64,10 +46,17 @@ use tokio::sync::oneshot;
 use tokio::task::AbortHandle;
 use tracing::Instrument;
 
+use serde_json::Value;
+
+use crate::cache::Change;
+use crate::call::{Caller, Outcome, ServiceError, ToServiceCall};
+use crate::condition::Condition;
 use crate::entity::{Entity, EntityId};
 use crate::live::{Changes, LiveStates, Watch};
 use crate::state::{RawState, Reading};
+use crate::store::Store;
 use crate::tasks::{Run, Tasks};
+use crate::wait::{OrNever, Wait};
 
 /// What every [`Ha`] of one generation shares.
 #[derive(Debug)]
@@ -79,6 +68,12 @@ pub(crate) struct Generation {
     pub(crate) tasks: Arc<Tasks>,
     /// The time zone Home Assistant is set to, from `get_config` when the generation began.
     pub(crate) time_zone: Option<String>,
+    /// Sends the service calls of this generation, or logs them in dry-run mode. It
+    /// shares its memory of the program's own calls with the callers of the generations
+    /// before it.
+    pub(crate) caller: Caller,
+    /// The store of the runtime. It outlives the generations.
+    pub(crate) store: Store,
 }
 
 /// The handle an automation works with: the states of Home Assistant, time, and tasks of
@@ -104,6 +99,8 @@ struct Inner {
     name: Arc<str>,
     run: Run,
     generation: Arc<Generation>,
+    /// The part of the runtime's store that belongs to this automation.
+    store: Store,
     /// The span of this run: the tasks it spawns log under it.
     span: tracing::Span,
 }
@@ -115,11 +112,13 @@ impl Ha {
         generation: Arc<Generation>,
         span: tracing::Span,
     ) -> Self {
+        let store = generation.store.scoped(&name);
         Self {
             inner: Arc::new(Inner {
                 name,
                 run,
                 generation,
+                store,
                 span,
             }),
         }
@@ -207,6 +206,112 @@ impl Ha {
     #[must_use]
     pub fn changes(&self) -> Changes {
         self.states().changes()
+    }
+
+    /// Waits until `condition` holds: at once if it does now, otherwise at the change that
+    /// makes it true. A condition is a level, so an automation that is started again after
+    /// a reconnect looks at the world as it is instead of at what it missed.
+    ///
+    /// Add [`for_at_least`](Wait::for_at_least) to wait until it has held without a break
+    /// for some time. See [`LiveStates::wait_until`] for how changes are followed (one at
+    /// a time, so a pulse is not missed) and [`condition`](crate::condition) for what is
+    /// true when (never for an entity without a value, unless that is what is asked).
+    ///
+    /// The wait has no error: when the generation ends it simply does not return, and the
+    /// runtime cancels the automation there. A hold in progress is lost with it and starts
+    /// over in the next generation.
+    pub fn wait_until(&self, condition: Condition) -> Wait<OrNever> {
+        self.states().wait_until(condition).or_never()
+    }
+
+    /// Waits for the next time `condition` *becomes* true, also when it is true now: it
+    /// has to be false first. For automations that react to something happening and must
+    /// not act on how things already are. See [`LiveStates::wait_until_next`].
+    ///
+    /// Like [`wait_until`](Self::wait_until), it does not return when the generation ends.
+    /// What happened while the program was not connected is not seen by it.
+    pub fn wait_until_next(&self, condition: Condition) -> Wait<OrNever> {
+        self.states().wait_until_next(condition).or_never()
+    }
+
+    /// Whether `condition` holds right now.
+    #[must_use]
+    pub fn holds(&self, condition: &Condition) -> bool {
+        self.states().holds(condition)
+    }
+
+    /// Calls a service: a generated type (`PORCH.turn_on().brightness_pct(50)`) or a
+    /// [`ServiceCall`](crate::service::ServiceCall) built by hand.
+    ///
+    /// The [`Outcome`] says whether it was sent, skipped because its target was an empty
+    /// list, or only logged because the runtime is in
+    /// [dry-run mode](crate::runtime::RuntimeBuilder::dry_run). An error is returned and
+    /// nothing is retried; [`ServiceError::outcome_unknown`] says when Home Assistant may
+    /// have carried the call out all the same. See [`Caller::call`].
+    ///
+    /// The call is made when this method is called, and the returned future waits for the
+    /// answer.
+    pub fn call<C: ToServiceCall + ?Sized>(
+        &self,
+        call: &C,
+    ) -> impl Future<Output = Result<Outcome, ServiceError>> + Send + use<C> {
+        self.caller().call(call)
+    }
+
+    /// Calls a service that answers with data and returns the data. In dry-run mode this
+    /// is an error, because nothing is sent. See [`Caller::call_for_response`].
+    pub fn call_for_response<C: ToServiceCall + ?Sized>(
+        &self,
+        call: &C,
+    ) -> impl Future<Output = Result<Value, ServiceError>> + Send + use<C> {
+        self.caller().call_for_response(call)
+    }
+
+    /// Like [`call_for_response`](Self::call_for_response), and sent in dry-run mode too:
+    /// for a service that only reads (a forecast, a calendar). See [`Caller::query`].
+    pub fn query<C: ToServiceCall + ?Sized>(
+        &self,
+        call: &C,
+    ) -> impl Future<Output = Result<Value, ServiceError>> + Send + use<C> {
+        self.caller().query(call)
+    }
+
+    /// Whether `change` was caused by a service call of this program (any automation of
+    /// it, in this generation or an earlier one). See [`Caller::is_own`] for what this can
+    /// and cannot know, and [`caller`](Self::caller) for the variant that waits for calls
+    /// that are still on their way.
+    #[must_use]
+    pub fn is_own(&self, change: &Change) -> bool {
+        self.caller().is_own(change)
+    }
+
+    /// Whether service calls are only logged, not sent.
+    #[must_use]
+    pub fn is_dry_run(&self) -> bool {
+        self.caller().is_dry_run()
+    }
+
+    /// What sends the service calls of this generation.
+    #[must_use]
+    pub fn caller(&self) -> &Caller {
+        &self.inner.generation.caller
+    }
+
+    /// The store of this automation: typed values by key that outlive the generation, and
+    /// the program too when the runtime was [given a file](crate::runtime::RuntimeBuilder::store).
+    ///
+    /// The keys are this automation's own: two automations can use the same key without
+    /// meeting. [`shared_store`](Self::shared_store) is the store they have in common.
+    /// Writing is real in dry-run mode too: it is the program's own state.
+    #[must_use]
+    pub fn store(&self) -> &Store {
+        &self.inner.store
+    }
+
+    /// The store of the whole runtime, for state that several automations share.
+    #[must_use]
+    pub fn shared_store(&self) -> &Store {
+        &self.inner.generation.store
     }
 
     /// Waits for `duration`.

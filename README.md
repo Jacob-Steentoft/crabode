@@ -26,8 +26,22 @@ Status: early, nothing is published. What works:
 - dry-run mode: calls are logged instead of sent;
 - a small persistent store: typed values by key in one JSON file that survives a crash.
 
-Not yet: time-of-day and sun waits, and waits, calls and the store as methods of the handle an automation is
-given (`ha.wait_until(..)`, `ha.call(..)`). See [docs/design.md](docs/design.md).
+An automation is an async function that is given an `Ha`:
+
+```rust
+async fn porch_light(ha: Ha) -> Result<(), BoxError> {
+    loop {
+        ha.wait_until(PORCH_MOTION.on()).await;
+        ha.call(&PORCH.turn_on().brightness_pct(80)).await?;
+        ha.wait_until(PORCH_MOTION.off()).for_at_least(Duration::from_secs(120)).await;
+        ha.call(&PORCH.turn_off()).await?;
+    }
+}
+```
+
+Not yet: time-of-day and sun waits, triggers of Home Assistant as a stream, entities of the program's own
+(MQTT). Nothing has run against a real Home Assistant for longer than a test. See
+[docs/design.md](docs/design.md).
 
 ## Checks
 

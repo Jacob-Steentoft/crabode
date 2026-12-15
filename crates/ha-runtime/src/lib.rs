@@ -1,6 +1,15 @@
 //! Runtime for automations: state cache, conditions and waits, timers, service calls, supervisor.
 //!
-//! So far this crate has the read side and what waits on it:
+//! What runs the automations:
+//!
+//! - [`runtime`]: [`Runtime`] connects, starts every automation, starts them all again
+//!   after a reconnect, and restarts one that failed.
+//! - [`ha`]: [`Ha`], what an automation is given: the states, waits, service calls, a
+//!   store and tasks of its own. Start reading there.
+//! - `testing` (cargo feature `testing`): `FakeHa`, a fake Home Assistant for testing
+//!   automations on Tokio's paused clock.
+//!
+//! the read side and what waits on it:
 //!
 //! - [`entity`]: [`EntityId`] and one handle type per common domain ([`entity::Light`],
 //!   [`entity::Sensor`], …), which are what generated code consists of, and

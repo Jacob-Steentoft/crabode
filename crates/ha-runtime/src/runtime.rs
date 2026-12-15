@@ -60,7 +60,7 @@ use std::fmt;
 use std::future::Future;
 use std::panic::AssertUnwindSafe;
 use std::pin::{Pin, pin};
-use std::sync::Arc;
+use std::sync::{Arc, OnceLock};
 use std::time::Duration;
 
 use futures_util::FutureExt;
@@ -69,8 +69,10 @@ use serde_json::{Value, json};
 use tokio::time::Instant;
 use tracing::Instrument;
 
+use crate::call::{Caller, CallerOptions, Mode};
 use crate::ha::{Generation, Ha, panic_message};
 use crate::live::LiveStates;
+use crate::store::Store;
 use crate::tasks::Tasks;
 
 /// The error an automation may return: any error type converts into it with `?`.
@@ -286,6 +288,8 @@ pub struct RuntimeBuilder {
     client_options: ClientOptions,
     automations: Vec<Automation>,
     settings: Settings,
+    caller_options: CallerOptions,
+    store: Option<Store>,
 }
 
 impl RuntimeBuilder {
@@ -373,6 +377,36 @@ impl RuntimeBuilder {
         self
     }
 
+    /// Whether service calls are only logged and not sent: `true` is
+    /// [`Mode::DryRun`], `false` (the default) is [`Mode::Live`].
+    ///
+    /// In dry-run mode an automation runs as it would, reads the real states and waits for
+    /// the real changes, and every call it makes through [`Ha::call`] is written to the log
+    /// instead of being sent. That is how an automation is tried out next to the one it
+    /// replaces. See [`Caller`] for what exactly is logged and what a call returns then.
+    pub fn dry_run(mut self, dry_run: bool) -> Self {
+        let mode = if dry_run { Mode::DryRun } else { Mode::Live };
+        self.caller_options = self.caller_options.with_mode(mode);
+        self
+    }
+
+    /// How service calls are sent: the mode, and how many of the program's own calls are
+    /// remembered and for how long. Replaces what [`dry_run`](Self::dry_run) set.
+    pub fn caller_options(mut self, options: CallerOptions) -> Self {
+        self.caller_options = options;
+        self
+    }
+
+    /// The store that automations keep their little state in ([`Ha::store`]): usually
+    /// [`Store::open`] on a file, so that the state survives a restart of the program.
+    ///
+    /// Without this, automations get a store in memory: it lasts across reconnects, and is
+    /// empty again when the program starts.
+    pub fn store(mut self, store: Store) -> Self {
+        self.store = Some(store);
+        self
+    }
+
     /// Checks the settings and builds the runtime. Nothing is connected yet.
     ///
     /// # Errors
@@ -415,6 +449,9 @@ impl RuntimeBuilder {
             connector,
             automations: self.automations.into(),
             settings,
+            caller_options: self.caller_options,
+            caller: OnceLock::new(),
+            store: self.store.unwrap_or_else(Store::in_memory),
         })
     }
 }
@@ -441,6 +478,11 @@ pub struct Runtime {
     connector: Arc<dyn Connector>,
     automations: Arc<[Automation]>,
     settings: Settings,
+    caller_options: CallerOptions,
+    /// The caller of the first generation. Every later one is made from it, with the new
+    /// connection, so that the calls the program made are remembered across reconnects.
+    caller: OnceLock<Caller>,
+    store: Store,
 }
 
 impl fmt::Debug for Runtime {
@@ -491,6 +533,8 @@ impl Runtime {
                 connect_timeout: Duration::from_secs(30),
                 startup_poll_interval: Duration::from_secs(5),
             },
+            caller_options: CallerOptions::default(),
+            store: None,
         }
     }
 
@@ -693,18 +737,26 @@ impl Runtime {
             client: client.clone(),
         };
         let entities = states.read(|cache| cache.len());
+        let caller = self
+            .caller
+            .get_or_init(|| Caller::with_options(client.clone(), self.caller_options.clone()))
+            .with_client(client.clone());
+        let dry_run = caller.is_dry_run();
         let generation = Arc::new(Generation {
             number,
             client: client.clone(),
             states: states.clone(),
             tasks: Arc::clone(&tasks),
             time_zone: config.time_zone,
+            caller,
+            store: self.store.clone(),
         });
         tracing::info!(
             generation = number,
             ha_version = client.ha_version(),
             entities,
             automations = self.automations.len(),
+            dry_run,
             "generation started",
         );
         let started = Instant::now();

@@ -228,10 +228,16 @@ count over; an error that is only the connection ending is not a failure, and `O
 next generation. A panic in the function itself is caught like one in its future. `Ha::spawn` tasks belong to one
 start of one automation; a panic in one is logged and ends only that task. A task that never awaits cannot be
 cancelled and holds up the reconnect (a warning is logged every 10 s).
-Where the next parts hook in: `wait_until` and other waits are methods of `Ha` built on `Ha::states()`;
-service calls are methods of `Ha` that send through `Ha::client()`, with per-generation state (context ids,
-dry-run switch) in the private `Generation` struct built once per connection in `Runtime::generation`; the store
-outlives generations, so it belongs in `Runtime` with a handle in `Generation` and a `Ha::store()` method.
+
+**What an automation is given (implemented).** `Ha` puts the parts together: `ha.wait_until(cond)` and
+`ha.wait_until_next(cond)` are the waits of `LiveStates` in the form that never returns once the generation has
+ended (the automation is cancelled there, so a wait has no error); `ha.call(&service)`,
+`ha.call_for_response` and `ha.query` go to the `Caller` of the generation; `ha.store()` is the part of the
+runtime's store that belongs to this automation (its keys are under the automation's name) and
+`ha.shared_store()` is the whole. `RuntimeBuilder::dry_run(true)` puts every call of every automation in dry-run
+mode, and `RuntimeBuilder::store(Store::open(path)?)` gives the file; without it the store is in memory. There
+is one caller per generation, made from the first with the new connection, so the program's own calls are
+remembered across reconnects.
 
 **Escape hatches.** Raw `call` and `subscribe`, `subscribe_trigger` (any Home Assistant trigger; needs an admin
 token), `render_template`.
