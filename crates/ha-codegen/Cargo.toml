@@ -1,0 +1,9 @@
+[package]
+name = "ha-codegen"
+description = "Generates typed Rust for the entities and services of a Home Assistant instance"
+edition.workspace = true
+version.workspace = true
+publish.workspace = true
+
+[lints]
+workspace = true

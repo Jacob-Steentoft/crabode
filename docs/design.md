@@ -1,0 +1,156 @@
+# Design
+
+Status: agreed starting design, December 2026. Nothing here is implemented until the README says so.
+
+## Goal
+
+Write Home Assistant automations as ordinary async Rust, with the compiler catching a renamed entity or a wrong
+service field. Two parts: a **code generator** that turns one Home Assistant instance into typed Rust, and a
+**runtime** that the automations run on.
+
+```rust
+async fn porch_light(ha: Ha) -> Result<()> {
+    loop {
+        ha.wait_until(binary_sensor::PORCH_MOTION.on()).await;
+        ha.turn_on(light::PORCH).await?;
+        ha.wait_until(binary_sensor::PORCH_MOTION.off())
+            .for_at_least(Duration::from_secs(120))
+            .await;
+        ha.turn_off(light::PORCH).await?;
+    }
+}
+```
+
+## Crates
+
+| Crate | Contents |
+|---|---|
+| `ha-client` | The WebSocket protocol and nothing else: connect, authenticate, `call(type, json) -> Value`, `subscribe(type, json) -> stream`, coalesced frames, ping, typed errors. No reconnect policy. |
+| `ha-runtime` | Generations and supervisor, state cache, entity handles and per-domain state types, conditions and waits, timers, typed service calls, dry-run mode, a small persistent store. Feature `testing`: a fake Home Assistant with virtual time. |
+| `ha-codegen` | Library and CLI. `fetch` writes a schema snapshot (JSON); `generate` turns a snapshot into Rust. |
+| `ha-mqtt` (later) | Entities owned by the Rust program through MQTT discovery: declare, set state, receive commands as a stream. |
+
+## Client
+
+- One task owns the socket. Commands get increasing ids; replies are matched by id.
+- `call` returns the `result` as `serde_json::Value`, or an error. Errors say whether the command was **not sent**,
+  was sent with the **outcome unknown** (the connection died before the reply), or was **refused** by Home
+  Assistant (code and message). Nothing is retried.
+- `subscribe` returns a stream of event payloads; dropping it unsubscribes. When the connection ends, every stream
+  ends and every pending call fails.
+- The client asks for `coalesce_messages` and accepts both a single message and an array of messages per frame.
+- The client never reconnects. Reconnecting is the runtime's job, because it changes what automations may assume.
+
+## Runtime
+
+**Generations.** A generation is the lifetime of one connection: connect, authenticate, wait until Home
+Assistant reports `RUNNING`, `subscribe_entities` (full snapshot, then diffs with no gap), then start every
+registered automation from its factory function. On any connection loss (a short drop or a Home Assistant
+restart) every automation task, wait and timer is cancelled; the runtime reconnects with backoff and starts a new
+generation. There is one rule for every case. Automations are therefore registered as functions that can be
+called again, not as futures.
+
+**Conditions are levels.** `wait_until(cond)` returns at once if the condition already holds. Automations are
+written against the current state, so a new generation re-evaluates the world instead of replaying events.
+Actions should be safe to repeat (turning off a light that is off). Actions that are not (a notification) need a
+persisted marker or a cooldown. This is the guarantee behind "no double-firing after a reconnect".
+
+**Changes are edges, and only live ones.** `ha.changes(entities)` is a stream of `Change { entity, from, to }`
+for changes observed during this generation. The first snapshot never produces a change.
+
+**Not loaded is not unavailable.** At startup Home Assistant shows entities it has only restored from its
+registry as `unavailable` with the attribute `restored: true`, until their integration loads. The cache keeps
+these as *not loaded*: neither on, off nor unavailable, and every condition on them is false. Together with
+waiting for `RUNNING`, a restart of Home Assistant does not look like devices dropping off.
+
+**Waits are futures.** `.for_at_least(duration)`, `any(..)` / `all(..)`, attribute and numeric conditions,
+`sleep`, time-of-day waits in Home Assistant's time zone, sun times from `sun.sun`. Dropping a wait cancels it.
+A hold in progress does not survive a reconnect: it starts over in the next generation.
+
+**Run modes** come from ordinary async code: a loop handles one thing at a time; "restart on a new trigger" is a
+`select!` over the next change; "in parallel" is a scoped `ha.spawn`, cancelled with the generation. A
+`cooldown(duration)` helper ignores repeats.
+
+**Service calls.** Typed builders generated from Home Assistant's own descriptions; targets by entity, area,
+device or label; errors are returned to the automation and never retried silently; response data when the
+service has any. The context id of each call is remembered, so an automation can tell its own changes from
+someone else's.
+
+**Dry-run mode.** Service calls are logged instead of sent, so an automation can run next to the one it replaces.
+
+**Persistent store.** A small file-backed, typed key-value store for the little state that must survive a
+restart of the program.
+
+**Supervisor.** An automation that returns an error or panics is logged and restarted with backoff; the others
+keep running. Structured logs through `tracing`. Clean shutdown on SIGTERM / Ctrl-C.
+
+**Escape hatches.** Raw `call` and `subscribe`, `subscribe_trigger` (any Home Assistant trigger; needs an admin
+token), `render_template`.
+
+## Generator
+
+**Two steps.** `fetch` reads the states, the entity, device, area, floor and label registries and
+`get_services`, and writes a snapshot file. `generate` reads only that file: it is offline and deterministic
+(sorted, stable formatting), so a diff of the generated file shows exactly what changed in Home Assistant. Both
+files are meant to be committed next to the automations; builds need neither Home Assistant nor a token.
+
+**The snapshot holds schema, never live values.** Entity ids, names, areas, device classes, units, option lists,
+supported features, colour modes and the *keys* of attributes. State values and attribute values (which can
+contain locations, network names and the like) are never written, with one exception: attributes that describe
+what an entity accepts (option lists, min/max/step, supported modes).
+
+**Output.**
+
+```rust
+pub mod light {
+    /// Porch (area: Porch)
+    pub const PORCH: Light = Light::new("light.porch");
+}
+pub mod area {
+    pub mod porch {
+        pub use super::super::light::PORCH;
+    }
+}
+pub mod services {
+    pub mod light {
+        /// transition: 0–300 s · color_temp_kelvin: 2000–6500 K
+        pub struct TurnOn { /* one Option<T> per field */ }
+        pub enum Flash { Long, Short }
+    }
+}
+```
+
+- Handle types (`Light`, `Switch`, `Climate`, `MediaPlayer`, `Sensor`, `BinarySensor`, `Select`, …) with typed
+  state and attributes are hand-written in the runtime for the common domains. Every other domain gets the
+  generic `Entity` handle. Entities and services are generated.
+- Selectors to Rust: `number` → `f64` or an integer, range in the doc comment; `boolean` → `bool`; `select` → a
+  generated enum (`String` when custom values are allowed); `text`, `template` → `String`; `entity`, `target` →
+  typed handles; `duration`, `time`, `date` → time types; `color_rgb`, `color_temp` → small value types;
+  `object` and selectors the generator does not know → `serde_json::Value`. Services of custom integrations go
+  through the same path.
+- Names: an entity id becomes `SCREAMING_SNAKE`. An id that is not a valid identifier gets a prefix and a
+  collision gets a suffix; both are reported. Disabled entities are skipped, hidden ones are kept.
+- An entity that disappears from Home Assistant disappears from the next `generate`; the build then fails at
+  every place that used it.
+
+## Testing
+
+- `ha-client` is tested against a real WebSocket server running inside the test.
+- `ha-runtime`'s `testing` feature provides `FakeHa`, which speaks the same protocol over an in-memory
+  connection, so an automation under test runs through the real code path: `set_state`, `expect_call`,
+  `drop_connection`, `restart`, on tokio's paused clock so "for two minutes" takes no time.
+- The generator is tested with a fictional fixture home and snapshot tests; the generated fixture code must
+  compile.
+
+## Rules for this repository
+
+- Nothing about any real home: no real entity ids, addresses, names or tokens, in code, tests, fixtures, docs or
+  commit messages. Fixtures describe a fictional home.
+- Few, well-known dependencies. `cargo deny check` and `cargo audit` must pass.
+- `cargo fmt --check`, `cargo clippy --all-targets -- -D warnings` and `cargo test --workspace` must pass on
+  every commit.
+
+## Credits
+
+The generation model (cancel everything on connection loss, start fresh) and the split between "not sent" and
+"outcome unknown" follow ideas described by the `hauto` project (MIT). No code is copied from it.
