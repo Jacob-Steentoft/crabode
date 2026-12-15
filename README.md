@@ -39,7 +39,7 @@ async fn porch_light(ha: Ha) -> Result<(), BoxError> {
 }
 ```
 
-Not yet: time-of-day and sun waits, triggers of Home Assistant as a stream, entities of the program's own
+Not yet: time-of-day and sun waits, entities of the program's own
 (MQTT). Nothing has run against a real Home Assistant for longer than a test. See
 [docs/design.md](docs/design.md).
 

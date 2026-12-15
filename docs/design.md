@@ -95,6 +95,7 @@ and ignores that the condition may hold right now: the trigger for something tha
 
 **Changes are edges, and only live ones.** `ha.changes(entities)` is a stream of `Change { entity, from, to }`
 for changes observed during this generation. The first snapshot never produces a change.
+Triggers of Home Assistant (`ha.triggers`, under Runtime) are edges of the same kind: live ones only, never replayed.
 
 **Not loaded is not unavailable.** At startup Home Assistant shows entities it has only restored from its
 registry as `unavailable` with the attribute `restored: true`, until their integration loads. The cache keeps
@@ -239,8 +240,21 @@ mode, and `RuntimeBuilder::store(Store::open(path)?)` gives the file; without it
 is one caller per generation, made from the first with the new connection, so the program's own calls are
 remembered across reconnects.
 
-**Escape hatches.** Raw `call` and `subscribe`, `subscribe_trigger` (any Home Assistant trigger; needs an admin
-token), `render_template`.
+**Escape hatches.** Raw `call` and `subscribe` (`ha.client()`), `render_template`.
+
+**Triggers of Home Assistant as a stream (implemented).** What only Home Assistant's own trigger engine knows (a
+device trigger such as `samsungtv.turn_on`, a `webhook`, an `event`, a `zone`, an `mqtt` trigger) is reached with
+`subscribe_trigger`. `ha.triggers(config).await` takes anything that serialises to the trigger configuration (one
+trigger or a list, as in an automation; `ha.triggers_with_variables` adds `variables`) and returns a `Triggers`
+once Home Assistant has accepted the subscription. `triggers.next().await` is the next `Firing`: the `variables`
+Home Assistant sends (with `trigger`: `platform`, `entity_id`, `description`, `id` have accessors, `get` reads any
+other field) and the context if there is one. Like the waits, `next` never returns once the generation has ended;
+`next_or_end` and the `Stream` impl return `None` instead. Dropping the stream unsubscribes. A firing is an edge,
+and only a live one, like a `Change`: what fired while the program was not subscribed (before the subscription,
+or while it was disconnected) is never replayed, so an automation reads what matters as a state. The command needs
+an **admin** token; `TriggerError` says whether it was not allowed (`unauthorized`, with the hint to use an admin
+token), the configuration was refused (Home Assistant's code and message, `invalid_format` for a trigger that does
+not validate), or the connection ended. Typed builders for individual trigger kinds are not part of it.
 
 ## Generator
 
@@ -461,8 +475,12 @@ camera::PORCH.snapshot("/config/www/porch.jpg");
   one frame with `batch`), restored-only entities, recorded `call_service` calls with a scriptable answer or a
   handler that changes states, `drop_connection`, `refuse_connections`, `stop_answering`, `restart` and
   `finish_startup`, on tokio's paused clock so "for two minutes" takes no time. `FakeHa::settle` lets everything
-  react (it moves the clock by 1 ms). A property-style test checks that the real cache follows the fake's frames
-  to exactly the states that were set.
+  react (it moves the clock by 1 ms). It also plays `subscribe_trigger`: `trigger_subscriptions` shows what was
+  subscribed, `fire_trigger` (by configuration), `fire_trigger_at_all` and `fire_trigger_with` (any selection, with
+  a context) send firings, `refuse_next_trigger_subscription` plays "not an admin" and "invalid trigger", and
+  `wait_until_subscribed_to_triggers` waits for the automation; subscriptions end with their
+  connection. A property-style test checks that the real cache follows the fake's frames to exactly the states that
+  were set.
 - The generator is tested with a fictional fixture home and snapshot tests; the generated fixture code must
   compile.
 

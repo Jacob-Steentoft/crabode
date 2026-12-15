@@ -111,7 +111,11 @@
 //! [`FakeHa::batch`] changes goes out as one frame), `ping`, `get_config`,
 //! `subscribe_entities` (with its compressed diffs), `subscribe_events` (for
 //! `homeassistant_started` and whatever [`FakeHa::fire_event`] fires; state changes are
-//! not sent as `state_changed` events), `unsubscribe_events` and `call_service`. Any other
+//! not sent as `state_changed` events), `subscribe_trigger` (the test fires triggers with
+//! [`FakeHa::fire_trigger`] and can refuse a subscription with
+//! [`FakeHa::refuse_next_trigger_subscription`]; the fake does not validate the trigger
+//! configuration beyond its being an object or a list), `unsubscribe_events` and
+//! `call_service`. Any other
 //! command gets the error `unknown_command`, as from Home Assistant.
 
 use std::collections::{BTreeMap, BTreeSet, HashMap, VecDeque};
@@ -199,6 +203,8 @@ struct State {
     refused: HashMap<String, (String, String)>,
     /// How many commands of each type have arrived.
     received: HashMap<String, u64>,
+    /// How the next `subscribe_trigger` commands are refused: the code and the message.
+    trigger_refusals: VecDeque<(String, String)>,
     /// The messages of the step in progress, by connection: sent together when it is done.
     outbox: BTreeMap<u64, Vec<Value>>,
 }
@@ -226,6 +232,8 @@ struct Connection {
     entity_subscriptions: BTreeMap<u64, Option<BTreeSet<String>>>,
     /// `subscribe_events` subscriptions, with their event type.
     event_subscriptions: BTreeMap<u64, Option<String>>,
+    /// `subscribe_trigger` subscriptions.
+    trigger_subscriptions: BTreeMap<u64, TriggerSubscription>,
 }
 
 /// The clock of the fake: Tokio's, shifted to a date, and never running backwards.
@@ -244,6 +252,31 @@ impl Clock {
             .max(self.last);
         self.last = micros;
         Timestamp::from_microsecond(micros).unwrap_or(Timestamp::MAX)
+    }
+}
+
+/// One subscription to triggers (`subscribe_trigger`) that a client made at a [`FakeHa`].
+///
+/// See [`FakeHa::trigger_subscriptions`].
+#[derive(Debug, Clone, PartialEq)]
+#[non_exhaustive]
+pub struct TriggerSubscription {
+    /// The trigger configuration as it was sent: one trigger (an object) or a list.
+    pub config: Value,
+    /// The `variables` that were sent with it, if any.
+    pub variables: Option<Value>,
+}
+
+impl TriggerSubscription {
+    /// Whether this subscription is for `trigger`: its configuration is `trigger`, or a
+    /// list that has `trigger` as one of its items. A subscription with a list of two
+    /// triggers therefore answers to both.
+    #[must_use]
+    pub fn includes(&self, trigger: &Value) -> bool {
+        match &self.config {
+            Value::Array(items) => items.contains(trigger),
+            config => config == trigger,
+        }
     }
 }
 
@@ -453,6 +486,7 @@ impl FakeHa {
             handler: None,
             refused: HashMap::new(),
             received: HashMap::new(),
+            trigger_refusals: VecDeque::new(),
             outbox: BTreeMap::new(),
         };
         Self {
@@ -522,6 +556,7 @@ impl FakeHa {
                     last_id: 0,
                     entity_subscriptions: BTreeMap::new(),
                     event_subscriptions: BTreeMap::new(),
+                    trigger_subscriptions: BTreeMap::new(),
                 },
             );
             Some((id, frames, dropped))
@@ -861,6 +896,66 @@ impl FakeHa {
         self.lock().handler = Some(Box::new(handler));
     }
 
+    // ---- Triggers ----
+
+    /// The trigger subscriptions that are open now, in no particular order: what
+    /// automations subscribed to with `subscribe_trigger` (see
+    /// [`Ha::triggers`](crate::Ha::triggers)) and have not dropped. A connection that ended
+    /// takes its subscriptions with it.
+    #[must_use]
+    pub fn trigger_subscriptions(&self) -> Vec<TriggerSubscription> {
+        let state = self.lock();
+        state
+            .connections
+            .values()
+            .flat_map(|connection| connection.trigger_subscriptions.values().cloned())
+            .collect()
+    }
+
+    /// Fires `trigger` at the trigger subscriptions for `config` (see
+    /// [`TriggerSubscription::includes`]): each gets a firing whose variables are
+    /// `{"trigger": trigger}`, as from Home Assistant. Returns how many subscriptions it
+    /// went to.
+    ///
+    /// `trigger` is what Home Assistant calls the `trigger` variable, for example
+    /// `{"platform": "device", "entity_id": "media_player.tv", "description": "..."}`.
+    /// There is no context; [`fire_trigger_with`](Self::fire_trigger_with) gives one.
+    #[must_use = "0 means nobody was subscribed, and the test fires at nothing: check it"]
+    pub fn fire_trigger(&self, config: &Value, trigger: Value) -> usize {
+        self.fire_trigger_with(|subscription| subscription.includes(config), trigger, None)
+    }
+
+    /// Fires `trigger` at every trigger subscription, whatever it is for. Returns how many
+    /// there were.
+    #[must_use = "0 means nobody was subscribed, and the test fires at nothing: check it"]
+    pub fn fire_trigger_at_all(&self, trigger: Value) -> usize {
+        self.fire_trigger_with(|_| true, trigger, None)
+    }
+
+    /// Fires `trigger` at the trigger subscriptions that `chosen` picks, with a context if
+    /// one is given (without one, Home Assistant's message has `"context": null`).
+    /// Returns how many subscriptions it went to.
+    #[must_use = "0 means nobody was subscribed, and the test fires at nothing: check it"]
+    pub fn fire_trigger_with(
+        &self,
+        chosen: impl Fn(&TriggerSubscription) -> bool,
+        trigger: Value,
+        context: Option<Context>,
+    ) -> usize {
+        self.step(|state| state.fire_trigger(chosen, &trigger, context.as_ref()))
+    }
+
+    /// Refuses the next `subscribe_trigger` command with this error code and message, as
+    /// Home Assistant does when the token is not an administrator's (`unauthorized`,
+    /// `Unauthorized`) or the trigger does not validate (`invalid_format`, with what is
+    /// wrong). Only the next one: the one after is accepted again. Calling it twice
+    /// refuses the next two.
+    pub fn refuse_next_trigger_subscription(&self, code: &str, message: &str) {
+        self.lock()
+            .trigger_refusals
+            .push_back((code.to_owned(), message.to_owned()));
+    }
+
     // ---- Things going wrong ----
 
     /// Drops every connection at once, without a closing handshake, as when the network
@@ -937,6 +1032,29 @@ impl FakeHa {
                 .values()
                 .any(|connection| !connection.entity_subscriptions.is_empty())
                 .then_some(())
+        })
+        .await;
+    }
+
+    /// Waits until a client has subscribed to triggers (`subscribe_trigger`): until an
+    /// automation that calls [`Ha::triggers`](crate::Ha::triggers) has been accepted, so
+    /// that a [`fire_trigger`](Self::fire_trigger) reaches it. Works on any clock.
+    ///
+    /// Returns at once if a subscription is open already, so after a reconnect (which ends
+    /// the old subscriptions) it waits for the new one.
+    pub async fn wait_until_subscribed_to_triggers(&self) {
+        self.wait_until_trigger_subscriptions(1).await;
+    }
+
+    /// Waits until at least `count` trigger subscriptions are open at the same time.
+    pub async fn wait_until_trigger_subscriptions(&self, count: usize) {
+        self.wait_for(|state| {
+            let open: usize = state
+                .connections
+                .values()
+                .map(|connection| connection.trigger_subscriptions.len())
+                .sum();
+            (open >= count).then_some(())
         })
         .await;
     }
@@ -1493,6 +1611,7 @@ impl State {
                     self.connections.get_mut(&connection).is_some_and(|entry| {
                         entry.entity_subscriptions.remove(&subscription).is_some()
                             | entry.event_subscriptions.remove(&subscription).is_some()
+                            | entry.trigger_subscriptions.remove(&subscription).is_some()
                     })
                 });
                 let reply = if found {
@@ -1502,6 +1621,7 @@ impl State {
                 };
                 self.send(connection, reply);
             }
+            "subscribe_trigger" => self.subscribe_trigger(connection, id, &message),
             "call_service" => self.call_service(connection, id, &message),
             _ => {
                 let reply = error_message(id, "unknown_command", "Unknown command.");
@@ -1540,6 +1660,67 @@ impl State {
         }
         self.send(connection, result_message(id, Value::Null));
         self.send(connection, event_message(id, json!({"a": snapshot})));
+    }
+
+    fn subscribe_trigger(&mut self, connection: u64, id: u64, message: &Value) {
+        if let Some((code, text)) = self.trigger_refusals.pop_front() {
+            let reply = error_message(id, &code, &text);
+            self.send(connection, reply);
+            return;
+        }
+        let config = message.get("trigger").cloned().unwrap_or(Value::Null);
+        // What the schema of Home Assistant asks first: one trigger or a list of them.
+        if !config.is_object() && !config.is_array() {
+            let reply = error_message(
+                id,
+                "invalid_format",
+                "expected a dictionary or a list for dictionary value @ data['trigger']",
+            );
+            self.send(connection, reply);
+            return;
+        }
+        let variables = message.get("variables").cloned();
+        if variables
+            .as_ref()
+            .is_some_and(|variables| !variables.is_object())
+        {
+            let reply = error_message(
+                id,
+                "invalid_format",
+                "expected dict for dictionary value @ data['variables']",
+            );
+            self.send(connection, reply);
+            return;
+        }
+        if let Some(entry) = self.connections.get_mut(&connection) {
+            entry
+                .trigger_subscriptions
+                .insert(id, TriggerSubscription { config, variables });
+        }
+        self.send(connection, result_message(id, Value::Null));
+    }
+
+    /// Sends a firing to every trigger subscription that `chosen` picks. Returns how many.
+    fn fire_trigger(
+        &mut self,
+        chosen: impl Fn(&TriggerSubscription) -> bool,
+        trigger: &Value,
+        context: Option<&Context>,
+    ) -> usize {
+        let event = crate::trigger::event(trigger, context);
+        let mut messages = Vec::new();
+        for (id, connection) in &self.connections {
+            for (subscription, entry) in &connection.trigger_subscriptions {
+                if chosen(entry) {
+                    messages.push((*id, event_message(*subscription, event.clone())));
+                }
+            }
+        }
+        let count = messages.len();
+        for (connection, message) in messages {
+            self.send(connection, message);
+        }
+        count
     }
 
     fn call_service(&mut self, connection: u64, id: u64, message: &Value) {

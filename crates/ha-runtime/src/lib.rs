@@ -30,6 +30,9 @@
 //!   for a condition as a level or as an edge, and [`Wait::for_at_least`], which asks for it
 //!   to stay true.
 //! - [`cooldown`]: [`Cooldown`], which lets something happen and then not again for a while.
+//! - [`trigger`]: [`Triggers`], a stream of what Home Assistant's own triggers report
+//!   (a device trigger, a webhook, an event, a zone), for what is not a state change. Needs an
+//!   admin token.
 //!
 //! service calls:
 //!
@@ -128,6 +131,7 @@ pub mod store;
 mod tasks;
 #[cfg(feature = "testing")]
 pub mod testing;
+pub mod trigger;
 pub mod wait;
 
 pub use cache::{Change, StateCache, StateView};
@@ -143,6 +147,7 @@ pub use live::LiveStates;
 pub use runtime::Runtime;
 pub use state::{RawState, Reading};
 pub use store::{Store, StoreError};
+pub use trigger::{Firing, TriggerError, Triggers};
 pub use wait::Wait;
 
 /// `serde`, for the code that [`define_handle!`] expands to in another crate.

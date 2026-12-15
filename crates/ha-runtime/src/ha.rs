@@ -46,6 +46,7 @@ use tokio::sync::oneshot;
 use tokio::task::AbortHandle;
 use tracing::Instrument;
 
+use serde::Serialize;
 use serde_json::Value;
 
 use crate::cache::Change;
@@ -56,6 +57,7 @@ use crate::live::{Changes, LiveStates, Watch};
 use crate::state::{RawState, Reading};
 use crate::store::Store;
 use crate::tasks::{Run, Tasks};
+use crate::trigger::{TriggerError, Triggers};
 use crate::wait::{OrNever, Wait};
 
 /// What every [`Ha`] of one generation shares.
@@ -232,6 +234,45 @@ impl Ha {
     /// What happened while the program was not connected is not seen by it.
     pub fn wait_until_next(&self, condition: Condition) -> Wait<OrNever> {
         self.states().wait_until_next(condition).or_never()
+    }
+
+    /// Subscribes to triggers of Home Assistant: something only its own trigger engine
+    /// knows, such as a device trigger, a `webhook`, an `event`, a `zone` or an `mqtt`
+    /// trigger. Returns once Home Assistant has accepted the subscription.
+    ///
+    /// `config` is anything that serialises to the trigger configuration, as it is written
+    /// in a Home Assistant automation: one trigger, or a list of them (`serde_json::json!`
+    /// is the easy way). The firings come through [`Triggers::next`] and as a `Stream`.
+    ///
+    /// A firing is an edge, and only a live one: what fired before the subscription, or
+    /// while the program was disconnected, is not replayed. Like the waits, `next` does not
+    /// return when the generation ends. Dropping the [`Triggers`] unsubscribes.
+    ///
+    /// This needs the token of an **administrator**; for anybody else Home Assistant
+    /// refuses, and the error is [`TriggerError::NotAllowed`]. See the
+    /// [`trigger`](crate::trigger) module. This works in dry-run mode too: subscribing
+    /// changes nothing in the house.
+    ///
+    /// # Errors
+    ///
+    /// If the token may not subscribe to triggers, if Home Assistant does not accept the
+    /// configuration, or if the connection has ended.
+    pub async fn triggers(&self, config: impl Serialize + Send) -> Result<Triggers, TriggerError> {
+        Triggers::subscribe(self.client(), config, None).await
+    }
+
+    /// Like [`triggers`](Self::triggers), with `variables`: values that templates in the
+    /// trigger configuration can use (`{{ my_variable }}`), a JSON object.
+    ///
+    /// # Errors
+    ///
+    /// As for [`triggers`](Self::triggers).
+    pub async fn triggers_with_variables(
+        &self,
+        config: impl Serialize + Send,
+        variables: Value,
+    ) -> Result<Triggers, TriggerError> {
+        Triggers::subscribe(self.client(), config, Some(variables)).await
     }
 
     /// Whether `condition` holds right now.
