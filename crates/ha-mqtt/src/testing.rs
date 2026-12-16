@@ -467,7 +467,12 @@ impl FakeBroker {
         'serve: loop {
             let hearing = !*silent.borrow_and_update();
             let deadline = keep_alive.map(|keep_alive| last_received + keep_alive * 3 / 2);
+            // Biased: a change of `silent` is looked at before what is to be read or sent.
+            // With the random order, a connection whose task had not run since
+            // `stop_answering` could take a packet that arrived in the meantime, and
+            // answer it although the broker was said to be silent.
             tokio::select! {
+                biased;
                 _ = &mut dropped => break,
                 _ = silent.changed() => {}
                 read = reader.read_buf(&mut inbuf), if hearing => {
