@@ -90,12 +90,16 @@ fn an_automation_that_never_waits_ends_the_process_with_a_report() {
     let output = std::process::Command::new(std::env::current_exe().expect("this test binary"))
         .args(["hung_scenario_child", "--exact", "--nocapture"])
         .env("HA_TESTKIT_HANG_CHILD", "1")
+        // The environment overrides the scenario's own limit (1 s).
+        .env("HA_TESTKIT_REAL_TIME_LIMIT", "2")
         .output()
         .expect("the test binary can be run again");
     let stderr = String::from_utf8_lossy(&output.stderr);
     assert_eq!(output.status.code(), Some(101), "{stderr}");
     for needle in [
-        "the test is still running after 1s of real time",
+        "the test is still running after 2s of real time",
+        "test: hung_scenario_child",
+        "raise the limit of 2s",
         "the scenario is still busy after 1 steps",
         "automations: spinner",
         "the last steps:",
@@ -193,4 +197,33 @@ fn a_failing_test_does_not_hide_its_own_message_behind_the_finish_check() {
         run.finish().await;
     });
     assert_eq!(message, "the test's own failure");
+}
+
+/// The child of the next test: a check that fails. Does nothing unless the parent asks.
+#[test]
+fn failing_check_child() {
+    if std::env::var_os("HA_TESTKIT_FAILING_CHILD").is_none() {
+        return;
+    }
+    passes(async {
+        let run = scenario().start().await;
+        run.expect_log(Level::WARN, "never said");
+        run.finish().await;
+    });
+}
+
+/// A failing check points at the line of the test, not into the kit.
+#[test]
+fn a_failure_points_at_the_line_of_the_test() {
+    let output = std::process::Command::new(std::env::current_exe().expect("this test binary"))
+        .args(["failing_check_child", "--exact"])
+        .env("HA_TESTKIT_FAILING_CHILD", "1")
+        .output()
+        .expect("the test binary can be run again");
+    let stdout = String::from_utf8_lossy(&output.stdout).replace('\\', "/");
+    assert!(
+        stdout.contains("panicked at crates/ha-testkit/tests/robustness.rs:"),
+        "{stdout}"
+    );
+    assert!(stdout.contains("a line was not logged"), "{stdout}");
 }

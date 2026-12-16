@@ -65,7 +65,14 @@ impl Shape {
                         _ => {}
                     }
                 } else {
-                    other.insert(key, value);
+                    // An empty list targets nothing, as a missing key does (and as an empty
+                    // `entity_id` list does above).
+                    match id_set(value) {
+                        Value::Array(ids) if ids.is_empty() => {}
+                        value => {
+                            other.insert(key, value);
+                        }
+                    }
                 }
             }
         }
@@ -134,6 +141,24 @@ impl std::fmt::Display for Shape {
         }
         Ok(())
     }
+}
+
+/// A target key other than `entity_id` (`area_id`, `device_id`, `floor_id`, `label_id`) as
+/// Home Assistant reads it: one id or a list of them, a set either way. Anything else is
+/// kept as it is.
+fn id_set(value: Value) -> Value {
+    let mut ids: Vec<String> = match &value {
+        Value::String(id) => vec![id.clone()],
+        Value::Array(items) if items.iter().all(Value::is_string) => items
+            .iter()
+            .filter_map(Value::as_str)
+            .map(str::to_owned)
+            .collect(),
+        _ => return value,
+    };
+    ids.sort();
+    ids.dedup();
+    Value::Array(ids.into_iter().map(Value::String).collect())
 }
 
 fn list(entities: &[String]) -> String {

@@ -190,7 +190,10 @@ fn a_log_line_that_is_missing_says_what_there_was() {
     });
     has(&message, "a line was not logged (+");
     has(&message, "expected: a WARN line that contains `refused`");
-    has(&message, "happened: no such line; WARN lines so far (1):");
+    has(
+        &message,
+        "happened: no such line; the WARN lines so far, the newest last:",
+    );
     has(&message, "a different warning");
 }
 

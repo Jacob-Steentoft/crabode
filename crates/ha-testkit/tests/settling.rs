@@ -1,0 +1,157 @@
+//! The core promises of the kit, each at its edge: what one settle covers, the order in which
+//! `advance` lets timers go off, how targets compare, and what `finish` counts.
+
+mod common;
+
+use std::time::Duration;
+
+use ha_runtime::Ha;
+use ha_runtime::entity::Light;
+use ha_runtime::ids::AreaId;
+use ha_runtime::runtime::BoxError;
+use ha_runtime::service::{ServiceCall, Target};
+use ha_testkit::{Level, Scenario, off, on};
+
+use common::*;
+
+const PORCH: Light = Light::new("light.porch");
+const GARDEN: Light = Light::new("light.garden");
+
+fn turn_on(lamp: Light) -> ServiceCall {
+    ServiceCall::new("light", "turn_on").target(lamp)
+}
+
+/// Starting costs no virtual time but the one settle (the check of the paused clock waits for
+/// nothing).
+#[tokio::test(start_paused = true)]
+async fn starting_takes_one_millisecond_of_the_scenario() {
+    let run = Scenario::new().start().await;
+    assert_eq!(run.now(), Duration::from_millis(1));
+    run.advance(Duration::ZERO).await;
+    assert_eq!(
+        run.now(),
+        Duration::from_millis(2),
+        "advance(0) is a settle"
+    );
+    run.finish().await;
+}
+
+/// The automation's timer ends exactly when the settle does: its call is seen in the same step,
+/// and a change the test makes next cannot overtake it.
+#[tokio::test(start_paused = true)]
+async fn a_timer_that_ends_on_the_tick_of_the_settle_is_seen_in_that_step() {
+    let run = Scenario::new()
+        .state(MOTION, off())
+        .state(PORCH, off())
+        .automation("quick", |ha: Ha| async move {
+            ha.wait_until(MOTION.on()).await;
+            ha.sleep(Duration::from_millis(1)).await;
+            // What the motion sensor shows when the timer ends.
+            let still = ha
+                .get_raw(MOTION.id())
+                .is_some_and(|state| state.state == "on");
+            if still {
+                ha.call(&turn_on(PORCH)).await?;
+            }
+            Ok::<(), BoxError>(())
+        })
+        .lenient()
+        .start()
+        .await;
+    run.set(MOTION, on()).await;
+    run.expect_call(&turn_on(PORCH));
+    run.set(MOTION, off()).await;
+    run.expect_no_calls();
+    run.finish().await;
+}
+
+/// Two timers a millisecond apart are two steps of the automation, in their order, and the
+/// test can tell the order from the times.
+#[tokio::test(start_paused = true)]
+async fn advance_lets_timers_go_off_in_order_of_time() {
+    let run = Scenario::new()
+        .automation("one", |ha: Ha| async move {
+            ha.sleep(Duration::from_millis(5001)).await;
+            ha.call(&turn_on(GARDEN)).await?;
+            Ok::<(), BoxError>(())
+        })
+        .automation("two", |ha: Ha| async move {
+            ha.sleep(Duration::from_secs(5)).await;
+            ha.call(&turn_on(PORCH)).await?;
+            Ok::<(), BoxError>(())
+        })
+        .lenient()
+        .start()
+        .await;
+    run.advance(secs(10)).await;
+    let first = run.expect_next_call(&turn_on(PORCH));
+    let second = run.expect_next_call(&turn_on(GARDEN));
+    assert_eq!(second - first, Duration::from_millis(1));
+    run.finish().await;
+}
+
+/// Areas, devices and labels are sets, as entities are: the order does not matter.
+#[tokio::test(start_paused = true)]
+async fn area_targets_compare_as_sets() {
+    const PORCH_AREA: AreaId = AreaId::new("porch");
+    const GARDEN_AREA: AreaId = AreaId::new("garden");
+    let run = Scenario::new()
+        .automation("areas", |ha: Ha| async move {
+            ha.call(
+                &ServiceCall::new("light", "turn_off")
+                    .target(Target::new().area(PORCH_AREA).area(GARDEN_AREA)),
+            )
+            .await?;
+            Ok::<(), BoxError>(())
+        })
+        .start()
+        .await;
+    run.expect_call(
+        &ServiceCall::new("light", "turn_off")
+            .target(Target::new().area(GARDEN_AREA).area(PORCH_AREA)),
+    );
+    run.finish().await;
+}
+
+/// A connection that drops by itself is a warning the test has to mention, even when the test
+/// breaks the connection on purpose later (which it does not have to mention).
+#[test]
+fn only_the_warning_of_the_break_the_kit_made_is_taken() {
+    let message = failure_of(async {
+        let run = Scenario::new().start().await;
+        run.fake_home_assistant().drop_connection();
+        run.advance(secs(30)).await;
+        run.lose_connection().await;
+        run.finish().await;
+    });
+    assert!(
+        message.contains("1 warning(s), error(s) or dry-run call(s)"),
+        "{message}"
+    );
+    assert!(message.contains("generation ended"), "{message}");
+}
+
+/// `states` gives several entities the same start, and the fake home can be prepared before
+/// the start.
+#[tokio::test(start_paused = true)]
+async fn several_entities_at_once_and_the_fake_before_the_start() {
+    let scenario =
+        Scenario::new()
+            .states([PORCH, GARDEN], on())
+            .automation("off", |ha: Ha| async move {
+                ha.call(&ServiceCall::new("light", "turn_off").target([PORCH, GARDEN]))
+                    .await?;
+                Ok::<(), BoxError>(())
+            });
+    scenario
+        .fake_home_assistant()
+        .refuse_next_call("home_assistant_error", "the bridge did not answer");
+    let run = scenario.start().await;
+    run.expect_call(&ServiceCall::new("light", "turn_off").target([GARDEN, PORCH]));
+    run.expect_log(Level::ERROR, "automation failed");
+    assert_eq!(run.state(PORCH), "on");
+    // The runtime starts it again after its wait, and the second call goes through.
+    run.advance(secs(10)).await;
+    run.expect_call(&ServiceCall::new("light", "turn_off").target([GARDEN, PORCH]));
+    run.finish().await;
+}

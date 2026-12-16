@@ -81,9 +81,11 @@ entity is a compile error in the test too.
 2. **One settle.** Every method that makes something happen (`set`, `advance`, `publish`,
    `lose_connection`, ...) ends by letting the fake Home Assistant, the fake broker and the
    automation react, in the order that works. A check that follows never races the automation.
-   A test does not call the fakes' own `settle`. Each step costs a few milliseconds of virtual
-   time, so times in messages read `+5.009s`; compare the times that `expect_call` returns
-   when a test needs "30 s after the first call".
+   A test does not call the fakes' own `settle`. Each step costs one millisecond of virtual
+   time, so times in messages read `+5.003s`; compare the times that `expect_call` returns
+   when a test needs "30 s after the first call". Within one `advance`, timers go off in the
+   order of their times and the automation reacts to each before the next one, so two timers
+   a millisecond apart are seen in their order.
 3. **Ordered delivery.** Calls are recorded in the order they arrive, with their time, and are
    checked in that order (or with `expect_calls_in_any_order`).
 4. **`select!` needs `biased;`.** `tokio::select!` picks a ready branch at random, so an
@@ -95,8 +97,16 @@ entity is a compile error in the test too.
    stand-in device) is a different kind of test and does not use the paused clock.
 6. **A hang is a failure, with a report.** The kit arms a real-time watchdog (20 seconds; see
    `Scenario::real_time_limit`). An automation that loops without ever waiting cannot be
-   interrupted on a paused clock; the watchdog ends the test process with a message that names
-   the automations and prints the last steps.
+   interrupted on a paused clock; the watchdog ends the test process (exit code 101; the other
+   tests of that binary report nothing) with a message that names the test and the automations
+   and prints the last steps. Under a debugger, or for a scenario that is only slow, set
+   `HA_TESTKIT_REAL_TIME_LIMIT` to a number of seconds or to `off`.
+7. **One task thread.** The kit runs on Tokio's current-thread runtime (the default of
+   `#[tokio::test]`; the paused clock needs it). The log is captured on the test's thread
+   only: a line logged from `spawn_blocking` or from a thread of its own is not seen, and so
+   not counted by `finish`. A test that installs its own `tracing` subscriber with
+   `set_default` sees nothing while a `Run` is alive (the kit's capture is the inner one);
+   tests of either kind can live in one test binary.
 
 ## What `finish` checks (strict mode)
 
@@ -118,8 +128,13 @@ mean nothing was checked at the end.
 
 To relax it, per test: `Scenario::lenient()` turns the end check off for that scenario.
 Warnings the kit causes on purpose (the runtime's "generation ended" when the test drops the
-connection with `lose_connection`) are claimed for the test and never need mentioning. Calls
-are checked as a whole: `expect_call(&a)` means "the unchecked calls are exactly `a`"; two
+connection with `lose_connection`) are claimed for the test and never need mentioning; the
+same warning at another time still does.
+
+Calls are compared as they were sent: the service, the entities as a set (order and repeats do
+not matter), areas, devices, floors and labels as sets too, and the data exactly, except that
+`1` and `1.0` are the same number. A data key that is missing is not the same as one that is
+`null`. Calls are checked as a whole: `expect_call(&a)` means "the unchecked calls are exactly `a`"; two
 calls in a row are `expect_calls([call(&a), call(&b)])`, or `expect_next_call(&a)` followed by
 `expect_next_call(&b)` when later calls should stay unchecked.
 
@@ -154,7 +169,8 @@ run.finish().await;
 other on/off domains (the marker trait `Toggles`), a number fits a `Sensor<f64>`,
 `thermostat("heat").current(20.6).target(21.0)` fits a climate entity, `unavailable()` and
 `unknown()` fit everything, and `raw_state("x").attr(..)` is the way out for anything else.
-`Scenario::state(..)` sets them at the start, `Run::set(..)` later (`set_together` for one
+`Scenario::state(..)` sets them at the start (`states([A, B], off())` for several),
+`Run::set(..)` later (`set_together` for one
 frame with several), `Run::state(..)` and `Run::attribute(..)` read what the fake home shows.
 
 **Devices that obey.** With `devices_obey()` lights, switches, fans and input booleans do what
@@ -247,7 +263,8 @@ run.finish().await;
 
 **MQTT** (feature `mqtt`). `Scenario::with_mqtt("node")` adds a fake broker and gives the
 program its own entities on it. `run.mqtt()` is the test's side of it: `publish(topic,
-payload)` (a command from Home Assistant), `retained(topic)` and `retained_json(topic)` (what
+payload)` (a command from Home Assistant), `publish_retained(topic, payload)` (a status that
+another program leaves), `retained(topic)` and `retained_json(topic)` (what
 an entity shows, its discovery config), `expect_published(topic, payload)`,
 `expect_no_publish()`, `expect_no_publish_under(prefix)`, `discard_published()` and
 `restart_broker(Retained::Keep | Retained::Forget)`. See the documentation of `Mqtt`.
@@ -256,10 +273,19 @@ an entity shows, its discovery config), `expect_published(topic, payload)`,
 
 The kit does not hide `FakeHa` and `FakeBroker`: `run.fake_home_assistant()` and
 `run.mqtt().fake_broker()` return them for anything the kit does not cover (a refused service
-call, a scripted answer, `fire_trigger`). Calls that go through the fakes' own recording
-(`take_calls`, `expect_call` of `FakeHa`) bypass the kit's bookkeeping, so do not mix the two
-for the same thing. `Scenario::home_reacts(..)` is the supported way to script how the fake
-home answers a call.
+call, a scripted answer, `fire_trigger`), and so do `Scenario::fake_home_assistant()` and
+`Scenario::fake_broker()` before the start (a broker that refuses connections, a message left
+retained by another program). Calls that go through the fakes' own recording (`take_calls`,
+`expect_call` of `FakeHa`) bypass the kit's bookkeeping, so do not mix the two for the same
+thing; what a test does through a fake directly does not settle by itself (`run.settle()`).
+`Scenario::home_reacts(..)` is the supported way to script how the fake home answers a call:
+the fakes' own `on_call` would replace the kit's handler.
+
+## Stability
+
+The kit is new and is changed by what its first users need. The scenario verbs, the
+`expect_*` checks and `finish` are the core; `timeline`, `Step`, `home_reacts` and the
+`Show` types may still change shape.
 
 ## Migrating an old test
 
@@ -290,17 +316,17 @@ the strict mode doing its job (use `lenient()` for a test that is about somethin
 Every failure says what was expected, what happened, and the steps so far:
 
 ```text
-the calls are not what the scenario expected (+23.024s into the scenario)
+the calls are not what the scenario expected (+23.012s into the scenario)
   expected: no call
   happened (calls not yet checked):
-    1. climate.set_temperature  climate.studio  {"temperature":24}   (at +20.003s)
+    1. climate.set_temperature  climate.studio  {"temperature":24}   (at +20.001s)
   0 call(s) expected, but 1 arrived: the extra ones were not expected
 the scenario so far:
         +0s  start: studio_heating
-    +0.003s  mqtt publish studio-automations/studio_target/set = 22
-    +0.003s  call  climate.set_temperature  climate.studio  {"temperature":22}
-   +13.018s  mqtt publish studio-automations/studio_target/set = 24
-   +20.003s  call  climate.set_temperature  climate.studio  {"temperature":24}
+    +0.001s  mqtt publish studio-automations/studio_target/set = 22
+    +0.001s  call  climate.set_temperature  climate.studio  {"temperature":22}
+   +13.006s  mqtt publish studio-automations/studio_target/set = 24
+   +20.001s  call  climate.set_temperature  climate.studio  {"temperature":24}
 ```
 
 If an automation panicked, failed or returned, a `note:` line says so, with its message.

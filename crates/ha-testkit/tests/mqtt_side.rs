@@ -202,3 +202,30 @@ fn a_broker_that_restarts_keeps_or_forgets_retained_messages_as_chosen() {
         run.finish().await;
     });
 }
+
+/// A message another program left retained before the start is there, and one the test
+/// leaves retained stays (and neither is the program's, so `finish` does not ask about it).
+#[test]
+fn retained_messages_of_other_programs_before_and_during_the_run() {
+    passes(async {
+        let scenario = with_select();
+        scenario
+            .fake_broker()
+            .publish(Publish::text("other/status", "online").retain(true));
+        let run = scenario.start().await;
+        assert_eq!(
+            run.mqtt().retained("other/status").as_deref(),
+            Some("online")
+        );
+        run.mqtt().publish_retained("other/status", "offline").await;
+        assert_eq!(
+            run.mqtt().retained("other/status").as_deref(),
+            Some("offline")
+        );
+        assert!(
+            run.timeline_text()
+                .contains("mqtt publish other/status = offline  [retained]")
+        );
+        run.finish().await;
+    });
+}

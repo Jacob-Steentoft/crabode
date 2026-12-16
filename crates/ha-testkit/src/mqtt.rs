@@ -128,6 +128,16 @@ impl Mqtt<'_> {
         self.run.settle().await;
     }
 
+    /// Another client publishes `payload` to `topic` and the broker keeps it (a status or a
+    /// last will that another program leaves), and everything reacts.
+    pub async fn publish_retained(&self, topic: &str, payload: &str) {
+        self.run
+            .record(format!("mqtt publish {topic} = {payload}  [retained]"));
+        self.broker
+            .publish(Publish::text(topic, payload).retain(true));
+        self.run.settle().await;
+    }
+
     /// The retained message of `topic` as text, if there is one. What an entity shows.
     #[must_use]
     pub fn retained(&self, topic: &str) -> Option<String> {
@@ -155,6 +165,7 @@ impl Mqtt<'_> {
     /// # Panics
     ///
     /// If there is no such message.
+    #[track_caller]
     pub fn expect_published(&self, topic: &str, payload: &str) {
         self.run.sync();
         let found = {
@@ -198,6 +209,7 @@ impl Mqtt<'_> {
     /// # Panics
     ///
     /// If something was.
+    #[track_caller]
     pub fn expect_no_publish(&self) {
         self.run.sync();
         let left = self.run.unclaimed_messages();
@@ -215,6 +227,7 @@ impl Mqtt<'_> {
     /// # Panics
     ///
     /// If something was.
+    #[track_caller]
     pub fn expect_no_publish_under(&self, prefix: &str) {
         self.run.sync();
         let left: Vec<String> = self
@@ -254,6 +267,7 @@ impl Mqtt<'_> {
                 Retained::Forget => "forgets retained messages",
             }
         ));
+        let from = self.run.lines.with(|lines| lines.len());
         if retained == Retained::Forget {
             self.broker.forget_retained();
         }
@@ -265,7 +279,7 @@ impl Mqtt<'_> {
             )
             .await;
         self.run.settle().await;
-        self.run.claim_warnings("no MQTT connection");
+        self.run.claim_warnings(from, "no MQTT connection");
     }
 
     /// The fake broker itself, for what the kit does not cover.

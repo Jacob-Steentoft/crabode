@@ -13,6 +13,7 @@ use tracing::{Event, Level, Metadata, Subscriber};
 
 /// One line of the log.
 #[derive(Debug, Clone)]
+#[non_exhaustive]
 pub struct Line {
     /// The level.
     pub level: Level,

@@ -49,6 +49,7 @@ thread_local! {
 
 /// One step of a scenario, as the failure messages list them. See [`Run::timeline`].
 #[derive(Debug, Clone, PartialEq, Eq)]
+#[non_exhaustive]
 pub struct Step {
     /// When it happened, counted from the start of the scenario on the paused clock.
     pub at: Duration,
@@ -200,6 +201,45 @@ impl Scenario {
         self
     }
 
+    /// Several entities show the same at the start: `.states(LAMPS, off())`.
+    #[must_use]
+    pub fn states<E: Entity, S: Show<E> + Clone>(
+        mut self,
+        entities: impl IntoIterator<Item = E>,
+        shown: S,
+    ) -> Self {
+        for entity in entities {
+            self = self.state(entity, shown.clone());
+        }
+        self
+    }
+
+    /// The fake Home Assistant before the start, for what the kit does not cover (a call
+    /// that will be refused, a command that is refused, the version it reports). Do not
+    /// give it a call handler with `on_call`: that replaces the one of the kit
+    /// ([`devices_obey`](Self::devices_obey), [`home_reacts`](Self::home_reacts)).
+    #[must_use]
+    pub fn fake_home_assistant(&self) -> &FakeHa {
+        &self.fake
+    }
+
+    /// The fake broker before the start (needs [`with_mqtt`](Self::with_mqtt)): a broker that
+    /// refuses connections, or a message that another client left retained before the program
+    /// starts (`.publish(Publish::text(topic, payload).retain(true))`).
+    ///
+    /// # Panics
+    ///
+    /// If the scenario has no broker.
+    #[cfg(feature = "mqtt")]
+    #[must_use]
+    pub fn fake_broker(&self) -> &ha_mqtt::testing::FakeBroker {
+        &self
+            .broker
+            .as_ref()
+            .expect("a scenario with `.with_mqtt(..)` before `fake_broker()`")
+            .0
+    }
+
     /// Lights, switches, fans and input booleans do what they are told (a light that is
     /// told to turn on turns on, unless it is unavailable), and a thermostat that is told a
     /// temperature shows it. Break one on purpose with [`Run::stop_obeying`].
@@ -272,6 +312,11 @@ impl Scenario {
     /// How long, in real time, the scenario may take before the watchdog ends the test
     /// process with a report (default: 20 seconds). Only an automation that never waits
     /// gets there: the clock is paused, so waiting costs no real time.
+    ///
+    /// The watchdog cannot stop one test alone (the automation never gives the thread back),
+    /// so it ends the whole test binary with exit code 101, and the other tests of that binary
+    /// report nothing. The environment variable `HA_TESTKIT_REAL_TIME_LIMIT` overrides the
+    /// limit of every scenario: a number of seconds, or `off` (under a debugger).
     #[must_use]
     pub fn real_time_limit(mut self, limit: Duration) -> Self {
         self.real_time_limit = limit;
@@ -312,20 +357,33 @@ impl Scenario {
     ///   has one run at a time; a second one after `finish` is fine);
     /// - if the program does not connect.
     pub async fn start(mut self) -> Run {
-        require_paused_clock().await;
+        require_paused_clock();
         assert!(
-            !ACTIVE.with(|active| active.replace(true)),
+            !ACTIVE.with(Cell::get),
             "a second `Run` was started while another is alive on this thread: the log capture \
              belongs to one run at a time. Finish the first (`run.finish().await`) before \
              starting the next."
         );
+        for (name, key, value) in std::mem::take(&mut self.presets) {
+            self.store
+                .scoped(&name)
+                .set(&key, &value)
+                .await
+                .expect("a store that takes the value of `remembers`");
+        }
+        // From here on nothing panics before the `Run` exists, whose `Drop` clears the flag.
+        ACTIVE.with(|active| active.set(true));
         let start = Instant::now();
         let journal = Journal::default();
         let names: Vec<String> = self.automations.iter().map(|(n, _)| n.clone()).collect();
-        let hang = HangGuard::arm_with_report(self.real_time_limit, {
+        let hang = real_time_limit(self.real_time_limit).map(|limit| {
             let journal = journal.clone();
             let names = names.clone();
-            move || hang_report(&names, &journal)
+            let test = std::thread::current()
+                .name()
+                .unwrap_or("(unnamed)")
+                .to_owned();
+            HangGuard::arm_with_report(limit, move || hang_report(&test, limit, &names, &journal))
         });
         let (lines, log_guard) = capture(start);
         let faults = self.faults.clone();
@@ -340,13 +398,6 @@ impl Scenario {
                 None => CallReply::Done,
             }
         });
-        for (name, key, value) in std::mem::take(&mut self.presets) {
-            self.store
-                .scoped(&name)
-                .set(&key, &value)
-                .await
-                .expect("a store that takes the value of `remembers`");
-        }
         let run = Run {
             fake: self.fake,
             faults: self.faults,
@@ -379,23 +430,63 @@ impl Scenario {
 
 /// Fails if the clock of this test is not paused. A clock that is not paused makes every
 /// wait real, and the results depend on the machine.
-async fn require_paused_clock() {
+///
+/// Tokio has no public question for this, so it is asked directly: real time passes (a
+/// spin of about a microsecond) without an `.await`, and a paused clock does not move at all
+/// while nothing awaits. Costs no virtual time and no measurable real time.
+fn require_paused_clock() {
+    let tokio_before = Instant::now();
     let real = std::time::Instant::now();
-    tokio::time::sleep(Duration::from_millis(400)).await;
+    while real.elapsed() < Duration::from_micros(1) {
+        std::hint::spin_loop();
+    }
+    let moved = tokio_before.elapsed();
     assert!(
-        real.elapsed() < Duration::from_millis(250),
-        "the clock is not paused: the kit needs `#[tokio::test(start_paused = true)]` (a test with \
-         the paused clock waits for no real time; this one waited {:?} for a sleep of 400 ms)",
-        real.elapsed()
+        moved.is_zero(),
+        "the clock is not paused: the kit needs `#[tokio::test(start_paused = true)]` (Tokio's \
+         paused clock, on the current-thread runtime that `#[tokio::test]` uses by default); \
+         this clock moved by {moved:?} while no task waited"
     );
 }
 
-fn hang_report(names: &[String], journal: &Journal) -> String {
+/// The name of the environment variable that overrides the real-time limit of every scenario:
+/// a number of seconds, or `off` (for a debugger, or a machine that is very slow).
+const REAL_TIME_LIMIT_VARIABLE: &str = "HA_TESTKIT_REAL_TIME_LIMIT";
+
+/// The real-time limit to arm the watchdog with: the scenario's, unless the environment says
+/// otherwise; `None` for `off`.
+fn real_time_limit(scenario: Duration) -> Option<Duration> {
+    match std::env::var(REAL_TIME_LIMIT_VARIABLE) {
+        Ok(value) if value.trim().eq_ignore_ascii_case("off") => None,
+        Ok(value) => match value.trim().parse::<u64>() {
+            Ok(seconds) => Some(Duration::from_secs(seconds)),
+            Err(_) => panic!(
+                "{REAL_TIME_LIMIT_VARIABLE} is `{value}`: give a number of seconds, or `off`"
+            ),
+        },
+        Err(_) => Some(scenario),
+    }
+}
+
+/// Runs the tasks that are ready now, without moving the clock: the test's task gives way,
+/// and Tokio's current-thread scheduler runs the tasks that are queued (up to 61 between two
+/// looks at the test's task) before it comes back. A few rounds cover a chain of reactions
+/// (automation, fake Home Assistant, automation) that takes more than one.
+async fn run_woken_tasks() {
+    for _ in 0..8 {
+        tokio::task::yield_now().await;
+    }
+}
+
+fn hang_report(test: &str, limit: Duration, names: &[String], journal: &Journal) -> String {
     let steps = journal.steps();
     let mut text = format!(
-        "the scenario is still busy after {} steps. An automation is running without ever \
-         waiting (a loop with no `.await` that takes time, or one that only yields), so the \
-         paused clock cannot move and no step can finish.\nautomations: {}\n",
+        "test: {test}\nthe scenario is still busy after {} steps. Most likely an automation is \
+         running without ever waiting (a loop with no `.await` that takes time, or one that only \
+         yields), so the paused clock cannot move and no step can finish. If the scenario is \
+         only slow (very many steps, a loaded machine, a debugger), raise the limit of {limit:?} \
+         with `Scenario::real_time_limit`, or set {REAL_TIME_LIMIT_VARIABLE} (seconds, or \
+         `off`).\nautomations: {}\n",
         steps.len(),
         names.join(", ")
     );
@@ -441,14 +532,14 @@ pub struct Run {
     pub(crate) pub_inbox: RefCell<Vec<crate::mqtt::Published>>,
     program: RefCell<Option<Program>>,
     start: Instant,
-    lines: Lines,
+    pub(crate) lines: Lines,
     /// How many lines of the log have been looked at for the timeline.
     logged: Cell<usize>,
     inbox: RefCell<VecDeque<RecordedCall>>,
     pub(crate) journal: Journal,
     finished: Cell<bool>,
     _log_guard: tracing::subscriber::DefaultGuard,
-    _hang: HangGuard,
+    _hang: Option<HangGuard>,
 }
 
 impl std::fmt::Debug for Run {
@@ -605,6 +696,8 @@ impl Run {
                 ],
             );
         }
+        // What the program did while it shut down counts too.
+        self.sync();
         if !self.lenient
             && let Some((headline, body)) = self.leftovers()
         {
@@ -711,8 +804,11 @@ impl Run {
     /// Lets `time` pass, and everything that was waiting for it happen. This is the only
     /// way to move the clock.
     ///
-    /// The wait that ends exactly at `time` has ended when this returns, and the clock is
-    /// then a few milliseconds past it (that is the settling).
+    /// Every timer that ends within `time` goes off in the order of its time, and the
+    /// automations react to each before the clock moves on to the next one (that is how the
+    /// paused clock works: it only jumps when every task waits). The wait that ends exactly at
+    /// `time` has ended when this returns, and the clock is then one millisecond past it
+    /// (that is the settling). `advance(Duration::ZERO)` is a settle.
     ///
     /// ```
     /// # use std::time::Duration;
@@ -745,17 +841,18 @@ impl Run {
         self.settle().await;
     }
 
-    /// Lets everything react to what just happened, without moving the clock by more than
-    /// a few milliseconds. The one primitive for "has everything reacted?": it covers Home
+    /// Lets everything react to what just happened, moving the clock by one millisecond. The one primitive for "has everything reacted?": it covers Home
     /// Assistant, the broker and the automation, in the order that works. The other methods
     /// call it, so a test rarely needs it.
+    ///
+    /// How: one sleep of a millisecond on the paused clock, which ends only once every task
+    /// of the runtime is waiting (Home Assistant, the broker and the automations all run on
+    /// it); then the tasks that the same tick woke (a timer of the automation that ends
+    /// exactly then) are run too, before the test goes on, so that the next step of the test
+    /// cannot overtake them.
     pub async fn settle(&self) {
-        self.fake.settle().await;
-        #[cfg(feature = "mqtt")]
-        if let Some((broker, _)) = &self.broker {
-            broker.settle().await;
-            self.fake.settle().await;
-        }
+        tokio::time::sleep(Duration::from_millis(1)).await;
+        run_woken_tasks().await;
         self.sync();
     }
 
@@ -790,10 +887,12 @@ impl Run {
     ///
     /// If the fake home has no such entity.
     #[must_use]
+    #[track_caller]
     pub fn raw_state(&self, entity: impl Entity) -> RawState {
-        self.fake
-            .state(entity)
-            .unwrap_or_else(|| panic!("the fake home has no entity {}", entity.id()))
+        match self.fake.state(entity) {
+            Some(state) => state,
+            None => panic!("the fake home has no entity {}", entity.id()),
+        }
     }
 
     /// The state text of an entity: `on`, `21.5`, `unavailable`.
@@ -802,6 +901,7 @@ impl Run {
     ///
     /// If the fake home has no such entity.
     #[must_use]
+    #[track_caller]
     pub fn state(&self, entity: impl Entity) -> String {
         self.raw_state(entity).state
     }
@@ -812,6 +912,7 @@ impl Run {
     ///
     /// If the fake home has no such entity.
     #[must_use]
+    #[track_caller]
     pub fn attribute<T: DeserializeOwned>(&self, entity: impl Entity, key: &str) -> Option<T> {
         self.raw_state(entity).attr(key)
     }
@@ -833,6 +934,7 @@ impl Run {
     /// (the paused clock runs through the backoff) and settled.
     pub async fn lose_connection(&self) {
         self.record("the connection to Home Assistant breaks".to_owned());
+        let from = self.lines.with(|lines| lines.len());
         self.fake.drop_connection();
         self.waiting(
             "the program to connect to Home Assistant again",
@@ -840,7 +942,7 @@ impl Run {
         )
         .await;
         self.settle().await;
-        self.claim_generation_end();
+        self.claim_warnings(from, "generation ended");
     }
 
     /// Home Assistant restarts: the connection ends, and until
@@ -849,26 +951,24 @@ impl Run {
     /// until [`integration_loaded`](Self::integration_loaded).
     pub async fn restart_home_assistant(&self, restoring: impl IntoIterator<Item = impl Entity>) {
         self.record("Home Assistant restarts".to_owned());
+        let from = self.lines.with(|lines| lines.len());
         self.fake.restart();
         for entity in restoring {
             self.fake.mark_restored(entity);
         }
         self.settle().await;
-        self.claim_generation_end();
+        self.claim_warnings(from, "generation ended");
     }
 
-    /// The runtime warns when a connection ends. A test that ended it on purpose does not
-    /// have to say so.
-    fn claim_generation_end(&self) {
-        self.claim_warnings("generation ended");
-    }
-
-    /// Takes the WARN lines that begin with `prefix`: warnings that the kit itself causes
-    /// when it breaks something on purpose.
-    pub(crate) fn claim_warnings(&self, prefix: &str) {
+    /// Takes the WARN lines from line `from` on that begin with `prefix`: warnings that the
+    /// kit itself caused just now, when it broke something on purpose. (The runtime warns
+    /// when a connection ends; a test that ended it on purpose does not have to say so. The
+    /// same warning at another time still has to be mentioned.)
+    pub(crate) fn claim_warnings(&self, from: usize, prefix: &str) {
         self.lines.with(|lines| {
             for line in lines
                 .iter_mut()
+                .skip(from)
                 .filter(|line| line.level == Level::WARN && line.message.starts_with(prefix))
             {
                 line.claimed = true;
@@ -898,7 +998,9 @@ impl Run {
     }
 
     /// The fake Home Assistant itself, for what the kit does not cover. Calls that go
-    /// through it (`take_calls`, `expect_call` of the fake) bypass the kit's bookkeeping.
+    /// through it (`take_calls`, `expect_call` of the fake) bypass the kit's bookkeeping, and
+    /// its `on_call` replaces the kit's own handler (`devices_obey`, `home_reacts`). What it
+    /// changes does not settle by itself: follow it with [`settle`](Self::settle).
     #[must_use]
     pub fn fake_home_assistant(&self) -> &FakeHa {
         &self.fake
@@ -916,6 +1018,7 @@ impl Run {
     ///
     /// If the store cannot be read.
     #[must_use]
+    #[track_caller]
     pub fn remembered<T: DeserializeOwned>(&self, name: &str, key: &str) -> Option<T> {
         self.store.scoped(name).get(key).expect("a readable store")
     }
@@ -927,6 +1030,7 @@ impl Run {
     /// If the scenario has no broker.
     #[cfg(feature = "mqtt")]
     #[must_use]
+    #[track_caller]
     pub fn mqtt(&self) -> crate::mqtt::Mqtt<'_> {
         let (broker, _) = self
             .broker
@@ -1015,6 +1119,7 @@ impl Run {
     /// # Panics
     ///
     /// When the unchecked calls are not exactly `expected`, in this order.
+    #[track_caller]
     pub fn expect_calls(&self, expected: impl IntoIterator<Item = ServiceCall>) -> Duration {
         self.check_calls(&expected.into_iter().collect::<Vec<_>>(), true)
     }
@@ -1024,6 +1129,7 @@ impl Run {
     /// # Panics
     ///
     /// When the unchecked calls are not exactly `expected`.
+    #[track_caller]
     pub fn expect_calls_in_any_order(&self, expected: impl IntoIterator<Item = ServiceCall>) {
         self.check_calls(&expected.into_iter().collect::<Vec<_>>(), false);
     }
@@ -1034,6 +1140,7 @@ impl Run {
     /// # Panics
     ///
     /// When the unchecked calls are not exactly this one.
+    #[track_caller]
     pub fn expect_call(&self, expected: &impl ToServiceCall) -> Duration {
         self.check_calls(&[expected.to_service_call()], true)
     }
@@ -1044,6 +1151,7 @@ impl Run {
     /// # Panics
     ///
     /// When there is no unchecked call, or the oldest one is another.
+    #[track_caller]
     pub fn expect_next_call(&self, expected: &impl ToServiceCall) -> Duration {
         self.sync();
         let want = Shape::of_expected(&expected.to_service_call());
@@ -1077,6 +1185,7 @@ impl Run {
         }
     }
 
+    #[track_caller]
     fn check_calls(&self, expected: &[ServiceCall], ordered: bool) -> Duration {
         self.sync();
         let shapes: Vec<Shape> = expected.iter().map(Shape::of_expected).collect();
@@ -1121,6 +1230,7 @@ impl Run {
     /// # Panics
     ///
     /// If one is.
+    #[track_caller]
     pub fn expect_no_calls(&self) {
         self.check_calls(&[], true);
     }
@@ -1141,18 +1251,20 @@ impl Run {
     /// # Panics
     ///
     /// If there is none.
+    #[track_caller]
     pub fn take_next_call(&self) -> RecordedCall {
         self.sync();
         let call = self.inbox.borrow_mut().pop_front();
-        call.unwrap_or_else(|| {
-            self.fail(
+        match call {
+            Some(call) => call,
+            None => self.fail(
                 "there is no call to take",
                 vec![
                     "expected: a call that was not checked".to_owned(),
                     "happened: none arrived".to_owned(),
                 ],
-            )
-        })
+            ),
+        }
     }
 
     // ---- the log ----
@@ -1198,6 +1310,7 @@ impl Run {
     /// # Panics
     ///
     /// If there is none.
+    #[track_caller]
     pub fn expect_log(&self, level: Level, text: &str) -> Line {
         self.sync();
         let found = self.lines.with(|lines| {
@@ -1207,22 +1320,32 @@ impl Run {
             line.claimed = true;
             Some(line.clone())
         });
-        found.unwrap_or_else(|| {
-            let mut body = vec![format!("expected: a {level} line that contains `{text}`")];
-            let same: Vec<String> = self.lines.with(|lines| {
-                lines
-                    .iter()
-                    .filter(|line| line.level == level)
-                    .map(ToString::to_string)
-                    .collect()
-            });
+        if let Some(line) = found {
+            return line;
+        }
+        let mut body = vec![format!("expected: a {level} line that contains `{text}`")];
+        let same: Vec<String> = self.lines.with(|lines| {
+            lines
+                .iter()
+                .filter(|line| line.level == level)
+                .map(ToString::to_string)
+                .collect()
+        });
+        if same.is_empty() {
+            body.push(format!("happened: no {level} line was logged"));
+        } else {
+            let skipped = same.len().saturating_sub(8);
             body.push(format!(
-                "happened: no such line; {level} lines so far ({}):",
-                same.len()
+                "happened: no such line; the {level} lines so far, the newest last{}:",
+                if skipped > 0 {
+                    format!(" ({skipped} earlier not shown)")
+                } else {
+                    String::new()
+                }
             ));
-            body.extend(same.into_iter().rev().take(8).map(|l| format!("    {l}")));
-            self.fail("a line was not logged", body)
-        })
+            body.extend(same.into_iter().skip(skipped).map(|l| format!("    {l}")));
+        }
+        self.fail("a line was not logged", body)
     }
 
     /// The automation, in dry-run mode, would have made this call. Mentioned once, it is
@@ -1231,6 +1354,7 @@ impl Run {
     /// # Panics
     ///
     /// If it did not.
+    #[track_caller]
     pub fn expect_dry_call(&self, expected: &impl ToServiceCall) {
         self.sync();
         let expected = Shape::of_expected(&expected.to_service_call());
@@ -1265,6 +1389,7 @@ impl Run {
 
     /// Fails the test: what was expected and what happened (`body`), a note for every
     /// automation that failed, panicked or ended, and the timeline.
+    #[track_caller]
     pub(crate) fn fail(&self, headline: &str, body: Vec<String>) -> ! {
         self.sync();
         let mut text = format!("{headline} ({} into the scenario)\n", elapsed(self.now()));
@@ -1291,12 +1416,7 @@ impl Run {
         for note in finished {
             let _ = writeln!(text, "  note: {note}");
         }
-        let steps = self.journal.steps().len();
-        text.push_str("the scenario so far");
-        if steps > 24 {
-            let _ = write!(text, " (the last 24 of {steps} steps)");
-        }
-        text.push_str(":\n");
+        text.push_str("the scenario so far:\n");
         text.push_str(&self.journal.tail_text(24));
         panic!("{text}");
     }

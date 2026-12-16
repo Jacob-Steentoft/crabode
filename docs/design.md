@@ -741,8 +741,8 @@ camera::PORCH.snapshot("/config/www/porch.jpg");
   dropped. The tests of the call limit use it, and the `FakeHa` docs show it.
 - `ha-testkit` is the layer above `FakeHa` and `FakeBroker` for tests of automations (its README is the guide). A
   `Scenario` (typed starting states, `devices_obey`, faults, the store, dry-run, MQTT) is started into a `Run`.
-  The rules: the clock must be paused and only `advance` moves it; every action ends with one settle (Home
-  Assistant, broker, automation, in that order); service calls are recorded with their time and checked in order
+  The rules: the clock must be paused and only `advance` moves it; every action ends with one settle (a
+  millisecond on the paused clock, then the tasks that tick woke); service calls are recorded with their time and checked in order
   and exactly against the typed builder (`expect_call` means "exactly these"; `expect_next_call` takes one);
   the log is captured per thread as data (a second `Run` on one thread is refused); `finish` fails for any
   call, WARN/ERROR line, dry-run call or non-retained MQTT message that nobody expected, and a `Run` dropped
