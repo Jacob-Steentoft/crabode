@@ -681,14 +681,13 @@ impl Run {
                 first
             }
             Err(difference) => {
-                let mut body = vec![format!(
-                    "expected{}:",
-                    if ordered {
-                        ", in this order"
-                    } else {
-                        ", in any order"
-                    }
-                )];
+                let mut body = vec![if shapes.is_empty() {
+                    "expected: no call".to_owned()
+                } else if ordered {
+                    "expected, in this order:".to_owned()
+                } else {
+                    "expected, in any order:".to_owned()
+                }];
                 body.extend(numbered(shapes.iter().map(ToString::to_string)));
                 body.push("got (every call not yet checked):".to_owned());
                 body.extend(numbered(
