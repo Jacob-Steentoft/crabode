@@ -739,6 +739,12 @@ camera::PORCH.snapshot("/config/www/porch.jpg");
   `std::thread` watches the real clock: after 20 real seconds (`within_real` sets another) it prints which `within`
   hung and ends the test process with exit code 101. The thread is disarmed when the future completes or is
   dropped. The tests of the call limit use it, and the `FakeHa` docs show it.
+- `ha-testkit` (prototype) is the layer above `FakeHa` and `FakeBroker` for tests of automations: a `Scenario`
+  (typed starting states, the standard behaviour of lights and thermostats, faults) is started into a `Run`
+  whose only clock control is `advance`, whose every action settles, whose service calls are checked in order
+  and exactly (a typed service on the wire is compared with what arrived, with a readable difference and the
+  steps so far), whose log is captured as data, and whose `finish` fails for any call or warning nobody
+  expected. Its own tests and the three examples in `crates/ha-testkit/tests` use the fixture home.
 - The generator is tested with a fictional fixture home and snapshot tests; the generated fixture code must
   compile.
 

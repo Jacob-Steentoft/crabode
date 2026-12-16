@@ -332,6 +332,10 @@ pub struct RecordedCall {
     /// The context id the fake gave this call, and returned to the caller. States that
     /// the call's [handler](FakeHa::on_call) sets carry it.
     pub context_id: String,
+    /// When the call arrived, on Tokio's clock (on the paused clock: the virtual time).
+    /// Differences between two calls are exact; tests that compare calls with `==` should
+    /// compare the fields they care about.
+    pub at: tokio::time::Instant,
 }
 
 impl RecordedCall {
@@ -1832,6 +1836,7 @@ impl State {
                 .and_then(Value::as_bool)
                 .unwrap_or(false),
             context_id: context.id.clone().unwrap_or_default(),
+            at: tokio::time::Instant::now(),
         };
         self.calls.push_back(call.clone());
 
@@ -1997,7 +2002,29 @@ pub fn within_real<F: Future>(
     }
 }
 
+/// The real-time half of [`within`] on its own: while it exists, a thread watches the real
+/// clock, and ends the test process (exit code 101, with a message that names the place
+/// that armed it) if it is still alive after the limit. For a harness that wraps a whole
+/// test and cannot wrap each future in `within`.
+#[derive(Debug)]
+pub struct HangGuard {
+    _guard: RealTimeGuard,
+}
+
+impl HangGuard {
+    /// Starts watching: the process ends if this is still alive after `real_limit` of real
+    /// time (see [`REAL_TIME_LIMIT`] for the usual one).
+    #[must_use]
+    #[track_caller]
+    pub fn arm(real_limit: Duration) -> Self {
+        Self {
+            _guard: RealTimeGuard::arm(real_limit, std::panic::Location::caller()),
+        }
+    }
+}
+
 /// A thread that ends the process when real time runs out, until it is dropped.
+#[derive(Debug)]
 struct RealTimeGuard {
     disarmed: Arc<(Mutex<bool>, Condvar)>,
 }

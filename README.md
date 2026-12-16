@@ -18,6 +18,9 @@ Status: early, nothing is published. What works:
   is restarted with backoff, the others are left alone), `Ha::spawn`, clean shutdown on SIGTERM / Ctrl-C;
 - `FakeHa` (cargo feature `testing`): a fake Home Assistant for testing automations on tokio's paused clock,
   and `within`, which fails a test that would hang;
+- `ha-testkit` (prototype): scenarios for tests of automations on top of those fakes: typed entity states,
+  `advance` and one `settle`, exact expectations on service calls with readable failures, the log as data,
+  dry-run, restart of the program and of Home Assistant, the MQTT side; see its crate docs and `tests/`;
 - the generator: `fetch` (a schema snapshot of a running Home Assistant) and `generate` (a constant per entity
   grouped by domain and by area, a type per service, and the services as methods of the handles:
   `light::PORCH.turn_on().brightness_pct(50)`);

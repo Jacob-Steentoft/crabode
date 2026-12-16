@@ -405,6 +405,18 @@ dependencies = [
 ]
 
 [[package]]
+name = "ha-testkit"
+version = "0.0.0"
+dependencies = [
+ "ha-mqtt",
+ "ha-runtime",
+ "serde",
+ "serde_json",
+ "tokio",
+ "tracing",
+]
+
+[[package]]
 name = "heck"
 version = "0.5.0"
 source = "registry+https://github.com/rust-lang/crates.io-index"
