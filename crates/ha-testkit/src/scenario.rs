@@ -557,7 +557,8 @@ impl Drop for Run {
             self.finished.get() || std::thread::panicking(),
             "a `Run` was dropped without `finish().await`: nothing checked that the program \
              stopped cleanly or that no call was left unchecked. End every test with \
-             `run.finish().await`."
+             `run.finish().await`. (If the test returned early with an error, through `?`, \
+             that error is the real failure: it is reported after this message.)"
         );
     }
 }

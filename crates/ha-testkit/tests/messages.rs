@@ -398,3 +398,25 @@ fn a_second_run_at_the_same_time_is_refused() {
     );
     has(&message, "Finish the first");
 }
+
+#[test]
+fn the_multi_threaded_runtime_is_refused_with_the_reason() {
+    let runtime = tokio::runtime::Builder::new_multi_thread()
+        .worker_threads(2)
+        .enable_time()
+        .build()
+        .expect("a Tokio runtime");
+    let outcome = std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| {
+        runtime.block_on(async {
+            let run = scenario().start().await;
+            run.finish().await;
+        });
+    }));
+    let payload = outcome.expect_err("refused");
+    let message = payload
+        .downcast_ref::<String>()
+        .cloned()
+        .expect("a panic with text");
+    has(&message, "the clock is not paused");
+    has(&message, "current-thread runtime");
+}
