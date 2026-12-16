@@ -107,7 +107,7 @@ fn studio() -> Scenario {
     Scenario::new()
         .state(STUDIO, thermostat("heat").current(20.6).target(21.0))
         .devices_obey()
-        .mqtt("studio-automations")
+        .with_mqtt("studio-automations")
         .automation(NAME, studio_heating)
 }
 
@@ -121,17 +121,17 @@ fn write(celsius: f64) -> impl ha_runtime::call::ToServiceCall {
 #[tokio::test(start_paused = true)]
 async fn at_most_one_write_per_thirty_seconds_and_the_last_command_wins() {
     let run = studio().start().await;
-    assert_eq!(run.mqtt().shown(SHOWN).as_deref(), Some("21"));
+    assert_eq!(run.mqtt().retained(SHOWN).as_deref(), Some("21"));
 
     run.mqtt().publish(SET, "22").await;
     run.expect_call(&write(22.0));
     assert_eq!(
-        run.mqtt().shown(SHOWN).as_deref(),
+        run.mqtt().retained(SHOWN).as_deref(),
         Some("21"),
         "not shown before the read-back"
     );
     run.advance(READ_BACK).await;
-    assert_eq!(run.mqtt().shown(SHOWN).as_deref(), Some("22"));
+    assert_eq!(run.mqtt().retained(SHOWN).as_deref(), Some("22"));
 
     run.advance(secs(4)).await;
     run.mqtt().publish(SET, "23").await;
@@ -158,16 +158,12 @@ async fn a_value_the_thermostat_has_is_not_written_and_the_rest_is_rounded_to_ha
 async fn a_value_out_of_range_is_refused_and_the_real_value_is_shown_again() {
     let run = studio().start().await;
     for bad in ["99", "4", "28.5"] {
-        run.mqtt().take_published_topics();
+        run.mqtt().discard_published();
         run.mqtt().publish(SET, bad).await;
-        assert_eq!(
-            run.mqtt().take_published_topics(),
-            [SHOWN],
-            "`{bad}` shows the real value"
-        );
+        run.mqtt().expect_published(SHOWN, "21");
         run.expect_log(Level::WARN, "refused");
     }
-    assert_eq!(run.mqtt().shown(SHOWN).as_deref(), Some("21"));
+    assert_eq!(run.mqtt().retained(SHOWN).as_deref(), Some("21"));
     run.expect_nothing_for(secs(120)).await;
     run.finish().await;
 }
@@ -180,6 +176,6 @@ async fn a_thermostat_that_is_away_keeps_the_old_value_on_the_number() {
     // The call went out; the thermostat did not take it, so there is nothing to read back.
     run.expect_call(&write(23.0));
     run.advance(secs(10)).await;
-    assert_eq!(run.mqtt().shown(SHOWN).as_deref(), Some("21"));
+    assert_eq!(run.mqtt().retained(SHOWN).as_deref(), Some("21"));
     run.finish().await;
 }

@@ -6,7 +6,7 @@ use std::collections::VecDeque;
 use std::fmt::Write as _;
 use std::future::Future;
 use std::pin::Pin;
-use std::sync::Arc;
+use std::sync::{Arc, Mutex, PoisonError};
 use std::time::Duration;
 
 use ha_runtime::call::ToServiceCall;
@@ -17,6 +17,7 @@ use ha_runtime::service::ServiceCall;
 use ha_runtime::state::RawState;
 use ha_runtime::testing::{Batch, CallReply, FakeHa, HangGuard, REAL_TIME_LIMIT, RecordedCall};
 use ha_runtime::{Ha, Runtime, Store};
+use serde::Serialize;
 use serde::de::DeserializeOwned;
 use serde_json::Value;
 use tokio::sync::oneshot;
@@ -36,6 +37,70 @@ type Handler = Box<dyn FnMut(&RecordedCall, &mut Batch<'_>) -> CallReply + Send>
 /// The message that a dry-run call is logged with (see `ha_runtime::call`).
 const DRY_RUN_MESSAGE: &str = "dry run: service call not sent";
 
+/// How long, in scenario time, the kit waits for something it waits for itself (the program
+/// connecting, Home Assistant starting) before it calls the scenario stuck.
+const WAIT_LIMIT: Duration = Duration::from_secs(600);
+
+thread_local! {
+    /// Whether a [`Run`] is alive on this thread. The log capture is per thread, so there can
+    /// be one at a time.
+    static ACTIVE: Cell<bool> = const { Cell::new(false) };
+}
+
+/// One step of a scenario, as the failure messages list them. See [`Run::timeline`].
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct Step {
+    /// When it happened, counted from the start of the scenario on the paused clock.
+    pub at: Duration,
+    /// What happened, in words: `set sensor.x = 21`, `call  light.turn_on  light.porch`,
+    /// `WARN  something`.
+    pub text: String,
+}
+
+impl std::fmt::Display for Step {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        write!(f, "{:>9}  {}", elapsed(self.at), self.text)
+    }
+}
+
+/// The steps so far, shared with the watchdog thread.
+#[derive(Debug, Clone, Default)]
+pub(crate) struct Journal(Arc<Mutex<Vec<Step>>>);
+
+impl Journal {
+    pub(crate) fn push(&self, at: Duration, text: String) {
+        self.0
+            .lock()
+            .unwrap_or_else(PoisonError::into_inner)
+            .push(Step { at, text });
+    }
+
+    /// The steps in the order of their times (steps at the same time keep the order they were
+    /// written in).
+    fn steps(&self) -> Vec<Step> {
+        let mut steps = self
+            .0
+            .lock()
+            .unwrap_or_else(PoisonError::into_inner)
+            .clone();
+        steps.sort_by_key(|step| step.at);
+        steps
+    }
+
+    fn tail_text(&self, count: usize) -> String {
+        let steps = self.steps();
+        let skipped = steps.len().saturating_sub(count);
+        let mut text = String::new();
+        if skipped > 0 {
+            let _ = writeln!(text, "  ({skipped} earlier steps not shown)");
+        }
+        for step in steps.iter().skip(skipped) {
+            let _ = writeln!(text, "  {step}");
+        }
+        text
+    }
+}
+
 /// The world and the program of one test, before it starts. Every method but
 /// [`start`](Self::start) only describes; nothing runs until `start`.
 ///
@@ -45,27 +110,28 @@ const DRY_RUN_MESSAGE: &str = "dry run: service call not sent";
 ///
 /// const PORCH: Light = Light::new("light.porch");
 ///
-/// # async fn demo() {
+/// # tokio::runtime::Builder::new_current_thread().enable_time().start_paused(true).build().unwrap().block_on(async {
 /// let run = Scenario::new()
 ///     .state(PORCH, on().brightness_pct(60))
 ///     .devices_obey()
-///     // .automation("porch_light", porch_light)
 ///     .start()
 ///     .await;
 /// run.expect_no_calls();
 /// run.finish().await;
-/// # }
+/// # });
 /// ```
 pub struct Scenario {
     fake: FakeHa,
     automations: Vec<(String, Boxed)>,
     dry_run: bool,
     store: Store,
+    presets: Vec<(String, String, Value)>,
     obey: bool,
     react: Option<Handler>,
     faults: Faults,
     lenient: bool,
     trigger_subscriptions: usize,
+    real_time_limit: Duration,
     #[cfg(feature = "mqtt")]
     broker: Option<(ha_mqtt::testing::FakeBroker, String)>,
 }
@@ -95,20 +161,30 @@ impl Scenario {
             automations: Vec::new(),
             dry_run: false,
             store: Store::in_memory(),
+            presets: Vec::new(),
             obey: false,
             react: None,
             faults: Faults::default(),
             lenient: false,
             trigger_subscriptions: 0,
+            real_time_limit: REAL_TIME_LIMIT,
             #[cfg(feature = "mqtt")]
             broker: None,
         }
     }
 
-    /// The time at the start, in Home Assistant's time zone: `.at(date(2026, 3, 28).at(18,
-    /// 0, 0, 0), "Europe/Berlin")`.
+    /// The time at the start, in Home Assistant's time zone.
+    ///
+    /// ```
+    /// use ha_runtime::jiff::civil::date;
+    /// use ha_testkit::Scenario;
+    ///
+    /// // 18:00 in Berlin on the evening before the clocks go forward.
+    /// let scenario = Scenario::new().starting_at(date(2026, 3, 28).at(18, 0, 0, 0), "Europe/Berlin");
+    /// # let _ = scenario;
+    /// ```
     #[must_use]
-    pub fn at(self, local: DateTime, time_zone: &str) -> Self {
+    pub fn starting_at(self, local: DateTime, time_zone: &str) -> Self {
         self.fake.set_time_zone(time_zone);
         self.fake.set_local_time(local);
         self
@@ -126,16 +202,18 @@ impl Scenario {
 
     /// Lights, switches, fans and input booleans do what they are told (a light that is
     /// told to turn on turns on, unless it is unavailable), and a thermostat that is told a
-    /// temperature shows it. Break one on purpose with [`Run::deafen`].
+    /// temperature shows it. Break one on purpose with [`Run::stop_obeying`].
     #[must_use]
     pub fn devices_obey(mut self) -> Self {
         self.obey = true;
         self
     }
 
-    /// What else the home does about a service call. Runs after the standard behaviour.
+    /// What else the home does about a service call: the rules that are this home's own (a
+    /// group of lamps that follows its members). Runs after the standard behaviour of
+    /// [`devices_obey`](Self::devices_obey); the last handler given is the one that is used.
     #[must_use]
-    pub fn react(
+    pub fn home_reacts(
         mut self,
         handler: impl FnMut(&RecordedCall, &mut Batch<'_>) -> CallReply + Send + 'static,
     ) -> Self {
@@ -157,18 +235,46 @@ impl Scenario {
         self
     }
 
+    /// The store of automation `name` holds `value` under `key` at the start, as if an
+    /// earlier run of the program had kept it.
+    ///
+    /// ```
+    /// # use ha_testkit::Scenario;
+    /// let scenario = Scenario::new().remembers("attic_hot", "told", &true);
+    /// # let _ = scenario;
+    /// ```
+    ///
+    /// # Panics
+    ///
+    /// If `value` cannot be turned into JSON.
+    #[must_use]
+    pub fn remembers<T: Serialize + ?Sized>(mut self, name: &str, key: &str, value: &T) -> Self {
+        let value = serde_json::to_value(value).expect("a value that can be stored");
+        self.presets.push((name.to_owned(), key.to_owned(), value));
+        self
+    }
+
     /// Waits at the start until the automations have this many trigger subscriptions.
     #[must_use]
-    pub fn waits_for_triggers(mut self, count: usize) -> Self {
+    pub fn waiting_for_triggers(mut self, count: usize) -> Self {
         self.trigger_subscriptions = count;
         self
     }
 
-    /// Does not fail [`Run::finish`] for calls and warnings that the test never mentioned.
-    /// The default is strict: whatever happened and was not expected is an error.
+    /// Does not fail [`Run::finish`] for calls, messages and warnings that the test never
+    /// mentioned. The default is strict: whatever happened and was not expected is an error.
     #[must_use]
     pub fn lenient(mut self) -> Self {
         self.lenient = true;
+        self
+    }
+
+    /// How long, in real time, the scenario may take before the watchdog ends the test
+    /// process with a report (default: 20 seconds). Only an automation that never waits
+    /// gets there: the clock is paused, so waiting costs no real time.
+    #[must_use]
+    pub fn real_time_limit(mut self, limit: Duration) -> Self {
+        self.real_time_limit = limit;
         self
     }
 
@@ -176,7 +282,7 @@ impl Scenario {
     /// the feature `mqtt`).
     #[cfg(feature = "mqtt")]
     #[must_use]
-    pub fn mqtt(mut self, node: &str) -> Self {
+    pub fn with_mqtt(mut self, node: &str) -> Self {
         self.broker = Some((ha_mqtt::testing::FakeBroker::new(), node.to_owned()));
         self
     }
@@ -199,12 +305,28 @@ impl Scenario {
 
     /// Starts the program and waits until it has connected and looked around.
     ///
-    /// Also arms a watchdog in real time: a test that never really waits (an automation that
-    /// loops without an `await` that takes time) ends the test process after 20 seconds with
-    /// a message, instead of hanging.
+    /// # Panics
+    ///
+    /// - if the clock is not paused: use `#[tokio::test(start_paused = true)]`;
+    /// - if another [`Run`] is alive on this thread (the log capture is per thread, so a test
+    ///   has one run at a time; a second one after `finish` is fine);
+    /// - if the program does not connect.
     pub async fn start(mut self) -> Run {
-        let hang = HangGuard::arm(REAL_TIME_LIMIT);
+        require_paused_clock().await;
+        assert!(
+            !ACTIVE.with(|active| active.replace(true)),
+            "a second `Run` was started while another is alive on this thread: the log capture \
+             belongs to one run at a time. Finish the first (`run.finish().await`) before \
+             starting the next."
+        );
         let start = Instant::now();
+        let journal = Journal::default();
+        let names: Vec<String> = self.automations.iter().map(|(n, _)| n.clone()).collect();
+        let hang = HangGuard::arm_with_report(self.real_time_limit, {
+            let journal = journal.clone();
+            let names = names.clone();
+            move || hang_report(&names, &journal)
+        });
         let (lines, log_guard) = capture(start);
         let faults = self.faults.clone();
         let obeying = self.obey;
@@ -218,6 +340,13 @@ impl Scenario {
                 None => CallReply::Done,
             }
         });
+        for (name, key, value) in std::mem::take(&mut self.presets) {
+            self.store
+                .scoped(&name)
+                .set(&key, &value)
+                .await
+                .expect("a store that takes the value of `remembers`");
+        }
         let run = Run {
             fake: self.fake,
             faults: self.faults,
@@ -228,26 +357,54 @@ impl Scenario {
             trigger_subscriptions: self.trigger_subscriptions,
             #[cfg(feature = "mqtt")]
             broker: self.broker,
+            #[cfg(feature = "mqtt")]
+            pub_inbox: RefCell::new(Vec::new()),
             program: RefCell::new(None),
             start,
             lines,
+            logged: Cell::new(0),
             inbox: RefCell::new(VecDeque::new()),
-            journal: RefCell::new(Vec::new()),
+            journal,
             finished: Cell::new(false),
             _log_guard: log_guard,
             _hang: hang,
         };
-        let names: Vec<&str> = run
-            .automations
-            .iter()
-            .map(|(name, _)| name.as_str())
-            .collect();
         run.record(format!("start: {}", names.join(", ")));
         let program = run.spawn_program().await;
         *run.program.borrow_mut() = Some(program);
         run.settle().await;
         run
     }
+}
+
+/// Fails if the clock of this test is not paused. A clock that is not paused makes every
+/// wait real, and the results depend on the machine.
+async fn require_paused_clock() {
+    let real = std::time::Instant::now();
+    tokio::time::sleep(Duration::from_millis(400)).await;
+    assert!(
+        real.elapsed() < Duration::from_millis(250),
+        "the clock is not paused: the kit needs `#[tokio::test(start_paused = true)]` (a test with \
+         the paused clock waits for no real time; this one waited {:?} for a sleep of 400 ms)",
+        real.elapsed()
+    );
+}
+
+fn hang_report(names: &[String], journal: &Journal) -> String {
+    let steps = journal.steps();
+    let mut text = format!(
+        "the scenario is still busy after {} steps. An automation is running without ever \
+         waiting (a loop with no `.await` that takes time, or one that only yields), so the \
+         paused clock cannot move and no step can finish.\nautomations: {}\n",
+        steps.len(),
+        names.join(", ")
+    );
+    if let Some(last) = steps.last() {
+        let _ = writeln!(text, "the step in progress, or the last one done: {last}");
+    }
+    text.push_str("the last steps:\n");
+    text.push_str(&journal.tail_text(10));
+    text
 }
 
 struct Program {
@@ -265,9 +422,13 @@ struct Program {
 ///
 /// What was called and not yet checked is kept in order. [`finish`](Self::finish) fails if
 /// anything is left: a call or a warning that no `expect_*` mentioned.
+///
+/// A `Run` that is dropped without `finish` fails the test, loudly, unless the test is
+/// failing already: a test that forgets `finish` has checked nothing at the end, and a silent
+/// pass would be the worst outcome. It is neither `Send` nor `Sync`.
 #[must_use = "end a run with `finish().await`"]
 pub struct Run {
-    fake: FakeHa,
+    pub(crate) fake: FakeHa,
     faults: Faults,
     store: Store,
     dry_run: bool,
@@ -275,12 +436,16 @@ pub struct Run {
     lenient: bool,
     trigger_subscriptions: usize,
     #[cfg(feature = "mqtt")]
-    broker: Option<(ha_mqtt::testing::FakeBroker, String)>,
+    pub(crate) broker: Option<(ha_mqtt::testing::FakeBroker, String)>,
+    #[cfg(feature = "mqtt")]
+    pub(crate) pub_inbox: RefCell<Vec<crate::mqtt::Published>>,
     program: RefCell<Option<Program>>,
     start: Instant,
     lines: Lines,
+    /// How many lines of the log have been looked at for the timeline.
+    logged: Cell<usize>,
     inbox: RefCell<VecDeque<RecordedCall>>,
-    journal: RefCell<Vec<(Duration, String)>>,
+    pub(crate) journal: Journal,
     finished: Cell<bool>,
     _log_guard: tracing::subscriber::DefaultGuard,
     _hang: HangGuard,
@@ -296,10 +461,12 @@ impl std::fmt::Debug for Run {
 
 impl Drop for Run {
     fn drop(&mut self) {
+        ACTIVE.with(|active| active.set(false));
         assert!(
             self.finished.get() || std::thread::panicking(),
             "a `Run` was dropped without `finish().await`: nothing checked that the program \
-             stopped cleanly or that no call was left unchecked"
+             stopped cleanly or that no call was left unchecked. End every test with \
+             `run.finish().await`."
         );
     }
 }
@@ -332,59 +499,120 @@ impl Run {
         let runtime = builder.build().expect("a runtime");
         let (stop, stopped) = oneshot::channel::<()>();
         let run = tokio::spawn(runtime.run_until(stopped));
-        self.fake.wait_until_subscribed().await;
+        self.waiting(
+            "the program to connect to Home Assistant and subscribe to the states",
+            self.fake.wait_until_subscribed(),
+        )
+        .await;
         if self.trigger_subscriptions > 0 {
-            self.fake
-                .wait_until_trigger_subscriptions(self.trigger_subscriptions)
-                .await;
+            self.waiting(
+                "the automations to subscribe to their triggers",
+                self.fake
+                    .wait_until_trigger_subscriptions(self.trigger_subscriptions),
+            )
+            .await;
         }
         Program { stop, run }
     }
 
-    async fn stop_program(&self) {
+    /// Waits for something the kit waits for itself, and fails with a message if it does
+    /// not come within ten minutes of scenario time.
+    pub(crate) async fn waiting<T>(&self, what: &str, future: impl Future<Output = T>) -> T {
+        match tokio::time::timeout(WAIT_LIMIT, future).await {
+            Ok(value) => value,
+            Err(_) => self.fail(
+                "the scenario is stuck",
+                vec![
+                    format!("expected: {what}"),
+                    format!(
+                        "happened: it did not happen within {} of scenario time",
+                        elapsed(WAIT_LIMIT).trim_start_matches('+')
+                    ),
+                ],
+            ),
+        }
+    }
+
+    async fn stop_program(&self) -> Result<(), String> {
         let program = self.program.borrow_mut().take();
-        if let Some(program) = program {
-            drop(program.stop);
-            program
-                .run
-                .await
-                .expect("the runtime task")
-                .expect("a clean stop");
+        let Some(program) = program else {
+            return Ok(());
+        };
+        drop(program.stop);
+        match program.run.await {
+            Ok(Ok(())) => Ok(()),
+            Ok(Err(error)) => Err(error.to_string()),
+            Err(error) => Err(format!("the task of the runtime ended abnormally: {error}")),
         }
     }
 
     /// The program stops cleanly and starts again against the same Home Assistant, store and
     /// broker: a restart of the service. What the store and the broker kept is still there.
     ///
+    /// ```
+    /// # use ha_runtime::{Ha, runtime::BoxError};
+    /// # use ha_testkit::Scenario;
+    /// # tokio::runtime::Builder::new_current_thread().enable_time().start_paused(true).build().unwrap().block_on(async {
+    /// let run = Scenario::new()
+    ///     .automation("counter", |ha: Ha| async move {
+    ///         let starts: u32 = ha.store().get("starts")?.unwrap_or(0);
+    ///         ha.store().set("starts", &(starts + 1)).await?;
+    ///         Ok::<(), BoxError>(())
+    ///     })
+    ///     .start()
+    ///     .await;
+    /// run.restart_program().await;
+    /// assert_eq!(run.remembered::<u32>("counter", "starts"), Some(2));
+    /// run.finish().await;
+    /// # });
+    /// ```
+    ///
     /// # Panics
     ///
     /// If the program does not stop cleanly.
     pub async fn restart_program(&self) {
         self.record("restart the program".to_owned());
-        self.stop_program().await;
+        if let Err(error) = self.stop_program().await {
+            self.fail(
+                "the program did not stop cleanly",
+                vec![
+                    "expected: the runtime stops when asked".to_owned(),
+                    format!("happened: {error}"),
+                ],
+            );
+        }
         let program = self.spawn_program().await;
         *self.program.borrow_mut() = Some(program);
         self.settle().await;
     }
 
-    /// Stops the program, and checks everything: the program stopped cleanly, no call is
-    /// left that the test did not expect, no warning or error was logged that the test did
-    /// not expect.
+    /// Stops the program, and checks everything: the program stopped cleanly, no call or
+    /// message is left that the test did not expect, no warning or error was logged that the
+    /// test did not expect (unless the scenario is [lenient](Scenario::lenient)).
     ///
     /// # Panics
     ///
     /// On any of those.
     pub async fn finish(self) {
         self.settle().await;
-        let leftovers = if self.lenient { None } else { self.leftovers() };
         self.finished.set(true);
-        self.stop_program().await;
-        if let Some(report) = leftovers {
-            self.fail("the scenario ended with things nobody expected", report);
+        if let Err(error) = self.stop_program().await {
+            self.fail(
+                "the program did not stop cleanly",
+                vec![
+                    "expected: the runtime stops when asked".to_owned(),
+                    format!("happened: {error}"),
+                ],
+            );
+        }
+        if !self.lenient
+            && let Some((headline, body)) = self.leftovers()
+        {
+            self.fail(&headline, body);
         }
     }
 
-    fn leftovers(&self) -> Option<Vec<String>> {
+    fn leftovers(&self) -> Option<(String, Vec<String>)> {
         let mut report = Vec::new();
         let calls: Vec<String> = self
             .inbox
@@ -400,10 +628,21 @@ impl Run {
             .collect();
         if !calls.is_empty() {
             report.push(format!(
-                "{} call(s) that no `expect_call` mentioned:",
+                "{} service call(s) that no `expect_call` mentioned:",
                 calls.len()
             ));
             report.extend(calls.into_iter().map(|c| format!("    {c}")));
+        }
+        #[cfg(feature = "mqtt")]
+        {
+            let messages = self.unclaimed_messages();
+            if !messages.is_empty() {
+                report.push(format!(
+                    "{} MQTT message(s) (not retained) that no `expect_published` mentioned:",
+                    messages.len()
+                ));
+                report.extend(messages.into_iter().map(|m| format!("    {m}")));
+            }
         }
         let lines: Vec<String> = self.lines.with(|lines| {
             lines
@@ -420,7 +659,41 @@ impl Run {
             ));
             report.extend(lines.into_iter().map(|l| format!("    {l}")));
         }
-        (!report.is_empty()).then_some(report)
+        if report.is_empty() {
+            return None;
+        }
+        let headline = self
+            .automation_problems()
+            .into_iter()
+            .next()
+            .unwrap_or_else(|| "the scenario ended with things nobody expected".to_owned());
+        let mut body = vec!["expected: nothing that the test did not mention".to_owned()];
+        body.push("happened:".to_owned());
+        body.extend(report);
+        Some((headline, body))
+    }
+
+    /// The automations that failed or panicked and that the test has not mentioned, in words.
+    fn automation_problems(&self) -> Vec<String> {
+        self.lines.with(|lines| {
+            lines
+                .iter()
+                .filter(|l| !l.claimed && l.level == Level::ERROR)
+                .filter_map(|l| {
+                    let what = match l.message.as_str() {
+                        "automation panicked" => ("panicked", l.field("panic")),
+                        "automation failed" => ("failed", l.field("error")),
+                        _ => return None,
+                    };
+                    Some(format!(
+                        "the automation `{}` {}: {}",
+                        l.field("automation").unwrap_or("?"),
+                        what.0,
+                        what.1.unwrap_or("(no message)")
+                    ))
+                })
+                .collect()
+        })
     }
 
     // ---- time ----
@@ -439,7 +712,33 @@ impl Run {
     /// way to move the clock.
     ///
     /// The wait that ends exactly at `time` has ended when this returns, and the clock is
-    /// then 1 ms past it (that millisecond is the settling).
+    /// then a few milliseconds past it (that is the settling).
+    ///
+    /// ```
+    /// # use std::time::Duration;
+    /// # use ha_runtime::{Ha, entity::{BinarySensor, Light}, runtime::BoxError, service::ServiceCall};
+    /// # use ha_testkit::{Scenario, off, on};
+    /// # const MOTION: BinarySensor = BinarySensor::new("binary_sensor.hall_motion");
+    /// # const HALL: Light = Light::new("light.hall");
+    /// # async fn hall_light(ha: Ha) -> Result<(), BoxError> {
+    /// #     ha.wait_until(MOTION.off()).for_at_least(Duration::from_secs(120)).await;
+    /// #     ha.call(&ServiceCall::new("light", "turn_off").target(HALL)).await?;
+    /// #     Ok(())
+    /// # }
+    /// # tokio::runtime::Builder::new_current_thread().enable_time().start_paused(true).build().unwrap().block_on(async {
+    /// let run = Scenario::new()
+    ///     .state(MOTION, on())
+    ///     .state(HALL, on())
+    ///     .automation("hall_light", hall_light)
+    ///     .start()
+    ///     .await;
+    /// run.set(MOTION, off()).await;
+    /// run.expect_nothing_for(Duration::from_secs(119)).await;
+    /// run.advance(Duration::from_secs(2)).await;
+    /// run.expect_call(&ServiceCall::new("light", "turn_off").target(HALL));
+    /// run.finish().await;
+    /// # });
+    /// ```
     pub async fn advance(&self, time: Duration) {
         self.record(format!("advance {}", elapsed(time).trim_start_matches('+')));
         tokio::time::sleep(time).await;
@@ -449,7 +748,7 @@ impl Run {
     /// Lets everything react to what just happened, without moving the clock by more than
     /// a few milliseconds. The one primitive for "has everything reacted?": it covers Home
     /// Assistant, the broker and the automation, in the order that works. The other methods
-    /// call it.
+    /// call it, so a test rarely needs it.
     pub async fn settle(&self) {
         self.fake.settle().await;
         #[cfg(feature = "mqtt")]
@@ -491,34 +790,42 @@ impl Run {
     ///
     /// If the fake home has no such entity.
     #[must_use]
-    pub fn raw(&self, entity: impl Entity) -> RawState {
+    pub fn raw_state(&self, entity: impl Entity) -> RawState {
         self.fake
             .state(entity)
             .unwrap_or_else(|| panic!("the fake home has no entity {}", entity.id()))
     }
 
     /// The state text of an entity: `on`, `21.5`, `unavailable`.
+    ///
+    /// # Panics
+    ///
+    /// If the fake home has no such entity.
     #[must_use]
     pub fn state(&self, entity: impl Entity) -> String {
-        self.raw(entity).state
+        self.raw_state(entity).state
     }
 
     /// One attribute of an entity, read as a `T`.
+    ///
+    /// # Panics
+    ///
+    /// If the fake home has no such entity.
     #[must_use]
-    pub fn attr<T: DeserializeOwned>(&self, entity: impl Entity, key: &str) -> Option<T> {
-        self.raw(entity).attr(key)
+    pub fn attribute<T: DeserializeOwned>(&self, entity: impl Entity, key: &str) -> Option<T> {
+        self.raw_state(entity).attr(key)
     }
 
-    /// The entity hears nothing: it is reachable but does not do what it is told (needs
+    /// The entity stops obeying: it is reachable but does not do what it is told (needs
     /// [`Scenario::devices_obey`]).
-    pub fn deafen(&self, entity: impl Entity) {
-        self.record(format!("{} stops hearing commands", entity.id()));
+    pub fn stop_obeying(&self, entity: impl Entity) {
+        self.record(format!("{} stops obeying commands", entity.id()));
         self.faults.deafen(entity.id());
     }
 
-    /// The entity hears commands again.
-    pub fn hear_again(&self, entity: impl Entity) {
-        self.record(format!("{} hears commands again", entity.id()));
+    /// The entity obeys commands again.
+    pub fn obey_again(&self, entity: impl Entity) {
+        self.record(format!("{} obeys commands again", entity.id()));
         self.faults.hear(entity.id());
     }
 
@@ -527,15 +834,20 @@ impl Run {
     pub async fn lose_connection(&self) {
         self.record("the connection to Home Assistant breaks".to_owned());
         self.fake.drop_connection();
-        self.fake.wait_until_subscribed().await;
+        self.waiting(
+            "the program to connect to Home Assistant again",
+            self.fake.wait_until_subscribed(),
+        )
+        .await;
         self.settle().await;
         self.claim_generation_end();
     }
 
     /// Home Assistant restarts: the connection ends, and until
-    /// [`ha_running`](Self::ha_running) it is starting. The `restoring` entities are only
-    /// restored from the registry (shown as unavailable) until [`loaded`](Self::loaded).
-    pub async fn restart_ha(&self, restoring: impl IntoIterator<Item = impl Entity>) {
+    /// [`home_assistant_running`](Self::home_assistant_running) it is starting. The
+    /// `restoring` entities are only restored from the registry (shown as unavailable)
+    /// until [`integration_loaded`](Self::integration_loaded).
+    pub async fn restart_home_assistant(&self, restoring: impl IntoIterator<Item = impl Entity>) {
         self.record("Home Assistant restarts".to_owned());
         self.fake.restart();
         for entity in restoring {
@@ -548,35 +860,47 @@ impl Run {
     /// The runtime warns when a connection ends. A test that ended it on purpose does not
     /// have to say so.
     fn claim_generation_end(&self) {
+        self.claim_warnings("generation ended");
+    }
+
+    /// Takes the WARN lines that begin with `prefix`: warnings that the kit itself causes
+    /// when it breaks something on purpose.
+    pub(crate) fn claim_warnings(&self, prefix: &str) {
         self.lines.with(|lines| {
-            for line in lines.iter_mut().filter(|line| {
-                line.level == Level::WARN && line.message.starts_with("generation ended")
-            }) {
+            for line in lines
+                .iter_mut()
+                .filter(|line| line.level == Level::WARN && line.message.starts_with(prefix))
+            {
                 line.claimed = true;
             }
         });
     }
 
     /// Home Assistant says it is running; waits until the program has subscribed again.
-    pub async fn ha_running(&self) {
+    pub async fn home_assistant_running(&self) {
         self.record("Home Assistant is running".to_owned());
         self.fake.set_core_state("RUNNING");
         self.fake
             .fire_event("homeassistant_started", serde_json::json!({}));
-        self.fake.wait_until_subscribed().await;
+        self.waiting(
+            "the program to subscribe again once Home Assistant is running",
+            self.fake.wait_until_subscribed(),
+        )
+        .await;
         self.settle().await;
     }
 
     /// The integration of a restored entity has loaded: it now shows its real state.
-    pub async fn loaded(&self, entity: impl Entity) {
+    pub async fn integration_loaded(&self, entity: impl Entity) {
         self.record(format!("{} has loaded", entity.id()));
         self.fake.load(entity);
         self.settle().await;
     }
 
-    /// The fake Home Assistant itself, for what the kit does not cover.
+    /// The fake Home Assistant itself, for what the kit does not cover. Calls that go
+    /// through it (`take_calls`, `expect_call` of the fake) bypass the kit's bookkeeping.
     #[must_use]
-    pub fn fake(&self) -> &FakeHa {
+    pub fn fake_home_assistant(&self) -> &FakeHa {
         &self.fake
     }
 
@@ -596,7 +920,7 @@ impl Run {
         self.store.scoped(name).get(key).expect("a readable store")
     }
 
-    /// The broker, from the test's side (needs `Scenario::mqtt`).
+    /// The broker, from the test's side (needs `Scenario::with_mqtt`).
     ///
     /// # Panics
     ///
@@ -604,27 +928,76 @@ impl Run {
     #[cfg(feature = "mqtt")]
     #[must_use]
     pub fn mqtt(&self) -> crate::mqtt::Mqtt<'_> {
-        let (broker, _) = self.broker.as_ref().expect("a scenario with `.mqtt(..)`");
+        let (broker, _) = self
+            .broker
+            .as_ref()
+            .expect("a scenario with `.with_mqtt(..)`");
         crate::mqtt::Mqtt { run: self, broker }
+    }
+
+    // ---- the timeline ----
+
+    /// The steps so far: what the test did, the calls that arrived, and the warnings and
+    /// errors that were logged, each with its time, in the order of their times. It is what
+    /// a failure message prints.
+    #[must_use]
+    pub fn timeline(&self) -> Vec<Step> {
+        self.sync();
+        self.journal.steps()
+    }
+
+    /// [`timeline`](Self::timeline) as text, one step per line. For a test that prints it
+    /// or compares it with a snapshot.
+    #[must_use]
+    pub fn timeline_text(&self) -> String {
+        self.timeline()
+            .iter()
+            .map(|step| format!("{step}\n"))
+            .collect()
     }
 
     // ---- calls ----
 
-    /// Moves what the fake has recorded into the order-keeping inbox.
-    fn sync(&self) {
-        let mut inbox = self.inbox.borrow_mut();
-        for call in self.fake.take_calls() {
-            self.journal.borrow_mut().push((
-                self.since_start(call.at),
-                format!("call  {}", Shape::of_recorded(&call)),
-            ));
-            inbox.push_back(call);
+    /// Moves what the fake has recorded into the order-keeping inbox, and the log lines that
+    /// matter into the timeline.
+    pub(crate) fn sync(&self) {
+        {
+            let mut inbox = self.inbox.borrow_mut();
+            for call in self.fake.take_calls() {
+                self.journal.push(
+                    self.since_start(call.at),
+                    format!("call  {}", Shape::of_recorded(&call)),
+                );
+                inbox.push_back(call);
+            }
+        }
+        #[cfg(feature = "mqtt")]
+        self.sync_published();
+        let seen = self.logged.get();
+        let news: Vec<(Duration, String)> = self.lines.with(|lines| {
+            self.logged.set(lines.len());
+            lines
+                .iter()
+                .skip(seen)
+                .filter(|l| l.level <= Level::WARN || l.message == DRY_RUN_MESSAGE)
+                .map(|l| {
+                    let text = if l.message == DRY_RUN_MESSAGE {
+                        format!("dry-run call  {}", dry_shape(l))
+                    } else {
+                        format!("{:<5} {}", l.level, l.text())
+                    };
+                    (l.at, text)
+                })
+                .collect()
+        });
+        for (at, text) in news {
+            self.journal.push(at, text);
         }
     }
 
     pub(crate) fn record(&self, text: String) {
         self.sync();
-        self.journal.borrow_mut().push((self.now(), text));
+        self.journal.push(self.now(), text);
     }
 
     /// The calls not yet checked are exactly these, in this order. Returns when the first
@@ -632,9 +1005,9 @@ impl Run {
     ///
     /// ```text
     /// the calls are not what the scenario expected (+2m01s into the scenario)
-    ///   expected, in this order:
+    ///   expected (in this order):
     ///     1. light.turn_off  light.porch
-    ///   got (every call not yet checked):
+    ///   happened (calls not yet checked):
     ///     1. light.turn_off  light.porch, light.studio_ceiling   (at +2m00s)
     ///   difference in call 1: target: expected light.porch, got light.porch, light.studio_ceiling
     /// ```
@@ -665,6 +1038,45 @@ impl Run {
         self.check_calls(&[expected.to_service_call()], true)
     }
 
+    /// The oldest unchecked call is this one. Later calls stay unchecked, for the next
+    /// `expect_next_call` or `expect_call`. Returns when it arrived.
+    ///
+    /// # Panics
+    ///
+    /// When there is no unchecked call, or the oldest one is another.
+    pub fn expect_next_call(&self, expected: &impl ToServiceCall) -> Duration {
+        self.sync();
+        let want = Shape::of_expected(&expected.to_service_call());
+        let first = self
+            .inbox
+            .borrow()
+            .front()
+            .map(|call| (Shape::of_recorded(call), self.since_start(call.at)));
+        let later = self.inbox.borrow().len().saturating_sub(1);
+        match first {
+            Some((have, at)) if want.matches(&have) => {
+                self.inbox.borrow_mut().pop_front();
+                at
+            }
+            Some((have, at)) => self.fail(
+                "the next call is not what the scenario expected",
+                vec![
+                    format!("expected (the next call): {want}"),
+                    format!("happened (the next call): {have}   (at {})", elapsed(at)),
+                    format!("difference: {}", want.differences(&have).join("; ")),
+                    format!("calls after it, not yet checked: {later}"),
+                ],
+            ),
+            None => self.fail(
+                "the next call is not what the scenario expected",
+                vec![
+                    format!("expected (the next call): {want}"),
+                    "happened: no call has arrived that was not checked".to_owned(),
+                ],
+            ),
+        }
+    }
+
     fn check_calls(&self, expected: &[ServiceCall], ordered: bool) -> Duration {
         self.sync();
         let shapes: Vec<Shape> = expected.iter().map(Shape::of_expected).collect();
@@ -684,12 +1096,16 @@ impl Run {
                 let mut body = vec![if shapes.is_empty() {
                     "expected: no call".to_owned()
                 } else if ordered {
-                    "expected, in this order:".to_owned()
+                    "expected (in this order):".to_owned()
                 } else {
-                    "expected, in any order:".to_owned()
+                    "expected (in any order):".to_owned()
                 }];
                 body.extend(numbered(shapes.iter().map(ToString::to_string)));
-                body.push("got (every call not yet checked):".to_owned());
+                body.push(if got.is_empty() {
+                    "happened: no call that was not checked".to_owned()
+                } else {
+                    "happened (calls not yet checked):".to_owned()
+                });
                 body.extend(numbered(
                     got.iter()
                         .map(|(shape, at)| format!("{shape}   (at {})", elapsed(*at))),
@@ -719,17 +1135,23 @@ impl Run {
         self.expect_no_calls();
     }
 
-    /// The next unchecked call, whatever it is, taken out of the inbox. For a test that
+    /// The oldest unchecked call, whatever it is, taken out of the inbox. For a test that
     /// wants to look at one field.
     ///
     /// # Panics
     ///
     /// If there is none.
-    pub fn take_call(&self) -> RecordedCall {
+    pub fn take_next_call(&self) -> RecordedCall {
         self.sync();
         let call = self.inbox.borrow_mut().pop_front();
         call.unwrap_or_else(|| {
-            self.fail("expected a call, but there is none unchecked", Vec::new())
+            self.fail(
+                "there is no call to take",
+                vec![
+                    "expected: a call that was not checked".to_owned(),
+                    "happened: none arrived".to_owned(),
+                ],
+            )
         })
     }
 
@@ -737,7 +1159,7 @@ impl Run {
 
     /// Every line logged so far at info or above, with the time.
     #[must_use]
-    pub fn log(&self) -> Vec<Line> {
+    pub fn log_lines(&self) -> Vec<Line> {
         self.lines.with(|lines| lines.clone())
     }
 
@@ -756,10 +1178,28 @@ impl Run {
     /// If it was logged twice, the second is still unchecked: that is how "said once" is
     /// written, and a repeated warning shows at [`finish`](Self::finish).
     ///
+    /// ```
+    /// # use ha_runtime::{Ha, runtime::BoxError};
+    /// # use ha_testkit::{Level, Scenario};
+    /// # tokio::runtime::Builder::new_current_thread().enable_time().start_paused(true).build().unwrap().block_on(async {
+    /// let run = Scenario::new()
+    ///     .automation("noisy", |_ha: Ha| async {
+    ///         tracing::warn!(room = "hall", "the lamp is slow");
+    ///         Ok::<(), BoxError>(())
+    ///     })
+    ///     .start()
+    ///     .await;
+    /// let line = run.expect_log(Level::WARN, "the lamp is slow");
+    /// assert_eq!(line.field("room"), Some("hall"));
+    /// run.finish().await;
+    /// # });
+    /// ```
+    ///
     /// # Panics
     ///
     /// If there is none.
     pub fn expect_log(&self, level: Level, text: &str) -> Line {
+        self.sync();
         let found = self.lines.with(|lines| {
             let line = lines
                 .iter_mut()
@@ -768,7 +1208,7 @@ impl Run {
             Some(line.clone())
         });
         found.unwrap_or_else(|| {
-            let mut body = vec![format!("expected a {level} line that contains: {text}")];
+            let mut body = vec![format!("expected: a {level} line that contains `{text}`")];
             let same: Vec<String> = self.lines.with(|lines| {
                 lines
                     .iter()
@@ -776,7 +1216,10 @@ impl Run {
                     .map(ToString::to_string)
                     .collect()
             });
-            body.push(format!("{level} lines so far ({}):", same.len()));
+            body.push(format!(
+                "happened: no such line; {level} lines so far ({}):",
+                same.len()
+            ));
             body.extend(same.into_iter().rev().take(8).map(|l| format!("    {l}")));
             self.fail("a line was not logged", body)
         })
@@ -789,6 +1232,7 @@ impl Run {
     ///
     /// If it did not.
     pub fn expect_dry_call(&self, expected: &impl ToServiceCall) {
+        self.sync();
         let expected = Shape::of_expected(&expected.to_service_call());
         let mut seen = Vec::new();
         let found = self.lines.with(|lines| {
@@ -806,8 +1250,12 @@ impl Run {
             false
         });
         if !found {
-            let mut body = vec![format!("expected the dry-run call: {expected}")];
-            body.push("dry-run calls not yet checked:".to_owned());
+            let mut body = vec![format!("expected: the dry-run call {expected}")];
+            body.push(if seen.is_empty() {
+                "happened: the automation logged no dry-run call that was not checked".to_owned()
+            } else {
+                "happened: other dry-run calls, not yet checked:".to_owned()
+            });
             body.extend(numbered(seen.into_iter()));
             self.fail("the automation did not log that dry-run call", body);
         }
@@ -815,36 +1263,41 @@ impl Run {
 
     // ---- failure ----
 
-    fn fail(&self, headline: &str, body: Vec<String>) -> ! {
+    /// Fails the test: what was expected and what happened (`body`), a note for every
+    /// automation that failed, panicked or ended, and the timeline.
+    pub(crate) fn fail(&self, headline: &str, body: Vec<String>) -> ! {
+        self.sync();
         let mut text = format!("{headline} ({} into the scenario)\n", elapsed(self.now()));
         for line in body {
             let _ = writeln!(text, "  {line}");
         }
-        {
-            let journal = self.journal.borrow();
-            let skipped = journal.len().saturating_sub(24);
-            text.push_str("the scenario so far");
-            if skipped > 0 {
-                let _ = write!(text, " (the last 24 of {} steps)", journal.len());
-            }
-            text.push_str(":\n");
-            for (at, step) in journal.iter().skip(skipped) {
-                let _ = writeln!(text, "  {:>9}  {step}", elapsed(*at));
-            }
+        for problem in self.automation_problems() {
+            let _ = writeln!(text, "  note: {problem}");
         }
-        let alarms: Vec<String> = self.lines.with(|lines| {
+        let finished: Vec<String> = self.lines.with(|lines| {
             lines
                 .iter()
-                .filter(|l| l.level <= Level::WARN)
-                .map(ToString::to_string)
+                .filter(|l| l.message == "automation finished")
+                .map(|l| {
+                    format!(
+                        "the automation `{}` returned at {} and does not run again until the \
+                         next connection",
+                        l.field("automation").unwrap_or("?"),
+                        elapsed(l.at)
+                    )
+                })
                 .collect()
         });
-        if !alarms.is_empty() {
-            text.push_str("warnings and errors in the log:\n");
-            for line in alarms.iter().take(10) {
-                let _ = writeln!(text, "  {line}");
-            }
+        for note in finished {
+            let _ = writeln!(text, "  note: {note}");
         }
+        let steps = self.journal.steps().len();
+        text.push_str("the scenario so far");
+        if steps > 24 {
+            let _ = write!(text, " (the last 24 of {steps} steps)");
+        }
+        text.push_str(":\n");
+        text.push_str(&self.journal.tail_text(24));
         panic!("{text}");
     }
 }
@@ -852,7 +1305,7 @@ impl Run {
 /// Several changes in the same instant. See [`Run::set_together`].
 pub struct Changes<'a, 'b> {
     batch: &'a mut Batch<'b>,
-    journal: &'a RefCell<Vec<(Duration, String)>>,
+    journal: &'a Journal,
     start: Instant,
 }
 
@@ -861,15 +1314,14 @@ impl Changes<'_, '_> {
     pub fn set<E: Entity>(&mut self, entity: E, shown: impl Show<E>) -> &mut Self {
         let (state, attributes) = shown.into_state();
         self.journal
-            .borrow_mut()
-            .push((self.start.elapsed(), format!("  {} = {state}", entity.id())));
+            .push(self.start.elapsed(), format!("  {} = {state}", entity.id()));
         self.batch
             .set_state(entity, &state, Value::Object(attributes));
         self
     }
 }
 
-fn numbered(items: impl Iterator<Item = String>) -> Vec<String> {
+pub(crate) fn numbered(items: impl Iterator<Item = String>) -> Vec<String> {
     items
         .enumerate()
         .map(|(index, item)| format!("  {}. {item}", index + 1))
@@ -911,7 +1363,7 @@ fn compare(expected: &[Shape], got: &[(Shape, Duration)], ordered: bool) -> Resu
     }
 }
 
-fn dry_shape(line: &Line) -> Shape {
+pub(crate) fn dry_shape(line: &Line) -> Shape {
     let json = |key: &str| {
         line.field(key)
             .and_then(|text| serde_json::from_str::<Value>(text).ok())

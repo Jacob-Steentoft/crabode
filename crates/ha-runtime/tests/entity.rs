@@ -244,3 +244,30 @@ fn typed_domains_lists_exactly_the_handle_types() {
         assert!(EntityId::parse(&format!("{domain}.x")).is_ok(), "{domain}");
     }
 }
+
+/// `define_handle!(.., toggles)` makes a handle that is on or off; the plain form does not.
+mod toggles {
+    use ha_runtime::entity::Toggles;
+
+    ha_runtime::define_handle!(pub Siren, "siren", toggles);
+    ha_runtime::define_handle!(pub Camera, "camera");
+
+    fn takes_toggles<E: Toggles>(entity: E) -> String {
+        entity.id().to_string()
+    }
+
+    #[test]
+    fn a_toggles_handle_is_marked_and_the_built_in_on_off_handles_are() {
+        assert_eq!(takes_toggles(Siren::new("siren.hall")), "siren.hall");
+        assert_eq!(
+            takes_toggles(ha_runtime::entity::Light::new("light.hall")),
+            "light.hall"
+        );
+        assert_eq!(
+            takes_toggles(ha_runtime::entity::Switch::new("switch.hall")),
+            "switch.hall"
+        );
+        // `Camera` is a handle too, and not marked: `takes_toggles(Camera::new(..))` does not compile.
+        assert_eq!(Camera::new("camera.hall").id().to_string(), "camera.hall");
+    }
+}

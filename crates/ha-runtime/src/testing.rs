@@ -2070,15 +2070,19 @@ impl RealTimeGuard {
                 if !*flag {
                     // Not `eprintln!`: a thread started by a test inherits its output
                     // capture, which would swallow the message as the process ends.
-                    let mut message = format!(
-                        "\n{place}: `within` is still running after {limit:?} of real time: \
-                         the future never really waits (a loop without an await that takes time?) \
-                         and the paused clock cannot move. Ending the test process.\n"
-                    );
-                    if let Some(report) = &report {
-                        message.push_str(&report());
-                        message.push('\n');
-                    }
+                    let message = if let Some(report) = &report {
+                        format!(
+                            "\n{place}: the test is still running after {limit:?} of real time. \
+                             Ending the test process.\n{}\n",
+                            report()
+                        )
+                    } else {
+                        format!(
+                            "\n{place}: `within` is still running after {limit:?} of real time: \
+                             the future never really waits (a loop without an await that takes \
+                             time?) and the paused clock cannot move. Ending the test process.\n"
+                        )
+                    };
                     let _ = std::io::Write::write_all(&mut std::io::stderr(), message.as_bytes());
                     std::process::exit(HANG_EXIT_CODE);
                 }

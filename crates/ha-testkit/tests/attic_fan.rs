@@ -157,3 +157,14 @@ async fn in_dry_run_it_says_what_it_would_do_and_sends_nothing() {
     assert_eq!(run.state(WARNING_LIGHT), "off");
     run.finish().await;
 }
+
+#[tokio::test(start_paused = true)]
+async fn generated_handles_of_on_off_domains_take_on_and_off() {
+    // `humidifier` has no handle type in the runtime; the generator made one, marked `toggles`.
+    let run = Scenario::new()
+        .state(generated::entities::humidifier::CELLAR, ha_testkit::on())
+        .start()
+        .await;
+    assert_eq!(run.state(generated::entities::humidifier::CELLAR), "on");
+    run.finish().await;
+}

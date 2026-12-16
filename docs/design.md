@@ -739,12 +739,19 @@ camera::PORCH.snapshot("/config/www/porch.jpg");
   `std::thread` watches the real clock: after 20 real seconds (`within_real` sets another) it prints which `within`
   hung and ends the test process with exit code 101. The thread is disarmed when the future completes or is
   dropped. The tests of the call limit use it, and the `FakeHa` docs show it.
-- `ha-testkit` (prototype) is the layer above `FakeHa` and `FakeBroker` for tests of automations: a `Scenario`
-  (typed starting states, the standard behaviour of lights and thermostats, faults) is started into a `Run`
-  whose only clock control is `advance`, whose every action settles, whose service calls are checked in order
-  and exactly (a typed service on the wire is compared with what arrived, with a readable difference and the
-  steps so far), whose log is captured as data, and whose `finish` fails for any call or warning nobody
-  expected. Its own tests and the three examples in `crates/ha-testkit/tests` use the fixture home.
+- `ha-testkit` is the layer above `FakeHa` and `FakeBroker` for tests of automations (its README is the guide). A
+  `Scenario` (typed starting states, `devices_obey`, faults, the store, dry-run, MQTT) is started into a `Run`.
+  The rules: the clock must be paused and only `advance` moves it; every action ends with one settle (Home
+  Assistant, broker, automation, in that order); service calls are recorded with their time and checked in order
+  and exactly against the typed builder (`expect_call` means "exactly these"; `expect_next_call` takes one);
+  the log is captured per thread as data (a second `Run` on one thread is refused); `finish` fails for any
+  call, WARN/ERROR line, dry-run call or non-retained MQTT message that nobody expected, and a `Run` dropped
+  without `finish` fails loudly. Retained MQTT messages (discovery, state) are never listed. A failure prints
+  what was expected, what happened, a note for an automation that panicked, failed or returned, and the
+  timeline. A real-time watchdog (`HangGuard::arm_with_report` in `ha-runtime`) ends a test whose automation
+  never waits, with a report. Randomness inside an automation (`select!` without `biased;`) is outside what the
+  kit can control and is documented as a rule. `Toggles` (in `ha-runtime`, set by `define_handle!(.., toggles)`,
+  which the generator uses for on/off domains) decides which handles accept `on()` and `off()`.
 - The generator is tested with a fictional fixture home and snapshot tests; the generated fixture code must
   compile.
 

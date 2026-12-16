@@ -88,7 +88,7 @@ fn porch() -> Scenario {
     Scenario::new()
         .state(PORCH, off())
         .devices_obey()
-        .mqtt("porch-automations")
+        .with_mqtt("porch-automations")
         .automation(NAME, porch_modes)
 }
 
@@ -98,14 +98,14 @@ const SHOWN: &str = "porch-automations/porch_mode/state";
 #[tokio::test(start_paused = true)]
 async fn every_mode_is_applied_twice_shown_and_remembered() {
     let run = porch().start().await;
-    assert_eq!(run.mqtt().shown(SHOWN).as_deref(), Some("Auto"));
+    assert_eq!(run.mqtt().retained(SHOWN).as_deref(), Some("Auto"));
     run.expect_no_calls();
 
     for (mode, percent) in [("Bright", 100), ("Dim", 25)] {
         run.mqtt().publish(SET, mode).await;
         let turn_on = PORCH.turn_on().brightness_pct(percent).transition(1);
         run.expect_call(&turn_on);
-        assert_eq!(run.mqtt().shown(SHOWN).as_deref(), Some(mode));
+        assert_eq!(run.mqtt().retained(SHOWN).as_deref(), Some(mode));
         assert_eq!(
             run.remembered::<String>(NAME, "mode").as_deref(),
             Some(mode)
@@ -118,7 +118,7 @@ async fn every_mode_is_applied_twice_shown_and_remembered() {
 
         // And it stays so.
         run.expect_nothing_for(secs(60)).await;
-        assert_eq!(run.mqtt().shown(SHOWN).as_deref(), Some(mode));
+        assert_eq!(run.mqtt().retained(SHOWN).as_deref(), Some(mode));
     }
 
     run.mqtt().publish(SET, "Off").await;
@@ -132,20 +132,20 @@ async fn every_mode_is_applied_twice_shown_and_remembered() {
 #[tokio::test(start_paused = true)]
 async fn a_lamp_that_does_not_follow_gets_ten_seconds_and_then_the_lamps_decide() {
     let run = porch().start().await;
-    run.deafen(PORCH);
+    run.stop_obeying(PORCH);
 
     run.mqtt().publish(SET, "Bright").await;
     run.expect_call(&PORCH.turn_on().brightness_pct(100).transition(1));
     run.advance(secs(8)).await;
     run.expect_call(&PORCH.turn_on().brightness_pct(100).transition(1));
     assert_eq!(
-        run.mqtt().shown(SHOWN).as_deref(),
+        run.mqtt().retained(SHOWN).as_deref(),
         Some("Bright"),
         "within the 10 s"
     );
 
     run.advance(secs(3)).await;
-    assert_eq!(run.mqtt().shown(SHOWN).as_deref(), Some("Auto"));
+    assert_eq!(run.mqtt().retained(SHOWN).as_deref(), Some("Auto"));
     assert_eq!(
         run.remembered::<String>(NAME, "mode").as_deref(),
         Some("Auto")
@@ -165,7 +165,7 @@ async fn a_restart_of_the_program_shows_the_remembered_mode_and_applies_nothing(
     ]);
 
     run.restart_program().await;
-    assert_eq!(run.mqtt().shown(SHOWN).as_deref(), Some("Dim"));
+    assert_eq!(run.mqtt().retained(SHOWN).as_deref(), Some("Dim"));
     run.expect_nothing_for(secs(60)).await;
     assert_eq!(run.state(PORCH), "on");
 

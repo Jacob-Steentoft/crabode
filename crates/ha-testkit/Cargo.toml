@@ -23,3 +23,15 @@ tracing = { version = "0.1.45", default-features = false, features = ["std"] }
 
 [dev-dependencies]
 tokio = { version = "1.54.2", features = ["rt", "macros", "test-util", "time"] }
+
+[[test]]
+name = "mqtt_side"
+required-features = ["mqtt"]
+
+[[test]]
+name = "porch_modes"
+required-features = ["mqtt"]
+
+[[test]]
+name = "studio_heating"
+required-features = ["mqtt"]

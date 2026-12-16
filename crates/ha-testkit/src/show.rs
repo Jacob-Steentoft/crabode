@@ -1,30 +1,38 @@
-//! How a test says what an entity shows: `on()`, `off()`, `unavailable()`, `21.5`, `raw("heat")`.
+//! How a test says what an entity shows: `on()`, `off()`, `unavailable()`, `21.5`, `raw_state("heat")`.
 //!
 //! The words are typed by entity: `on()` is accepted by lights, switches, binary sensors and
 //! the other things that are on or off, and not by a number sensor; a number is accepted by
 //! a `Sensor<f64>` and by nothing else. A word that every entity can show (`unavailable()`,
-//! `unknown()`) and `raw`, the way out for anything else, are accepted everywhere.
+//! `unknown()`) and `raw_state`, the way out for anything else, are accepted everywhere.
 
-use ha_runtime::entity::{
-    Automation, BinarySensor, Climate, Entity, Fan, InputBoolean, Light, Script, Sensor, Switch,
-};
+use ha_runtime::entity::{Climate, Entity, Sensor, Toggles};
 use serde_json::{Map, Value, json};
 
 /// What a test can make an entity of type `E` show.
+///
+/// `on()` and `off()` fit only the on/off handles ([`Toggles`](ha_runtime::entity::Toggles)): a
+/// light, a switch, a binary sensor, and any generated handle of an on/off domain. A number
+/// sensor refuses them at compile time:
+///
+/// ```compile_fail
+/// use ha_runtime::entity::Sensor;
+/// use ha_testkit::{Scenario, on};
+///
+/// let _ = Scenario::new().state(Sensor::<f64>::new("sensor.attic_temperature"), on());
+/// ```
+///
+/// and takes a number instead:
+///
+/// ```
+/// use ha_runtime::entity::Sensor;
+/// use ha_testkit::{Scenario, reading};
+///
+/// let _ = Scenario::new().state(Sensor::<f64>::new("sensor.attic_temperature"), reading(21.5).unit("°C"));
+/// ```
 pub trait Show<E: Entity> {
     /// The state text and the attributes, as Home Assistant has them.
     fn into_state(self) -> (String, Map<String, Value>);
 }
-
-/// Handles whose state is `on` or `off`.
-pub trait Toggles: Entity {}
-impl Toggles for Light {}
-impl Toggles for Switch {}
-impl Toggles for BinarySensor {}
-impl Toggles for InputBoolean {}
-impl Toggles for Fan {}
-impl Toggles for Automation {}
-impl Toggles for Script {}
 
 /// `on` or `off`, with attributes if wanted. See [`on`] and [`off`].
 #[derive(Debug, Clone, PartialEq)]
@@ -192,16 +200,17 @@ impl Show<Climate> for Thermostat {
     }
 }
 
-/// The way out: any state text and attributes, for any entity. Nothing is checked.
+/// The way out: any state text and attributes, for any entity. Nothing is checked. See
+/// [`raw_state`].
 #[derive(Debug, Clone, PartialEq)]
 pub struct Raw {
     state: String,
     attributes: Map<String, Value>,
 }
 
-/// Any state text, for any entity.
+/// Any state text, for any entity: `raw_state("heat").attr("preset", "eco")`.
 #[must_use]
-pub fn raw(state: &str) -> Raw {
+pub fn raw_state(state: &str) -> Raw {
     Raw {
         state: state.to_owned(),
         attributes: Map::new(),
