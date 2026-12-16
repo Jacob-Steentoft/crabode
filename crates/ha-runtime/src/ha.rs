@@ -60,6 +60,7 @@ use crate::entity::{Entity, EntityId};
 use crate::live::{Changes, LiveStates, Watch};
 use crate::state::{RawState, Reading};
 use crate::store::Store;
+use crate::sun::{SunEvent, SunWait};
 use crate::tasks::{Run, Tasks};
 use crate::trigger::{TriggerError, Triggers};
 use crate::wait::{OrNever, Wait};
@@ -539,8 +540,42 @@ impl Ha {
         next
     }
 
+    /// Waits for the next sunrise, from the `next_rising` attribute of `sun.sun`; add
+    /// [`offset_before`](crate::sun::SunWait::offset_before) or
+    /// [`offset_after`](crate::sun::SunWait::offset_after) for a moment around it, and
+    /// await it. It resolves to the moment it waited for. Always a moment in the future,
+    /// see [`sun`](crate::sun) for what that means with an offset, for a missing `sun.sun`,
+    /// and for cancelling.
+    ///
+    /// ```no_run
+    /// # use std::time::Duration;
+    /// # use ha_runtime::Ha;
+    /// # async fn example(ha: Ha) {
+    /// let moment = ha.wait_for_sunrise().offset_after(Duration::from_secs(20 * 60)).await;
+    /// # let _ = moment;
+    /// # }
+    /// ```
+    pub fn wait_for_sunrise(&self) -> SunWait<'_> {
+        SunWait::new(self, SunEvent::Rising)
+    }
+
+    /// Waits for the next sunset, from the `next_setting` attribute of `sun.sun`; like
+    /// [`wait_for_sunrise`](Self::wait_for_sunrise).
+    ///
+    /// ```no_run
+    /// # use std::time::Duration;
+    /// # use ha_runtime::Ha;
+    /// # async fn example(ha: Ha) {
+    /// let moment = ha.wait_for_sunset().offset_before(Duration::from_secs(30 * 60)).await;
+    /// # let _ = moment;
+    /// # }
+    /// ```
+    pub fn wait_for_sunset(&self) -> SunWait<'_> {
+        SunWait::new(self, SunEvent::Setting)
+    }
+
     /// Never returns when this handle's generation has ended.
-    async fn never_after_the_generation(&self) {
+    pub(crate) async fn never_after_the_generation(&self) {
         if self.states().is_stale() {
             std::future::pending::<()>().await;
         }

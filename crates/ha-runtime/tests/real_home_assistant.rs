@@ -31,8 +31,8 @@ use std::time::Duration;
 
 use ha_client::Client as HaClient;
 use ha_mqtt::entities::{
-    ClimateCommand, Device, Entities, EntitiesOwner, EntityCategory, HvacAction, HvacMode, NumberMode, StateClass,
-    TextMode,
+    ClimateCommand, Device, Entities, EntitiesOwner, EntityCategory, HvacAction, HvacMode,
+    NumberMode, StateClass, TextMode,
 };
 use ha_mqtt::{
     Client as MqttClient, Connect, ConnectFuture, Options, Publish, QoS, Stream, Subscription,

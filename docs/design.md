@@ -352,7 +352,37 @@ the database does not have it, it is UTC with one warning per generation. Never 
   carries it to the runtime (`Connector::clock`), so a test needs no extra code for `ha.now()` to read the
   fake's time; `RuntimeBuilder::clock` overrides it. A test chooses the date with `fake.set_time(timestamp)` or
   `fake.set_local_time(datetime)` (in the fake's time zone, set with `set_time_zone`).
-- Waiting on sunrise and sunset, and counting a hold from an entity's `last_changed`, are not part of this.
+- `jiff` is re-exported (`ha_runtime::jiff`), so an automation names `ha_runtime::jiff::civil::time(9, 0, 0, 0)`
+  and the durations of these functions without a `jiff` dependency of its own that has to match.
+- Counting a hold from an entity's `last_changed` is not part of this.
+
+**Sunrise and sunset** (`ha_runtime::sun`, implemented). `ha.wait_for_sunrise()` and `ha.wait_for_sunset()` return a
+`SunWait`, a builder that is awaited (`IntoFuture`) and resolves to the moment waited for (a `Timestamp`);
+`.offset_before(Duration)` and `.offset_after(Duration)` set the offset (the last call counts). The times are
+the attributes `next_rising` and `next_setting` of `sun.sun` in the state cache (`SunState::next_rising`,
+`next_setting`, `next_dawn`, `next_dusk`), and the wait is a wait on the clock of `wait_for_time` (so on the paused
+clock in a test).
+- It ends at the next `event + offset` that is in the future **when the wait is made**, never at once for a moment
+  that has passed. Before-offset: at 18:00 with sunset at 18:30, `next_setting` still shows today's sunset, so the
+  wait waits for Home Assistant to move it to tomorrow's and ends at tomorrow's sunset minus the offset.
+- The attribute is followed: when it changes (every day at the event, after a restart of Home Assistant, a changed
+  location) the wait recomputes. An event that happened while the wait was running is remembered, so that an
+  offset after the event still ends at `event + offset` of that event although the attribute has moved on at the
+  event; a value that was revised before it happened is replaced. Limit: a wait made after the event but inside
+  the offset finds only tomorrow's event (Home Assistant no longer says when today's was), and waits for that.
+- `sun.sun` missing, unavailable, or without a usable attribute: the wait waits until it has one, as `wait_until`
+  does for any entity that is not there; there is no error. Dropping the wait cancels it, and it does not return
+  once the generation has ended.
+
+```rust
+// Garden lights, half an hour before sunset; off at 23:00. (Fictional home; `GARDEN` is `Light::new("light.garden")`.)
+loop {
+    ha.wait_for_sunset().offset_before(Duration::from_secs(30 * 60)).await;
+    ha.call(&ServiceCall::new("light", "turn_on").target(GARDEN)).await?;
+    ha.wait_for_time(ha_runtime::jiff::civil::time(23, 0, 0, 0)).await;
+    ha.call(&ServiceCall::new("light", "turn_off").target(GARDEN)).await?;
+}
+```
 
 **Dry-run mode.** Service calls are logged instead of sent, so an automation can run next to the one it
 replaces. Each call is one log line at info level with the fields `domain`, `service`, `target` and `data`

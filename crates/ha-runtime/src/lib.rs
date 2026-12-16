@@ -44,7 +44,8 @@
 //! - [`clock`]: [`Clock`], the system's or a simulated one that a test chooses the date of,
 //!   behind [`Ha::now`] (the time in Home Assistant's time zone), [`Ha::sleep_until`] (an
 //!   absolute point in time, right even if the system clock is stepped) and
-//!   [`Ha::wait_for_time`] (the next 09:00, with the rules for daylight saving).
+//!   [`Ha::wait_for_time`] (the next 09:00, with the rules for daylight saving), and [`sun`]:
+//!   [`Ha::wait_for_sunrise`] and [`Ha::wait_for_sunset`], with an offset before or after.
 //!
 //! service calls:
 //!
@@ -147,6 +148,7 @@ pub mod runtime;
 pub mod service;
 pub mod state;
 pub mod store;
+pub mod sun;
 mod tasks;
 #[cfg(feature = "testing")]
 pub mod testing;
