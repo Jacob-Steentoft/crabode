@@ -243,7 +243,10 @@ impl Store {
         // Absolute, so that the store does not move when the working directory does.
         let path = std::path::absolute(given)
             .map_err(|error| StoreError::io(given, "resolve the path", &error))?;
-        let Some(directory) = path.parent().filter(|_| path.file_name().is_some()) else {
+        // The given path too: on Windows `absolute` resolves a trailing `..` (to the parent
+        // directory, which then looks like a file name), on Unix it keeps it.
+        let names_a_file = given.file_name().is_some() && path.file_name().is_some();
+        let Some(directory) = path.parent().filter(|_| names_a_file) else {
             let error = io::Error::new(io::ErrorKind::InvalidInput, "the path names no file");
             return Err(StoreError::io(&path, "open the file", &error));
         };
