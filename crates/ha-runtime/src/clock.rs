@@ -5,6 +5,20 @@
 //! [`Ha::now`](crate::Ha::now), [`Ha::sleep_until`](crate::Ha::sleep_until) and
 //! [`Ha::wait_for_time`](crate::Ha::wait_for_time); this module is what they stand on.
 //!
+//! # Times of day and durations: `jiff`
+//!
+//! The times these functions take and return are [`jiff`] types. The crate re-exports the
+//! `jiff` it is built with as [`ha_runtime::jiff`](crate::jiff), so an automation does not
+//! need a dependency of its own, and cannot end up with another version whose types do not
+//! match:
+//!
+//! ```
+//! use ha_runtime::jiff::civil::{Time, time};
+//!
+//! let nine: Time = time(9, 0, 0, 0);
+//! assert_eq!(nine.to_string(), "09:00:00");
+//! ```
+//!
 //! # Two clocks
 //!
 //! - The **system clock** ([`Clock::system`]) is what a real runtime uses.

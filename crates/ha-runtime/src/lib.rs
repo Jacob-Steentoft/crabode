@@ -162,6 +162,10 @@ pub use entity::{Entity, EntityId, GenericEntity};
 pub use error::Error;
 pub use ha::Ha;
 pub use ids::{AreaId, FloorId, LabelId};
+/// The [`jiff`] this crate is built with, so that an automation uses the same version
+/// for the times of day and durations it gives the clock functions
+/// (`ha_runtime::jiff::civil::time(9, 0, 0, 0)`) without a dependency of its own.
+pub use jiff;
 pub use jiff::Timestamp;
 pub use live::LiveStates;
 pub use runtime::Runtime;
