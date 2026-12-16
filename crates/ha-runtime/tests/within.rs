@@ -15,14 +15,27 @@ async fn a_future_that_finishes_in_time_gives_its_output() {
     assert_eq!(answer, 7);
 }
 
+/// The message names this file as the compiler writes it (`file!()`: with `\` on Windows).
 #[tokio::test(start_paused = true)]
-#[should_panic(expected = "tests/within.rs")]
 async fn a_future_that_waits_too_long_fails_the_test_and_names_the_place() {
-    within(
+    let result = tokio::spawn(within(
         Duration::from_secs(60),
         tokio::time::sleep(Duration::from_secs(61)),
-    )
+    ))
     .await;
+    let error = result.expect_err("the wait is too long");
+    let payload = error.into_panic();
+    let message = payload
+        .downcast_ref::<String>()
+        .cloned()
+        .or_else(|| {
+            payload
+                .downcast_ref::<&str>()
+                .map(|text| (*text).to_owned())
+        })
+        .expect("a text panic");
+    assert!(message.contains(file!()), "{message}");
+    assert!(message.contains("60s of virtual time"), "{message}");
 }
 
 #[tokio::test(start_paused = true)]
@@ -86,6 +99,6 @@ fn a_future_that_never_really_waits_ends_the_process_with_a_message() {
         .expect("the child process");
     let stderr = String::from_utf8_lossy(&output.stderr);
     assert_eq!(output.status.code(), Some(101), "{stderr}");
-    assert!(stderr.contains("tests/within.rs"), "{stderr}");
+    assert!(stderr.contains(file!()), "{stderr}");
     assert!(stderr.contains("still running"), "{stderr}");
 }
