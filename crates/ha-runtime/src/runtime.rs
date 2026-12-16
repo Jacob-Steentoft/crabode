@@ -322,12 +322,12 @@ pub struct RuntimeBuilder {
     store: Option<Store>,
     clock: Option<Clock>,
     #[cfg(feature = "mqtt")]
-    mqtt: Option<ha_mqtt::entities::Entities>,
+    mqtt: Option<Arc<ha_mqtt::entities::EntitiesOwner>>,
 }
 
 impl RuntimeBuilder {
-    /// Gives the automations entities of their own over MQTT ([`Ha::mqtt`]): the owner of
-    /// the entities, made with `Entities::builder(..).start(..)` (the will of the
+    /// Gives the automations entities of their own over MQTT ([`Ha::mqtt`]): the
+    /// `EntitiesOwner`, made with `Entities::builder(..).start(..)` (the will of the
     /// availability must be in the client's options when it connects, which `start` does).
     /// Only with the cargo feature `mqtt`.
     ///
@@ -342,9 +342,11 @@ impl RuntimeBuilder {
     ///   ends it the same way. A broker that is merely away is waited for.
     /// - The mode of an automation ([`dry_run`](Self::dry_run), [`dry_run_for`](Self::dry_run_for))
     ///   decides whether what it publishes is sent.
+    /// - Only the runtime can shut the connection down: the owner is kept here, and the
+    ///   automations get `Entities`, which has no `shutdown`.
     #[cfg(feature = "mqtt")]
-    pub fn mqtt(mut self, entities: ha_mqtt::entities::Entities) -> Self {
-        self.mqtt = Some(entities);
+    pub fn mqtt(mut self, entities: ha_mqtt::entities::EntitiesOwner) -> Self {
+        self.mqtt = Some(Arc::new(entities));
         self
     }
 
@@ -656,7 +658,7 @@ pub struct Runtime {
     store: Store,
     clock: Clock,
     #[cfg(feature = "mqtt")]
-    mqtt: Option<ha_mqtt::entities::Entities>,
+    mqtt: Option<Arc<ha_mqtt::entities::EntitiesOwner>>,
 }
 
 impl fmt::Debug for Runtime {
@@ -759,7 +761,7 @@ impl Runtime {
     #[cfg(feature = "mqtt")]
     async fn run_with_mqtt<S: Future>(
         self,
-        entities: ha_mqtt::entities::Entities,
+        entities: Arc<ha_mqtt::entities::EntitiesOwner>,
         shutdown: S,
     ) -> Result<(), RunError> {
         let mut state = entities.watch_state();

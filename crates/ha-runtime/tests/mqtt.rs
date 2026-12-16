@@ -5,7 +5,7 @@ use std::sync::Arc;
 use std::sync::atomic::{AtomicUsize, Ordering};
 use std::time::Duration;
 
-use ha_mqtt::entities::Entities;
+use ha_mqtt::entities::{Entities, EntitiesOwner};
 use ha_mqtt::testing::FakeBroker;
 use ha_mqtt::{Options, Publish, QoS};
 use ha_runtime::ha::MqttNotConfigured;
@@ -40,7 +40,7 @@ impl Running {
     }
 }
 
-fn entities(broker: &FakeBroker) -> Entities {
+fn entities(broker: &FakeBroker) -> EntitiesOwner {
     Entities::builder("porch-automations")
         .start(broker.connector(), Options::new("porch-automations"))
         .expect("valid options")

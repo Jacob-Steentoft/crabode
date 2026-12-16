@@ -46,7 +46,7 @@
 //!
 //! - **Availability.** One topic for the whole program (`<base>/status`, `online` and
 //!   `offline`). The last will says `offline`, so the entities show as *unavailable* when the
-//!   program is down; [`Entities::shutdown`] says it on a clean end. The will has to be given
+//!   program is down; [`EntitiesOwner::shutdown`] says it on a clean end. The will has to be given
 //!   when the connection is made, so [`EntitiesBuilder::start`] makes the client itself, with
 //!   the will added to the options ([`EntitiesBuilder::options`] and
 //!   [`EntitiesBuilder::attach`] are the two halves of it for a client that is made elsewhere).
@@ -298,7 +298,7 @@ impl EntitiesBuilder {
         self,
         connector: impl Connect,
         options: Options,
-    ) -> Result<Entities, OptionsError> {
+    ) -> Result<EntitiesOwner, OptionsError> {
         let client = Client::start(connector, self.options(options))?;
         Ok(self.attach(client))
     }
@@ -307,7 +307,7 @@ impl EntitiesBuilder {
     /// [`options`](Self::options) (or with this will by hand). Without the will the entities
     /// would stay *available* when the program is killed.
     #[must_use]
-    pub fn attach(self, client: Client) -> Entities {
+    pub fn attach(self, client: Client) -> EntitiesOwner {
         let shared = Arc::new(Shared {
             availability_topic: self.availability_topic_value(),
             client,
@@ -325,15 +325,73 @@ impl EntitiesBuilder {
                 .map(|shared| shared.on_connect())
                 .unwrap_or_default()
         });
-        Entities {
-            shared,
-            dry_run: false,
+        EntitiesOwner {
+            entities: Entities {
+                shared,
+                dry_run: false,
+            },
         }
     }
 }
 
-/// The owner of the entities a program declares, made from a [`Client`]. Cloning is cheap
-/// and every clone is the same owner (in the same mode). See the [module
+/// The owner of the connection and of the entities: what
+/// [`start`](EntitiesBuilder::start) and [`attach`](EntitiesBuilder::attach) return. It
+/// derefs to [`Entities`], so everything that declares entities works on it, and it adds
+/// the one thing that must not be in the hands of an automation: [`shutdown`](Self::shutdown).
+///
+/// It is not `Clone`. A runtime takes it (`RuntimeBuilder::mqtt`) and hands the automations
+/// an [`Entities`], which cannot end the connection:
+///
+/// ```compile_fail
+/// # use ha_mqtt::entities::Entities;
+/// async fn automation(entities: &Entities) {
+///     entities.shutdown().await.ok();
+/// }
+/// ```
+pub struct EntitiesOwner {
+    entities: Entities,
+}
+
+impl std::ops::Deref for EntitiesOwner {
+    type Target = Entities;
+
+    fn deref(&self) -> &Entities {
+        &self.entities
+    }
+}
+
+impl std::fmt::Debug for EntitiesOwner {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        f.debug_tuple("EntitiesOwner")
+            .field(&self.entities)
+            .finish()
+    }
+}
+
+impl EntitiesOwner {
+    /// Says `offline`, disconnects cleanly (so the broker drops the will) and ends the
+    /// connection. Exempt from dry run, see [Dry run](self#dry-run): this is the program's
+    /// own availability and connection. Only the owner can do this: the runtime calls it
+    /// when it shuts down, and the [`Entities`] that automations get have no such method
+    /// (it would end the connection for every automation, in dry run or not). Every handle
+    /// of an entity then fails with [`PublishError::Closed`].
+    ///
+    /// # Errors
+    ///
+    /// The `offline` message could not be published (not connected, for one); the session
+    /// ends anyway.
+    pub async fn shutdown(&self) -> Result<(), PublishError> {
+        let shared = &self.entities.shared;
+        shared
+            .client
+            .shutdown(Some(shared.availability(&shared.offline)))
+            .await
+    }
+}
+
+/// The entities a program declares, made from a [`Client`] (by the [`EntitiesOwner`]).
+/// Cloning is cheap and every clone is the same set of entities (in the same mode). It
+/// cannot shut the connection down; the owner can. See the [module
 /// documentation](self).
 #[derive(Clone)]
 pub struct Entities {
@@ -372,7 +430,7 @@ impl Entities {
     ///
     /// Dry run is **one way**: `with_dry_run(false)` on a dry-run view stays a dry-run view, so
     /// that code which was only given a dry-run `Entities` (an automation in dry-run mode) cannot
-    /// make itself live. Only the owner that [`start`](EntitiesBuilder::start) or
+    /// make itself live. Only the [`EntitiesOwner`] that [`start`](EntitiesBuilder::start) or
     /// [`attach`](EntitiesBuilder::attach) returned can.
     #[must_use]
     pub fn with_dry_run(&self, dry_run: bool) -> Self {
@@ -420,24 +478,6 @@ impl Entities {
     #[must_use]
     pub fn base_topic(&self) -> &str {
         &self.shared.base
-    }
-
-    /// Says `offline`, disconnects cleanly (so the broker drops the will) and ends the
-    /// connection. Exempt from dry run, see [Dry run](self#dry-run), also on a dry-run view:
-    /// this is the program's own availability and connection. The runtime calls it when it
-    /// shuts down, so an automation has no reason to (it would end the connection for every
-    /// automation, in dry run or not). Every handle of an entity then fails with
-    /// [`PublishError::Closed`].
-    ///
-    /// # Errors
-    ///
-    /// The `offline` message could not be published (not connected, for one); the session
-    /// ends anyway.
-    pub async fn shutdown(&self) -> Result<(), PublishError> {
-        self.shared
-            .client
-            .shutdown(Some(self.shared.availability(&self.shared.offline)))
-            .await
     }
 
     /// A sensor: a text or a number that the program reports.

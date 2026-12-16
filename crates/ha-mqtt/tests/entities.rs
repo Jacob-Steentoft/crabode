@@ -4,8 +4,8 @@ use std::future::Future;
 use std::time::Duration;
 
 use ha_mqtt::entities::{
-    ClimateCommand, DeclareError, Device, Entities, EntityCategory, HvacAction, HvacMode,
-    NumberMode, StateClass, TextMode,
+    ClimateCommand, DeclareError, Device, Entities, EntitiesOwner, EntityCategory, HvacAction,
+    HvacMode, NumberMode, StateClass, TextMode,
 };
 use ha_mqtt::testing::FakeBroker;
 use ha_mqtt::{Options, Publish, PublishError, QoS};
@@ -18,7 +18,7 @@ async fn within<F: Future>(future: F) -> F::Output {
         .expect("did not happen within an hour of virtual time")
 }
 
-async fn start() -> (FakeBroker, Entities) {
+async fn start() -> (FakeBroker, EntitiesOwner) {
     let broker = FakeBroker::new();
     let entities = Entities::builder("porch-automations")
         .start(broker.connector(), Options::new("porch-automations"))
@@ -1208,14 +1208,14 @@ async fn dry_run_entities_are_not_republished_and_live_ones_do_not_clash() {
 #[tokio::test(start_paused = true)]
 async fn availability_is_exempt_from_dry_run() {
     let broker = FakeBroker::new();
-    let entities = Entities::builder("twin")
+    let owner = Entities::builder("twin")
         .start(broker.connector(), Options::new("twin"))
-        .unwrap()
-        .with_dry_run(true);
+        .unwrap();
+    let entities = owner.with_dry_run(true);
     within(entities.wait_connected()).await.unwrap();
     broker.settle().await;
     assert_eq!(broker.retained("twin/status").unwrap().payload, b"online");
-    within(entities.shutdown()).await.unwrap();
+    within(owner.shutdown()).await.unwrap();
     assert_eq!(broker.retained("twin/status").unwrap().payload, b"offline");
 }
 

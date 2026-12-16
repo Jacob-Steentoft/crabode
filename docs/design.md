@@ -106,7 +106,7 @@ bridge), and they must show as unavailable when the program is down.
 - *The owner.* `Entities::builder("porch-automations")` (the base topic; options: discovery prefix, availability
   topic and payloads) `.start(connector, options)` makes the client **with the last will added to the options**
   (`<base>/status` = `offline`, retained, QoS 1), because a will can only be given when connecting; `.options(..)`
-  plus `.attach(client)` are the two halves for a client made elsewhere. A hook (`on_connect`, holding only a
+  plus `.attach(client)` are the two halves for a client made elsewhere. Both return an `EntitiesOwner`: it derefs to `Entities` (everything that declares entities) and alone has `shutdown()`. It is not `Clone`; what automations get is an `Entities`, which has no way to end the connection. A hook (`on_connect`, holding only a
   weak reference, so that the client does not keep itself alive) publishes, on every connection, `online`, then
   the config of every declared entity, then the last state of each: a broker without persistence forgets its
   retained messages when it restarts, and this puts them back. `shutdown()` publishes `offline` and disconnects
@@ -436,8 +436,8 @@ mode, and `RuntimeBuilder::store(Store::open(path)?)` gives the file; without it
 is one base caller, made from the first with the new connection in every generation, so the program's own calls
 are remembered across reconnects; each automation gets a clone of it in its own mode and under its own limit.
 
-**The program's own entities (implemented, cargo feature `mqtt`).** `RuntimeBuilder::mqtt(entities)` takes the owner
-described under MQTT; `ha.mqtt()` returns it for this automation, in **this automation's** dry-run mode (the
+**The program's own entities (implemented, cargo feature `mqtt`).** `RuntimeBuilder::mqtt(owner)` takes the `EntitiesOwner`
+described under MQTT and keeps it: only the runtime can shut the connection down. `ha.mqtt()` returns an `Entities` (a view, without `shutdown`) for this automation, in **this automation's** dry-run mode (the
 runtime keeps one view per automation, made with `Entities::with_dry_run`, the same way it makes a `Caller` per
 automation), so an automation in dry run has no way to publish through it. The MQTT connection belongs to the
 runtime, not to a generation: a reconnect to Home Assistant restarts the automations and leaves the session

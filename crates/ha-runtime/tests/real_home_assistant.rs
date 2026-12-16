@@ -31,7 +31,7 @@ use std::time::Duration;
 
 use ha_client::Client as HaClient;
 use ha_mqtt::entities::{
-    ClimateCommand, Device, Entities, EntityCategory, HvacAction, HvacMode, NumberMode, StateClass,
+    ClimateCommand, Device, Entities, EntitiesOwner, EntityCategory, HvacAction, HvacMode, NumberMode, StateClass,
     TextMode,
 };
 use ha_mqtt::{
@@ -190,7 +190,7 @@ impl Rig {
     }
 
     /// The owner of this run's entities, on its own connection.
-    async fn owner(&self, client_id: &str) -> (Entities, Link) {
+    async fn owner(&self, client_id: &str) -> (EntitiesOwner, Link) {
         let link = self.link();
         let entities = Entities::builder(self.base())
             .start(link.clone(), self.options(client_id))
@@ -308,7 +308,7 @@ impl Rig {
 
     /// Ends the owner cleanly (a dropped connection would publish the last will, a retained
     /// `offline`, after the cleaning) and cleans up.
-    async fn finish(&self, entities: &Entities) {
+    async fn finish(&self, entities: &EntitiesOwner) {
         let _ = entities.shutdown().await;
         self.clean_up().await;
     }
@@ -1390,7 +1390,7 @@ async fn through_the_runtime_a_dry_run_automation_publishes_nothing_and_shutdown
     let (stop, stopped) = oneshot::channel::<()>();
     let runtime = Runtime::builder()
         .connect_to(rig.env.url.clone(), rig.env.token.clone())
-        .mqtt(entities.clone())
+        .mqtt(entities)
         .dry_run_for("trial", true)
         .automation("trial", automation("trial", rig.run.clone()))
         .automation("steady", automation("steady", rig.run.clone()))
@@ -1420,7 +1420,7 @@ async fn through_the_runtime_a_dry_run_automation_publishes_nothing_and_shutdown
         .unwrap()
         .expect("clean");
     rig.expect_state(&live, "unavailable").await;
-    rig.finish(&entities).await;
+    // The runtime owned the connection and has shut it down: nothing is left to finish.
 }
 
 // ---------------------------------------------------------------------------------------
