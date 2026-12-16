@@ -1420,7 +1420,9 @@ async fn through_the_runtime_a_dry_run_automation_publishes_nothing_and_shutdown
         .unwrap()
         .expect("clean");
     rig.expect_state(&live, "unavailable").await;
-    // The runtime owned the connection and has shut it down: nothing is left to finish.
+    // The runtime owned the connection and has shut it down; what is left is the clean-up
+    // (retained messages, registry entries, and the check that the registry is clean).
+    rig.clean_up().await;
 }
 
 // ---------------------------------------------------------------------------------------
