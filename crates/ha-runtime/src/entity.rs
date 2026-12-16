@@ -310,6 +310,11 @@ pub trait Entity: Copy + Send + Sync + 'static {
     fn id(&self) -> EntityId;
 }
 
+/// Marks the handle types whose state is `on` or `off`: lights, switches, binary sensors, and any
+/// handle made with `define_handle!(.., toggles)`. Test tools use it to accept `on()` and `off()`
+/// only for entities that can show them.
+pub trait Toggles: Entity {}
+
 /// A handle type that stands for exactly one domain. Every handle but [`GenericEntity`]: the
 /// ones of this module, and the ones made with [`define_handle!`](crate::define_handle).
 ///
@@ -501,6 +506,16 @@ typed_handles! {
     Update, "update", OnOffState;
 }
 
+impl Toggles for Light {}
+impl Toggles for Fan {}
+impl Toggles for Switch {}
+impl Toggles for BinarySensor {}
+impl Toggles for InputBoolean {}
+impl Toggles for Script {}
+impl Toggles for Automation {}
+impl Toggles for Remote {}
+impl Toggles for Update {}
+
 const SENSOR_DOMAIN: &str = "sensor";
 
 /// A sensor whose state is read as a `T`: `Sensor<f64>` for a measurement, `Sensor<Timestamp>`
@@ -675,6 +690,12 @@ handle_common!([T] Sensor<T>);
 /// ```
 #[macro_export]
 macro_rules! define_handle {
+    // A domain whose state is `on` or `off`: the same type, marked as `Toggles`.
+    ($visibility:vis $name:ident, $domain:literal, toggles) => {
+        $crate::define_handle!($visibility $name, $domain);
+
+        impl $crate::entity::Toggles for $name {}
+    };
     ($visibility:vis $name:ident, $domain:literal) => {
         #[doc = ::core::concat!(
             "An entity of the `", $domain, "` domain. Its state is read as text, with every \

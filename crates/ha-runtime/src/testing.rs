@@ -1994,7 +1994,7 @@ pub fn within_real<F: Future>(
 ) -> impl Future<Output = F::Output> {
     let place = std::panic::Location::caller();
     async move {
-        let _guard = RealTimeGuard::arm(real_limit, place);
+        let _guard = RealTimeGuard::arm(real_limit, place, None);
         match tokio::time::timeout(limit, future).await {
             Ok(output) => output,
             Err(_) => panic!("{place}: `within` did not finish in {limit:?} of virtual time"),
@@ -2018,10 +2018,32 @@ impl HangGuard {
     #[track_caller]
     pub fn arm(real_limit: Duration) -> Self {
         Self {
-            _guard: RealTimeGuard::arm(real_limit, std::panic::Location::caller()),
+            _guard: RealTimeGuard::arm(real_limit, std::panic::Location::caller(), None),
+        }
+    }
+
+    /// Like [`arm`](Self::arm), and `report` is called on the watching thread when the limit is
+    /// reached: what it returns is printed with the message, so that a harness can say where the
+    /// test was (the steps so far, the automations that run). It must not wait for the thread of
+    /// the test.
+    #[must_use]
+    #[track_caller]
+    pub fn arm_with_report(
+        real_limit: Duration,
+        report: impl Fn() -> String + Send + 'static,
+    ) -> Self {
+        Self {
+            _guard: RealTimeGuard::arm(
+                real_limit,
+                std::panic::Location::caller(),
+                Some(Box::new(report)),
+            ),
         }
     }
 }
+
+/// What a [`HangGuard`] asks for when it ends the process.
+type Report = Box<dyn Fn() -> String + Send>;
 
 /// A thread that ends the process when real time runs out, until it is dropped.
 #[derive(Debug)]
@@ -2030,7 +2052,11 @@ struct RealTimeGuard {
 }
 
 impl RealTimeGuard {
-    fn arm(limit: Duration, place: &'static std::panic::Location<'static>) -> Self {
+    fn arm(
+        limit: Duration,
+        place: &'static std::panic::Location<'static>,
+        report: Option<Report>,
+    ) -> Self {
         let disarmed = Arc::new((Mutex::new(false), Condvar::new()));
         let watcher = Arc::clone(&disarmed);
         let spawned = std::thread::Builder::new()
@@ -2044,11 +2070,15 @@ impl RealTimeGuard {
                 if !*flag {
                     // Not `eprintln!`: a thread started by a test inherits its output
                     // capture, which would swallow the message as the process ends.
-                    let message = format!(
+                    let mut message = format!(
                         "\n{place}: `within` is still running after {limit:?} of real time: \
                          the future never really waits (a loop without an await that takes time?) \
                          and the paused clock cannot move. Ending the test process.\n"
                     );
+                    if let Some(report) = &report {
+                        message.push_str(&report());
+                        message.push('\n');
+                    }
                     let _ = std::io::Write::write_all(&mut std::io::stderr(), message.as_bytes());
                     std::process::exit(HANG_EXIT_CODE);
                 }

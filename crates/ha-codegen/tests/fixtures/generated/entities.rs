@@ -140,7 +140,7 @@ pub mod fan {
 /// Entities of the `humidifier` domain: `Humidifier` handles, read as text. The runtime has no handle
 /// type for this domain, so the module has its own.
 pub mod humidifier {
-    ::ha_runtime::define_handle!(pub Humidifier, "humidifier");
+    ::ha_runtime::define_handle!(pub Humidifier, "humidifier", toggles);
 
     /// Cellar dehumidifier · `humidifier.cellar` · area: Cellar · dehumidifier
     pub const CELLAR: Humidifier = Humidifier::new("humidifier.cellar");

@@ -381,6 +381,10 @@ enum SensorValue {
     Text,
 }
 
+/// Domains without a handle type in the runtime whose state is `on` or `off`: their handle is made
+/// with `define_handle!(.., toggles)`, so that test tools accept `on()` and `off()` for it.
+const TOGGLE_DOMAINS: &[&str] = &["calendar", "humidifier", "schedule", "siren"];
+
 /// The handle type of a domain.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord)]
 enum Handle {
@@ -661,8 +665,13 @@ slice of entity ids, because sensors of different types do not fit in one slice 
             Handle::Sensor => quote! { use #runtime::entity::{EntityId, Sensor}; },
             Handle::Typed(_) => quote! { use #runtime::entity::#type_name; },
             Handle::Own => {
+                let toggles = TOGGLE_DOMAINS.contains(&domain.domain);
                 let domain = Literal::string(domain.domain);
-                quote! { #runtime::define_handle!(pub #type_name, #domain); }
+                if toggles {
+                    quote! { #runtime::define_handle!(pub #type_name, #domain, toggles); }
+                } else {
+                    quote! { #runtime::define_handle!(pub #type_name, #domain); }
+                }
             }
         };
         let constants = domain.constants.iter().map(|constant| {

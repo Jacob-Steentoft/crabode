@@ -489,7 +489,7 @@ fn a_domain_that_a_service_is_aimed_at_has_a_handle_type_with_or_without_entitie
         "pub const ALL: &[Camera] = &[PORCH];",
         // No entity is a siren: the type is there for the service, and the list is empty.
         "pub mod siren {",
-        "::ha_runtime::define_handle!(pub Siren, \"siren\");",
+        "::ha_runtime::define_handle!(pub Siren, \"siren\", toggles);",
         "pub const ALL: &[Siren] = &[];",
     ] {
         assert!(entities.contains(&line), "{line}");

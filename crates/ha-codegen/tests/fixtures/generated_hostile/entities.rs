@@ -399,7 +399,7 @@ pub mod sensor {
 /// Entities of the `siren` domain: `Siren` handles, read as text. The runtime has no handle
 /// type for this domain, so the module has its own.
 pub mod siren {
-    ::ha_runtime::define_handle!(pub Siren, "siren");
+    ::ha_runtime::define_handle!(pub Siren, "siren", toggles);
 
     /// Every entity of the `siren` domain, in the order of this file.
     pub const ALL: &[Siren] = &[];
