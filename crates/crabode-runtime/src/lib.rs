@@ -1,4 +1,4 @@
-//! Runtime for automations: state cache, conditions and waits, timers, service calls, supervisor.
+#![doc = include_str!("../README.md")]
 //!
 //! What runs the automations:
 //!
@@ -67,7 +67,7 @@
 //!
 //! - [`store`]: [`Store`], typed values by key in one JSON file that is replaced atomically.
 //!
-//! Generated code names only paths of this crate. [`Timestamp`] is re-exported for it: the
+//! Generated code names only paths of this crate (through `crabode`, which re-exports it). [`Timestamp`] is re-exported for it: the
 //! type a `Sensor<Timestamp>` is read as.
 //!
 //! Reading goes through a handle, and the handle decides the type:

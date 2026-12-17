@@ -2,7 +2,7 @@
 
 //! The id of every label, as a constant named after it.
 
-use ::crabode_runtime::LabelId;
+use ::crabode::LabelId;
 
 /// Energy · label `energy`
 pub const ENERGY: LabelId = LabelId::new("energy");

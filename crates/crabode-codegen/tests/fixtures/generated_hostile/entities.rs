@@ -16,7 +16,7 @@
 /// Entities of the `3d` domain: `_3d` handles, read as text. The runtime has no handle
 /// type for this domain, so the module has its own.
 pub mod _3d_2 {
-    ::crabode_runtime::define_handle!(pub _3d, "3d");
+    ::crabode::define_handle!(pub _3d, "3d");
 
     /// `3d.3d` · area: Type room
     pub const _3D: _3d = _3d::new("3d.3d");
@@ -28,7 +28,7 @@ pub mod _3d_2 {
 /// Entities of the `_` domain: `Unnamed` handles, read as text. The runtime has no handle
 /// type for this domain, so the module has its own.
 pub mod unnamed {
-    ::crabode_runtime::define_handle!(pub Unnamed, "_");
+    ::crabode::define_handle!(pub Unnamed, "_");
 
     /// `_._` · area: Type room
     pub const UNNAMED: Unnamed = Unnamed::new("_._");
@@ -40,7 +40,7 @@ pub mod unnamed {
 /// Entities of the `_3d` domain: `_3d` handles, read as text. The runtime has no handle
 /// type for this domain, so the module has its own.
 pub mod _3d {
-    ::crabode_runtime::define_handle!(pub _3d, "_3d");
+    ::crabode::define_handle!(pub _3d, "_3d");
 
     /// `_3d._3d` · area: Type room
     pub const _3D: _3d = _3d::new("_3d._3d");
@@ -52,7 +52,7 @@ pub mod _3d {
 /// Entities of the `all` domain: `All` handles, read as text. The runtime has no handle
 /// type for this domain, so the module has its own.
 pub mod all {
-    ::crabode_runtime::define_handle!(pub All, "all");
+    ::crabode::define_handle!(pub All, "all");
 
     /// `all.all` · area: Type room
     pub const ALL_: All = All::new("all.all");
@@ -64,7 +64,7 @@ pub mod all {
 /// Entities of the `alloc` domain: `Alloc` handles, read as text. The runtime has no handle
 /// type for this domain, so the module has its own.
 pub mod alloc {
-    ::crabode_runtime::define_handle!(pub Alloc, "alloc");
+    ::crabode::define_handle!(pub Alloc, "alloc");
 
     /// `alloc.alloc` · area: Type room
     pub const ALLOC: Alloc = Alloc::new("alloc.alloc");
@@ -76,7 +76,7 @@ pub mod alloc {
 /// Entities of the `area` domain: `Area` handles, read as text. The runtime has no handle
 /// type for this domain, so the module has its own.
 pub mod area {
-    ::crabode_runtime::define_handle!(pub Area, "area");
+    ::crabode::define_handle!(pub Area, "area");
 
     /// `area.area` · area: Type room
     pub const AREA: Area = Area::new("area.area");
@@ -88,7 +88,7 @@ pub mod area {
 /// Entities of the `areas` domain: `Areas` handles, read as text. The runtime has no handle
 /// type for this domain, so the module has its own.
 pub mod areas {
-    ::crabode_runtime::define_handle!(pub Areas, "areas");
+    ::crabode::define_handle!(pub Areas, "areas");
 
     /// `areas.areas` · area: Type room
     pub const AREAS: Areas = Areas::new("areas.areas");
@@ -102,7 +102,7 @@ pub mod areas {
 /// Entities of the `bool` domain: `Bool` handles, read as text. The runtime has no handle
 /// type for this domain, so the module has its own.
 pub mod bool {
-    ::crabode_runtime::define_handle!(pub Bool, "bool");
+    ::crabode::define_handle!(pub Bool, "bool");
 
     /// `bool.bool` · area: Type room
     pub const BOOL: Bool = Bool::new("bool.bool");
@@ -114,7 +114,7 @@ pub mod bool {
 /// Entities of the `camera` domain: `Camera` handles, read as text. The runtime has no handle
 /// type for this domain, so the module has its own.
 pub mod camera {
-    ::crabode_runtime::define_handle!(pub Camera, "camera");
+    ::crabode::define_handle!(pub Camera, "camera");
 
     /// `camera.lost`
     pub const LOST: Camera = Camera::new("camera.lost");
@@ -128,7 +128,7 @@ pub mod camera {
 /// Entities of the `core` domain: `Core` handles, read as text. The runtime has no handle
 /// type for this domain, so the module has its own.
 pub mod core {
-    ::crabode_runtime::define_handle!(pub Core, "core");
+    ::crabode::define_handle!(pub Core, "core");
 
     /// `core.core` · area: Type room
     pub const CORE: Core = Core::new("core.core");
@@ -139,10 +139,22 @@ pub mod core {
     pub const ALL: &[Core] = &[CORE, PORCH];
 }
 
+/// Entities of the `crabode` domain: `Crabode` handles, read as text. The runtime has no handle
+/// type for this domain, so the module has its own.
+pub mod crabode {
+    ::crabode::define_handle!(pub Crabode, "crabode");
+
+    /// `crabode.crabode` · area: Type room
+    pub const CRABODE: Crabode = Crabode::new("crabode.crabode");
+
+    /// Every entity of the `crabode` domain, in the order of this file.
+    pub const ALL: &[Crabode] = &[CRABODE];
+}
+
 /// Entities of the `crabode_runtime` domain: `CrabodeRuntime` handles, read as text. The runtime has no handle
 /// type for this domain, so the module has its own.
 pub mod crabode_runtime {
-    ::crabode_runtime::define_handle!(pub CrabodeRuntime, "crabode_runtime");
+    ::crabode::define_handle!(pub CrabodeRuntime, "crabode_runtime");
 
     /// `crabode_runtime.crabode_runtime` · area: Type room
     pub const CRABODE_RUNTIME: CrabodeRuntime = CrabodeRuntime::new(
@@ -156,7 +168,7 @@ pub mod crabode_runtime {
 /// Entities of the `crate` domain: `Crate` handles, read as text. The runtime has no handle
 /// type for this domain, so the module has its own.
 pub mod crate_ {
-    ::crabode_runtime::define_handle!(pub Crate, "crate");
+    ::crabode::define_handle!(pub Crate, "crate");
 
     /// `crate.crate` · area: Type room
     pub const CRATE: Crate = Crate::new("crate.crate");
@@ -168,7 +180,7 @@ pub mod crate_ {
 /// Entities of the `e` domain: `E2` handles, read as text. The runtime has no handle
 /// type for this domain, so the module has its own.
 pub mod e {
-    ::crabode_runtime::define_handle!(pub E2, "e");
+    ::crabode::define_handle!(pub E2, "e");
 
     /// `e.e`
     pub const E: E2 = E2::new("e.e");
@@ -180,7 +192,7 @@ pub mod e {
 /// Entities of the `entities` domain: `Entities` handles, read as text. The runtime has no handle
 /// type for this domain, so the module has its own.
 pub mod entities {
-    ::crabode_runtime::define_handle!(pub Entities, "entities");
+    ::crabode::define_handle!(pub Entities, "entities");
 
     /// `entities.entities` · area: Type room
     pub const ENTITIES: Entities = Entities::new("entities.entities");
@@ -194,7 +206,7 @@ pub mod entities {
 /// Entities of the `f64` domain: `F64_2` handles, read as text. The runtime has no handle
 /// type for this domain, so the module has its own.
 pub mod f64 {
-    ::crabode_runtime::define_handle!(pub F64_2, "f64");
+    ::crabode::define_handle!(pub F64_2, "f64");
 
     /// `f64.f64` · area: Type room
     pub const F64: F64_2 = F64_2::new("f64.f64");
@@ -206,7 +218,7 @@ pub mod f64 {
 /// Entities of the `floors` domain: `Floors` handles, read as text. The runtime has no handle
 /// type for this domain, so the module has its own.
 pub mod floors {
-    ::crabode_runtime::define_handle!(pub Floors, "floors");
+    ::crabode::define_handle!(pub Floors, "floors");
 
     /// `floors.floors` · area: Type room
     pub const FLOORS: Floors = Floors::new("floors.floors");
@@ -218,7 +230,7 @@ pub mod floors {
 /// Entities of the `gen` domain: `Gen` handles, read as text. The runtime has no handle
 /// type for this domain, so the module has its own.
 pub mod r#gen {
-    ::crabode_runtime::define_handle!(pub Gen, "gen");
+    ::crabode::define_handle!(pub Gen, "gen");
 
     /// `gen.gen` · area: Type room
     pub const GEN: Gen = Gen::new("gen.gen");
@@ -230,7 +242,7 @@ pub mod r#gen {
 /// Entities of the `labels` domain: `Labels` handles, read as text. The runtime has no handle
 /// type for this domain, so the module has its own.
 pub mod labels {
-    ::crabode_runtime::define_handle!(pub Labels, "labels");
+    ::crabode::define_handle!(pub Labels, "labels");
 
     /// `labels.labels` · area: Type room
     pub const LABELS: Labels = Labels::new("labels.labels");
@@ -241,7 +253,7 @@ pub mod labels {
 
 /// Entities of the `light` domain: `Light` handles.
 pub mod light {
-    use ::crabode_runtime::entity::Light;
+    use ::crabode::entity::Light;
 
     /// `light.all` · area: Self storage
     pub const ALL__3: Light = Light::new("light.all");
@@ -263,7 +275,7 @@ pub mod light {
 /// Entities of the `loop` domain: `Loop` handles, read as text. The runtime has no handle
 /// type for this domain, so the module has its own.
 pub mod r#loop {
-    ::crabode_runtime::define_handle!(pub Loop, "loop");
+    ::crabode::define_handle!(pub Loop, "loop");
 
     /// `loop.loop` · area: Type room
     pub const LOOP: Loop = Loop::new("loop.loop");
@@ -275,7 +287,7 @@ pub mod r#loop {
 /// Entities of the `match` domain: `Match` handles, read as text. The runtime has no handle
 /// type for this domain, so the module has its own.
 pub mod r#match {
-    ::crabode_runtime::define_handle!(pub Match, "match");
+    ::crabode::define_handle!(pub Match, "match");
 
     /// `match.match` · area: Type room
     pub const MATCH: Match = Match::new("match.match");
@@ -287,7 +299,7 @@ pub mod r#match {
 /// Entities of the `media__player` domain: `MediaPlayer` handles, read as text. The runtime has no handle
 /// type for this domain, so the module has its own.
 pub mod media__player {
-    ::crabode_runtime::define_handle!(pub MediaPlayer, "media__player");
+    ::crabode::define_handle!(pub MediaPlayer, "media__player");
 
     /// Every entity of the `media__player` domain, in the order of this file.
     pub const ALL: &[MediaPlayer] = &[];
@@ -296,7 +308,7 @@ pub mod media__player {
 /// Entities of the `mod` domain: `Mod` handles, read as text. The runtime has no handle
 /// type for this domain, so the module has its own.
 pub mod r#mod {
-    ::crabode_runtime::define_handle!(pub Mod, "mod");
+    ::crabode::define_handle!(pub Mod, "mod");
 
     /// `mod.mod` · area: Type room
     pub const MOD: Mod = Mod::new("mod.mod");
@@ -308,7 +320,7 @@ pub mod r#mod {
 /// Entities of the `name` domain: `Name` handles, read as text. The runtime has no handle
 /// type for this domain, so the module has its own.
 pub mod name {
-    ::crabode_runtime::define_handle!(pub Name, "name");
+    ::crabode::define_handle!(pub Name, "name");
 
     /// `name.name` · area: Type room
     pub const NAME: Name = Name::new("name.name");
@@ -320,7 +332,7 @@ pub mod name {
 /// Entities of the `option` domain: `Option` handles, read as text. The runtime has no handle
 /// type for this domain, so the module has its own.
 pub mod option {
-    ::crabode_runtime::define_handle!(pub Option, "option");
+    ::crabode::define_handle!(pub Option, "option");
 
     /// `option.option` · area: Type room
     pub const OPTION: Option = Option::new("option.option");
@@ -332,7 +344,7 @@ pub mod option {
 /// Entities of the `self` domain: `Self_` handles, read as text. The runtime has no handle
 /// type for this domain, so the module has its own.
 pub mod self_ {
-    ::crabode_runtime::define_handle!(pub Self_, "self");
+    ::crabode::define_handle!(pub Self_, "self");
 
     /// `self.self` · area: Type room
     pub const SELF: Self_ = Self_::new("self.self");
@@ -344,8 +356,8 @@ pub mod self_ {
 /// Entities of the `sensor` domain: `Sensor<f64>` for a number, `Sensor<Timestamp>` for a
 /// point in time, `Sensor<String>` for everything else.
 pub mod sensor {
-    use ::crabode_runtime::Timestamp;
-    use ::crabode_runtime::entity::{EntityId, Sensor};
+    use ::crabode::Timestamp;
+    use ::crabode::entity::{EntityId, Sensor};
 
     /// `sensor.blank` · area: Porch "lamp" \*/ \`x\` \\ \<b\>\[1\]\</b\> /// # 🔥 desrever \*/ · hidden
     pub const BLANK: Sensor<String> = Sensor::new("sensor.blank");
@@ -401,7 +413,7 @@ pub mod sensor {
 /// Entities of the `siren` domain: `Siren` handles, read as text. The runtime has no handle
 /// type for this domain, so the module has its own.
 pub mod siren {
-    ::crabode_runtime::define_handle!(pub Siren, "siren", toggles);
+    ::crabode::define_handle!(pub Siren, "siren", toggles);
 
     /// Every entity of the `siren` domain, in the order of this file.
     pub const ALL: &[Siren] = &[];
@@ -410,7 +422,7 @@ pub mod siren {
 /// Entities of the `std` domain: `Std` handles, read as text. The runtime has no handle
 /// type for this domain, so the module has its own.
 pub mod std {
-    ::crabode_runtime::define_handle!(pub Std, "std");
+    ::crabode::define_handle!(pub Std, "std");
 
     /// `std.porch` · area: Std
     pub const PORCH: Std = Std::new("std.porch");
@@ -424,7 +436,7 @@ pub mod std {
 /// Entities of the `str` domain: `Str` handles, read as text. The runtime has no handle
 /// type for this domain, so the module has its own.
 pub mod str {
-    ::crabode_runtime::define_handle!(pub Str, "str");
+    ::crabode::define_handle!(pub Str, "str");
 
     /// `str.other` · area: Str
     pub const OTHER: Str = Str::new("str.other");
@@ -440,7 +452,7 @@ pub mod str {
 /// Entities of the `string` domain: `String` handles, read as text. The runtime has no handle
 /// type for this domain, so the module has its own.
 pub mod string {
-    ::crabode_runtime::define_handle!(pub String, "string");
+    ::crabode::define_handle!(pub String, "string");
 
     /// `string.string` · area: Type room
     pub const STRING: String = String::new("string.string");
@@ -452,7 +464,7 @@ pub mod string {
 /// Entities of the `super` domain: `Super` handles, read as text. The runtime has no handle
 /// type for this domain, so the module has its own.
 pub mod super_ {
-    ::crabode_runtime::define_handle!(pub Super, "super");
+    ::crabode::define_handle!(pub Super, "super");
 
     /// `super.super` · area: Type room
     pub const SUPER: Super = Super::new("super.super");
@@ -463,7 +475,7 @@ pub mod super_ {
 
 /// Entities of the `switch` domain: `Switch` handles.
 pub mod switch {
-    use ::crabode_runtime::entity::Switch;
+    use ::crabode::entity::Switch;
 
     /// `switch.3d` · area: 3D lab
     pub const _3D_2: Switch = Switch::new("switch.3d");
@@ -499,7 +511,7 @@ pub mod switch {
 /// Entities of the `t` domain: `T2` handles, read as text. The runtime has no handle
 /// type for this domain, so the module has its own.
 pub mod t {
-    ::crabode_runtime::define_handle!(pub T2, "t");
+    ::crabode::define_handle!(pub T2, "t");
 
     /// `t.t`
     pub const T: T2 = T2::new("t.t");
@@ -511,7 +523,7 @@ pub mod t {
 /// Entities of the `type` domain: `Type` handles, read as text. The runtime has no handle
 /// type for this domain, so the module has its own.
 pub mod r#type {
-    ::crabode_runtime::define_handle!(pub Type, "type");
+    ::crabode::define_handle!(pub Type, "type");
 
     /// `type.type` · area: Type room
     pub const TYPE: Type = Type::new("type.type");
@@ -523,7 +535,7 @@ pub mod r#type {
 /// Entities of the `v` domain: `V2` handles, read as text. The runtime has no handle
 /// type for this domain, so the module has its own.
 pub mod v {
-    ::crabode_runtime::define_handle!(pub V2, "v");
+    ::crabode::define_handle!(pub V2, "v");
 
     /// `v.v`
     pub const V: V2 = V2::new("v.v");

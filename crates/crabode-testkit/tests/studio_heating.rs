@@ -7,6 +7,8 @@
 //! for, only what the thermostat says five seconds after a write (the read-back). A value
 //! the thermostat already has (after rounding to half a degree) is not written.
 
+#![cfg(feature = "mqtt")]
+
 #[path = "../../crabode-codegen/tests/fixtures/generated/mod.rs"]
 mod generated;
 

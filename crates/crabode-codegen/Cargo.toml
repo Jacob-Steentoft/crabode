@@ -4,7 +4,7 @@ description = "Generates typed Rust for the entities and services of a Home Assi
 edition.workspace = true
 version.workspace = true
 publish.workspace = true
-readme = "../../README.md"
+readme = "README.md"
 license.workspace = true
 repository.workspace = true
 rust-version.workspace = true
@@ -42,7 +42,7 @@ required-features = ["fetch"]
 
 [dependencies]
 clap = { version = "4.6.10", features = ["derive"], optional = true }
-crabode-client = { version = "0.0.0", path = "../crabode-client", optional = true }
+crabode-client = { version = "=0.0.0", path = "../crabode-client", optional = true }
 # `generate` builds the code as tokens (proc-macro2, quote), checks that they are Rust (syn) and lays
 # them out (prettyplease). The layout is part of the output, byte for byte, so prettyplease is pinned
 # to one exact version: raise it on purpose, with the golden files, never through `cargo update`.
@@ -59,7 +59,8 @@ tokio = { version = "1.54.2", default-features = false, features = ["rt", "time"
 
 [dev-dependencies]
 futures-util = { version = "0.3.34", default-features = false, features = ["sink", "std"] }
-crabode-runtime = { path = "../crabode-runtime" }
+crabode = { version = "=0.0.0", path = "../crabode" }
+crabode-runtime = { version = "=0.0.0", path = "../crabode-runtime" }
 insta = "1.49.0"
 tokio = { version = "1.54.2", features = ["rt", "macros", "time", "io-util", "net"] }
 tokio-tungstenite = { version = "0.30.0", default-features = false, features = ["handshake"] }

@@ -15,7 +15,7 @@
 
 /// Entities of the `automation` domain: `Automation` handles.
 pub mod automation {
-    use ::crabode_runtime::entity::Automation;
+    use ::crabode::entity::Automation;
 
     /// Porch light at dusk · `automation.porch_light_at_dusk`
     pub const PORCH_LIGHT_AT_DUSK: Automation = Automation::new(
@@ -28,7 +28,7 @@ pub mod automation {
 
 /// Entities of the `binary_sensor` domain: `BinarySensor` handles.
 pub mod binary_sensor {
-    use ::crabode_runtime::entity::BinarySensor;
+    use ::crabode::entity::BinarySensor;
 
     /// Garage door contact · `binary_sensor.garage_door_contact` · area: Garage · garage_door
     pub const GARAGE_DOOR_CONTACT: BinarySensor = BinarySensor::new(
@@ -45,7 +45,7 @@ pub mod binary_sensor {
 
 /// Entities of the `button` domain: `Button` handles.
 pub mod button {
-    use ::crabode_runtime::entity::Button;
+    use ::crabode::entity::Button;
 
     /// ACME Hub Restart · `button.hub_restart` · restart
     pub const HUB_RESTART: Button = Button::new("button.hub_restart");
@@ -57,7 +57,7 @@ pub mod button {
 /// Entities of the `camera` domain: `Camera` handles, read as text. The runtime has no handle
 /// type for this domain, so the module has its own.
 pub mod camera {
-    ::crabode_runtime::define_handle!(pub Camera, "camera");
+    ::crabode::define_handle!(pub Camera, "camera");
 
     /// Porch camera · `camera.porch` · area: Porch
     pub const PORCH: Camera = Camera::new("camera.porch");
@@ -68,7 +68,7 @@ pub mod camera {
 
 /// Entities of the `climate` domain: `Climate` handles.
 pub mod climate {
-    use ::crabode_runtime::entity::Climate;
+    use ::crabode::entity::Climate;
 
     /// Studio thermostat · `climate.studio` · area: Studio
     pub const STUDIO: Climate = Climate::new("climate.studio");
@@ -80,7 +80,7 @@ pub mod climate {
 /// Entities of the `conversation` domain: `Conversation` handles, read as text. The runtime has no handle
 /// type for this domain, so the module has its own.
 pub mod conversation {
-    ::crabode_runtime::define_handle!(pub Conversation, "conversation");
+    ::crabode::define_handle!(pub Conversation, "conversation");
 
     /// Home Assistant · `conversation.home_assistant`
     pub const HOME_ASSISTANT: Conversation = Conversation::new(
@@ -93,7 +93,7 @@ pub mod conversation {
 
 /// Entities of the `cover` domain: `Cover` handles.
 pub mod cover {
-    use ::crabode_runtime::entity::Cover;
+    use ::crabode::entity::Cover;
 
     /// Garage door · `cover.garage_door` · area: Garage · garage
     pub const GARAGE_DOOR: Cover = Cover::new("cover.garage_door");
@@ -104,7 +104,7 @@ pub mod cover {
 
 /// Entities of the `device_tracker` domain: `DeviceTracker` handles.
 pub mod device_tracker {
-    use ::crabode_runtime::entity::DeviceTracker;
+    use ::crabode::entity::DeviceTracker;
 
     /// Alex phone · `device_tracker.alex_phone`
     pub const ALEX_PHONE: DeviceTracker = DeviceTracker::new(
@@ -117,7 +117,7 @@ pub mod device_tracker {
 
 /// Entities of the `event` domain: `Event` handles.
 pub mod event {
-    use ::crabode_runtime::entity::Event;
+    use ::crabode::entity::Event;
 
     /// Porch doorbell · `event.porch_doorbell` · area: Porch · doorbell
     pub const PORCH_DOORBELL: Event = Event::new("event.porch_doorbell");
@@ -128,7 +128,7 @@ pub mod event {
 
 /// Entities of the `fan` domain: `Fan` handles.
 pub mod fan {
-    use ::crabode_runtime::entity::Fan;
+    use ::crabode::entity::Fan;
 
     /// Studio fan · `fan.studio` · area: Studio
     pub const STUDIO: Fan = Fan::new("fan.studio");
@@ -140,7 +140,7 @@ pub mod fan {
 /// Entities of the `humidifier` domain: `Humidifier` handles, read as text. The runtime has no handle
 /// type for this domain, so the module has its own.
 pub mod humidifier {
-    ::crabode_runtime::define_handle!(pub Humidifier, "humidifier", toggles);
+    ::crabode::define_handle!(pub Humidifier, "humidifier", toggles);
 
     /// Cellar dehumidifier · `humidifier.cellar` · area: Cellar · dehumidifier
     pub const CELLAR: Humidifier = Humidifier::new("humidifier.cellar");
@@ -151,7 +151,7 @@ pub mod humidifier {
 
 /// Entities of the `input_boolean` domain: `InputBoolean` handles.
 pub mod input_boolean {
-    use ::crabode_runtime::entity::InputBoolean;
+    use ::crabode::entity::InputBoolean;
 
     /// Guest mode · `input_boolean.guest_mode`
     pub const GUEST_MODE: InputBoolean = InputBoolean::new("input_boolean.guest_mode");
@@ -163,7 +163,7 @@ pub mod input_boolean {
 /// Entities of the `input_datetime` domain: `InputDatetime` handles, read as text. The runtime has no handle
 /// type for this domain, so the module has its own.
 pub mod input_datetime {
-    ::crabode_runtime::define_handle!(pub InputDatetime, "input_datetime");
+    ::crabode::define_handle!(pub InputDatetime, "input_datetime");
 
     /// Wake up · `input_datetime.wake_up`
     pub const WAKE_UP: InputDatetime = InputDatetime::new("input_datetime.wake_up");
@@ -174,7 +174,7 @@ pub mod input_datetime {
 
 /// Entities of the `input_number` domain: `InputNumber` handles.
 pub mod input_number {
-    use ::crabode_runtime::entity::InputNumber;
+    use ::crabode::entity::InputNumber;
 
     /// Target humidity · `input_number.target_humidity` · %
     pub const TARGET_HUMIDITY: InputNumber = InputNumber::new(
@@ -187,7 +187,7 @@ pub mod input_number {
 
 /// Entities of the `input_select` domain: `InputSelect` handles.
 pub mod input_select {
-    use ::crabode_runtime::entity::InputSelect;
+    use ::crabode::entity::InputSelect;
 
     /// House mode · `input_select.house_mode`
     pub const HOUSE_MODE: InputSelect = InputSelect::new("input_select.house_mode");
@@ -198,7 +198,7 @@ pub mod input_select {
 
 /// Entities of the `input_text` domain: `InputText` handles.
 pub mod input_text {
-    use ::crabode_runtime::entity::InputText;
+    use ::crabode::entity::InputText;
 
     /// Gate code · `input_text.gate_code`
     pub const GATE_CODE: InputText = InputText::new("input_text.gate_code");
@@ -209,7 +209,7 @@ pub mod input_text {
 
 /// Entities of the `light` domain: `Light` handles.
 pub mod light {
-    use ::crabode_runtime::entity::Light;
+    use ::crabode::entity::Light;
 
     /// All lights · `light.all`
     pub const ALL_: Light = Light::new("light.all");
@@ -224,7 +224,7 @@ pub mod light {
 
 /// Entities of the `media_player` domain: `MediaPlayer` handles.
 pub mod media_player {
-    use ::crabode_runtime::entity::MediaPlayer;
+    use ::crabode::entity::MediaPlayer;
 
     /// Studio speaker · `media_player.studio_speaker` · area: Studio · speaker
     pub const STUDIO_SPEAKER: MediaPlayer = MediaPlayer::new(
@@ -238,7 +238,7 @@ pub mod media_player {
 /// Entities of the `notify` domain: `Notify` handles, read as text. The runtime has no handle
 /// type for this domain, so the module has its own.
 pub mod notify {
-    ::crabode_runtime::define_handle!(pub Notify, "notify");
+    ::crabode::define_handle!(pub Notify, "notify");
 
     /// Every entity of the `notify` domain, in the order of this file.
     pub const ALL: &[Notify] = &[];
@@ -246,7 +246,7 @@ pub mod notify {
 
 /// Entities of the `number` domain: `Number` handles.
 pub mod number {
-    use ::crabode_runtime::entity::Number;
+    use ::crabode::entity::Number;
 
     /// Studio speaker Bass · `number.studio_speaker_bass` · area: Studio
     pub const STUDIO_SPEAKER_BASS: Number = Number::new("number.studio_speaker_bass");
@@ -257,7 +257,7 @@ pub mod number {
 
 /// Entities of the `person` domain: `Person` handles.
 pub mod person {
-    use ::crabode_runtime::entity::Person;
+    use ::crabode::entity::Person;
 
     /// Alex · `person.alex`
     pub const ALEX: Person = Person::new("person.alex");
@@ -268,7 +268,7 @@ pub mod person {
 
 /// Entities of the `select` domain: `Select` handles.
 pub mod select {
-    use ::crabode_runtime::entity::Select;
+    use ::crabode::entity::Select;
 
     /// Cellar robot Cleaning mode · `select.cellar_robot_cleaning_mode` · area: Cellar
     pub const CELLAR_ROBOT_CLEANING_MODE: Select = Select::new(
@@ -282,8 +282,8 @@ pub mod select {
 /// Entities of the `sensor` domain: `Sensor<f64>` for a number, `Sensor<Timestamp>` for a
 /// point in time, `Sensor<String>` for everything else.
 pub mod sensor {
-    use ::crabode_runtime::Timestamp;
-    use ::crabode_runtime::entity::{EntityId, Sensor};
+    use ::crabode::Timestamp;
+    use ::crabode::entity::{EntityId, Sensor};
 
     /// 3D printer Power · `sensor.3d_printer_power` · area: Garage · power, W
     pub const _3D_PRINTER_POWER: Sensor<f64> = Sensor::new("sensor.3d_printer_power");
@@ -332,7 +332,7 @@ pub mod sensor {
 
 /// Entities of the `sun` domain: `Sun` handles.
 pub mod sun {
-    use ::crabode_runtime::entity::Sun;
+    use ::crabode::entity::Sun;
 
     /// Sun · `sun.sun`
     pub const SUN: Sun = Sun::new("sun.sun");
@@ -343,7 +343,7 @@ pub mod sun {
 
 /// Entities of the `switch` domain: `Switch` handles.
 pub mod switch {
-    use ::crabode_runtime::entity::Switch;
+    use ::crabode::entity::Switch;
 
     /// Attic fan · `switch.attic_fan` · area: Attic
     pub const ATTIC_FAN: Switch = Switch::new("switch.attic_fan");
@@ -367,7 +367,7 @@ pub mod switch {
 
 /// Entities of the `update` domain: `Update` handles.
 pub mod update {
-    use ::crabode_runtime::entity::Update;
+    use ::crabode::entity::Update;
 
     /// ACME Hub Firmware · `update.hub_firmware` · firmware
     pub const HUB_FIRMWARE: Update = Update::new("update.hub_firmware");
@@ -378,7 +378,7 @@ pub mod update {
 
 /// Entities of the `vacuum` domain: `Vacuum` handles.
 pub mod vacuum {
-    use ::crabode_runtime::entity::Vacuum;
+    use ::crabode::entity::Vacuum;
 
     /// Cellar robot · `vacuum.cellar_robot` · area: Cellar
     pub const CELLAR_ROBOT: Vacuum = Vacuum::new("vacuum.cellar_robot");
@@ -390,7 +390,7 @@ pub mod vacuum {
 /// Entities of the `water_heater` domain: `WaterHeater` handles, read as text. The runtime has no handle
 /// type for this domain, so the module has its own.
 pub mod water_heater {
-    ::crabode_runtime::define_handle!(pub WaterHeater, "water_heater");
+    ::crabode::define_handle!(pub WaterHeater, "water_heater");
 
     /// Attic heater · `water_heater.attic_heater` · area: Attic
     pub const ATTIC_HEATER: WaterHeater = WaterHeater::new("water_heater.attic_heater");
@@ -401,7 +401,7 @@ pub mod water_heater {
 
 /// Entities of the `weather` domain: `Weather` handles.
 pub mod weather {
-    use ::crabode_runtime::entity::Weather;
+    use ::crabode::entity::Weather;
 
     /// Forecast · `weather.forecast`
     pub const FORECAST: Weather = Weather::new("weather.forecast");
@@ -413,7 +413,7 @@ pub mod weather {
 /// Entities of the `zone` domain: `Zone` handles, read as text. The runtime has no handle
 /// type for this domain, so the module has its own.
 pub mod zone {
-    ::crabode_runtime::define_handle!(pub Zone, "zone");
+    ::crabode::define_handle!(pub Zone, "zone");
 
     /// Home · `zone.home`
     pub const HOME: Zone = Zone::new("zone.home");

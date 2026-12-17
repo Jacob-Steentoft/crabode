@@ -2,7 +2,7 @@
 
 //! The id of every label, as a constant named after it.
 
-use ::crabode_runtime::LabelId;
+use ::crabode::LabelId;
 
 /// Porch "lamp" \*/ \`x\` \\ \<b\>\[1\]\</b\> /// # 🔥 desrever \*/ · label `"; panic!(); "`
 pub const ___PANIC______: LabelId = LabelId::new("\"; panic!(); \"");

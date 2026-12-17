@@ -108,8 +108,10 @@ struct GenerateArgs {
     /// it does not exist. A folder with anything in it that the generator did not write is refused.
     #[arg(long, value_name = "DIR")]
     out_dir: PathBuf,
-    /// The path the generated code names the runtime crate by: it starts with `::` or `crate`.
-    #[arg(long, value_name = "PATH", default_value = "::crabode_runtime")]
+    /// The path the generated code names the runtime by: it starts with `::` or `crate`. The default,
+    /// `::crabode`, is for a program that depends on `crabode`; for one that depends on `crabode-runtime`
+    /// and not on `crabode`, use `::crabode_runtime`.
+    #[arg(long, value_name = "PATH", default_value = "::crabode")]
     runtime_crate: String,
     /// Write nothing: list the files that would change, and fail if there are any. For CI.
     #[arg(long)]

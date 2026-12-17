@@ -16,11 +16,11 @@ mod generated;
 
 use std::time::Duration;
 
-use crabode_runtime::entity::{Climate, EntityId, GenericEntity, Light, Sensor, Switch};
-use crabode_runtime::service::{
+use crabode::entity::{Climate, EntityId, GenericEntity, Light, Sensor, Switch};
+use crabode::service::{
     Date, ResponseKind, Rgb, Service, ServiceCall, SignedDuration, Target, Time,
 };
-use crabode_runtime::{AreaId, FloorId, LabelId, StateCache, Timestamp};
+use crabode::{AreaId, FloorId, LabelId, StateCache, Timestamp};
 use generated::prelude::*;
 use generated::services::{aim, zoo};
 use generated::{areas, entities, floors, labels, services};
@@ -59,6 +59,7 @@ fn modules_named_like_keywords_and_like_rust_itself_lead_to_their_entities() {
             entities::crabode_runtime::CRABODE_RUNTIME.id(),
             "crabode_runtime.crabode_runtime",
         ),
+        (entities::crabode::CRABODE.id(), "crabode.crabode"),
         // `ALL` is the list, so the entity called `all` is `ALL_`; `AREA` and `NAME` are free here.
         (entities::all::ALL_.id(), "all.all"),
         (entities::area::AREA.id(), "area.area"),
@@ -740,9 +741,7 @@ fn services_are_methods_of_handles_under_names_that_were_free() {
     assert_eq!(id(&PORCH.on_()), "on");
     assert_eq!(id(&PORCH.open()), "open");
     assert_eq!(
-        PORCH
-            .is(crabode_runtime::state::LightState::is_on)
-            .to_string(),
+        PORCH.is(crabode::state::LightState::is_on).to_string(),
         "is(light.porch, ..)"
     );
     assert_eq!(PORCH.on().to_string(), "on(light.porch)");
@@ -844,7 +843,7 @@ fn every_domain_has_a_handle_type_of_its_own() {
 
     // Two domains whose handle types have one name: each has its trait, and its own service.
     let made = entities::media__player::MediaPlayer::new("media__player.attic");
-    let runtime = crabode_runtime::entity::MediaPlayer::new("media_player.attic");
+    let runtime = crabode::entity::MediaPlayer::new("media_player.attic");
     assert_eq!(
         <services::media__player::Play as Service>::DOMAIN,
         "media__player"

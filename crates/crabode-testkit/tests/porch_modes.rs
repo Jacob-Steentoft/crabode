@@ -7,6 +7,8 @@
 //! the lamps decide: the select goes back to Auto and says so in the log. After a restart of
 //! the program the remembered mode is shown again.
 
+#![cfg(feature = "mqtt")]
+
 #[path = "../../crabode-codegen/tests/fixtures/generated/mod.rs"]
 mod generated;
 

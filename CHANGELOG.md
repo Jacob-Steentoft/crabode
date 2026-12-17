@@ -11,6 +11,12 @@ Nothing is published yet.
 
 ### Added
 
+- `crabode`: the crate that most programs depend on. It re-exports `crabode-runtime` under the same module
+  names, adds `crabode::prelude` and `crabode::AutomationResult`, re-exports `crabode-client` as
+  `crabode::client` and, with the feature `mqtt`, `crabode-mqtt` as `crabode::mqtt`. The features `mqtt`,
+  `testing` and `rustls` are forwarded; none is on by default. Examples (a motion light, a morning routine,
+  a select owned by the program, the connection setup) with a test for each.
+- `docs/getting-started.md`, and a README for every crate, used as the crate documentation.
 - `crabode-client`: the Home Assistant WebSocket API client: the protocol and nothing else; optional
   TLS through the `rustls` feature.
 - `crabode-runtime`: the runtime for automations written as async tasks: the state cache, typed entity
@@ -25,5 +31,11 @@ Nothing is published yet.
   expectations on service calls.
 - Licence `MIT OR Apache-2.0`, package metadata, a minimum supported Rust version (1.89), continuous
   integration, and `CONTRIBUTING.md`.
+
+### Changed
+
+- `crabode-codegen`: the generated code names `::crabode` by default (it was `::crabode_runtime`), so a
+  program that depends on `crabode` alone compiles it. `--runtime-crate ::crabode_runtime` (or
+  `Options::runtime_crate`) gives the old output for a program that depends on the runtime directly.
 
 [Unreleased]: https://github.com/Jacob-Steentoft/crabode/commits/main
