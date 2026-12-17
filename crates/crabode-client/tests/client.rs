@@ -14,7 +14,9 @@ use std::pin::Pin;
 use std::task::Poll;
 use std::time::Duration;
 
-use crabode_client::{CallError, Client, ClientOptions, CloseReason, ConnectError, Subscription};
+use crabode_client::{
+    CallError, Client, ClientOptions, CloseReason, ConnectError, ErrorCode, Refusal, Subscription,
+};
 use futures_util::{SinkExt, StreamExt};
 use serde_json::{Value, json};
 use tokio::io::{AsyncRead, AsyncWrite, DuplexStream};
@@ -344,10 +346,10 @@ async fn a_refused_call_carries_code_and_message() {
         });
         assert_eq!(
             result,
-            Err(CallError::Refused {
-                code: "not_found".to_owned(),
-                message: "Service light.levitate not found.".to_owned(),
-            })
+            Err(CallError::Refused(Refusal::new(
+                ErrorCode::from("not_found"),
+                "Service light.levitate not found."
+            )))
         );
         assert_still_works(&client, &mut ha).await;
     })
@@ -466,10 +468,10 @@ async fn a_refused_subscribe_is_an_error_and_leaves_nothing_behind() {
             });
         assert_eq!(
             subscription.err(),
-            Some(CallError::Refused {
-                code: "unauthorized".to_owned(),
-                message: "Unauthorized".to_owned(),
-            })
+            Some(CallError::Refused(Refusal::new(
+                ErrorCode::from("unauthorized"),
+                "Unauthorized"
+            )))
         );
         // No `unsubscribe_events` was sent for it: the next command is the next call.
         let (_, ()) = tokio::join!(client.call("get_config", Value::Null), async {
@@ -546,10 +548,10 @@ async fn a_coalesced_frame_can_mix_results_and_events() {
 
         assert_eq!(
             states,
-            Err(CallError::Refused {
-                code: "unknown_error".to_owned(),
-                message: "Unknown error".to_owned(),
-            })
+            Err(CallError::Refused(Refusal::new(
+                ErrorCode::from("unknown_error"),
+                "Unknown error"
+            )))
         );
         assert_eq!(config, Ok(json!({"state": "RUNNING"})));
         for n in 1..=3 {

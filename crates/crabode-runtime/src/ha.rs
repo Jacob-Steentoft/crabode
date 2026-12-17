@@ -43,6 +43,10 @@ use std::sync::Arc;
 use std::time::Duration;
 
 use crabode_client::Client;
+use crabode_client::command::{
+    Acts, EventFired, ExecuteScript, FireEvent, Observes, ReadOnly, RenderTemplate, ScriptRun,
+    TypedSubscription,
+};
 use futures_util::FutureExt;
 use jiff::tz::TimeZone;
 use jiff::{Timestamp, ZonedDateTime};
@@ -54,7 +58,9 @@ use serde::Serialize;
 use serde_json::Value;
 
 use crate::cache::Change;
-use crate::call::{Caller, Outcome, ServiceError, ToServiceCall};
+use crate::call::{
+    Caller, CommandError, CommandErrorKind, CommandOutcome, Outcome, ServiceError, ToServiceCall,
+};
 use crate::clock::{AsTimestamp, Clock, next_occurrence};
 use crate::condition::Condition;
 use crate::entity::{Entity, EntityId};
@@ -372,6 +378,117 @@ impl Ha {
         call: &C,
     ) -> impl Future<Output = Result<Value, ServiceError>> + Send + use<C> {
         self.caller().query(call)
+    }
+
+    /// Sends a WebSocket command that only reads or computes, such as
+    /// [`GetConfig`](crabode_client::command::GetConfig) or
+    /// [`ExtractFromTarget`](crabode_client::command::ExtractFromTarget), and returns its
+    /// result. Sent in dry-run mode too. See [`Caller::command`].
+    pub fn command<C: ReadOnly + ?Sized>(
+        &self,
+        command: &C,
+    ) -> impl Future<Output = Result<C::Output, CommandError>> + Send + use<C>
+    where
+        C::Output: Send,
+    {
+        self.caller().command(command)
+    }
+
+    /// Sends a WebSocket command that does something, such as
+    /// [`FireEvent`]: only logged in dry-run mode, and
+    /// what it causes counts as this program's own ([`is_own`](Self::is_own)). See
+    /// [`Caller::act`].
+    pub fn act<C: Acts + ?Sized + 'static>(
+        &self,
+        command: &C,
+    ) -> impl Future<Output = Result<CommandOutcome<C::Output>, CommandError>> + Send + use<C>
+    where
+        C::Output: Send + 'static,
+    {
+        self.caller().act(command)
+    }
+
+    /// Fires an event on Home Assistant's event bus, as `fire_event` does: `data` is anything
+    /// that serialises to a JSON object (`serde_json::json!` is the easy way), or `()` for
+    /// none. Only logged in dry-run mode.
+    ///
+    /// Needs the token of an administrator.
+    ///
+    /// # Errors
+    ///
+    /// [`CommandErrorKind::InvalidFields`] if `data` is not an object, and otherwise as for
+    /// [`act`](Self::act): a token that is not an administrator's is refused with
+    /// [`ErrorCode::Unauthorized`](crabode_client::ErrorCode::Unauthorized).
+    pub async fn fire_event(
+        &self,
+        event_type: &str,
+        data: impl Serialize,
+    ) -> Result<CommandOutcome<EventFired>, CommandError> {
+        let mut command = FireEvent::new(event_type);
+        match serde_json::to_value(data) {
+            Ok(Value::Object(data)) => command = command.data(data),
+            Ok(Value::Null) => {}
+            _ => {
+                return Err(CommandError::new(
+                    "fire_event",
+                    CommandErrorKind::InvalidFields,
+                ));
+            }
+        }
+        self.act(&command).await
+    }
+
+    /// Runs a script sequence (a list of actions, as written in a Home Assistant script) with
+    /// `execute_script`, and waits until it has finished. Only logged in dry-run mode. Its
+    /// [`response`](ScriptRun::response) is what a `stop` action with `response_variable`
+    /// returned.
+    ///
+    /// Needs the token of an administrator.
+    ///
+    /// # Errors
+    ///
+    /// [`CommandErrorKind::InvalidFields`] if `sequence` cannot be written as JSON, and
+    /// otherwise as for [`act`](Self::act). A sequence that does not validate, or an action
+    /// that fails, is refused.
+    pub async fn execute_script(
+        &self,
+        sequence: impl Serialize,
+    ) -> Result<CommandOutcome<ScriptRun>, CommandError> {
+        let Ok(sequence) = serde_json::to_value(sequence) else {
+            return Err(CommandError::new(
+                "execute_script",
+                CommandErrorKind::InvalidFields,
+            ));
+        };
+        self.act(&ExecuteScript::new(sequence)).await
+    }
+
+    /// Renders a Home Assistant template once: `ha.render_template("{{ states('sun.sun') }}")`,
+    /// or a [`RenderTemplate`] with variables. See [`Caller::render_template`].
+    ///
+    /// # Errors
+    ///
+    /// As for [`Caller::render_template`].
+    pub async fn render_template(
+        &self,
+        template: impl Into<RenderTemplate>,
+    ) -> Result<Value, CommandError> {
+        self.caller().render_template(&template.into()).await
+    }
+
+    /// Sends a subscribing WebSocket command, such as
+    /// [`SubscribeEvents`](crabode_client::command::SubscribeEvents) or
+    /// [`RenderTemplate`], and returns the stream of its events. Dropping it unsubscribes; it
+    /// ends with the connection. See [`Caller::subscribe_to`].
+    ///
+    /// # Errors
+    ///
+    /// As for [`Caller::subscribe_to`].
+    pub async fn subscribe_to<C: Observes + ?Sized>(
+        &self,
+        command: &C,
+    ) -> Result<TypedSubscription<C::Event>, CommandError> {
+        self.caller().subscribe_to(command).await
     }
 
     /// Whether `change` was caused by a service call of this program (any automation of

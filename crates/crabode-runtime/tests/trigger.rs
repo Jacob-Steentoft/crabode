@@ -7,6 +7,7 @@ use std::sync::Arc;
 use std::sync::atomic::{AtomicUsize, Ordering};
 use std::time::Duration;
 
+use crabode_client::Refusal;
 use crabode_runtime::entity::Light;
 use crabode_runtime::runtime::{BoxError, RunError};
 use crabode_runtime::service::ServiceCall;
@@ -432,10 +433,10 @@ async fn a_trigger_that_is_invalid_is_refused_with_the_reason() {
             .expect_err("the subscription is refused");
         assert_eq!(
             error,
-            TriggerError::Refused {
-                code: "invalid_format".to_owned(),
-                message: "Unknown trigger platform 'nonsense' @ data['trigger'][0]".to_owned(),
-            }
+            TriggerError::Refused(Refusal::new(
+                "invalid_format",
+                "Unknown trigger platform 'nonsense' @ data['trigger'][0]"
+            ))
         );
         assert!(error.to_string().contains("invalid_format"));
         assert!(error.to_string().contains("nonsense"));
@@ -506,7 +507,7 @@ async fn the_fake_refuses_what_home_assistant_would_refuse_first() {
             .expect_err("refused");
         assert!(matches!(
             error,
-            crabode_client::CallError::Refused { ref code, .. } if code == "invalid_format"
+            crabode_client::CallError::Refused(ref refusal) if refusal.code == "invalid_format"
         ));
         assert_eq!(fake.trigger_subscriptions(), []);
     })

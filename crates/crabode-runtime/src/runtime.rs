@@ -65,6 +65,7 @@ use std::pin::{Pin, pin};
 use std::sync::{Arc, OnceLock};
 use std::time::Duration;
 
+use crabode_client::command::SubscribeEntities;
 use crabode_client::{CallError, Client, ClientOptions, ConnectError, Subscription};
 use futures_util::FutureExt;
 use serde_json::{Value, json};
@@ -323,6 +324,7 @@ pub struct RuntimeBuilder {
     call_limit_for: Vec<(String, CallLimit)>,
     store: Option<Store>,
     clock: Option<Clock>,
+    entities: SubscribeEntities,
     #[cfg(feature = "mqtt")]
     mqtt: Option<Arc<crabode_mqtt::entities::EntitiesOwner>>,
 }
@@ -433,6 +435,28 @@ impl RuntimeBuilder {
     /// are not allowed that subscription.
     pub fn startup_poll_interval(mut self, interval: Duration) -> Self {
         self.settings.startup_poll_interval = interval;
+        self
+    }
+
+    /// Which entities the runtime follows: by default every entity the token may read. With
+    /// [`SubscribeEntities::only`] or a [filter](SubscribeEntities::filtered), the state cache
+    /// ([`Ha::get`], the waits, [`Ha::watch`]) holds only those, and every other entity reads as
+    /// missing: a wait for one never ends, and the first read or watch of each logs a warning.
+    /// For a large home, this is less to receive and to keep.
+    ///
+    /// `sun.sun` is always followed, because the sun waits ([`Ha::wait_for_sunrise`],
+    /// [`Ha::wait_for_sunset`]) read it.
+    ///
+    /// ```no_run
+    /// use crabode_runtime::Runtime;
+    /// use crabode_client::command::{EntityFilter, SubscribeEntities};
+    ///
+    /// let builder = Runtime::builder().entities(
+    ///     SubscribeEntities::all().filtered(EntityFilter::new().include_domain("light")),
+    /// );
+    /// ```
+    pub fn entities(mut self, entities: SubscribeEntities) -> Self {
+        self.entities = entities.with("sun.sun");
         self
     }
 
@@ -620,6 +644,7 @@ impl RuntimeBuilder {
             caller: OnceLock::new(),
             store: self.store.unwrap_or_else(Store::in_memory),
             clock,
+            entities: self.entities,
             #[cfg(feature = "mqtt")]
             mqtt: self.mqtt,
         })
@@ -659,6 +684,7 @@ pub struct Runtime {
     caller: OnceLock<Caller>,
     store: Store,
     clock: Clock,
+    entities: SubscribeEntities,
     #[cfg(feature = "mqtt")]
     mqtt: Option<Arc<crabode_mqtt::entities::EntitiesOwner>>,
 }
@@ -717,6 +743,7 @@ impl Runtime {
             call_limit_for: Vec::new(),
             store: None,
             clock: None,
+            entities: SubscribeEntities::all(),
             #[cfg(feature = "mqtt")]
             mqtt: None,
         }
@@ -875,7 +902,7 @@ impl Runtime {
     /// Waits until Home Assistant is running, then takes the snapshot of the states.
     async fn set_up(&self, client: &Client) -> Result<(LiveStates, CoreConfig), SetupError> {
         let config = self.running(client).await?;
-        let states = LiveStates::start(client)
+        let states = LiveStates::start_with(client, &self.entities)
             .await
             .map_err(SetupError::States)?;
         Ok((states, config))
@@ -894,9 +921,9 @@ impl Runtime {
             .await;
         let mut started: Option<Subscription> = match subscribed {
             Ok(started) => Some(started),
-            Err(CallError::Refused { code, .. }) => {
+            Err(CallError::Refused(refusal)) => {
                 tracing::debug!(
-                    %code,
+                    code = %refusal.code,
                     "not allowed to subscribe to `homeassistant_started`; asking instead",
                 );
                 None
@@ -1247,6 +1274,21 @@ mod signals {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn the_sun_is_always_followed() {
+        let only = Runtime::builder().entities(SubscribeEntities::only(["light.porch"]));
+        assert!(only.entities.includes("sun.sun"));
+        assert!(only.entities.includes("light.porch"));
+        assert!(!only.entities.includes("light.attic"));
+        let lights =
+            Runtime::builder()
+                .entities(SubscribeEntities::all().filtered(
+                    crabode_client::command::EntityFilter::new().include_domain("light"),
+                ));
+        assert!(lights.entities.includes("sun.sun"));
+        assert!(!lights.entities.includes("switch.fan"));
+    }
 
     #[test]
     fn the_wait_doubles_up_to_the_longest() {

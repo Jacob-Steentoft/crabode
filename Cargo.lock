@@ -242,6 +242,7 @@ dependencies = [
  "futures-util",
  "rustls",
  "rustls-native-certs",
+ "serde",
  "serde_json",
  "thiserror",
  "tokio",

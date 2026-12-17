@@ -41,17 +41,7 @@ const UNKNOWN: &str = "unknown";
 /// The attribute Home Assistant sets on an entity it has only restored from its registry.
 const RESTORED: &str = "restored";
 
-/// Who or what caused a state: the context Home Assistant attaches to every state.
-#[derive(Debug, Clone, Default, PartialEq, Eq)]
-#[non_exhaustive]
-pub struct Context {
-    /// The id of the context. A service call and the state changes it causes share one.
-    pub id: Option<String>,
-    /// The context that led to this one, such as the automation run behind a script.
-    pub parent_id: Option<String>,
-    /// The Home Assistant user who acted, if a user did.
-    pub user_id: Option<String>,
-}
+pub use crabode_client::command::Context;
 
 /// The state of one entity as Home Assistant reports it: what the cache stores.
 #[derive(Debug, Clone, PartialEq)]

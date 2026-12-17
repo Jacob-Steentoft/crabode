@@ -75,10 +75,13 @@ pub fn crabode_testkit::Run::expect_call(&self, &impl crabode_runtime::call::ToS
 pub fn crabode_testkit::Run::expect_calls(&self, impl core::iter::traits::collect::IntoIterator<Item = crabode_runtime::service::ServiceCall>) -> core::time::Duration
 pub fn crabode_testkit::Run::expect_calls_in_any_order(&self, impl core::iter::traits::collect::IntoIterator<Item = crabode_runtime::service::ServiceCall>)
 pub fn crabode_testkit::Run::expect_dry_call(&self, &impl crabode_runtime::call::ToServiceCall)
+pub fn crabode_testkit::Run::expect_fired_event(&self, &str, serde_json::value::Value) -> core::time::Duration
 pub fn crabode_testkit::Run::expect_log(&self, tracing_core::metadata::Level, &str) -> crabode_testkit::Line
 pub fn crabode_testkit::Run::expect_next_call(&self, &impl crabode_runtime::call::ToServiceCall) -> core::time::Duration
 pub fn crabode_testkit::Run::expect_no_calls(&self)
+pub fn crabode_testkit::Run::expect_no_fired_events(&self)
 pub async fn crabode_testkit::Run::expect_nothing_for(&self, core::time::Duration)
+pub async fn crabode_testkit::Run::fail_template(&self, &str, &str)
 pub fn crabode_testkit::Run::fake_home_assistant(&self) -> &crabode_runtime::testing::FakeHa
 pub async fn crabode_testkit::Run::finish(self)
 pub async fn crabode_testkit::Run::home_assistant_running(&self)
@@ -91,6 +94,7 @@ pub fn crabode_testkit::Run::now(&self) -> core::time::Duration
 pub fn crabode_testkit::Run::obey_again(&self, impl crabode_runtime::entity::Entity)
 pub fn crabode_testkit::Run::raw_state(&self, impl crabode_runtime::entity::Entity) -> crabode_runtime::state::RawState
 pub fn crabode_testkit::Run::remembered<T: serde_core::de::DeserializeOwned>(&self, &str, &str) -> core::option::Option<T>
+pub async fn crabode_testkit::Run::render_template_as(&self, &str, serde_json::value::Value)
 pub async fn crabode_testkit::Run::restart_home_assistant(&self, impl core::iter::traits::collect::IntoIterator<Item = impl crabode_runtime::entity::Entity>)
 pub async fn crabode_testkit::Run::restart_program(&self)
 pub async fn crabode_testkit::Run::set<E: crabode_runtime::entity::Entity>(&self, E, impl crabode_testkit::Show<E>)
@@ -100,6 +104,7 @@ pub fn crabode_testkit::Run::state(&self, impl crabode_runtime::entity::Entity) 
 pub fn crabode_testkit::Run::stop_obeying(&self, impl crabode_runtime::entity::Entity)
 pub fn crabode_testkit::Run::store(&self) -> &crabode_runtime::store::Store
 pub fn crabode_testkit::Run::take_next_call(&self) -> crabode_runtime::testing::RecordedCall
+pub fn crabode_testkit::Run::take_next_fired_event(&self) -> crabode_runtime::testing::commands::FiredEvent
 pub fn crabode_testkit::Run::timeline(&self) -> alloc::vec::Vec<crabode_testkit::Step>
 pub fn crabode_testkit::Run::timeline_text(&self) -> alloc::string::String
 impl crabode_testkit::Run
@@ -130,8 +135,11 @@ pub fn crabode_testkit::Scenario::fake_home_assistant(&self) -> &crabode_runtime
 pub fn crabode_testkit::Scenario::home_reacts(self, impl core::ops::function::FnMut(&crabode_runtime::testing::RecordedCall, &mut crabode_runtime::testing::Batch<'_>) -> crabode_runtime::testing::CallReply + core::marker::Send + 'static) -> Self
 pub fn crabode_testkit::Scenario::lenient(self) -> Self
 pub fn crabode_testkit::Scenario::new() -> Self
+pub fn crabode_testkit::Scenario::not_admin(self) -> Self
+pub fn crabode_testkit::Scenario::only_services<'a>(self, impl core::iter::traits::collect::IntoIterator<Item = (&'a str, &'a str)>) -> Self
 pub fn crabode_testkit::Scenario::real_time_limit(self, core::time::Duration) -> Self
 pub fn crabode_testkit::Scenario::remembers<T: serde_core::ser::Serialize + ?core::marker::Sized>(self, &str, &str, &T) -> Self
+pub fn crabode_testkit::Scenario::renders(self, &str, serde_json::value::Value) -> Self
 pub async fn crabode_testkit::Scenario::start(self) -> crabode_testkit::Run
 pub fn crabode_testkit::Scenario::starting_at(self, jiff::civil::datetime::DateTime, &str) -> Self
 pub fn crabode_testkit::Scenario::state<E: crabode_runtime::entity::Entity>(self, E, impl crabode_testkit::Show<E>) -> Self

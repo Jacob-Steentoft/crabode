@@ -156,7 +156,7 @@ pub mod trigger;
 pub mod wait;
 
 pub use cache::{Change, StateCache, StateView};
-pub use call::{Caller, Outcome, ServiceError};
+pub use call::{Caller, CommandError, CommandOutcome, Outcome, ServiceError};
 pub use clock::Clock;
 pub use condition::Condition;
 pub use cooldown::Cooldown;

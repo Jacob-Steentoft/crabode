@@ -408,6 +408,36 @@ fn add<T: PartialEq>(ids: &mut Vec<T>, id: T) {
     }
 }
 
+impl From<Target> for crabode_client::command::TargetSelector {
+    /// The same ids, for the target commands of `crabode_client::command`
+    /// (`ExtractFromTarget`, `ExplainTarget`, ...).
+    fn from(target: Target) -> Self {
+        let mut selector = Self::new();
+        selector.entity_id = target
+            .entities
+            .iter()
+            .map(|id| id.as_str().to_owned())
+            .collect();
+        selector.area_id = target
+            .areas
+            .iter()
+            .map(|id| id.as_str().to_owned())
+            .collect();
+        selector.floor_id = target
+            .floors
+            .iter()
+            .map(|id| id.as_str().to_owned())
+            .collect();
+        selector.label_id = target
+            .labels
+            .iter()
+            .map(|id| id.as_str().to_owned())
+            .collect();
+        selector.device_id = target.devices;
+        selector
+    }
+}
+
 impl Serialize for Target {
     /// Serializes as [`to_json`](Self::to_json).
     fn serialize<S: Serializer>(&self, serializer: S) -> Result<S::Ok, S::Error> {
@@ -1187,6 +1217,19 @@ mod tests {
 
     fn json_of(target: impl IntoTarget) -> Value {
         Value::Object(target.into_target().to_json())
+    }
+
+    #[test]
+    fn a_target_becomes_the_selector_of_the_target_commands() {
+        let target = Target::new()
+            .entity(Light::new("light.porch"))
+            .area(AreaId::new("attic"))
+            .device("fictional_device");
+        let selector = crabode_client::command::TargetSelector::from(target.clone());
+        assert_eq!(
+            serde_json::to_value(&selector).expect("JSON"),
+            serde_json::to_value(&target).expect("JSON")
+        );
     }
 
     #[test]

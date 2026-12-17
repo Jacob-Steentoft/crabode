@@ -13,7 +13,7 @@ use tokio::time::Instant;
 use tokio_tungstenite::WebSocketStream;
 use tokio_tungstenite::tungstenite::{Error as WsError, Message};
 
-use crate::{CallError, ClientOptions, CloseReason, ConnectError, Subscription};
+use crate::{CallError, ClientOptions, CloseReason, ConnectError, Refusal, Subscription};
 
 /// How long a requested close may spend sending the WebSocket close frame.
 const CLOSE_TIMEOUT: Duration = Duration::from_secs(5);
@@ -388,11 +388,7 @@ where
         let outcome = if success {
             Ok(message["result"].take())
         } else {
-            let error = &message["error"];
-            Err(CallError::Refused {
-                code: text_field(error, "code"),
-                message: text_field(error, "message"),
-            })
+            Err(CallError::Refused(Refusal::from_error(&message["error"])))
         };
         match waiter {
             Waiter::Call(reply) => drop(reply.send(outcome)),

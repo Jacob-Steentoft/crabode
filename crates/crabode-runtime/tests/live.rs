@@ -13,7 +13,7 @@ use std::sync::Arc;
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::time::Duration;
 
-use crabode_client::{CallError, Client, CloseReason};
+use crabode_client::{CallError, Client, CloseReason, Refusal};
 use crabode_runtime::cache::{CacheError, Change, EntryProblem};
 use crabode_runtime::entity::{EntityId, Light, Sensor};
 use crabode_runtime::live::{Changes, FeedEnd, Watch};
@@ -533,10 +533,10 @@ async fn start_fails_when_the_subscription_is_refused() {
         let error = states.expect_err("the subscription was refused");
         assert_eq!(
             error,
-            Error::Subscribe(CallError::Refused {
-                code: "unauthorized".to_owned(),
-                message: "Not allowed".to_owned(),
-            })
+            Error::Subscribe(CallError::Refused(Refusal::new(
+                "unauthorized",
+                "Not allowed"
+            )))
         );
     })
     .await;
