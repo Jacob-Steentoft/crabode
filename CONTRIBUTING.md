@@ -11,11 +11,13 @@ The workspace is built with a stable Rust toolchain at or above the MSRV (`rust-
 ```sh
 cargo fmt --check
 cargo clippy --workspace --all-targets --all-features -- -D warnings
+cargo clippy --workspace --all-targets --no-default-features -- -D warnings
 cargo test --workspace --all-features
 RUSTDOCFLAGS="-D warnings" cargo doc --workspace --all-features --no-deps
 cargo deny check                                           # cargo install cargo-deny
 cargo hack check --workspace --each-feature --no-dev-deps  # cargo install cargo-hack
 cargo +<msrv> test --workspace --all-features --locked     # the toolchain named in rust-version
+cargo +<msrv> clippy --workspace --all-targets --all-features --locked -- -D warnings
 ```
 
 Each crate directory holds plain copies of `LICENSE-MIT` and `LICENSE-APACHE` so that the published

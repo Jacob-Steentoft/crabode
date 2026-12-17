@@ -169,7 +169,6 @@
 //! configuration beyond its being an object or a list), `unsubscribe_events` and
 //! `call_service`. Any other
 //! command gets the error `unknown_command`, as from Home Assistant.
-
 use std::collections::{BTreeMap, BTreeSet, HashMap, VecDeque};
 use std::fmt;
 use std::future::Future;
@@ -236,6 +235,7 @@ struct Inner {
 /// What a [`FakeHa::on_call`] handler is.
 type Handler = Box<dyn FnMut(&RecordedCall, &mut Batch<'_>) -> CallReply + Send>;
 
+#[expect(clippy::struct_field_names)]
 struct State {
     token: String,
     ha_version: String,
@@ -463,8 +463,9 @@ impl Batch<'_> {
     }
 
     /// Like [`FakeHa::fire_event`].
+    #[expect(clippy::needless_pass_by_value)]
     pub fn fire_event(&mut self, event_type: &str, data: Value) -> &mut Self {
-        self.state.fire_event(event_type, data);
+        self.state.fire_event(event_type, &data);
         self
     }
 
@@ -624,7 +625,7 @@ impl FakeHa {
     ///
     /// A new fake accepts the token that its own [`connector`](Self::connector) presents.
     pub fn set_token(&self, token: &str) {
-        self.lock().token = token.to_owned();
+        token.clone_into(&mut self.lock().token);
     }
 
     /// How many connections are open and authenticated.
@@ -770,6 +771,7 @@ impl FakeHa {
     /// Sends `event` as it is to every client that has subscribed to the states, as an
     /// event of `subscribe_entities`. The states of the fake do not change. This is for
     /// sending what Home Assistant would not: an event that cannot be applied.
+    #[expect(clippy::needless_pass_by_value)]
     pub fn send_entities_event(&self, event: Value) {
         self.step(|state| {
             let subscriptions: Vec<(u64, u64)> = state
@@ -783,7 +785,7 @@ impl FakeHa {
                 })
                 .collect();
             for (connection, subscription) in subscriptions {
-                state.send(connection, event_message(subscription, event.clone()));
+                state.send(connection, event_message(subscription, &event));
             }
         });
     }
@@ -792,8 +794,9 @@ impl FakeHa {
 
     /// Fires an event: clients that subscribed to `event_type`, or to every event, with
     /// `subscribe_events` get it, with `data` as its data.
+    #[expect(clippy::needless_pass_by_value)]
     pub fn fire_event(&self, event_type: &str, data: Value) {
-        self.step(|state| state.fire_event(event_type, data));
+        self.step(|state| state.fire_event(event_type, &data));
     }
 
     /// The clock of this fake: the one it stamps its states with (`last_changed`), and the
@@ -833,6 +836,7 @@ impl FakeHa {
     ///
     /// If the time zone of the fake is not in the time zone database, or the time is out
     /// of range.
+    #[expect(clippy::expect_used)]
     pub fn set_local_time(&self, time: jiff::civil::DateTime) {
         let zone = jiff::tz::TimeZone::get(&self.lock().time_zone)
             .expect("the time zone of the fake is in the time zone database");
@@ -844,19 +848,19 @@ impl FakeHa {
 
     /// The time zone that `get_config` reports. A new fake says `UTC`.
     pub fn set_time_zone(&self, time_zone: &str) {
-        self.lock().time_zone = time_zone.to_owned();
+        time_zone.clone_into(&mut self.lock().time_zone);
     }
 
     /// The version this Home Assistant reports to connections made from now on.
     pub fn set_ha_version(&self, version: &str) {
-        self.lock().ha_version = version.to_owned();
+        version.clone_into(&mut self.lock().ha_version);
     }
 
     /// The `state` that `get_config` reports (`RUNNING`, `NOT_RUNNING`, `STARTING`,
     /// `STOPPING`, …), and nothing else: no event is fired. See [`restart`](Self::restart)
     /// and [`finish_startup`](Self::finish_startup) for the usual way.
     pub fn set_core_state(&self, state: &str) {
-        self.lock().core_state = state.to_owned();
+        state.clone_into(&mut self.lock().core_state);
     }
 
     /// Home Assistant restarts: every connection is dropped, and from now on it is
@@ -888,7 +892,7 @@ impl FakeHa {
                 state.load(entity);
             }
             "RUNNING".clone_into(&mut state.core_state);
-            state.fire_event("homeassistant_started", json!({}));
+            state.fire_event("homeassistant_started", &json!({}));
         });
     }
 
@@ -1022,6 +1026,7 @@ impl FakeHa {
     /// one is given (without one, Home Assistant's message has `"context": null`).
     /// Returns how many subscriptions it went to.
     #[must_use = "0 means nobody was subscribed, and the test fires at nothing: check it"]
+    #[expect(clippy::needless_pass_by_value)]
     pub fn fire_trigger_with(
         &self,
         chosen: impl Fn(&TriggerSubscription) -> bool,
@@ -1318,6 +1323,7 @@ async fn receive(ws: &mut WebSocketStream<DuplexStream>) -> Option<Value> {
 
 /// The attributes given to `set_state`, as a map.
 #[track_caller]
+#[expect(clippy::panic)]
 fn attributes_of(attributes: Value) -> Map<String, Value> {
     match attributes {
         Value::Object(attributes) => attributes,
@@ -1326,7 +1332,7 @@ fn attributes_of(attributes: Value) -> Map<String, Value> {
     }
 }
 
-fn result_message(id: u64, result: Value) -> Value {
+fn result_message(id: u64, result: &Value) -> Value {
     json!({"id": id, "type": "result", "success": true, "result": result})
 }
 
@@ -1339,7 +1345,7 @@ fn error_message(id: u64, code: &str, message: &str) -> Value {
     })
 }
 
-fn event_message(subscription: u64, event: Value) -> Value {
+fn event_message(subscription: u64, event: &Value) -> Value {
     json!({"id": subscription, "type": "event", "event": event})
 }
 
@@ -1347,7 +1353,7 @@ fn event_message(subscription: u64, event: Value) -> Value {
 /// Unix epoch, as a float.
 fn seconds(time: Timestamp) -> Value {
     // Exact: a count of microseconds of this size fits the 53 bits of a float.
-    #[allow(clippy::cast_precision_loss)]
+    #[expect(clippy::cast_precision_loss)]
     let micros = time.as_microsecond() as f64;
     json!(micros / 1e6)
 }
@@ -1470,7 +1476,7 @@ impl State {
                     .as_ref()
                     .is_none_or(|only| only.contains(entity.as_str()))
                 {
-                    messages.push((*id, event_message(*subscription, event.clone())));
+                    messages.push((*id, event_message(*subscription, event)));
                 }
             }
         }
@@ -1599,7 +1605,7 @@ impl State {
         }
     }
 
-    fn fire_event(&mut self, event_type: &str, data: Value) {
+    fn fire_event(&mut self, event_type: &str, data: &Value) {
         let time_fired = self.clock.now().to_string();
         let context = Context {
             id: Some(self.new_context_id()),
@@ -1617,7 +1623,7 @@ impl State {
         for (id, connection) in &self.connections {
             for (subscription, only) in &connection.event_subscriptions {
                 if only.as_deref().is_none_or(|only| only == event_type) {
-                    messages.push((*id, event_message(*subscription, event.clone())));
+                    messages.push((*id, event_message(*subscription, &event)));
                 }
             }
         }
@@ -1670,7 +1676,7 @@ impl State {
                 if let Some(entry) = self.connections.get_mut(&connection) {
                     entry.coalesce = coalesce;
                 }
-                self.send(connection, result_message(id, Value::Null));
+                self.send(connection, result_message(id, &Value::Null));
             }
             "get_config" => {
                 let config = json!({
@@ -1679,7 +1685,7 @@ impl State {
                     "version": self.ha_version,
                     "location_name": "Fake home",
                 });
-                self.send(connection, result_message(id, config));
+                self.send(connection, result_message(id, &config));
             }
             "subscribe_entities" => self.subscribe_entities(connection, id, &message),
             "subscribe_events" => {
@@ -1689,7 +1695,7 @@ impl State {
                         .event_subscriptions
                         .insert(id, event_type.map(str::to_owned));
                 }
-                self.send(connection, result_message(id, Value::Null));
+                self.send(connection, result_message(id, &Value::Null));
             }
             "unsubscribe_events" => {
                 let subscription = message.get("subscription").and_then(Value::as_u64);
@@ -1701,7 +1707,7 @@ impl State {
                     })
                 });
                 let reply = if found {
-                    result_message(id, Value::Null)
+                    result_message(id, &Value::Null)
                 } else {
                     error_message(id, "not_found", "Subscription not found.")
                 };
@@ -1744,8 +1750,8 @@ impl State {
         if let Some(entry) = self.connections.get_mut(&connection) {
             entry.entity_subscriptions.insert(id, only);
         }
-        self.send(connection, result_message(id, Value::Null));
-        self.send(connection, event_message(id, json!({"a": snapshot})));
+        self.send(connection, result_message(id, &Value::Null));
+        self.send(connection, event_message(id, &json!({"a": snapshot})));
     }
 
     fn subscribe_trigger(&mut self, connection: u64, id: u64, message: &Value) {
@@ -1783,7 +1789,7 @@ impl State {
                 .trigger_subscriptions
                 .insert(id, TriggerSubscription { config, variables });
         }
-        self.send(connection, result_message(id, Value::Null));
+        self.send(connection, result_message(id, &Value::Null));
     }
 
     /// Sends a firing to every trigger subscription that `chosen` picks. Returns how many.
@@ -1798,7 +1804,7 @@ impl State {
         for (id, connection) in &self.connections {
             for (subscription, entry) in &connection.trigger_subscriptions {
                 if chosen(entry) {
-                    messages.push((*id, event_message(*subscription, event.clone())));
+                    messages.push((*id, event_message(*subscription, &event)));
                 }
             }
         }
@@ -1870,7 +1876,7 @@ impl State {
         if call.return_response {
             result.insert("response".to_owned(), response);
         }
-        self.send(connection, result_message(id, Value::Object(result)));
+        self.send(connection, result_message(id, &Value::Object(result)));
     }
 }
 
@@ -1987,6 +1993,7 @@ pub fn within<F: Future>(limit: Duration, future: F) -> impl Future<Output = F::
 ///
 /// When the future does not finish within `limit` of virtual time.
 #[track_caller]
+#[expect(clippy::panic)]
 pub fn within_real<F: Future>(
     limit: Duration,
     real_limit: Duration,
@@ -1997,7 +2004,9 @@ pub fn within_real<F: Future>(
         let _guard = RealTimeGuard::arm(real_limit, place, None);
         match tokio::time::timeout(limit, future).await {
             Ok(output) => output,
-            Err(_) => panic!("{place}: `within` did not finish in {limit:?} of virtual time"),
+            Err(tokio::time::error::Elapsed { .. }) => {
+                panic!("{place}: `within` did not finish in {limit:?} of virtual time")
+            }
         }
     }
 }

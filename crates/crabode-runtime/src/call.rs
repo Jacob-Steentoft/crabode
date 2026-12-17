@@ -603,6 +603,7 @@ impl Caller {
 
     /// A caller on `client`.
     #[must_use]
+    #[expect(clippy::needless_pass_by_value)]
     pub fn with_options(client: Client, options: CallerOptions) -> Self {
         Self {
             client,
@@ -1141,7 +1142,7 @@ mod tests {
     async fn an_expired_id_is_dropped_when_the_next_one_comes() {
         let mut state = OwnState::default();
         state.remember("a", 8, HOUR);
-        tokio::time::advance(HOUR - Duration::from_secs(1)).await;
+        tokio::time::advance(HOUR.checked_sub(Duration::from_secs(1)).unwrap()).await;
         state.remember("b", 8, HOUR);
         assert!(state.knows(&context("a"), HOUR));
 

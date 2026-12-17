@@ -1,5 +1,11 @@
 //! The state cache against hand-written `subscribe_entities` events. Every entity and value
 //! is made up.
+#![allow(
+    clippy::unwrap_used,
+    clippy::expect_used,
+    clippy::panic,
+    clippy::needless_pass_by_value
+)]
 
 use std::sync::Arc;
 
@@ -26,20 +32,20 @@ fn snapshot() -> Value {
             "s": "on",
             "a": {"brightness": 200, "color_mode": "brightness", "friendly_name": "Porch"},
             "c": "01JFAAAAAAAAAAAAAAAAAAAAAA",
-            "lc": 1797500000.25,
+            "lc": 1_797_500_000.25,
         },
         "light.garage": {
             "s": "off",
             "a": {"friendly_name": "Garage"},
             "c": {"id": "01JFBBBBBBBBBBBBBBBBBBBBBB", "parent_id": null, "user_id": "user-of-the-garage"},
-            "lc": 1797400000.0,
-            "lu": 1797500100.5,
+            "lc": 1_797_400_000.0,
+            "lu": 1_797_500_100.5,
         },
         "sensor.attic_temperature": {
             "s": "17.5",
             "a": {"unit_of_measurement": "°C"},
             "c": "01JFCCCCCCCCCCCCCCCCCCCCCC",
-            "lc": 1797500050,
+            "lc": 1_797_500_050,
         },
     }})
 }
@@ -57,7 +63,7 @@ fn raw(cache: &StateCache, entity: EntityId) -> &RawState {
 /// The one change of an event.
 fn only(applied: Applied) -> Change {
     assert_eq!(applied.changes.len(), 1, "{applied:?}");
-    assert!(applied.skipped.is_empty());
+    assert_eq!(applied.skipped, [] as [EntityId; 0]);
     applied.changes.into_iter().next().expect("one change")
 }
 
@@ -66,7 +72,7 @@ fn the_snapshot_adds_every_entity() {
     let mut cache = StateCache::new();
     assert!(cache.is_empty());
     let applied = cache.apply(&snapshot()).expect("the snapshot");
-    assert!(applied.skipped.is_empty());
+    assert_eq!(applied.skipped, [] as [EntityId; 0]);
     let changes = applied.changes;
 
     assert_eq!(cache.len(), 3);
@@ -126,7 +132,7 @@ fn a_later_addition_adds_or_replaces() {
     let change = only(
         cache
             .apply(&json!({"a": {"switch.cellar_pump": {
-                "s": "off", "a": {}, "c": "01JFDDDDDDDDDDDDDDDDDDDDDD", "lc": 1797500200.0,
+                "s": "off", "a": {}, "c": "01JFDDDDDDDDDDDDDDDDDDDDDD", "lc": 1_797_500_200.0,
             }}}))
             .expect("an addition"),
     );
@@ -139,7 +145,7 @@ fn a_later_addition_adds_or_replaces() {
     let change = only(
         cache
             .apply(&json!({"a": {"light.porch": {
-                "s": "off", "a": {"friendly_name": "Porch"}, "c": "01JFEEEEEEEEEEEEEEEEEEEEEE", "lc": 1797500300.0,
+                "s": "off", "a": {"friendly_name": "Porch"}, "c": "01JFEEEEEEEEEEEEEEEEEEEEEE", "lc": 1_797_500_300.0,
             }}}))
             .expect("a replacement"),
     );
@@ -157,7 +163,7 @@ fn a_state_change_sets_both_times_and_keeps_the_attributes() {
     let change = only(
         cache
             .apply(&json!({"c": {"light.garage": {"+": {
-                "s": "on", "lc": 1797500400.125, "c": "01JFFFFFFFFFFFFFFFFFFFFFFF",
+                "s": "on", "lc": 1_797_500_400.125, "c": "01JFFFFFFFFFFFFFFFFFFFFFFF",
             }}}}))
             .expect("a change"),
     );
@@ -186,8 +192,8 @@ fn a_state_change_sets_both_times_and_keeps_the_attributes() {
         Some("user-of-the-garage")
     );
     // The typed views of a change.
-    assert!(change.old_as::<LightState>().is_and(|light| light.is_off()));
-    assert!(change.new_as::<LightState>().is_and(|light| light.is_on()));
+    assert!(change.old_as::<LightState>().is_and(LightState::is_off));
+    assert!(change.new_as::<LightState>().is_and(LightState::is_on));
 }
 
 #[test]
@@ -196,7 +202,7 @@ fn an_attribute_change_merges_and_only_moves_last_updated() {
     let change = only(
         cache
             .apply(&json!({"c": {"light.porch": {"+": {
-                "lu": 1797500500.75,
+                "lu": 1_797_500_500.75,
                 "c": {"id": "01JFGGGGGGGGGGGGGGGGGGGGGG", "user_id": "user-on-the-porch"},
                 "a": {"brightness": 64, "effect": "candle"},
             }}}}))
@@ -230,7 +236,7 @@ fn a_context_object_in_a_change_can_clear_a_part() {
     let mut cache = cache();
     cache
         .apply(&json!({"c": {"light.garage": {"+": {
-            "lu": 1797500600.0,
+            "lu": 1_797_500_600.0,
             "c": {"id": "01JFHHHHHHHHHHHHHHHHHHHHHH", "parent_id": "01JFPARENTPARENTPARENTPARE", "user_id": null},
         }}}}))
         .expect("a change");
@@ -249,7 +255,7 @@ fn removed_attributes_are_removed() {
     let change = only(
         cache
             .apply(&json!({"c": {"light.porch": {
-                "+": {"s": "off", "lc": 1797500700.0, "c": "01JFJJJJJJJJJJJJJJJJJJJJJJ", "a": {"color_mode": null}},
+                "+": {"s": "off", "lc": 1_797_500_700.0, "c": "01JFJJJJJJJJJJJJJJJJJJJJJJ", "a": {"color_mode": null}},
                 "-": {"a": ["brightness", "never_was_there"]},
             }}}))
             .expect("a change"),
@@ -279,7 +285,7 @@ fn a_change_without_a_difference_is_still_reported() {
     let mut cache = cache();
     let change = only(
         cache
-            .apply(&json!({"c": {"sensor.attic_temperature": {"+": {"lu": 1797500800.0}}}}))
+            .apply(&json!({"c": {"sensor.attic_temperature": {"+": {"lu": 1_797_500_800.0}}}}))
             .expect("a change"),
     );
     assert!(!change.state_changed());
@@ -319,12 +325,12 @@ fn one_event_can_add_remove_and_change() {
     let changes = cache
         .apply(&json!({
             "c": {
-                "light.porch": {"+": {"s": "off", "lc": 1797500900.0, "c": "01JFKKKKKKKKKKKKKKKKKKKKKK"}},
+                "light.porch": {"+": {"s": "off", "lc": 1_797_500_900.0, "c": "01JFKKKKKKKKKKKKKKKKKKKKKK"}},
                 // Added by this same event.
-                "switch.cellar_pump": {"+": {"lu": 1797500901.0, "a": {"icon": "mdi:pump"}}},
+                "switch.cellar_pump": {"+": {"lu": 1_797_500_901.0, "a": {"icon": "mdi:pump"}}},
             },
             "r": ["light.garage"],
-            "a": {"switch.cellar_pump": {"s": "on", "a": {}, "c": "01JFLLLLLLLLLLLLLLLLLLLLLL", "lc": 1797500900.5}},
+            "a": {"switch.cellar_pump": {"s": "on", "a": {}, "c": "01JFLLLLLLLLLLLLLLLLLLLLLL", "lc": 1_797_500_900.5}},
             "some_future_key": {"ignored": true},
         }))
         .expect("a mixed event")
@@ -391,8 +397,8 @@ fn a_change_for_an_entity_the_cache_does_not_have_is_skipped() {
     // Home Assistant left the pump out of the snapshot and sends its changes all the same.
     let applied = cache
         .apply(&json!({"c": {
-            "light.porch": {"+": {"s": "off", "lc": 1797501000.0}},
-            "switch.cellar_pump": {"+": {"s": "on", "lc": 1797501000.0}},
+            "light.porch": {"+": {"s": "off", "lc": 1_797_501_000.0}},
+            "switch.cellar_pump": {"+": {"s": "on", "lc": 1_797_501_000.0}},
         }}))
         .expect("an event with a change that cannot be applied");
     // The rest of the event is applied.
@@ -418,7 +424,7 @@ fn a_change_for_an_entity_the_cache_does_not_have_is_skipped() {
     let applied = cache
         .apply(&json!({
             "r": ["light.garage"],
-            "c": {"light.garage": {"+": {"s": "on", "lc": 1797501001.0}}},
+            "c": {"light.garage": {"+": {"s": "on", "lc": 1_797_501_001.0}}},
         }))
         .expect("a removal and a change of the same entity");
     assert_eq!(applied.changes.len(), 1);
@@ -428,11 +434,11 @@ fn a_change_for_an_entity_the_cache_does_not_have_is_skipped() {
 
     // Once the entity is added, its changes apply like any other.
     cache
-        .apply(&json!({"a": {"switch.cellar_pump": {"s": "off", "lc": 1797501002.0}}}))
+        .apply(&json!({"a": {"switch.cellar_pump": {"s": "off", "lc": 1_797_501_002.0}}}))
         .expect("the addition");
     let change = only(
         cache
-            .apply(&json!({"c": {"switch.cellar_pump": {"+": {"s": "on", "lc": 1797501003.0}}}}))
+            .apply(&json!({"c": {"switch.cellar_pump": {"+": {"s": "on", "lc": 1_797_501_003.0}}}}))
             .expect("a change"),
     );
     assert!(change.state_changed());
@@ -461,7 +467,7 @@ fn a_new_last_changed_without_a_new_state_moves_both_times() {
     let mut cache = cache();
     let change = only(
         cache
-            .apply(&json!({"c": {"light.garage": {"+": {"lc": 1797501100.5}}}}))
+            .apply(&json!({"c": {"light.garage": {"+": {"lc": 1_797_501_100.5}}}}))
             .expect("a change"),
     );
     assert!(!change.state_changed());
@@ -474,7 +480,9 @@ fn a_new_last_changed_without_a_new_state_moves_both_times() {
 
     // With both, `lc` wins: last updated is never before last changed.
     cache
-        .apply(&json!({"c": {"light.garage": {"+": {"lc": 1797501200.0, "lu": 1797501150.0}}}}))
+        .apply(
+            &json!({"c": {"light.garage": {"+": {"lc": 1_797_501_200.0, "lu": 1_797_501_150.0}}}}),
+        )
         .expect("a change");
     let garage = raw(&cache, GARAGE);
     assert_eq!(garage.last_changed, at(1_797_501_200, 0));
@@ -489,39 +497,40 @@ fn a_change_reads_as_a_typed_transition() {
 
     let gone = only(
         cache
-            .apply(&json!({"c": {"light.porch": {"+": {"s": "unavailable", "lc": 1797501300.0}}}}))
+            .apply(
+                &json!({"c": {"light.porch": {"+": {"s": "unavailable", "lc": 1_797_501_300.0}}}}),
+            )
             .expect("a change"),
     );
     let (before, now) = gone.transition(PORCH_LIGHT).expect("it is the porch light");
-    assert!(before.is_and(|porch| porch.is_on()));
+    assert!(before.is_and(LightState::is_on));
     assert!(now.is_unavailable());
     assert!(gone.transition(GARAGE_LIGHT).is_none());
 
     let back = only(
         cache
-            .apply(&json!({"c": {"light.porch": {"+": {"s": "on", "lc": 1797501301.0}}}}))
+            .apply(&json!({"c": {"light.porch": {"+": {"s": "on", "lc": 1_797_501_301.0}}}}))
             .expect("a change"),
     );
     // "Came back, and is on", in one expression.
     assert!(
-        back.transition(PORCH_LIGHT).is_some_and(
-            |(before, now)| before.is_unavailable() && now.is_and(|porch| porch.is_on())
-        )
+        back.transition(PORCH_LIGHT)
+            .is_some_and(|(before, now)| before.is_unavailable() && now.is_and(LightState::is_on))
     );
     // The handle decides the type: the same change through another handle of that entity.
     let as_text = back.transition(PORCH).expect("the same entity");
-    assert_eq!(as_text.1.value().map(|porch| porch.state()), Some("on"));
+    assert_eq!(as_text.1.value().map(TextState::state), Some("on"));
 
     // An addition comes from missing, a removal goes to it.
     let added = only(
         cache
-            .apply(&json!({"a": {"switch.cellar_pump": {"s": "on", "lc": 1797501302.0}}}))
+            .apply(&json!({"a": {"switch.cellar_pump": {"s": "on", "lc": 1_797_501_302.0}}}))
             .expect("an addition"),
     );
     let (before, now) = added
         .transition(Switch::new("switch.cellar_pump"))
         .expect("the pump");
-    assert!(before.is_missing() && now.is_and(|pump| pump.is_on()));
+    assert!(before.is_missing() && now.is_and(crabode_runtime::state::OnOffState::is_on));
     let removed = only(
         cache
             .apply(&json!({"r": ["switch.cellar_pump"]}))
@@ -537,10 +546,10 @@ fn a_change_reads_as_a_typed_transition() {
 fn porch_lit_for_nobody(states: &impl StateView) -> bool {
     states
         .get(Light::new("light.porch"))
-        .is_and(|porch| porch.is_on())
+        .is_and(LightState::is_on)
         && !states
             .get(BinarySensor::new("binary_sensor.porch_motion"))
-            .is_and(|motion| motion.is_on())
+            .is_and(crabode_runtime::state::OnOffState::is_on)
 }
 
 #[test]
@@ -548,7 +557,7 @@ fn the_cache_is_a_state_view() {
     let mut cache = cache();
     assert!(porch_lit_for_nobody(&cache));
     cache
-        .apply(&json!({"a": {"binary_sensor.porch_motion": {"s": "on", "lc": 1797501400.0}}}))
+        .apply(&json!({"a": {"binary_sensor.porch_motion": {"s": "on", "lc": 1_797_501_400.0}}}))
         .expect("an addition");
     assert!(!porch_lit_for_nobody(&cache));
 
@@ -560,7 +569,7 @@ fn the_cache_is_a_state_view() {
     );
     assert!(view.get_raw(CELLAR_PUMP).is_none());
     let reading: Reading<LightState> = StateView::get(&cache, Light::new("light.garage"));
-    assert!(reading.is_and(|garage| garage.is_off()));
+    assert!(reading.is_and(LightState::is_off));
 }
 
 /// Text that must never show up in an error: every state, attribute and context value of
@@ -759,17 +768,14 @@ fn reads_go_through_typed_handles() {
     assert!(
         cache
             .get(Light::new("light.porch"))
-            .is_and(|light| light.is_on())
+            .is_and(LightState::is_on)
     );
     assert!(cache.get(Light::new("light.cellar")).is_missing());
     let attic = cache.get(Sensor::<f64>::new("sensor.attic_temperature"));
     assert_eq!(attic.value().map(|attic| *attic.value()), Some(17.5));
     // A bare id reads as text.
     assert_eq!(
-        cache
-            .get(ATTIC_TEMPERATURE)
-            .value()
-            .map(|attic| attic.state()),
+        cache.get(ATTIC_TEMPERATURE).value().map(TextState::state),
         Some("17.5")
     );
     // An id that is only text does not have to be interned to be looked up.
@@ -815,7 +821,7 @@ fn iteration_is_ordered_and_can_be_by_domain() {
 
     let typed: Vec<(Light, bool)> = cache
         .entities::<Light>()
-        .map(|(light, reading)| (light, reading.is_and(|light| light.is_on())))
+        .map(|(light, reading)| (light, reading.is_and(LightState::is_on)))
         .collect();
     assert_eq!(
         typed,

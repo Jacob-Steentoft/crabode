@@ -1,5 +1,6 @@
 //! The mode and the call limit of each automation, end to end through the runtime and a
 //! `FakeHa`, on the paused clock. Every entity and value is made up.
+#![allow(clippy::unwrap_used, clippy::expect_used, clippy::panic)]
 
 use std::sync::Arc;
 use std::sync::atomic::{AtomicUsize, Ordering};
@@ -254,7 +255,7 @@ fn a_setting_for_an_automation_that_does_not_exist_is_an_error_whatever_the_orde
 fn burst_of(
     calls: usize,
     report: mpsc::UnboundedSender<Vec<Came>>,
-) -> impl Fn(Ha) -> std::pin::Pin<Box<dyn std::future::Future<Output = Result<(), BoxError>> + Send>>
+) -> impl Fn(Ha) -> std::pin::Pin<Box<dyn Future<Output = Result<(), BoxError>> + Send>>
 + Send
 + Sync
 + 'static {
@@ -485,7 +486,7 @@ async fn a_loop_that_never_waits_is_stopped_restarted_with_backoff_and_cannot_fl
         let running = start(runtime);
 
         tokio::time::sleep(seconds(60)).await;
-        let virtual_seconds = began.elapsed().as_secs() as usize;
+        let virtual_seconds = usize::try_from(began.elapsed().as_secs()).unwrap();
         let calls = fake.calls().len();
         // The burst, and at most one more call for every second that passed.
         assert!(calls >= 100, "{calls} calls reached Home Assistant");
@@ -499,7 +500,7 @@ async fn a_loop_that_never_waits_is_stopped_restarted_with_backoff_and_cannot_fl
         assert!(started_at.len() >= 5, "{started_at:?}");
         let gaps: Vec<u64> = started_at
             .windows(2)
-            .map(|w| (w[1] - w[0]).as_secs())
+            .map(|w| w[1].checked_sub(w[0]).unwrap().as_secs())
             .collect();
         assert_eq!(gaps[..4], [1, 2, 4, 8], "{started_at:?}");
         assert!(gaps[4..].iter().all(|gap| *gap == 8), "{started_at:?}");

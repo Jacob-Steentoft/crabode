@@ -1,5 +1,6 @@
 //! Conditions, asked against a state cache: what is true when, for every kind of handle.
 //! Every entity and value is made up.
+#![allow(clippy::unwrap_used, clippy::expect_used, clippy::panic)]
 
 use crabode_runtime::condition::{self, DOMAIN_CONDITIONS, HANDLE_CONDITIONS, all, any, not, when};
 use crabode_runtime::entity::{
@@ -34,7 +35,7 @@ fn cache(entities: &[(&str, &str, Value)]) -> StateCache {
     let mut cache = StateCache::new();
     for (id, state, attributes) in entities {
         cache
-            .apply(&json!({"a": {*id: {"s": state, "a": attributes, "lc": 1797500000.0}}}))
+            .apply(&json!({"a": {*id: {"s": state, "a": attributes, "lc": 1_797_500_000.0}}}))
             .expect("a well-formed addition");
     }
     cache
@@ -444,7 +445,7 @@ fn without_a_value_every_condition_about_a_value_is_false() {
             for (entity, _) in &conditions {
                 states
                     .apply(&json!({"a": {entity.as_str(): {
-                        "s": state, "a": attributes, "lc": 1797500000.0,
+                        "s": state, "a": attributes, "lc": 1_797_500_000.0,
                     }}}))
                     .expect("a well-formed addition");
             }
@@ -687,7 +688,7 @@ fn when_reads_exactly_the_entities_it_is_given() {
         (PORCH, PORCH_MOTION, ATTIC_TEMPERATURE, DOORBELL),
         |(porch, motion, attic, doorbell)| {
             porch.is_unavailable()
-                && motion.is_and(|motion| motion.is_on())
+                && motion.is_and(crabode_runtime::state::OnOffState::is_on)
                 && attic.is_malformed()
                 && doorbell.is_missing()
         },
@@ -704,7 +705,7 @@ fn when_reads_exactly_the_entities_it_is_given() {
     fn two_on(lights: &[Reading<crabode_runtime::state::LightState>]) -> bool {
         let on = lights
             .iter()
-            .filter(|light| light.is_and(|light| light.is_on()));
+            .filter(|light| light.is_and(crabode_runtime::state::LightState::is_on));
         on.count() >= 2
     }
     let array = when([SPOT_A, SPOT_B, PORCH], |lights| two_on(&lights));
@@ -959,14 +960,14 @@ mod named_like_rust {
     crabode_runtime::define_handle!(pub Entity, "entity");
     crabode_runtime::define_handle!(pub Option, "option");
 
-    pub const STRING: String = String::new("string.porch");
-    pub const SEND: Send = Send::new("send.porch");
-    pub const SYNC: Sync = Sync::new("sync.porch");
-    pub const FN: Fn = Fn::new("fn.porch");
-    pub const INTO: Into = Into::new("into.porch");
-    pub const CONDITION: Condition = Condition::new("condition.porch");
-    pub const ENTITY: Entity = Entity::new("entity.porch");
-    pub const OPTION: Option = Option::new("option.porch");
+    pub(crate) const STRING: String = String::new("string.porch");
+    pub(crate) const SEND: Send = Send::new("send.porch");
+    pub(crate) const SYNC: Sync = Sync::new("sync.porch");
+    pub(crate) const FN: Fn = Fn::new("fn.porch");
+    pub(crate) const INTO: Into = Into::new("into.porch");
+    pub(crate) const CONDITION: Condition = Condition::new("condition.porch");
+    pub(crate) const ENTITY: Entity = Entity::new("entity.porch");
+    pub(crate) const OPTION: Option = Option::new("option.porch");
 }
 
 #[test]

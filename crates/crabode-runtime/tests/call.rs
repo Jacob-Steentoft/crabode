@@ -1,5 +1,11 @@
 //! `Caller` against a scripted Home Assistant: a real WebSocket server inside the test, over
 //! an in-memory pipe. Every entity, id and value is made up.
+#![allow(
+    clippy::unwrap_used,
+    clippy::expect_used,
+    clippy::panic,
+    clippy::needless_pass_by_value
+)]
 
 use std::future::Future;
 use std::pin::{Pin, pin};
@@ -32,14 +38,14 @@ mod support {
 
     /// The server side of one connection. The test says what it sends and checks what
     /// arrives.
-    pub struct FakeHa {
+    pub(crate) struct FakeHa {
         ws: WebSocketStream<DuplexStream>,
     }
 
     impl FakeHa {
         /// A client and its server, authenticated, over an in-memory pipe. The client sends
         /// no pings: every frame the server sees is one a test caused.
-        pub async fn connect() -> (Client, FakeHa) {
+        pub(crate) async fn connect() -> (Client, FakeHa) {
             // Before anything under test can log: see `logs`.
             crate::logs::install();
             let (client_end, server_end) = tokio::io::duplex(64 * 1024);
@@ -58,7 +64,7 @@ mod support {
         }
 
         /// Sends one frame.
-        pub async fn send(&mut self, frame: Value) {
+        pub(crate) async fn send(&mut self, frame: Value) {
             self.ws
                 .send(Message::text(frame.to_string()))
                 .await
@@ -66,7 +72,7 @@ mod support {
         }
 
         /// The next command from the client.
-        pub async fn receive(&mut self) -> Value {
+        pub(crate) async fn receive(&mut self) -> Value {
             loop {
                 let frame = self.ws.next().await.expect("the client hung up");
                 if let Message::Text(text) = frame.expect("reading from the client") {
@@ -76,7 +82,7 @@ mod support {
         }
 
         /// The next command from the client, as its id and the rest of it.
-        pub async fn receive_command(&mut self) -> (u64, Value) {
+        pub(crate) async fn receive_command(&mut self) -> (u64, Value) {
             let mut command = self.receive().await;
             let id = command
                 .as_object_mut()
@@ -87,14 +93,14 @@ mod support {
         }
 
         /// Takes the next command, answers it with `result`, and returns it without its id.
-        pub async fn answer(&mut self, result: Value) -> Value {
+        pub(crate) async fn answer(&mut self, result: Value) -> Value {
             let (id, command) = self.receive_command().await;
             self.send(success(id, result)).await;
             command
         }
 
         /// Closes the connection with a closing handshake.
-        pub async fn close(mut self) {
+        pub(crate) async fn close(mut self) {
             self.ws.close(None).await.expect("closing");
             // Read until the client has answered, so that it sees a clean close.
             while let Some(Ok(_)) = self.ws.next().await {}
@@ -115,11 +121,11 @@ mod support {
         }
     }
 
-    pub fn success(id: u64, result: Value) -> Value {
+    pub(crate) fn success(id: u64, result: Value) -> Value {
         json!({"id": id, "type": "result", "success": true, "result": result})
     }
 
-    pub fn refusal(id: u64, code: &str, message: &str) -> Value {
+    pub(crate) fn refusal(id: u64, code: &str, message: &str) -> Value {
         json!({
             "id": id,
             "type": "result",
@@ -128,7 +134,7 @@ mod support {
         })
     }
 
-    pub fn event(id: u64, payload: Value) -> Value {
+    pub(crate) fn event(id: u64, payload: Value) -> Value {
         json!({"id": id, "type": "event", "event": payload})
     }
 }
@@ -157,13 +163,13 @@ mod logs {
 
     /// One logged event. The text of the event is the field `message`.
     #[derive(Debug, Clone)]
-    pub struct Line {
+    pub(crate) struct Line {
         pub level: Level,
         pub fields: BTreeMap<String, String>,
     }
 
     impl Line {
-        pub fn field(&self, name: &str) -> Option<&str> {
+        pub(crate) fn field(&self, name: &str) -> Option<&str> {
             self.fields.get(name).map(String::as_str)
         }
     }
@@ -171,12 +177,12 @@ mod logs {
     static LINES: Mutex<Vec<(ThreadId, Line)>> = Mutex::new(Vec::new());
 
     /// The events of one test.
-    pub struct Capture {
+    pub(crate) struct Capture {
         thread: ThreadId,
     }
 
     /// Makes sure the subscriber is there. Every thread that gets past this logs into it.
-    pub fn install() {
+    pub(crate) fn install() {
         static INSTALLED: OnceLock<()> = OnceLock::new();
         INSTALLED.get_or_init(|| {
             tracing::subscriber::set_global_default(Keeper)
@@ -185,7 +191,7 @@ mod logs {
     }
 
     /// What this test logs, from its start on.
-    pub fn capture() -> Capture {
+    pub(crate) fn capture() -> Capture {
         install();
         Capture {
             thread: std::thread::current().id(),
@@ -194,7 +200,7 @@ mod logs {
 
     impl Capture {
         /// The events of this test with this text, in the order they were logged.
-        pub fn with_message(&self, message: &str) -> Vec<Line> {
+        pub(crate) fn with_message(&self, message: &str) -> Vec<Line> {
             let lines = LINES.lock().expect("the lines");
             lines
                 .iter()
@@ -1369,7 +1375,7 @@ async fn the_reply_and_the_change_in_either_order_through_live_states() {
             ha.send(event(
                 id,
                 json!({"a": {"light.porch": {
-                    "s": "off", "a": {}, "c": "01JG0000000000000000000000", "lc": 1797500000.0,
+                    "s": "off", "a": {}, "c": "01JG0000000000000000000000", "lc": 1_797_500_000.0,
                 }}}),
             ))
             .await;
@@ -1391,7 +1397,7 @@ async fn the_reply_and_the_change_in_either_order_through_live_states() {
         let (id, _) = ha.receive_command().await;
         ha.send(event(
             subscription,
-            porch("on", "01JG000000000000000000000A", 1797500001.0),
+            porch("on", "01JG000000000000000000000A", 1_797_500_001.0),
         ))
         .await;
         let change = changes.next().await.expect("a change");
@@ -1416,7 +1422,7 @@ async fn the_reply_and_the_change_in_either_order_through_live_states() {
         assert!(outcome.expect("the call").was_sent());
         ha.send(event(
             subscription,
-            porch("off", "01JG000000000000000000000B", 1797500002.0),
+            porch("off", "01JG000000000000000000000B", 1_797_500_002.0),
         ))
         .await;
         let change = changes.next().await.expect("a change");
@@ -1426,7 +1432,7 @@ async fn the_reply_and_the_change_in_either_order_through_live_states() {
         // Someone uses the switch on the wall.
         ha.send(event(
             subscription,
-            porch("on", "01JG000000000000000000000C", 1797500003.0),
+            porch("on", "01JG000000000000000000000C", 1_797_500_003.0),
         ))
         .await;
         let change = changes.next().await.expect("a change");

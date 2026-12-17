@@ -1,4 +1,5 @@
 //! The client against `FakeBroker`, on Tokio's paused clock.
+#![allow(clippy::unwrap_used, clippy::expect_used, clippy::panic)]
 
 use std::future::Future;
 use std::time::Duration;
@@ -462,7 +463,7 @@ async fn bad_messages_are_refused_before_sending() {
         small.publish(Publish::new("a", vec![0; 200])).await,
         Err(PublishError::Invalid(_))
     ));
-    assert!(broker.published().is_empty());
+    assert_eq!(broker.published(), [] as [Publish; 0]);
 }
 
 // ---- Publishing without a connection ----
@@ -500,7 +501,7 @@ async fn retained_qos_1_state_waits_and_the_latest_per_topic_wins() {
         }));
         broker.settle().await;
     }
-    assert!(broker.published().is_empty());
+    assert_eq!(broker.published(), [] as [Publish; 0]);
 
     broker.refuse_connections(false);
     let results: Vec<_> = {
@@ -573,7 +574,7 @@ async fn a_publish_in_flight_when_the_connection_ends_has_an_unknown_outcome() {
     // Not repeated by the client: nothing was published after the reconnect.
     within(client.wait_connected()).await.unwrap();
     broker.settle().await;
-    assert!(broker.published().is_empty());
+    assert_eq!(broker.published(), [] as [Publish; 0]);
 }
 
 // ---- Subscribing ----
@@ -939,7 +940,7 @@ async fn shutdown_publishes_the_farewell_and_the_will_is_discarded() {
     within(broker.wait_until_disconnected()).await;
     broker.settle().await;
     assert_eq!(broker.clean_disconnects(), 1);
-    assert!(broker.delivered_wills().is_empty());
+    assert_eq!(broker.delivered_wills(), [] as [Publish; 0]);
     assert_eq!(
         client.state(),
         ConnectionState::Closed(CloseReason::Requested)
@@ -1147,7 +1148,10 @@ async fn retained_returns_what_was_retained_and_nothing_else() {
     assert_eq!(payloads, ["old", "other"]);
     assert!(batch.iter().all(|m| m.retain));
     // Calling it again has nothing more.
-    assert!(within(sub.retained()).await.is_empty());
+    assert_eq!(
+        within(sub.retained()).await,
+        [] as [crabode_mqtt::Message; 0]
+    );
     // Live messages come through `next` as before.
     broker.publish(Publish::text("r/3", "live"));
     assert_eq!(
@@ -1161,7 +1165,10 @@ async fn retained_is_empty_when_nothing_is_retained() {
     let broker = FakeBroker::new();
     let client = connected(&broker).await;
     let mut sub = within(client.subscribe("nothing/here")).await.unwrap();
-    assert!(within(sub.retained()).await.is_empty());
+    assert_eq!(
+        within(sub.retained()).await,
+        [] as [crabode_mqtt::Message; 0]
+    );
 }
 
 #[tokio::test(start_paused = true)]

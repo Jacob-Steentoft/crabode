@@ -196,6 +196,7 @@ impl EntityId {
     ///
     /// For an id that is only known at run time, use [`parse`](Self::parse).
     #[must_use]
+    #[allow(clippy::panic)]
     pub const fn new(id: &'static str) -> Self {
         match check(id) {
             Ok(_) => Self(id),

@@ -420,7 +420,7 @@ impl Session {
                     run_hook(
                         link,
                         &hook,
-                        &ConnectInfo {
+                        ConnectInfo {
                             connections: self.connections,
                         },
                     );
@@ -481,7 +481,7 @@ impl Session {
             connections: self.connections,
         };
         for hook in &self.hooks {
-            run_hook(link, hook, &info);
+            run_hook(link, hook, info);
         }
         let mut filters: BTreeMap<String, Vec<u64>> = BTreeMap::new();
         for (id, stream) in &mut self.streams {
@@ -772,8 +772,8 @@ fn send_subscribe(link: &mut Link, filter: String, covered: Vec<u64>) {
         .insert(pkid, SubscribePending { filter, covered });
 }
 
-fn run_hook(link: &mut Link, hook: &Hook, info: &ConnectInfo) {
-    for message in hook(info) {
+fn run_hook(link: &mut Link, hook: &Hook, info: ConnectInfo) {
+    for message in hook(&info) {
         if topic::is_valid_topic(&message.topic) {
             link.publish(&message, None);
         } else {

@@ -1,4 +1,11 @@
 //! The typed view of each domain's state. Every entity and value is made up.
+#![allow(
+    clippy::unwrap_used,
+    clippy::expect_used,
+    clippy::panic,
+    clippy::needless_pass_by_value,
+    clippy::float_cmp
+)]
 
 use crabode_runtime::StateCache;
 use crabode_runtime::entity::{
@@ -19,7 +26,7 @@ fn read<E: Entity>(entity: E, state: &str, attributes: Value) -> Reading<E::Stat
     let mut cache = StateCache::new();
     cache
         .apply(&json!({"a": {entity.id().as_str(): {
-            "s": state, "a": attributes, "c": "01JFAAAAAAAAAAAAAAAAAAAAAA", "lc": 1797500000.0,
+            "s": state, "a": attributes, "c": "01JFAAAAAAAAAAAAAAAAAAAAAA", "lc": 1_797_500_000.0,
         }}}))
         .expect("a well-formed addition");
     cache.get(entity)
@@ -115,14 +122,14 @@ fn availability_is_the_same_for_every_handle() {
 fn a_reading_has_helpers() {
     let on = read(Switch::new("switch.cellar_pump"), "on", json!({}));
     assert!(on.has_value());
-    assert!(on.is_and(|pump| pump.is_on()));
-    assert!(!on.is_and(|pump| pump.is_off()));
+    assert!(on.is_and(OnOffState::is_on));
+    assert!(!on.is_and(OnOffState::is_off));
     assert_eq!(on.clone().map(|pump| pump.is_on()), Reading::Value(true));
     assert!(on.into_value().is_some());
 
     let gone = read(Switch::new("switch.cellar_pump"), "unavailable", json!({}));
-    assert!(!gone.is_and(|pump| pump.is_on()));
-    assert!(!gone.is_and(|pump| pump.is_off()));
+    assert!(!gone.is_and(OnOffState::is_on));
+    assert!(!gone.is_and(OnOffState::is_off));
     assert_eq!(gone.map(|pump| pump.is_on()), Reading::Unavailable);
 }
 
@@ -408,7 +415,9 @@ const CELLAR_PUMP_LAST_RUN: Sensor<Timestamp> = Sensor::new("sensor.cellar_pump_
 /// The value of a sensor with this state and no attributes, if it has one.
 fn sensor<T: crabode_runtime::state::SensorValue>(sensor: Sensor<T>, state: &str) -> Option<T> {
     let reading = read(sensor, state, json!({}));
-    reading.into_value().map(|state| state.into_value())
+    reading
+        .into_value()
+        .map(crabode_runtime::state::SensorState::into_value)
 }
 
 #[test]
@@ -626,7 +635,7 @@ fn select_and_input_select() {
     ] {
         let mode = value(read(PROGRAMME, "Home", bad));
         assert_eq!(mode.option(), "Home");
-        assert!(mode.options().is_empty());
+        assert_eq!(mode.options(), [] as [&str; 0]);
     }
 }
 
@@ -811,7 +820,7 @@ fn sun() {
     let sun = value(read(
         SUN,
         "below_horizon",
-        json!({"next_rising": "tomorrow", "next_setting": 1797500000, "elevation": "low", "rising": "yes"}),
+        json!({"next_rising": "tomorrow", "next_setting": 1_797_500_000, "elevation": "low", "rising": "yes"}),
     ));
     assert!(sun.is_below_horizon() && !sun.is_above_horizon());
     assert_eq!(sun.elevation(), None);
@@ -884,7 +893,12 @@ fn button_and_input_button() {
     // Never pressed is `unknown`, like every entity without a value.
     let never = read(IDENTIFY, "unknown", json!({}));
     assert!(never.is_unknown());
-    assert_eq!(never.value().and_then(|button| button.last_pressed()), None);
+    assert_eq!(
+        never
+            .value()
+            .and_then(crabode_runtime::state::ButtonState::last_pressed),
+        None
+    );
     // A state that is not a time: a value without a time.
     let odd = value(read(DOORBELL_TEST, "pressed", json!({})));
     assert_eq!(odd.last_pressed(), None);
@@ -941,7 +955,7 @@ fn event() {
     ));
     assert_eq!(odd.last_event(), None);
     assert_eq!(odd.event_type(), None);
-    assert!(odd.event_types().is_empty());
+    assert_eq!(odd.event_types(), [] as [&str; 0]);
 }
 
 // -----------------------------------------------------------------------------------------

@@ -1,5 +1,12 @@
 //! `LiveStates` against a scripted Home Assistant: a real WebSocket server inside the test,
 //! over an in-memory pipe. Every entity and value is made up.
+#![allow(
+    clippy::unwrap_used,
+    clippy::expect_used,
+    clippy::panic,
+    clippy::needless_pass_by_value,
+    clippy::float_cmp
+)]
 
 use std::future::Future;
 use std::sync::Arc;
@@ -31,13 +38,13 @@ mod support {
 
     /// The server side of one connection. The test says what it sends and checks what
     /// arrives.
-    pub struct FakeHa {
+    pub(crate) struct FakeHa {
         ws: WebSocketStream<DuplexStream>,
     }
 
     impl FakeHa {
         /// A client and its server, authenticated, over an in-memory pipe.
-        pub async fn connect() -> (Client, FakeHa) {
+        pub(crate) async fn connect() -> (Client, FakeHa) {
             let (client_end, server_end) = tokio::io::duplex(64 * 1024);
             let server = async {
                 let ws = tokio_tungstenite::accept_async(server_end)
@@ -52,7 +59,7 @@ mod support {
         }
 
         /// Sends one frame: an object, or an array of coalesced messages.
-        pub async fn send(&mut self, frame: Value) {
+        pub(crate) async fn send(&mut self, frame: Value) {
             self.ws
                 .send(Message::text(frame.to_string()))
                 .await
@@ -60,7 +67,7 @@ mod support {
         }
 
         /// The next command from the client.
-        pub async fn receive(&mut self) -> Value {
+        pub(crate) async fn receive(&mut self) -> Value {
             loop {
                 let frame = self.ws.next().await.expect("the client hung up");
                 if let Message::Text(text) = frame.expect("reading from the client") {
@@ -70,7 +77,7 @@ mod support {
         }
 
         /// Waits for `subscribe_entities` and returns its id, without answering.
-        pub async fn expect_subscribe_entities(&mut self) -> u64 {
+        pub(crate) async fn expect_subscribe_entities(&mut self) -> u64 {
             let command = self.receive().await;
             assert_eq!(command["type"], "subscribe_entities");
             // All entities: no filter.
@@ -79,7 +86,7 @@ mod support {
         }
 
         /// Closes the connection with a closing handshake.
-        pub async fn close(mut self) {
+        pub(crate) async fn close(mut self) {
             self.ws.close(None).await.expect("closing");
             // Read until the client has answered, so that it sees a clean close.
             while let Some(Ok(_)) = self.ws.next().await {}
@@ -101,11 +108,11 @@ mod support {
         }
     }
 
-    pub fn success(id: u64, result: Value) -> Value {
+    pub(crate) fn success(id: u64, result: Value) -> Value {
         json!({"id": id, "type": "result", "success": true, "result": result})
     }
 
-    pub fn refusal(id: u64, code: &str, message: &str) -> Value {
+    pub(crate) fn refusal(id: u64, code: &str, message: &str) -> Value {
         json!({
             "id": id,
             "type": "result",
@@ -114,7 +121,7 @@ mod support {
         })
     }
 
-    pub fn event(id: u64, payload: Value) -> Value {
+    pub(crate) fn event(id: u64, payload: Value) -> Value {
         json!({"id": id, "type": "event", "event": payload})
     }
 }
@@ -139,13 +146,13 @@ fn snapshot() -> Value {
             "s": "off",
             "a": {"friendly_name": "Porch"},
             "c": "01JFAAAAAAAAAAAAAAAAAAAAAA",
-            "lc": 1797500000.0,
+            "lc": 1_797_500_000.0,
         },
         "sensor.attic_temperature": {
             "s": "17.5",
             "a": {"unit_of_measurement": "°C"},
             "c": "01JFBBBBBBBBBBBBBBBBBBBBBB",
-            "lc": 1797500001.0,
+            "lc": 1_797_500_001.0,
         },
     }})
 }
@@ -153,14 +160,14 @@ fn snapshot() -> Value {
 /// The porch light turns on or off at second `n`.
 fn porch_turns(state: &str, n: u32) -> Value {
     json!({"c": {"light.porch": {"+": {
-        "s": state, "lc": 1797500100.0 + f64::from(n), "c": "01JFCCCCCCCCCCCCCCCCCCCCCC",
+        "s": state, "lc": 1_797_500_100.0 + f64::from(n), "c": "01JFCCCCCCCCCCCCCCCCCCCCCC",
     }}}})
 }
 
 /// The attic temperature at second `n`.
 fn attic_reads(temperature: f64, n: u32) -> Value {
     json!({"c": {"sensor.attic_temperature": {"+": {
-        "s": temperature.to_string(), "lc": 1797500100.0 + f64::from(n), "c": "01JFDDDDDDDDDDDDDDDDDDDDDD",
+        "s": temperature.to_string(), "lc": 1_797_500_100.0 + f64::from(n), "c": "01JFDDDDDDDDDDDDDDDDDDDDDD",
     }}}})
 }
 
@@ -200,8 +207,12 @@ async fn the_snapshot_is_there_when_start_returns() {
         let (states, _ha, _client, _id) = start().await;
         assert!(!states.is_stale());
         assert_eq!(states.end_reason(), None);
-        assert_eq!(states.read(|cache| cache.len()), 2);
-        assert!(states.get(PORCH).is_and(|porch| porch.is_off()));
+        assert_eq!(states.read(crabode_runtime::StateCache::len), 2);
+        assert!(
+            states
+                .get(PORCH)
+                .is_and(crabode_runtime::state::LightState::is_off)
+        );
         assert!(states.get(GARAGE).is_missing());
         assert!(
             states
@@ -228,31 +239,31 @@ async fn diffs_update_the_cache_and_arrive_as_changes() {
         assert_eq!(change.old.as_ref().expect("the old state").state, "off");
         assert_eq!(change.new.as_ref().expect("the new state").state, "on");
         // The cache has the change by the time the stream hands it out.
-        assert!(states.get(PORCH).is_and(|porch| porch.is_on()));
+        assert!(states.get(PORCH).is_and(crabode_runtime::state::LightState::is_on));
         assert_eq!(states.get_raw(PORCH.id()), change.new);
 
         // An addition, an attribute change and a removal.
         ha.send(event(
             id,
             json!({"a": {"light.garage": {
-                "s": "on", "a": {"brightness": 40}, "c": "01JFEEEEEEEEEEEEEEEEEEEEEE", "lc": 1797500200.0,
+                "s": "on", "a": {"brightness": 40}, "c": "01JFEEEEEEEEEEEEEEEEEEEEEE", "lc": 1_797_500_200.0,
             }}}),
         ))
         .await;
         let change = next(&mut changes).await;
         assert_eq!(change.entity, GARAGE.id());
         assert!(change.is_addition());
-        assert_eq!(states.read(|cache| cache.len()), 3);
+        assert_eq!(states.read(crabode_runtime::StateCache::len), 3);
 
         ha.send(event(
             id,
-            json!({"c": {"light.garage": {"+": {"lu": 1797500201.0, "a": {"brightness": 80}}}}}),
+            json!({"c": {"light.garage": {"+": {"lu": 1_797_500_201.0, "a": {"brightness": 80}}}}}),
         ))
         .await;
         let change = next(&mut changes).await;
         assert!(change.only_attributes_changed());
         assert_eq!(
-            states.get(GARAGE).value().and_then(|garage| garage.brightness()),
+            states.get(GARAGE).value().and_then(crabode_runtime::state::LightState::brightness),
             Some(80)
         );
 
@@ -338,7 +349,7 @@ async fn coalesced_frames_are_applied_in_order() {
             id
         });
         let states = states.expect("starting");
-        assert_eq!(states.read(|cache| cache.len()), 2);
+        assert_eq!(states.read(crabode_runtime::StateCache::len), 2);
 
         // Three events in one frame.
         let mut changes = states.changes();
@@ -369,7 +380,11 @@ async fn coalesced_frames_are_applied_in_order() {
                 (PORCH.id(), "off".to_owned()),
             ]
         );
-        assert!(states.get(PORCH).is_and(|porch| porch.is_off()));
+        assert!(
+            states
+                .get(PORCH)
+                .is_and(crabode_runtime::state::LightState::is_off)
+        );
     })
     .await;
 }
@@ -406,8 +421,12 @@ async fn the_feed_ends_when_the_server_closes() {
         assert_eq!(states.changes().next().await, None);
 
         // Reads still answer, with the last state that was known.
-        assert!(states.get(PORCH).is_and(|porch| porch.is_on()));
-        assert_eq!(states.read(|cache| cache.len()), 2);
+        assert!(
+            states
+                .get(PORCH)
+                .is_and(crabode_runtime::state::LightState::is_on)
+        );
+        assert_eq!(states.read(crabode_runtime::StateCache::len), 2);
     })
     .await;
 }
@@ -422,7 +441,11 @@ async fn the_feed_ends_when_the_client_is_closed() {
             FeedEnd::Closed(CloseReason::Requested)
         );
         assert!(states.is_stale());
-        assert!(states.get(PORCH).is_and(|porch| porch.is_off()));
+        assert!(
+            states
+                .get(PORCH)
+                .is_and(crabode_runtime::state::LightState::is_off)
+        );
     })
     .await;
 }
@@ -437,7 +460,7 @@ async fn an_event_that_cannot_be_applied_ends_the_feed() {
         ha.send(event(
             id,
             json!({
-                "a": {"light.garage": {"s": "on", "lc": 1797500300.0}},
+                "a": {"light.garage": {"s": "on", "lc": 1_797_500_300.0}},
                 "c": {"light.porch": {"+": {"s": "PRIVATE-VALUE", "lc": "PRIVATE-VALUE"}}},
             }),
         ))
@@ -457,7 +480,11 @@ async fn an_event_that_cannot_be_applied_ends_the_feed() {
         assert!(states.is_stale());
 
         // The cache stopped before that event.
-        assert!(states.get(PORCH).is_and(|porch| porch.is_on()));
+        assert!(
+            states
+                .get(PORCH)
+                .is_and(crabode_runtime::state::LightState::is_on)
+        );
         assert!(states.get(GARAGE).is_missing());
         assert!(next(&mut changes).await.state_changed());
         assert_eq!(changes.next().await, None);
@@ -582,7 +609,11 @@ async fn a_panic_in_a_reader_leaves_the_cache_usable() {
 
         ha.send(event(id, porch_turns("on", 1))).await;
         assert!(next(&mut changes).await.state_changed());
-        assert!(states.get(PORCH).is_and(|porch| porch.is_on()));
+        assert!(
+            states
+                .get(PORCH)
+                .is_and(crabode_runtime::state::LightState::is_on)
+        );
     })
     .await;
 }
@@ -597,13 +628,13 @@ async fn a_change_for_an_entity_that_is_not_in_the_cache_does_not_end_the_feed()
         let (states, mut ha, client, id) = start().await;
         let mut changes = states.changes();
         assert_eq!(states.skipped_changes(), 0);
-        assert!(states.skipped_entities().is_empty());
+        assert_eq!(states.skipped_entities(), [] as [EntityId; 0]);
 
         // Home Assistant left `sensor.cellar_humidity` out of the snapshot (its state could
         // not be written as JSON) and sends its changes all the same, here twice, the
         // second time next to a change that can be applied.
         let orphan = |n: u32| {
-            json!({"+": {"s": n.to_string(), "lc": 1797500100.0 + f64::from(n), "c": "01JFEEEEEEEEEEEEEEEEEEEEEE"}})
+            json!({"+": {"s": n.to_string(), "lc": 1_797_500_100.0 + f64::from(n), "c": "01JFEEEEEEEEEEEEEEEEEEEEEE"}})
         };
         ha.send(event(id, json!({"c": {"sensor.cellar_humidity": orphan(1)}})))
             .await;
@@ -611,7 +642,7 @@ async fn a_change_for_an_entity_that_is_not_in_the_cache_does_not_end_the_feed()
             id,
             json!({"c": {
                 "sensor.cellar_humidity": orphan(2),
-                "light.porch": {"+": {"s": "on", "lc": 1797500102.0, "c": "01JFCCCCCCCCCCCCCCCCCCCCCC"}},
+                "light.porch": {"+": {"s": "on", "lc": 1_797_500_102.0, "c": "01JFCCCCCCCCCCCCCCCCCCCCCC"}},
             }}),
         ))
         .await;
@@ -623,7 +654,7 @@ async fn a_change_for_an_entity_that_is_not_in_the_cache_does_not_end_the_feed()
         let change = next(&mut changes).await;
         assert_eq!(change.entity, PORCH.id());
         assert_eq!(temperatures(&mut changes, 1).await, [19.0]);
-        assert!(states.get(PORCH).is_and(|porch| porch.is_on()));
+        assert!(states.get(PORCH).is_and(crabode_runtime::state::LightState::is_on));
         assert!(!states.is_stale());
         assert_eq!(states.end_reason(), None);
         assert_eq!(client.close_reason(), None);
@@ -642,7 +673,7 @@ async fn a_change_for_an_entity_that_is_not_in_the_cache_does_not_end_the_feed()
                 .get(Sensor::<f64>::new("sensor.cellar_humidity"))
                 .is_missing()
         );
-        assert_eq!(states.read(|cache| cache.len()), 2);
+        assert_eq!(states.read(crabode_runtime::StateCache::len), 2);
     })
     .await;
 }
@@ -653,7 +684,9 @@ async fn a_change_for_an_entity_that_is_not_in_the_cache_does_not_end_the_feed()
 
 /// A condition over a view: the porch light is on while the attic is below 20 degrees.
 fn porch_on_and_attic_cold(states: &impl StateView) -> bool {
-    states.get(PORCH).is_and(|porch| porch.is_on())
+    states
+        .get(PORCH)
+        .is_and(crabode_runtime::state::LightState::is_on)
         && states
             .get(ATTIC_TEMPERATURE)
             .is_and(|attic| *attic.value() < 20.0)
@@ -673,7 +706,11 @@ async fn a_watch_starts_with_the_states_as_they_are() {
         next(&mut seen).await;
 
         let watch = states.watch([PORCH.id(), ATTIC_TEMPERATURE.id()]);
-        assert!(watch.get(PORCH).is_and(|porch| porch.is_on()));
+        assert!(
+            watch
+                .get(PORCH)
+                .is_and(crabode_runtime::state::LightState::is_on)
+        );
         assert!(
             watch
                 .view()
@@ -721,7 +758,11 @@ async fn a_watch_hears_only_about_its_entities() {
         let change = step(&mut porch).await;
         assert_eq!(change.entity, PORCH.id());
         assert!(change.state_changed());
-        assert!(porch.get(PORCH).is_and(|porch| porch.is_on()));
+        assert!(
+            porch
+                .get(PORCH)
+                .is_and(crabode_runtime::state::LightState::is_on)
+        );
         assert!(porch.get(ATTIC_TEMPERATURE).is_missing());
         assert_eq!(porch.view().len(), 1);
         assert!(
@@ -750,7 +791,7 @@ async fn a_watch_follows_an_entity_that_comes_and_goes() {
 
         ha.send(event(
             id,
-            json!({"a": {"light.garage": {"s": "on", "a": {"brightness": 40}, "c": "01JFEEEEEEEEEEEEEEEEEEEEEE", "lc": 1797500200.0}}}),
+            json!({"a": {"light.garage": {"s": "on", "a": {"brightness": 40}, "c": "01JFEEEEEEEEEEEEEEEEEEEEEE", "lc": 1_797_500_200.0}}}),
         ))
         .await;
         let change = step(&mut watch).await;
@@ -785,14 +826,22 @@ async fn a_pulse_in_one_frame_is_two_steps_with_a_consistent_view_at_each() {
         for _ in 0..3 {
             next(&mut seen).await;
         }
-        assert!(states.get(PORCH).is_and(|porch| porch.is_off()));
+        assert!(
+            states
+                .get(PORCH)
+                .is_and(crabode_runtime::state::LightState::is_off)
+        );
         assert!(
             states
                 .get(ATTIC_TEMPERATURE)
                 .is_and(|attic| *attic.value() == 21.0)
         );
         // The watch has not moved.
-        assert!(watch.get(PORCH).is_and(|porch| porch.is_off()));
+        assert!(
+            watch
+                .get(PORCH)
+                .is_and(crabode_runtime::state::LightState::is_off)
+        );
         assert!(
             watch
                 .get(ATTIC_TEMPERATURE)
@@ -805,9 +854,13 @@ async fn a_pulse_in_one_frame_is_two_steps_with_a_consistent_view_at_each() {
         assert!(
             change
                 .transition(PORCH)
-                .is_some_and(|(_, now)| now.is_and(|porch| porch.is_on()))
+                .is_some_and(|(_, now)| now.is_and(crabode_runtime::state::LightState::is_on))
         );
-        assert!(watch.get(PORCH).is_and(|porch| porch.is_on()));
+        assert!(
+            watch
+                .get(PORCH)
+                .is_and(crabode_runtime::state::LightState::is_on)
+        );
         assert!(
             watch
                 .get(ATTIC_TEMPERATURE)
@@ -820,7 +873,11 @@ async fn a_pulse_in_one_frame_is_two_steps_with_a_consistent_view_at_each() {
         // Step two: the attic.
         let change = step(&mut watch).await;
         assert_eq!(change.entity, ATTIC_TEMPERATURE.id());
-        assert!(watch.get(PORCH).is_and(|porch| porch.is_on()));
+        assert!(
+            watch
+                .get(PORCH)
+                .is_and(crabode_runtime::state::LightState::is_on)
+        );
         assert!(
             watch
                 .get(ATTIC_TEMPERATURE)
@@ -831,9 +888,14 @@ async fn a_pulse_in_one_frame_is_two_steps_with_a_consistent_view_at_each() {
         // Step three: off again, and now the view is where the live cache is.
         let change = step(&mut watch).await;
         assert!(change.transition(PORCH).is_some_and(|(before, now)| {
-            before.is_and(|porch| porch.is_on()) && now.is_and(|porch| porch.is_off())
+            before.is_and(crabode_runtime::state::LightState::is_on)
+                && now.is_and(crabode_runtime::state::LightState::is_off)
         }));
-        assert!(watch.get(PORCH).is_and(|porch| porch.is_off()));
+        assert!(
+            watch
+                .get(PORCH)
+                .is_and(crabode_runtime::state::LightState::is_off)
+        );
         assert_eq!(
             watch.view().get_raw(PORCH.id()),
             states.get_raw(PORCH.id()).as_ref()
@@ -885,16 +947,31 @@ async fn a_watch_ends_with_the_feed_and_keeps_its_last_view() {
             watch.end_reason(),
             Some(FeedEnd::Closed(CloseReason::PeerClosed))
         );
-        assert!(watch.get(PORCH).is_and(|porch| porch.is_off()));
+        assert!(
+            watch
+                .get(PORCH)
+                .is_and(crabode_runtime::state::LightState::is_off)
+        );
         assert!(step(&mut watch).await.state_changed());
-        assert!(watch.get(PORCH).is_and(|porch| porch.is_on()));
+        assert!(
+            watch
+                .get(PORCH)
+                .is_and(crabode_runtime::state::LightState::is_on)
+        );
         assert_eq!(watch.next().await, None);
         assert_eq!(watch.next().await, None);
-        assert!(watch.get(PORCH).is_and(|porch| porch.is_on()));
+        assert!(
+            watch
+                .get(PORCH)
+                .is_and(crabode_runtime::state::LightState::is_on)
+        );
 
         // A watch made after the end has the last known states and ends at once.
         let mut late = states.watch_all();
-        assert!(late.get(PORCH).is_and(|porch| porch.is_on()));
+        assert!(
+            late.get(PORCH)
+                .is_and(crabode_runtime::state::LightState::is_on)
+        );
         assert_eq!(late.view().len(), 2);
         assert_eq!(late.next().await, None);
         assert_eq!(
@@ -1011,8 +1088,16 @@ fn readers_are_released_when_the_runtime_goes_away() {
         assert_eq!(states.watch([PORCH.id()]).next().await, None);
     }));
     // The last known states are still there.
-    assert!(states.get(PORCH).is_and(|porch| porch.is_off()));
-    assert!(watch.get(PORCH).is_and(|porch| porch.is_off()));
+    assert!(
+        states
+            .get(PORCH)
+            .is_and(crabode_runtime::state::LightState::is_off)
+    );
+    assert!(
+        watch
+            .get(PORCH)
+            .is_and(crabode_runtime::state::LightState::is_off)
+    );
     assert_eq!(
         FeedEnd::Stopped.to_string(),
         "the task that feeds the states stopped"

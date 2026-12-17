@@ -1,7 +1,9 @@
 //! The `crabode-codegen` command line tool.
+#![expect(clippy::print_stderr, clippy::doc_markdown)]
 
 use std::collections::BTreeMap;
 use std::ffi::OsString;
+use std::fmt::Write as _;
 use std::fs;
 use std::io::{self, Write as _};
 use std::path::{Path, PathBuf};
@@ -212,10 +214,13 @@ fn prepare_snapshot<'a>(
 
     let mut report = summary(&snapshot, &warnings);
     match previous_path {
-        Some(path) => report.push_str(&format!(
-            "merged with the previous snapshot {}\n",
-            path.display()
-        )),
+        Some(path) => {
+            let _ = writeln!(
+                report,
+                "merged with the previous snapshot {}",
+                path.display()
+            );
+        }
         None => report.push_str("not merged with a previous snapshot\n"),
     }
     Ok(Prepared {
@@ -749,22 +754,19 @@ mod fetch {
 
     /// The token from the file or, without one, from `HA_TOKEN`. Never from an argument.
     fn read_token(token_file: Option<&Path>) -> Result<String, String> {
-        let (text, source) = match token_file {
-            Some(path) => {
-                // The error of the operating system: it says nothing about what is in the file.
-                let text = fs::read_to_string(path).map_err(|error| {
-                    format!("cannot read the token file {}: {error}", path.display())
-                })?;
-                (text, format!("the token file {}", path.display()))
-            }
-            None => {
-                let text = env_text("HA_TOKEN")?.ok_or(
-                    "no access token: pass --token-file <PATH> or set the HA_TOKEN environment \
-                     variable (there is no --token argument, on purpose: arguments show up in process \
-                     lists and in the shell history)",
-                )?;
-                (text, "the HA_TOKEN environment variable".to_owned())
-            }
+        let (text, source) = if let Some(path) = token_file {
+            // The error of the operating system: it says nothing about what is in the file.
+            let text = fs::read_to_string(path).map_err(|error| {
+                format!("cannot read the token file {}: {error}", path.display())
+            })?;
+            (text, format!("the token file {}", path.display()))
+        } else {
+            let text = env_text("HA_TOKEN")?.ok_or(
+                "no access token: pass --token-file <PATH> or set the HA_TOKEN environment \
+                 variable (there is no --token argument, on purpose: arguments show up in process \
+                 lists and in the shell history)",
+            )?;
+            (text, "the HA_TOKEN environment variable".to_owned())
         };
         // Files written by Windows tools may start with a byte order mark.
         let token = text.trim_start_matches('\u{feff}').trim();
@@ -811,22 +813,21 @@ mod fetch {
             client.closed().await;
             fetched.map_err(|error| fetch_failure(&error))
         };
-        match tokio::time::timeout(limit, work).await {
-            Ok(result) => result,
-            Err(_) => {
-                let seconds = limit.as_secs();
-                Err(if connected.get() {
-                    format!(
-                        "Home Assistant at {url} did not answer everything within {seconds} s. It may \
-                         be busy or still starting: try again, or allow more time with --timeout"
-                    )
-                } else {
-                    format!(
-                        "no connection to Home Assistant at {url} within {seconds} s. Check the URL, \
-                         and that Home Assistant is running and can be reached from this machine"
-                    )
-                })
-            }
+        if let Ok(result) = tokio::time::timeout(limit, work).await {
+            result
+        } else {
+            let seconds = limit.as_secs();
+            Err(if connected.get() {
+                format!(
+                    "Home Assistant at {url} did not answer everything within {seconds} s. It may \
+                     be busy or still starting: try again, or allow more time with --timeout"
+                )
+            } else {
+                format!(
+                    "no connection to Home Assistant at {url} within {seconds} s. Check the URL, \
+                     and that Home Assistant is running and can be reached from this machine"
+                )
+            })
         }
     }
 

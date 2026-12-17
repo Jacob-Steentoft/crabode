@@ -38,10 +38,8 @@ pub(crate) fn matches(filter: &str, topic: &str) -> bool {
     let mut topic = topic.split('/');
     loop {
         match (filter.next(), topic.next()) {
-            (Some("#"), _) => return true,
-            (Some("+"), Some(_)) => {}
-            (Some(wanted), Some(level)) if wanted == level => {}
-            (None, None) => return true,
+            (Some("#"), _) | (None, None) => return true,
+            (Some(wanted), Some(level)) if wanted == "+" || wanted == level => {}
             _ => return false,
         }
     }

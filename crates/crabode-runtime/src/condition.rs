@@ -134,6 +134,7 @@ enum Node {
 }
 
 /// A test over the states of some entities.
+#[expect(clippy::struct_field_names)]
 struct Test {
     entities: Box<[EntityId]>,
     /// The name of the constructor, for `Debug`.
@@ -790,6 +791,7 @@ impl Numeric for f64 {
 
 impl Numeric for i64 {
     /// The nearest float: exact up to 2^53.
+    #[expect(clippy::cast_precision_loss)]
     fn to_f64(&self) -> f64 {
         *self as f64
     }

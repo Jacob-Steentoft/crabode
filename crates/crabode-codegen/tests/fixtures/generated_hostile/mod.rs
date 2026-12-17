@@ -31,6 +31,11 @@
 #![allow(clippy::should_implement_trait)]
 #![allow(clippy::self_named_constructors)]
 #![allow(clippy::enum_variant_names)]
+#![allow(clippy::redundant_closure_for_method_calls)]
+#![allow(clippy::used_underscore_binding)]
+#![allow(clippy::struct_excessive_bools)]
+#![allow(clippy::struct_field_names)]
+#![allow(clippy::too_many_lines)]
 
 #[rustfmt::skip]
 pub mod areas;

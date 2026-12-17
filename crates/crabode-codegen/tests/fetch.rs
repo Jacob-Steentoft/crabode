@@ -2,7 +2,7 @@
 //! in-memory pipe for the library and on a local TCP port for the program. It answers from the
 //! fictional fixture home (`tests/fixtures/raw`). No test connects anywhere else, and the access
 //! token is invented.
-
+#![allow(clippy::unwrap_used, clippy::expect_used, clippy::panic)]
 // Without the `cli` feature the tests of the program are not built, and parts of the scripted server
 // are only used by them.
 #![cfg_attr(not(feature = "cli"), allow(dead_code))]

@@ -51,7 +51,7 @@ pub(crate) fn obey(faults: &Faults, call: &RecordedCall, home: &mut Batch<'_>) -
     );
     let moves = matches!(call.service.as_str(), "turn_on" | "turn_off" | "toggle");
     let sets_temperature = call.is("climate", "set_temperature");
-    if !(switchable && moves) && !sets_temperature {
+    if (!switchable || !moves) && !sets_temperature {
         return CallReply::Done;
     }
     for entity in call.entity_ids() {

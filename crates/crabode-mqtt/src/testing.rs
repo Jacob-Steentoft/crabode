@@ -345,8 +345,9 @@ impl FakeBroker {
     /// Publishes a message as if another client had: it is kept if retained and delivered
     /// to the subscribers, whichever client they are. It does not show up in
     /// [`published`](Self::published), which is for what the clients under test sent.
+    #[expect(clippy::needless_pass_by_value)]
     pub fn publish(&self, message: Publish) {
-        self.step(|state| route(state, message));
+        self.step(|state| route(state, &message));
     }
 
     /// The retained message of a topic, if there is one.
@@ -521,7 +522,7 @@ impl FakeBroker {
                 state.clean_disconnects += 1;
             } else if let Some(will) = conn.will {
                 state.wills.push(will.clone());
-                route(state, will);
+                route(state, &will);
             }
         });
     }
@@ -533,7 +534,7 @@ impl FakeBroker {
                 return match packet {
                     Packet::Connect(connect) => {
                         let keep_alive = connect.keep_alive;
-                        (handle_connect(state, id, connect), Some(keep_alive))
+                        (handle_connect(state, id, &connect), Some(keep_alive))
                     }
                     _ => (Action::Close, None),
                 };
@@ -552,7 +553,7 @@ impl FakeBroker {
                         retain: publish.retain,
                     };
                     state.published.push_back(message.clone());
-                    route(state, message);
+                    route(state, &message);
                     if let Some(pkid) = publish.pkid {
                         send(state, Packet::PubAck(pkid));
                     }
@@ -634,7 +635,7 @@ async fn write_packet(writer: &mut tokio::io::WriteHalf<DuplexStream>, packet: &
     }
 }
 
-fn handle_connect(state: &mut State, id: u64, connect: packet::Connect) -> Action {
+fn handle_connect(state: &mut State, id: u64, connect: &packet::Connect) -> Action {
     let client_id = if connect.client_id.is_empty() {
         format!("fake-client-{id}")
     } else {
@@ -710,7 +711,7 @@ fn handle_connect(state: &mut State, id: u64, connect: packet::Connect) -> Actio
 
 /// Keeps a retained message and delivers a message to every subscription that matches its
 /// topic, at the lower of the two QoS.
-fn route(state: &mut State, message: Publish) {
+fn route(state: &mut State, message: &Publish) {
     if message.retain {
         if message.payload.is_empty() {
             state.retained.remove(&message.topic);
@@ -735,7 +736,7 @@ fn route(state: &mut State, message: Publish) {
         .collect();
     for (id, qos) in targets {
         // A message that is forwarded live has no retain flag.
-        deliver(state, id, &message, qos.min(message.qos), false);
+        deliver(state, id, message, qos.min(message.qos), false);
     }
 }
 
@@ -980,7 +981,7 @@ mod tests {
         assert_eq!(sub.recv().await, Some(Packet::UnsubAck(2)));
         broker.publish(Publish::text("a", "x"));
         assert!(sub.quiet().await);
-        assert!(broker.subscriptions().is_empty());
+        assert_eq!(broker.subscriptions(), Vec::<String>::new());
     }
 
     #[tokio::test(start_paused = true)]

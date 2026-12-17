@@ -1,5 +1,12 @@
 //! The client against a scripted Home Assistant: a real WebSocket server inside the test,
 //! over an in-memory pipe or a local TCP socket. Every entity and value is made up.
+#![allow(
+    clippy::unwrap_used,
+    clippy::expect_used,
+    clippy::panic,
+    clippy::needless_pass_by_value,
+    clippy::large_futures
+)]
 
 use std::collections::HashSet;
 use std::future::{Future, poll_fn};
@@ -165,7 +172,7 @@ async fn listen() -> (String, JoinHandle<(FakeHa<TcpStream>, String)>) {
         let mut path = String::new();
         let ws =
             tokio_tungstenite::accept_hdr_async(stream, |request: &Request, response: Response| {
-                path = request.uri().path().to_owned();
+                request.uri().path().clone_into(&mut path);
                 Ok(response)
             })
             .await

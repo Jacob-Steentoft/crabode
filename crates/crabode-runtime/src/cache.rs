@@ -557,10 +557,10 @@ fn changed_state(old: &RawState, diff: &Value) -> Result<RawState, EntryProblem>
     if let Some(additions) = diff.get("+") {
         let additions = additions.as_object().ok_or(wrong_type("+", "an object"))?;
         if let Some(state) = additions.get("s") {
-            new.state = state
+            state
                 .as_str()
                 .ok_or(wrong_type("+.s", "a string"))?
-                .to_owned();
+                .clone_into(&mut new.state);
         }
         if let Some(context) = additions.get("c") {
             merge_context(&mut new.context, context, "+.c")?;
@@ -627,6 +627,7 @@ fn merge_context(
 
 /// Seconds since the Unix epoch, as a float, to a point in time with microsecond precision
 /// (which is what Home Assistant has; a float of this size carries no more).
+#[expect(clippy::cast_possible_truncation)]
 fn time(field: &'static str, seconds: &Value) -> Result<Timestamp, EntryProblem> {
     let seconds = seconds.as_f64().ok_or(wrong_type(field, "a number"))?;
     let microseconds = (seconds * 1e6).round();

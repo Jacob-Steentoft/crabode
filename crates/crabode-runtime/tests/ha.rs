@@ -1,6 +1,7 @@
 //! What an automation does through its `Ha`: waits, service calls, dry-run mode and the
 //! store, end to end through the runtime and a `FakeHa`, on the paused clock. Every entity
 //! and value is made up.
+#![allow(clippy::unwrap_used, clippy::expect_used, clippy::panic)]
 
 use std::future::Future;
 use std::sync::Arc;

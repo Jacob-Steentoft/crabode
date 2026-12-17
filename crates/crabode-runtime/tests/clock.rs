@@ -2,6 +2,7 @@
 //! `Ha::wait_for_time`, end to end through the runtime and a `FakeHa`, on the paused
 //! clock. The date a test sets is the date the automation sees, in a time zone that the
 //! test names: nothing here depends on the time zone of the machine.
+#![allow(clippy::unwrap_used, clippy::expect_used, clippy::panic)]
 
 use std::future::Future;
 use std::sync::atomic::{AtomicBool, AtomicUsize, Ordering};
@@ -349,7 +350,7 @@ async fn sleep_until_is_exact_on_the_simulated_clock() {
 
         // To one millisecond before: still waiting. To the time: done.
         let remaining = Duration::try_from(fake.now().duration_until(target)).expect("positive");
-        tokio::time::advance(remaining - Duration::from_millis(1)).await;
+        tokio::time::advance(remaining.checked_sub(Duration::from_millis(1)).unwrap()).await;
         flush().await;
         assert!(fake.now() < target);
         assert!(!done.load(Ordering::SeqCst));
@@ -635,7 +636,8 @@ async fn there_is_one_wake_up_per_day_across_both_changes() {
             }
             running.shut_down().await;
             for (index, moment) in moments.iter().enumerate() {
-                let day = start.checked_add(jiff::Span::new().days(index as i64 + 1));
+                let day =
+                    start.checked_add(jiff::Span::new().days(i64::try_from(index).unwrap() + 1));
                 assert_eq!(Some(moment.date()), day.ok(), "{moment}");
             }
         }

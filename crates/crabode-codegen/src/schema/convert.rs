@@ -415,19 +415,18 @@ fn entity(
 
         let device_area = match string(registry, "device_id") {
             None => None,
-            Some(device_id) => match lookups.device_areas.get(device_id) {
-                Some(area_id) => {
+            Some(device_id) => {
+                if let Some(area_id) = lookups.device_areas.get(device_id) {
                     entity.device_id = Some(device_id.to_owned());
                     area_id.clone()
-                }
-                None => {
+                } else {
                     w.push(Warning::new(
                         WarningKind::DanglingReference,
                         format!("the device of {entity_id}"),
                     ));
                     None
                 }
-            },
+            }
         };
         let own_area = resolve(
             string(registry, "area_id"),

@@ -251,7 +251,12 @@ mod tests {
         }
         // The first refusal warned, and 999 wait for the next warning.
         assert_eq!(limiter.state().refused, 999);
-        tokio::time::advance(super::WARN_EVERY - Duration::from_millis(1)).await;
+        tokio::time::advance(
+            super::WARN_EVERY
+                .checked_sub(Duration::from_millis(1))
+                .unwrap(),
+        )
+        .await;
         assert!(!limiter.admit());
         assert_eq!(limiter.state().refused, 1000);
         tokio::time::advance(Duration::from_millis(1)).await;

@@ -14,6 +14,7 @@
 //! that tie the registries together (device, area, floor and label ids), `"state": "RUNNING"` in the
 //! configuration, and the keys of objects other than attributes (domains, service names, field keys,
 //! selector kinds).
+#![allow(clippy::unwrap_used, clippy::expect_used, clippy::panic)]
 
 use std::collections::BTreeSet;
 use std::path::Path;
@@ -336,7 +337,7 @@ impl Planted {
                 if let Ok(number) = digits.parse::<u64>()
                     && (NUMBER_BASE..NUMBER_BASE + self.origins.len() as u64).contains(&number)
                 {
-                    found.push((number - NUMBER_BASE) as usize);
+                    found.push(usize::try_from(number - NUMBER_BASE).unwrap());
                 }
                 index += digits.len();
                 continue;
@@ -478,7 +479,7 @@ fn planted_dump() -> (RawDump, Planted) {
     raw.device_registry[0]["area_id"] = json!(planted.text(&path(&["device_registry", "area_id"])));
     // A level that is not a whole number.
     let level = planted.number(&path(&["floor_registry", "level"]));
-    raw.floor_registry[0]["level"] = json!(level as f64 + 0.5);
+    raw.floor_registry[0]["level"] = json!(f64::from(u32::try_from(level).unwrap()) + 0.5);
 
     // --- configuration -------------------------------------------------------------------------------
     planted.plant(&mut raw.config, &mut path(&["config"]), &["state"]);

@@ -1,4 +1,5 @@
 //! `Cooldown` on Tokio's paused clock.
+#![allow(clippy::unwrap_used, clippy::expect_used, clippy::panic)]
 
 use std::future::Future;
 use std::time::Duration;
@@ -31,7 +32,7 @@ async fn the_first_goes_through_and_then_nothing_until_the_period_is_over() {
         assert_eq!(cooldown.remaining(), Some(MINUTE));
         assert!(!cooldown.ready());
 
-        advance(MINUTE - MILLISECOND).await;
+        advance(MINUTE.checked_sub(MILLISECOND).unwrap()).await;
         assert!(!cooldown.ready());
         assert_eq!(cooldown.remaining(), Some(MILLISECOND));
 

@@ -1044,7 +1044,7 @@ pub mod codegen {
         fn to_value(&self) -> Value {
             if self.fract() == 0.0 && self.abs() <= EXACT {
                 // Whole and within the range of an `i64`: the cast is exact.
-                #[allow(clippy::cast_possible_truncation)]
+                #[expect(clippy::cast_possible_truncation)]
                 Value::from(*self as i64)
             } else {
                 // `null` for NaN and the infinities.
@@ -1624,17 +1624,17 @@ mod tests {
         assert_eq!(null, ["brightness_pct", "transition"]);
 
         let fine = ServiceCall::of(&TurnOn::new(PORCH).transition(1));
-        assert!(fine.null_fields().is_empty());
+        assert_eq!(fine.null_fields(), [] as [&str; 0]);
         // Only the fields themselves: what is inside a value is the caller's.
         let nested = ServiceCall::new("notify", "notify")
             .field("data", json!({"tag": null}))
             .field("title", Value::Null);
         assert_eq!(nested.null_fields(), ["title"]);
-        assert!(
+        assert_eq!(
             ServiceCall::new("notify", "notify")
                 .data(json!([null]))
-                .null_fields()
-                .is_empty()
+                .null_fields(),
+            [] as [&str; 0]
         );
     }
 

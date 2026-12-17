@@ -18,6 +18,7 @@
 //!
 //! As a guard, the address must be on `127.0.0.1` and must not be port 1883, the usual port of
 //! a broker that something depends on.
+#![allow(clippy::unwrap_used, clippy::expect_used, clippy::panic)]
 
 use std::io;
 use std::pin::Pin;
@@ -394,7 +395,7 @@ async fn large_payloads_and_length_boundaries() {
         sizes.push(boundary - overhead + 1);
     }
     for size in sizes {
-        let payload: Vec<u8> = (0..size).map(|i| (i % 251) as u8).collect();
+        let payload: Vec<u8> = (0..size).map(|i| u8::try_from(i % 251).unwrap()).collect();
         client
             .publish(qos1(&topic, payload.clone()))
             .await
