@@ -4,6 +4,15 @@ description = "An MQTT 3.1.1 connection that survives reconnects: the foundation
 edition.workspace = true
 version.workspace = true
 publish.workspace = true
+readme = "../../README.md"
+license.workspace = true
+repository.workspace = true
+rust-version.workspace = true
+keywords.workspace = true
+categories.workspace = true
+
+[package.metadata.docs.rs]
+all-features = true
 
 [lints]
 workspace = true
