@@ -757,11 +757,7 @@ camera::PORCH.snapshot("/config/www/porch.jpg");
 
 ## Rules for this repository
 
-- Nothing about any real home: no real entity ids, addresses, names or tokens, in code, tests, fixtures, docs or
-  commit messages. Fixtures describe a fictional home.
-- Few, well-known dependencies. `cargo deny check` and `cargo audit` must pass.
-- `cargo fmt --check`, `cargo clippy --all-targets -- -D warnings` and `cargo test --workspace` must pass on
-  every commit.
+See [CONTRIBUTING.md](../CONTRIBUTING.md).
 
 ## Credits
 
