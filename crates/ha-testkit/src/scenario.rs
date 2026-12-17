@@ -25,7 +25,7 @@ use tokio::task::JoinHandle;
 use tokio::time::Instant;
 use tracing::Level;
 
-use crate::devices::{Faults, obey};
+use crate::devices::{Faults, Refusals, obey};
 use crate::format::{Shape, elapsed};
 use crate::log::{Line, Lines, capture};
 use crate::show::Show;
@@ -214,6 +214,22 @@ impl Scenario {
         self
     }
 
+    /// Many entities show their own state at the start, from an iterator of `(entity, state)`:
+    /// `.states_from(lamps.map(|lamp| (lamp, off())))`. The entities are of one type and
+    /// shown with one kind of state; for a mix call [`state`](Self::state) for each. The
+    /// automations get the whole home as one snapshot when they start, so the order does
+    /// not matter here; to change many at once later, see [`Run::set_all`].
+    #[must_use]
+    pub fn states_from<E: Entity, S: Show<E>>(
+        mut self,
+        states: impl IntoIterator<Item = (E, S)>,
+    ) -> Self {
+        for (entity, shown) in states {
+            self = self.state(entity, shown);
+        }
+        self
+    }
+
     /// The fake Home Assistant before the start, for what the kit does not cover (a call
     /// that will be refused, a command that is refused, the version it reports). Do not
     /// give it a call handler with `on_call`: that replaces the one of the kit
@@ -387,9 +403,19 @@ impl Scenario {
         });
         let (lines, log_guard) = capture(start);
         let faults = self.faults.clone();
+        let refusals = Refusals::default();
+        let refusing = refusals.clone();
+        let handler_journal = journal.clone();
         let obeying = self.obey;
         let mut react = self.react.take();
         self.fake.on_call(move |call, home| {
+            if let Some((code, message)) = refusing.take_for(call) {
+                handler_journal.push(
+                    start.elapsed(),
+                    format!("refused  {}.{}  ({code})", call.domain, call.service),
+                );
+                return CallReply::refused(code, message);
+            }
             if obeying {
                 obey(&faults, call, home);
             }
@@ -401,6 +427,8 @@ impl Scenario {
         let run = Run {
             fake: self.fake,
             faults: self.faults,
+            refusals,
+            broken_from: Cell::new(None),
             store: self.store,
             dry_run: self.dry_run,
             automations: self.automations,
@@ -521,6 +549,8 @@ struct Program {
 pub struct Run {
     pub(crate) fake: FakeHa,
     faults: Faults,
+    refusals: Refusals,
+    broken_from: Cell<Option<usize>>,
     store: Store,
     dry_run: bool,
     automations: Vec<(String, Boxed)>,
@@ -726,6 +756,11 @@ impl Run {
                 calls.len()
             ));
             report.extend(calls.into_iter().map(|c| format!("    {c}")));
+        }
+        let refusals = self.refusals.unused();
+        if !refusals.is_empty() {
+            report.push(format!("{} refusal(s) that no call used:", refusals.len()));
+            report.extend(refusals.into_iter().map(|r| format!("    {r}")));
         }
         #[cfg(feature = "mqtt")]
         {
@@ -1431,6 +1466,18 @@ pub struct Changes<'a, 'b> {
 }
 
 impl Changes<'_, '_> {
+    /// Many of the changes, from an iterator of `(entity, state)`, applied in the order given.
+    /// See [`Run::set_all`] for when the order matters.
+    pub fn set_all<E: Entity, S: Show<E>>(
+        &mut self,
+        states: impl IntoIterator<Item = (E, S)>,
+    ) -> &mut Self {
+        for (entity, shown) in states {
+            self.set(entity, shown);
+        }
+        self
+    }
+
     /// One of the changes.
     pub fn set<E: Entity>(&mut self, entity: E, shown: impl Show<E>) -> &mut Self {
         let (state, attributes) = shown.into_state();
@@ -1499,4 +1546,412 @@ pub(crate) fn dry_shape(line: &Line) -> Shape {
         json("target"),
         json("data"),
     )
+}
+
+/// The error code of a refused call when the test names none: what Home Assistant answers when
+/// a service fails.
+const REFUSED_CODE: &str = "home_assistant_error";
+/// The message of a refused call when the test names none.
+const REFUSED_MESSAGE: &str = "refused by the test: the device did not answer";
+
+/// Triggers, events, refused calls, a connection that stays broken, many states at once, and
+/// warnings in the middle of a test.
+impl Run {
+    // ---- triggers and events ----
+
+    /// Home Assistant fires a trigger at the automations that subscribed to `config` (with
+    /// `Ha::triggers`), and everything settles. `config` is the trigger as the automation
+    /// subscribed to it; `trigger` is what Home Assistant puts in the variable `trigger`
+    /// (`platform`, `entity_id`, `description`, ...).
+    ///
+    /// The trigger is delivered when this is **called**, so that a failure points at the
+    /// test line; the returned future only settles, and must be awaited.
+    ///
+    /// ```
+    /// # use ha_runtime::{Ha, runtime::BoxError, entity::{Light, MediaPlayer}, service::ServiceCall};
+    /// # use ha_testkit::{Scenario, standby};
+    /// # use serde_json::json;
+    /// # const TV: MediaPlayer = MediaPlayer::new("media_player.living_room_tv");
+    /// # const LAMP: Light = Light::new("light.living_room_lamp");
+    /// # tokio::runtime::Builder::new_current_thread().enable_time().start_paused(true).build().unwrap().block_on(async {
+    /// let subscribed = json!({"trigger": "device", "entity_id": "media_player.living_room_tv"});
+    /// let config = subscribed.clone();
+    /// let run = Scenario::new()
+    ///     .state(TV, standby())
+    ///     .automation("tv_wakes_the_lamp", move |ha: Ha| {
+    ///         let config = config.clone();
+    ///         async move {
+    ///             let mut asked = ha.triggers(config).await?;
+    ///             asked.next().await;
+    ///             ha.call(&ServiceCall::new("light", "turn_on").target(LAMP)).await?;
+    ///             Ok::<(), BoxError>(())
+    ///         }
+    ///     })
+    ///     .waiting_for_triggers(1)
+    ///     .start()
+    ///     .await;
+    /// run.fire_trigger(subscribed, json!({"platform": "device", "description": "turn on"})).await;
+    /// run.expect_call(&ServiceCall::new("light", "turn_on").target(LAMP));
+    /// run.finish().await;
+    /// # });
+    /// ```
+    ///
+    /// If no automation is subscribed to `config`, the test fails and lists what is
+    /// subscribed: a trigger that goes nowhere is a test that checks nothing. After a
+    /// connection was lost, the automations subscribe again by themselves; wait for that
+    /// (`restore_connection`, `lose_connection`) before firing.
+    ///
+    /// # Panics
+    ///
+    /// If nobody is subscribed to `config`.
+    #[track_caller]
+    pub fn fire_trigger(&self, config: Value, trigger: Value) -> impl Future<Output = ()> + '_ {
+        self.record(format!("fire trigger {config}: {trigger}"));
+        let reached = self.fake.fire_trigger(&config, trigger);
+        if reached == 0 {
+            let subscribed: Vec<String> = self
+                .fake
+                .trigger_subscriptions()
+                .into_iter()
+                .map(|subscription| subscription.config.to_string())
+                .collect();
+            let mut body = vec![format!(
+                "expected: an automation subscribed to the trigger {config}"
+            )];
+            if subscribed.is_empty() {
+                body.push("happened: no automation is subscribed to any trigger".to_owned());
+            } else {
+                body.push("happened: only these triggers are subscribed:".to_owned());
+                body.extend(numbered(subscribed.into_iter()));
+            }
+            self.fail("the trigger reached nobody", body);
+        }
+        self.settle()
+    }
+
+    /// Home Assistant fires a trigger at every automation that subscribed to any trigger, and
+    /// everything settles. See [`fire_trigger`](Self::fire_trigger).
+    ///
+    /// # Panics
+    ///
+    /// If no automation is subscribed to any trigger.
+    #[track_caller]
+    pub fn fire_trigger_at_all(&self, trigger: Value) -> impl Future<Output = ()> + '_ {
+        self.record(format!("fire trigger at all subscribers: {trigger}"));
+        if self.fake.fire_trigger_at_all(trigger) == 0 {
+            self.fail(
+                "the trigger reached nobody",
+                vec![
+                    "expected: an automation subscribed to a trigger".to_owned(),
+                    "happened: no automation is subscribed to any trigger".to_owned(),
+                ],
+            );
+        }
+        self.settle()
+    }
+
+    /// Home Assistant fires an event (`subscribe_events` gets it) and everything settles.
+    /// Nothing fails if nobody listens to that event type: an event is a broadcast.
+    ///
+    /// ```
+    /// # use ha_runtime::{Ha, runtime::BoxError, entity::Light, service::ServiceCall};
+    /// # use ha_testkit::Scenario;
+    /// # use serde_json::json;
+    /// # const PORCH: Light = Light::new("light.porch");
+    /// # tokio::runtime::Builder::new_current_thread().enable_time().start_paused(true).build().unwrap().block_on(async {
+    /// let run = Scenario::new()
+    ///     .automation("doorbell", |ha: Ha| async move {
+    ///         let mut events = ha
+    ///             .client()
+    ///             .subscribe("subscribe_events", json!({"event_type": "porch_doorbell"}))
+    ///             .await?;
+    ///         events.next().await;
+    ///         ha.call(&ServiceCall::new("light", "turn_on").target(PORCH)).await?;
+    ///         Ok::<(), BoxError>(())
+    ///     })
+    ///     .start()
+    ///     .await;
+    /// run.fire_event("porch_doorbell", json!({"times": 2})).await;
+    /// run.expect_call(&ServiceCall::new("light", "turn_on").target(PORCH));
+    /// run.finish().await;
+    /// # });
+    /// ```
+    pub async fn fire_event(&self, event_type: &str, data: Value) {
+        self.record(format!("fire event {event_type}: {data}"));
+        self.fake.fire_event(event_type, data);
+        self.settle().await;
+    }
+
+    // ---- refused calls ----
+
+    /// Home Assistant answers the next service call, whichever it is, with an error
+    /// (`home_assistant_error`). Only the next one: a second call goes through. Calling it
+    /// twice refuses the next two.
+    ///
+    /// The refused call is still a call that arrived: it must be expected with `expect_call`
+    /// like any other, and nothing in the home changes because of it (a light stays as it
+    /// was, even with `devices_obey`). A refusal that no call ever used is reported by
+    /// `finish`, unless the scenario is lenient.
+    ///
+    /// ```
+    /// # use ha_runtime::{Ha, runtime::BoxError, entity::{BinarySensor, Light}, service::ServiceCall};
+    /// # use ha_testkit::{Scenario, off, on};
+    /// # const MOTION: BinarySensor = BinarySensor::new("binary_sensor.porch_motion");
+    /// # const PORCH: Light = Light::new("light.porch");
+    /// # tokio::runtime::Builder::new_current_thread().enable_time().start_paused(true).build().unwrap().block_on(async {
+    /// let run = Scenario::new()
+    ///     .state(MOTION, off())
+    ///     .automation("porch", |ha: Ha| async move {
+    ///         ha.wait_until(MOTION.on()).await;
+    ///         if let Err(error) = ha.call(&ServiceCall::new("light", "turn_on").target(PORCH)).await {
+    ///             tracing::warn!(%error, "the porch light did not turn on");
+    ///         }
+    ///         Ok::<(), BoxError>(())
+    ///     })
+    ///     .start()
+    ///     .await;
+    /// run.refuse_next_call();
+    /// run.set(MOTION, on()).await;
+    /// run.expect_call(&ServiceCall::new("light", "turn_on").target(PORCH));
+    /// run.expect_warning("did not turn on");
+    /// run.finish().await;
+    /// # });
+    /// ```
+    pub fn refuse_next_call(&self) {
+        self.refuse(None, REFUSED_CODE, REFUSED_MESSAGE);
+    }
+
+    /// Like [`refuse_next_call`](Self::refuse_next_call), with the error code and message that
+    /// Home Assistant answers with (`home_assistant_error`, `service_validation_error`,
+    /// `not_found`, ...), for a test that reacts to the code.
+    pub fn refuse_next_call_with(&self, code: &str, message: &str) {
+        self.refuse(None, code, message);
+    }
+
+    /// The next call of this service (`"light.turn_on"`) is refused, as with
+    /// [`refuse_next_call`](Self::refuse_next_call); calls of other services before it go
+    /// through. Several refusals are used in the order they were made, each by the first call
+    /// that fits it.
+    ///
+    /// # Panics
+    ///
+    /// If `service` is not `domain.service`.
+    #[track_caller]
+    pub fn refuse_next_service(&self, service: &str) {
+        self.refuse_next_service_with(service, REFUSED_CODE, REFUSED_MESSAGE);
+    }
+
+    /// [`refuse_next_service`](Self::refuse_next_service) with the error code and message.
+    ///
+    /// # Panics
+    ///
+    /// If `service` is not `domain.service`.
+    #[track_caller]
+    pub fn refuse_next_service_with(&self, service: &str, code: &str, message: &str) {
+        assert!(
+            service
+                .split_once('.')
+                .is_some_and(|(domain, name)| !domain.is_empty() && !name.is_empty()),
+            "`refuse_next_service` takes `domain.service`, such as `light.turn_on`; got `{service}`"
+        );
+        self.refuse(Some(service), code, message);
+    }
+
+    fn refuse(&self, service: Option<&str>, code: &str, message: &str) {
+        self.record(match service {
+            Some(service) => format!("Home Assistant will refuse the next {service} ({code})"),
+            None => format!("Home Assistant will refuse the next call ({code})"),
+        });
+        self.refusals.add(service, code, message);
+    }
+
+    // ---- the connection ----
+
+    /// The connection to Home Assistant breaks and **stays broken**: new connections are
+    /// refused until [`restore_connection`](Self::restore_connection). Returns when the
+    /// program has noticed and settled. Time can pass meanwhile (`advance`): the program
+    /// waits and tries again, as it does for real, and fails every time.
+    ///
+    /// The runtime's warnings about it (the generation that ended, the connection that could
+    /// not be made) are the kit's doing and are taken for the test when the connection is
+    /// restored; any other warning still has to be mentioned.
+    ///
+    /// ```
+    /// # use std::time::Duration;
+    /// # use ha_runtime::{Ha, runtime::BoxError, entity::BinarySensor};
+    /// # use ha_testkit::{Scenario, off};
+    /// # const MOTION: BinarySensor = BinarySensor::new("binary_sensor.hall_motion");
+    /// # tokio::runtime::Builder::new_current_thread().enable_time().start_paused(true).build().unwrap().block_on(async {
+    /// let run = Scenario::new()
+    ///     .state(MOTION, off())
+    ///     .automation("watcher", |ha: Ha| async move {
+    ///         ha.wait_until(MOTION.on()).await;
+    ///         Ok::<(), BoxError>(())
+    ///     })
+    ///     .start()
+    ///     .await;
+    /// run.break_connection().await;
+    /// run.advance(Duration::from_secs(3600)).await;   // Home Assistant is away for an hour
+    /// run.restore_connection().await;                 // back, and the program has started again
+    /// run.finish().await;
+    /// # });
+    /// ```
+    pub async fn break_connection(&self) {
+        self.record("the connection to Home Assistant breaks and stays broken".to_owned());
+        self.broken_from.set(
+            self.broken_from
+                .get()
+                .or_else(|| Some(self.lines.with(|lines| lines.len()))),
+        );
+        self.fake.refuse_connections(true);
+        self.fake.drop_connection();
+        self.settle().await;
+    }
+
+    /// Home Assistant accepts connections again. Waits until the program has connected,
+    /// subscribed and started its automations again (the paused clock runs through the
+    /// backoff), and settles. See [`break_connection`](Self::break_connection).
+    ///
+    /// Without a break before it, this only waits for the program to be connected, which it
+    /// is: it returns after a settle.
+    pub async fn restore_connection(&self) {
+        self.record("Home Assistant accepts connections again".to_owned());
+        self.fake.refuse_connections(false);
+        self.waiting(
+            "the program to connect to Home Assistant again",
+            self.fake.wait_until_subscribed(),
+        )
+        .await;
+        if self.trigger_subscriptions > 0 {
+            self.waiting(
+                "the automations to subscribe to their triggers again",
+                self.fake
+                    .wait_until_trigger_subscriptions(self.trigger_subscriptions),
+            )
+            .await;
+        }
+        self.settle().await;
+        if let Some(from) = self.broken_from.take() {
+            self.claim_warnings(from, "generation ended");
+            self.claim_warnings(from, "could not connect to Home Assistant");
+            self.claim_warnings(from, "connecting to Home Assistant took too long");
+        }
+    }
+
+    // ---- many states at once ----
+
+    /// Many entities change in the same instant, from an iterator of `(entity, state)`: the
+    /// automation gets one update with all of them, as when a bridge reports a whole room.
+    /// Settles. The entities must be of one type and shown with one kind of state; for a mix
+    /// use [`set_together`](Self::set_together) (it has `set_all` too).
+    ///
+    /// **When order and atomicity matter.** Everything in one `set_all` (or `set_together`)
+    /// reaches the automation as one frame, applied in the order given. An automation that
+    /// waits for "all lamps off" sees the moment when the last one went off and never a state
+    /// with some of them on; with a `set` per lamp it would see each step in between. An
+    /// entity that is listed twice ends with the last state, and one that goes on and off
+    /// again within the same frame is a pulse that the automation never sees as on. Use one
+    /// `set` per entity when the steps in between are the point of the test.
+    ///
+    /// ```
+    /// # use ha_runtime::entity::Light;
+    /// # use ha_testkit::{Scenario, off, on};
+    /// # const HALL: Light = Light::new("light.hall");
+    /// # const KITCHEN: Light = Light::new("light.kitchen");
+    /// # const PORCH: Light = Light::new("light.porch");
+    /// # tokio::runtime::Builder::new_current_thread().enable_time().start_paused(true).build().unwrap().block_on(async {
+    /// let lamps = [HALL, KITCHEN, PORCH];
+    /// let run = Scenario::new().states(lamps, on()).start().await;
+    /// run.set_all(lamps.map(|lamp| (lamp, off()))).await;
+    /// assert_eq!(run.state(KITCHEN), "off");
+    /// run.finish().await;
+    /// # });
+    /// ```
+    pub async fn set_all<E: Entity, S: Show<E>>(&self, states: impl IntoIterator<Item = (E, S)>) {
+        self.set_together(|changes| {
+            changes.set_all(states);
+        })
+        .await;
+    }
+
+    // ---- warnings in the middle of a test ----
+
+    /// No warning or error has been logged that the test has not taken (with `expect_log`,
+    /// `expect_warning`, `take_warnings`). The same check `finish` makes at the end, usable at
+    /// any point: "so far, nothing went wrong". It takes nothing.
+    ///
+    /// ```
+    /// # use std::time::Duration;
+    /// # use ha_runtime::{Ha, runtime::BoxError};
+    /// # use ha_testkit::Scenario;
+    /// # tokio::runtime::Builder::new_current_thread().enable_time().start_paused(true).build().unwrap().block_on(async {
+    /// let run = Scenario::new()
+    ///     .automation("slow_lamp", |ha: Ha| async move {
+    ///         ha.sleep(Duration::from_secs(60)).await;
+    ///         tracing::warn!("the lamp is slow");
+    ///         Ok::<(), BoxError>(())
+    ///     })
+    ///     .start()
+    ///     .await;
+    /// run.advance(Duration::from_secs(59)).await;
+    /// run.expect_no_warnings();                    // nothing yet
+    /// run.advance(Duration::from_secs(2)).await;
+    /// run.expect_warning("the lamp is slow");      // now it is said, and taken
+    /// run.expect_no_warnings();
+    /// run.finish().await;
+    /// # });
+    /// ```
+    ///
+    /// # Panics
+    ///
+    /// If one is left; the message lists them.
+    #[track_caller]
+    pub fn expect_no_warnings(&self) {
+        self.sync();
+        let left: Vec<String> = self.lines.with(|lines| {
+            lines
+                .iter()
+                .filter(|line| !line.claimed && line.level <= Level::WARN)
+                .map(ToString::to_string)
+                .collect()
+        });
+        if left.is_empty() {
+            return;
+        }
+        let mut body = vec!["expected: no warning or error so far".to_owned()];
+        body.push(format!(
+            "happened: {} line(s) that the test has not taken:",
+            left.len()
+        ));
+        body.extend(left.into_iter().map(|line| format!("    {line}")));
+        self.fail("a warning or error was logged", body);
+    }
+
+    /// One WARN line that contains `containing` was logged, and the test has now taken it:
+    /// [`finish`](Self::finish) will not complain about it. Shorthand for
+    /// `expect_log(Level::WARN, containing)`. Mentioned once, it takes one line.
+    ///
+    /// # Panics
+    ///
+    /// If there is none.
+    #[track_caller]
+    pub fn expect_warning(&self, containing: &str) -> Line {
+        self.expect_log(Level::WARN, containing)
+    }
+
+    /// Takes every WARN and ERROR line that the test has not taken yet, and returns them, for
+    /// a test that wants to look at all of them (or to say "whatever it said, start afresh").
+    pub fn take_warnings(&self) -> Vec<Line> {
+        self.sync();
+        self.lines.with(|lines| {
+            lines
+                .iter_mut()
+                .filter(|line| !line.claimed && line.level <= Level::WARN)
+                .map(|line| {
+                    line.claimed = true;
+                    line.clone()
+                })
+                .collect()
+        })
+    }
 }

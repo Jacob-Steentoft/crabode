@@ -91,3 +91,59 @@ pub(crate) fn obey(faults: &Faults, call: &RecordedCall, home: &mut Batch<'_>) -
     }
     CallReply::Done
 }
+
+/// What the test said Home Assistant will refuse: calls that are to be answered with an error,
+/// in order, each for any call or for one service.
+#[derive(Debug, Clone, Default)]
+pub(crate) struct Refusals(Arc<Mutex<Vec<Refusal>>>);
+
+#[derive(Debug, Clone)]
+struct Refusal {
+    /// `domain.service`, or any call.
+    service: Option<String>,
+    code: String,
+    message: String,
+}
+
+impl Refusals {
+    pub(crate) fn add(&self, service: Option<&str>, code: &str, message: &str) {
+        self.0
+            .lock()
+            .unwrap_or_else(PoisonError::into_inner)
+            .push(Refusal {
+                service: service.map(str::to_owned),
+                code: code.to_owned(),
+                message: message.to_owned(),
+            });
+    }
+
+    /// The first refusal that fits this call, taken out of the list: `(code, message)`.
+    pub(crate) fn take_for(&self, call: &RecordedCall) -> Option<(String, String)> {
+        let mut refusals = self.0.lock().unwrap_or_else(PoisonError::into_inner);
+        let at = refusals.iter().position(|refusal| {
+            refusal.service.as_ref().is_none_or(|service| {
+                service
+                    .split_once('.')
+                    .is_some_and(|(domain, name)| call.is(domain, name))
+            })
+        })?;
+        let refusal = refusals.remove(at);
+        Some((refusal.code, refusal.message))
+    }
+
+    /// The refusals nobody used, in words.
+    pub(crate) fn unused(&self) -> Vec<String> {
+        self.0
+            .lock()
+            .unwrap_or_else(PoisonError::into_inner)
+            .iter()
+            .map(|refusal| match &refusal.service {
+                Some(service) => format!(
+                    "the next call of {service} was to be refused ({})",
+                    refusal.code
+                ),
+                None => format!("the next call was to be refused ({})", refusal.code),
+            })
+            .collect()
+    }
+}

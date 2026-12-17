@@ -14,7 +14,8 @@ pub use log::Line;
 pub use mqtt::{Mqtt, Retained};
 pub use scenario::{Changes, Run, Scenario, Step, call};
 pub use show::{
-    Power, Raw, Reading, Show, Thermostat, Unavailable, Unknown, off, on, raw_state, reading,
-    thermostat, unavailable, unknown,
+    AtMoment, Media, Moment, Power, Raw, Reading, Show, Thermostat, Unavailable, Unknown,
+    buffering, idle, off, on, paused, playing, raw_state, reading, standby, thermostat, timestamp,
+    unavailable, unknown,
 };
 pub use tracing::Level;

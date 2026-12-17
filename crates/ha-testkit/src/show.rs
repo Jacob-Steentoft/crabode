@@ -5,7 +5,10 @@
 //! a `Sensor<f64>` and by nothing else. A word that every entity can show (`unavailable()`,
 //! `unknown()`) and `raw_state`, the way out for anything else, are accepted everywhere.
 
-use ha_runtime::entity::{Climate, Entity, Sensor, Toggles};
+use ha_runtime::Timestamp;
+use ha_runtime::entity::{Climate, Entity, MediaPlayer, Sensor, Toggles};
+use ha_runtime::jiff::ZonedDateTime;
+use ha_runtime::jiff::tz::Offset;
 use serde_json::{Map, Value, json};
 
 /// What a test can make an entity of type `E` show.
@@ -227,6 +230,201 @@ impl Raw {
 }
 
 impl<E: Entity> Show<E> for Raw {
+    fn into_state(self) -> (String, Map<String, Value>) {
+        (self.state, self.attributes)
+    }
+}
+
+/// What a media player shows: `playing()`, `paused()`, `idle()`, `standby()`, with the
+/// attributes a test cares about. See those functions.
+///
+/// ```
+/// use ha_runtime::entity::MediaPlayer;
+/// use ha_testkit::{Scenario, playing};
+///
+/// const TV: MediaPlayer = MediaPlayer::new("media_player.living_room_tv");
+///
+/// # tokio::runtime::Builder::new_current_thread().enable_time().start_paused(true).build().unwrap().block_on(async {
+/// let run = Scenario::new()
+///     .state(TV, playing().source("HDMI 1").volume(0.35))
+///     .start()
+///     .await;
+/// assert_eq!(run.state(TV), "playing");
+/// assert_eq!(run.attribute::<String>(TV, "source").as_deref(), Some("HDMI 1"));
+/// run.finish().await;
+/// # });
+/// ```
+#[derive(Debug, Clone, PartialEq)]
+pub struct Media {
+    state: &'static str,
+    attributes: Map<String, Value>,
+}
+
+impl Media {
+    fn new(state: &'static str) -> Self {
+        Self {
+            state,
+            attributes: Map::new(),
+        }
+    }
+
+    /// A media player that is on, without saying more (state `on`).
+    #[must_use]
+    pub fn on() -> Self {
+        Self::new("on")
+    }
+
+    /// A media player that is off (state `off`). The free function [`off`] is for lights and
+    /// the like, and a media player refuses it at compile time.
+    #[must_use]
+    pub fn off() -> Self {
+        Self::new("off")
+    }
+
+    /// The selected source (input): the attribute `source`.
+    #[must_use]
+    pub fn source(self, source: &str) -> Self {
+        self.attr("source", source)
+    }
+
+    /// The volume from 0.0 to 1.0: the attribute `volume_level`.
+    #[must_use]
+    pub fn volume(self, level: f64) -> Self {
+        self.attr("volume_level", level)
+    }
+
+    /// Whether it is muted: the attribute `is_volume_muted`.
+    #[must_use]
+    pub fn muted(self, muted: bool) -> Self {
+        self.attr("is_volume_muted", muted)
+    }
+
+    /// The title of what is playing: the attribute `media_title`.
+    #[must_use]
+    pub fn title(self, title: &str) -> Self {
+        self.attr("media_title", title)
+    }
+
+    /// Sets any other attribute.
+    #[must_use]
+    pub fn attr(mut self, key: &str, value: impl Into<Value>) -> Self {
+        self.attributes.insert(key.to_owned(), value.into());
+        self
+    }
+}
+
+/// A media player that is playing.
+#[must_use]
+pub fn playing() -> Media {
+    Media::new("playing")
+}
+
+/// A media player that is paused.
+#[must_use]
+pub fn paused() -> Media {
+    Media::new("paused")
+}
+
+/// A media player that is on and idle: nothing is playing.
+#[must_use]
+pub fn idle() -> Media {
+    Media::new("idle")
+}
+
+/// A media player in standby (a TV that is switched off but listens to the network).
+#[must_use]
+pub fn standby() -> Media {
+    Media::new("standby")
+}
+
+/// A media player that is buffering.
+#[must_use]
+pub fn buffering() -> Media {
+    Media::new("buffering")
+}
+
+impl Show<MediaPlayer> for Media {
+    fn into_state(self) -> (String, Map<String, Value>) {
+        (self.state.to_owned(), self.attributes)
+    }
+}
+
+/// A moment in time, for a sensor whose state is a date-time (device class `timestamp`).
+/// See [`timestamp`].
+#[derive(Debug, Clone, PartialEq)]
+pub struct Moment {
+    state: String,
+    attributes: Map<String, Value>,
+}
+
+/// What [`timestamp`] accepts as a moment: a `jiff` [`Timestamp`] (written in UTC) or a
+/// zoned time (written with its own offset), or a reference to either.
+pub trait AtMoment {
+    /// The moment as Home Assistant writes a date-time state: ISO 8601 with an offset.
+    fn written(&self) -> String;
+}
+
+impl AtMoment for Timestamp {
+    fn written(&self) -> String {
+        self.display_with_offset(Offset::UTC).to_string()
+    }
+}
+
+impl AtMoment for ZonedDateTime {
+    fn written(&self) -> String {
+        self.timestamp()
+            .display_with_offset(self.offset())
+            .to_string()
+    }
+}
+
+impl<T: AtMoment + ?Sized> AtMoment for &T {
+    fn written(&self) -> String {
+        (**self).written()
+    }
+}
+
+/// A sensor of device class `timestamp` that shows this moment, written as Home Assistant
+/// writes it (ISO 8601 with an offset). It takes a `jiff` [`Timestamp`] or a zoned time
+/// (`ha_runtime::jiff::ZonedDateTime`, written with its own offset); `unknown()` and `unavailable()`
+/// fit as for any entity.
+///
+/// ```
+/// use ha_runtime::Timestamp;
+/// use ha_runtime::entity::Sensor;
+/// use ha_runtime::jiff::civil::date;
+/// use ha_testkit::{Scenario, timestamp, unknown};
+///
+/// const DISHWASHER_DONE: Sensor<Timestamp> = Sensor::new("sensor.dishwasher_finish");
+///
+/// # tokio::runtime::Builder::new_current_thread().enable_time().start_paused(true).build().unwrap().block_on(async {
+/// let done = date(2026, 3, 28).at(19, 30, 0, 0).intz("Europe/Berlin").unwrap();
+/// let run = Scenario::new().state(DISHWASHER_DONE, timestamp(&done)).start().await;
+/// assert_eq!(run.state(DISHWASHER_DONE), "2026-03-28T19:30:00+01:00");
+/// run.set(DISHWASHER_DONE, unknown()).await;
+/// run.finish().await;
+/// # });
+/// ```
+#[must_use]
+pub fn timestamp(at: impl AtMoment) -> Moment {
+    let mut attributes = Map::new();
+    attributes.insert("device_class".to_owned(), json!("timestamp"));
+    Moment {
+        state: at.written(),
+        attributes,
+    }
+}
+
+impl Moment {
+    /// Sets an attribute.
+    #[must_use]
+    pub fn attr(mut self, key: &str, value: impl Into<Value>) -> Self {
+        self.attributes.insert(key.to_owned(), value.into());
+        self
+    }
+}
+
+impl Show<Sensor<Timestamp>> for Moment {
     fn into_state(self) -> (String, Map<String, Value>) {
         (self.state, self.attributes)
     }
