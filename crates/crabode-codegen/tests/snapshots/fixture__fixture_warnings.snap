@@ -1,0 +1,10 @@
+---
+source: crates/crabode-codegen/tests/fixture.rs
+expression: warning_lines(&warnings)
+---
+DisabledEntities: 1 entity: disabled in the entity registry, skipped
+UnexpectedAttributeShape: attribute `options` of sensor.attic_heater_mode: has an unexpected shape, left out
+AttributeKeysSkipped: 6 attributes of sensor.attic_heater_mode: skipped, the key is not a plain identifier and may hold a value
+FieldWithoutSelector: acme_heater.boost.expert.raw_payload: has no selector
+NestedSection: acme_heater.boost.expert.deeper: is a section inside a section, skipped
+UnexpectedProperty: 1 unknown key in acme_heater.boost.expert.outdoor_sensor: ignored (not known, or not of the expected type)
