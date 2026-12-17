@@ -21,7 +21,7 @@
 
 /// The services of the `` domain.
 pub mod unnamed {
-    use ::crabode_runtime::service;
+    use ::crabode::service;
 
     /// `.reload`
     #[derive(Debug, Clone, Default, PartialEq)]
@@ -52,7 +52,7 @@ pub mod unnamed {
 
 /// The services of the `3d` domain.
 pub mod _3d {
-    use ::crabode_runtime::service;
+    use ::crabode::service;
 
     /// `3d.reload`
     #[derive(Debug, Clone, Default, PartialEq)]
@@ -83,7 +83,7 @@ pub mod _3d {
 
 /// The services of the `Sun Room` domain.
 pub mod sun_room {
-    use ::crabode_runtime::service;
+    use ::crabode::service;
 
     /// `Sun Room.reload`
     #[derive(Debug, Clone, Default, PartialEq)]
@@ -114,7 +114,7 @@ pub mod sun_room {
 
 /// The services of the `aim` domain.
 pub mod aim {
-    use ::crabode_runtime::{entity, service};
+    use ::crabode::{entity, service};
 
     /// `aim.anything`
     ///
@@ -697,7 +697,7 @@ pub mod aim {
 
 /// The services of the `camera` domain.
 pub mod camera {
-    use ::crabode_runtime::{entity, service};
+    use ::crabode::{entity, service};
 
     /// `camera.snapshot`
     ///
@@ -745,7 +745,7 @@ pub mod camera {
 
 /// The services of the `core` domain.
 pub mod core {
-    use ::crabode_runtime::service;
+    use ::crabode::service;
 
     /// `core.reload`
     #[derive(Debug, Clone, Default, PartialEq)]
@@ -776,7 +776,7 @@ pub mod core {
 
 /// The services of the `crate` domain.
 pub mod crate_ {
-    use ::crabode_runtime::service;
+    use ::crabode::service;
 
     /// `crate.reload`
     #[derive(Debug, Clone, Default, PartialEq)]
@@ -807,7 +807,7 @@ pub mod crate_ {
 
 /// The services of the `e` domain.
 pub mod e {
-    use ::crabode_runtime::{entity, service};
+    use ::crabode::{entity, service};
 
     /// `e.any`
     ///
@@ -879,7 +879,7 @@ pub mod e {
 
 /// The services of the `entity` domain.
 pub mod entity {
-    use ::crabode_runtime::service;
+    use ::crabode::service;
 
     /// `entity.reload`
     #[derive(Debug, Clone, Default, PartialEq)]
@@ -910,7 +910,7 @@ pub mod entity {
 
 /// The services of the `light` domain.
 pub mod light {
-    use ::crabode_runtime::{entity, service};
+    use ::crabode::{entity, service};
 
     /// `light.Turn On`
     ///
@@ -1736,7 +1736,7 @@ pub mod light {
 
 /// The services of the `media__player` domain.
 pub mod media__player {
-    use ::crabode_runtime::{entity, service};
+    use ::crabode::{entity, service};
 
     /// `media__player.play`
     ///
@@ -1775,7 +1775,7 @@ pub mod media__player {
 
 /// The services of the `media_player` domain.
 pub mod media_player {
-    use ::crabode_runtime::{entity, service};
+    use ::crabode::{entity, service};
 
     /// `media_player.play`
     ///
@@ -1814,7 +1814,7 @@ pub mod media_player {
 
 /// The services of the `prelude` domain.
 pub mod prelude {
-    use ::crabode_runtime::service;
+    use ::crabode::service;
 
     /// `prelude.reload`
     #[derive(Debug, Clone, Default, PartialEq)]
@@ -1845,7 +1845,7 @@ pub mod prelude {
 
 /// The services of the `self` domain.
 pub mod self_ {
-    use ::crabode_runtime::service;
+    use ::crabode::service;
 
     /// `self.reload`
     #[derive(Debug, Clone, Default, PartialEq)]
@@ -1876,7 +1876,7 @@ pub mod self_ {
 
 /// The services of the `sensor` domain.
 pub mod sensor {
-    use ::crabode_runtime::{entity, service};
+    use ::crabode::{entity, service};
 
     /// `sensor.calibrate`
     ///
@@ -2026,7 +2026,7 @@ pub mod sensor {
 
 /// The services of the `service` domain.
 pub mod service {
-    use ::crabode_runtime::service;
+    use ::crabode::service;
 
     /// `service.reload`
     #[derive(Debug, Clone, Default, PartialEq)]
@@ -2057,7 +2057,7 @@ pub mod service {
 
 /// The services of the `services` domain.
 pub mod services {
-    use ::crabode_runtime::service;
+    use ::crabode::service;
 
     /// `services.reload`
     #[derive(Debug, Clone, Default, PartialEq)]
@@ -2088,7 +2088,7 @@ pub mod services {
 
 /// The services of the `siren` domain.
 pub mod siren {
-    use ::crabode_runtime::{entity, service};
+    use ::crabode::{entity, service};
 
     /// `siren.sound`
     ///
@@ -2127,7 +2127,7 @@ pub mod siren {
 
 /// The services of the `std` domain.
 pub mod std {
-    use ::crabode_runtime::service;
+    use ::crabode::service;
 
     /// `std.reload`
     #[derive(Debug, Clone, Default, PartialEq)]
@@ -2158,7 +2158,7 @@ pub mod std {
 
 /// The services of the `super` domain.
 pub mod super_ {
-    use ::crabode_runtime::service;
+    use ::crabode::service;
 
     /// `super.reload`
     #[derive(Debug, Clone, Default, PartialEq)]
@@ -2189,7 +2189,7 @@ pub mod super_ {
 
 /// The services of the `switch` domain.
 pub mod switch {
-    use ::crabode_runtime::{entity, service};
+    use ::crabode::{entity, service};
 
     /// `switch.turn_on`
     ///
@@ -2228,7 +2228,7 @@ pub mod switch {
 
 /// The services of the `t` domain.
 pub mod t {
-    use ::crabode_runtime::{entity, service};
+    use ::crabode::{entity, service};
 
     /// `t.any`
     ///
@@ -2300,7 +2300,7 @@ pub mod t {
 
 /// The services of the `type` domain.
 pub mod r#type {
-    use ::crabode_runtime::{entity, service};
+    use ::crabode::{entity, service};
 
     /// `type.`
     ///
@@ -4586,7 +4586,7 @@ pub mod r#type {
 
 /// The services of the `v` domain.
 pub mod v {
-    use ::crabode_runtime::{entity, service};
+    use ::crabode::{entity, service};
 
     /// `v.any`
     ///
@@ -4658,7 +4658,7 @@ pub mod v {
 
 /// The services of the `zoo` domain.
 pub mod zoo {
-    use ::crabode_runtime::{entity, service};
+    use ::crabode::{entity, service};
 
     /// `zoo.choices`
     #[derive(Debug, Clone, Default, PartialEq)]
@@ -5970,8 +5970,8 @@ pub mod zoo {
     #[derive(Debug, Clone, Default, PartialEq)]
     pub struct EveryKind {
         action: Option<service::Value>,
-        area: Option<::crabode_runtime::AreaId>,
-        area_list: Option<Vec<::crabode_runtime::AreaId>>,
+        area: Option<::crabode::AreaId>,
+        area_list: Option<Vec<::crabode::AreaId>>,
         attribute: Option<String>,
         boolean: Option<bool>,
         choice: Option<EveryKindChoice>,
@@ -5999,14 +5999,14 @@ pub mod zoo {
         duration_signed: Option<service::SignedDuration>,
         entity: Option<entity::EntityId>,
         entity_list: Option<Vec<entity::EntityId>>,
-        floor: Option<::crabode_runtime::FloorId>,
+        floor: Option<::crabode::FloorId>,
         fraction: Option<f64>,
         fraction_any_step: Option<f64>,
         fraction_bound: Option<f64>,
         fraction_unbounded: Option<f64>,
         icon: Option<String>,
-        label: Option<::crabode_runtime::LabelId>,
-        label_list: Option<Vec<::crabode_runtime::LabelId>>,
+        label: Option<::crabode::LabelId>,
+        label_list: Option<Vec<::crabode::LabelId>>,
         location: Option<service::Value>,
         media: Option<service::Value>,
         no_selector: Option<service::Value>,
@@ -6044,7 +6044,7 @@ pub mod zoo {
 
         /// field `area`
         #[must_use]
-        pub fn area(mut self, value: ::crabode_runtime::AreaId) -> Self {
+        pub fn area(mut self, value: ::crabode::AreaId) -> Self {
             self.area = Some(value);
             self
         }
@@ -6053,7 +6053,7 @@ pub mod zoo {
         #[must_use]
         pub fn area_list(
             mut self,
-            value: impl IntoIterator<Item = ::crabode_runtime::AreaId>,
+            value: impl IntoIterator<Item = ::crabode::AreaId>,
         ) -> Self {
             self.area_list = Some(value.into_iter().collect());
             self
@@ -6263,7 +6263,7 @@ pub mod zoo {
 
         /// field `floor`
         #[must_use]
-        pub fn floor(mut self, value: ::crabode_runtime::FloorId) -> Self {
+        pub fn floor(mut self, value: ::crabode::FloorId) -> Self {
             self.floor = Some(value);
             self
         }
@@ -6305,7 +6305,7 @@ pub mod zoo {
 
         /// field `label`
         #[must_use]
-        pub fn label(mut self, value: ::crabode_runtime::LabelId) -> Self {
+        pub fn label(mut self, value: ::crabode::LabelId) -> Self {
             self.label = Some(value);
             self
         }
@@ -6314,7 +6314,7 @@ pub mod zoo {
         #[must_use]
         pub fn label_list(
             mut self,
-            value: impl IntoIterator<Item = ::crabode_runtime::LabelId>,
+            value: impl IntoIterator<Item = ::crabode::LabelId>,
         ) -> Self {
             self.label_list = Some(value.into_iter().collect());
             self
@@ -6676,8 +6676,8 @@ pub mod zoo {
     #[derive(Debug, Clone, PartialEq)]
     pub struct EveryKindRequired {
         action: service::Value,
-        area: ::crabode_runtime::AreaId,
-        area_list: Vec<::crabode_runtime::AreaId>,
+        area: ::crabode::AreaId,
+        area_list: Vec<::crabode::AreaId>,
         attribute: String,
         boolean: bool,
         choice: EveryKindRequiredChoice,
@@ -6701,14 +6701,14 @@ pub mod zoo {
         duration_signed: service::SignedDuration,
         entity: entity::EntityId,
         entity_list: Vec<entity::EntityId>,
-        floor: ::crabode_runtime::FloorId,
+        floor: ::crabode::FloorId,
         fraction: f64,
         fraction_any_step: f64,
         fraction_bound: f64,
         fraction_unbounded: f64,
         icon: String,
-        label: ::crabode_runtime::LabelId,
-        label_list: Vec<::crabode_runtime::LabelId>,
+        label: ::crabode::LabelId,
+        label_list: Vec<::crabode::LabelId>,
         location: service::Value,
         media: service::Value,
         no_selector: service::Value,
@@ -6841,8 +6841,8 @@ pub mod zoo {
         #[must_use]
         pub fn new(
             action: impl Into<service::Value>,
-            area: ::crabode_runtime::AreaId,
-            area_list: impl IntoIterator<Item = ::crabode_runtime::AreaId>,
+            area: ::crabode::AreaId,
+            area_list: impl IntoIterator<Item = ::crabode::AreaId>,
             attribute: impl Into<String>,
             boolean: bool,
             choice: EveryKindRequiredChoice,
@@ -6866,14 +6866,14 @@ pub mod zoo {
             duration_signed: service::SignedDuration,
             entity: impl entity::Entity,
             entity_list: impl IntoIterator<Item = impl entity::Entity>,
-            floor: ::crabode_runtime::FloorId,
+            floor: ::crabode::FloorId,
             fraction: impl Into<f64>,
             fraction_any_step: impl Into<f64>,
             fraction_bound: impl Into<f64>,
             fraction_unbounded: impl Into<f64>,
             icon: impl Into<String>,
-            label: ::crabode_runtime::LabelId,
-            label_list: impl IntoIterator<Item = ::crabode_runtime::LabelId>,
+            label: ::crabode::LabelId,
+            label_list: impl IntoIterator<Item = ::crabode::LabelId>,
             location: impl Into<service::Value>,
             media: impl Into<service::Value>,
             no_selector: impl Into<service::Value>,

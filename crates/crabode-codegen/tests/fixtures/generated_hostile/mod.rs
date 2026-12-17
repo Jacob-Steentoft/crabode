@@ -14,6 +14,9 @@
 //! This folder belongs to the generator: `crabode-codegen generate` rewrites its files and removes
 //! the ones it no longer produces. Mount it with `mod generated;`, anywhere in a crate.
 //!
+//! This code names the crate `::crabode`. A program that depends on `crabode-runtime` and not on
+//! `crabode` generates it with `--runtime-crate ::crabode_runtime`.
+//!
 //! The `allow` attributes below excuse this code from a few lints: most of it is unused in any
 //! one program, and its names and doc comments follow Home Assistant's ids and names. An
 //! `allow` cannot override a `forbid`: a crate that forbids one of these lints does not

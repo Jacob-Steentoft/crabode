@@ -21,7 +21,7 @@
 
 /// The services of the `acme_heater` domain.
 pub mod acme_heater {
-    use ::crabode_runtime::{entity, service};
+    use ::crabode::{entity, service};
 
     /// Boost · `acme_heater.boost`
     ///
@@ -224,7 +224,7 @@ pub mod acme_heater {
 
 /// The services of the `climate` domain.
 pub mod climate {
-    use ::crabode_runtime::{entity, service};
+    use ::crabode::{entity, service};
 
     /// Set thermostat HVAC mode · `climate.set_hvac_mode`
     ///
@@ -360,7 +360,7 @@ pub mod climate {
 
 /// The services of the `homeassistant` domain.
 pub mod homeassistant {
-    use ::crabode_runtime::{entity, service};
+    use ::crabode::{entity, service};
 
     /// Restart Home Assistant · `homeassistant.restart`
     ///
@@ -428,7 +428,7 @@ pub mod homeassistant {
 
 /// The services of the `light` domain.
 pub mod light {
-    use ::crabode_runtime::{entity, service};
+    use ::crabode::{entity, service};
 
     /// Turn off light · `light.turn_off`
     ///
@@ -1221,7 +1221,7 @@ pub mod light {
 
 /// The services of the `media_player` domain.
 pub mod media_player {
-    use ::crabode_runtime::{entity, service};
+    use ::crabode::{entity, service};
 
     /// Select media player source · `media_player.select_source`
     ///
@@ -1272,7 +1272,7 @@ pub mod media_player {
 
 /// The services of the `notify` domain.
 pub mod notify {
-    use ::crabode_runtime::{entity, service};
+    use ::crabode::{entity, service};
 
     /// Send a notification message · `notify.send_message`
     ///
@@ -1332,7 +1332,7 @@ pub mod notify {
 
 /// The services of the `select` domain.
 pub mod select {
-    use ::crabode_runtime::{entity, service};
+    use ::crabode::{entity, service};
 
     /// Select option · `select.select_option`
     ///
@@ -1382,7 +1382,7 @@ pub mod select {
 
 /// The services of the `switch` domain.
 pub mod switch {
-    use ::crabode_runtime::{entity, service};
+    use ::crabode::{entity, service};
 
     /// Toggle switch · `switch.toggle`
     ///
@@ -1423,7 +1423,7 @@ pub mod switch {
 
 /// The services of the `weather` domain.
 pub mod weather {
-    use ::crabode_runtime::{entity, service};
+    use ::crabode::{entity, service};
 
     /// Get weather forecasts · `weather.get_forecasts`
     ///

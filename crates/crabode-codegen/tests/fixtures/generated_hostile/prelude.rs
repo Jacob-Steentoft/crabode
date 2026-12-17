@@ -9,7 +9,7 @@
 //! arguments of the method, and the others follow as methods of what it returns. The handle or
 //! the list is only looked at, so `self.lights.turn_off()` works on a field.
 
-use ::crabode_runtime::{entity, service};
+use ::crabode::{entity, service};
 
 /// The services of the `camera` domain as methods of `Camera` handles and of lists of them.
 pub trait CameraExt: service::AsTarget<Kind = super::entities::camera::Camera> {

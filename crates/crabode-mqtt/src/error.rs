@@ -37,6 +37,7 @@ impl Refusal {
         })
     }
 
+    #[cfg(feature = "testing")]
     /// The return code of `CONNACK`.
     pub(crate) fn code(self) -> u8 {
         match self {

@@ -9,7 +9,7 @@
 
 /// Attic · area `attic` · floor: Upstairs
 pub mod attic {
-    use ::crabode_runtime::AreaId;
+    use ::crabode::AreaId;
 
     /// The id of the area.
     pub const AREA: AreaId = AreaId::new("attic");
@@ -18,7 +18,7 @@ pub mod attic {
 
     /// This area's entities of the `sensor` domain.
     pub mod sensor {
-        use ::crabode_runtime::entity::EntityId;
+        use ::crabode::entity::EntityId;
 
         pub use super::super::super::entities::sensor::ATTIC_HEATER_MODE;
         pub use super::super::super::entities::sensor::ATTIC_TEMPERATURE;
@@ -29,7 +29,7 @@ pub mod attic {
 
     /// This area's entities of the `switch` domain.
     pub mod switch {
-        use ::crabode_runtime::entity::Switch;
+        use ::crabode::entity::Switch;
 
         pub use super::super::super::entities::switch::ATTIC_FAN;
 
@@ -50,7 +50,7 @@ pub mod attic {
 
 /// Box · area `box` · floor: Upstairs
 pub mod r#box {
-    use ::crabode_runtime::AreaId;
+    use ::crabode::AreaId;
 
     /// The id of the area.
     pub const AREA: AreaId = AreaId::new("box");
@@ -59,7 +59,7 @@ pub mod r#box {
 
     /// This area's entities of the `switch` domain.
     pub mod switch {
-        use ::crabode_runtime::entity::Switch;
+        use ::crabode::entity::Switch;
 
         pub use super::super::super::entities::switch::BOX_HEATER;
 
@@ -70,7 +70,7 @@ pub mod r#box {
 
 /// Cellar · area `cellar` · floor: Basement
 pub mod cellar {
-    use ::crabode_runtime::AreaId;
+    use ::crabode::AreaId;
 
     /// The id of the area.
     pub const AREA: AreaId = AreaId::new("cellar");
@@ -89,7 +89,7 @@ pub mod cellar {
 
     /// This area's entities of the `select` domain.
     pub mod select {
-        use ::crabode_runtime::entity::Select;
+        use ::crabode::entity::Select;
 
         pub use super::super::super::entities::select::CELLAR_ROBOT_CLEANING_MODE;
 
@@ -99,7 +99,7 @@ pub mod cellar {
 
     /// This area's entities of the `sensor` domain.
     pub mod sensor {
-        use ::crabode_runtime::entity::EntityId;
+        use ::crabode::entity::EntityId;
 
         pub use super::super::super::entities::sensor::CELLAR__HUMIDITY;
         pub use super::super::super::entities::sensor::CELLAR_HUMIDITY;
@@ -110,7 +110,7 @@ pub mod cellar {
 
     /// This area's entities of the `vacuum` domain.
     pub mod vacuum {
-        use ::crabode_runtime::entity::Vacuum;
+        use ::crabode::entity::Vacuum;
 
         pub use super::super::super::entities::vacuum::CELLAR_ROBOT;
 
@@ -121,7 +121,7 @@ pub mod cellar {
 
 /// Garage · area `garage` · floor: Street level
 pub mod garage {
-    use ::crabode_runtime::AreaId;
+    use ::crabode::AreaId;
 
     /// The id of the area.
     pub const AREA: AreaId = AreaId::new("garage");
@@ -130,7 +130,7 @@ pub mod garage {
 
     /// This area's entities of the `binary_sensor` domain.
     pub mod binary_sensor {
-        use ::crabode_runtime::entity::BinarySensor;
+        use ::crabode::entity::BinarySensor;
 
         pub use super::super::super::entities::binary_sensor::GARAGE_DOOR_CONTACT;
 
@@ -140,7 +140,7 @@ pub mod garage {
 
     /// This area's entities of the `cover` domain.
     pub mod cover {
-        use ::crabode_runtime::entity::Cover;
+        use ::crabode::entity::Cover;
 
         pub use super::super::super::entities::cover::GARAGE_DOOR;
 
@@ -150,7 +150,7 @@ pub mod garage {
 
     /// This area's entities of the `sensor` domain.
     pub mod sensor {
-        use ::crabode_runtime::entity::EntityId;
+        use ::crabode::entity::EntityId;
 
         pub use super::super::super::entities::sensor::_3D_PRINTER_POWER;
         pub use super::super::super::entities::sensor::GARAGE_PLUG_ENERGY;
@@ -166,7 +166,7 @@ pub mod garage {
 
     /// This area's entities of the `switch` domain.
     pub mod switch {
-        use ::crabode_runtime::entity::Switch;
+        use ::crabode::entity::Switch;
 
         pub use super::super::super::entities::switch::GARAGE_PLUG;
         pub use super::super::super::entities::switch::GARAGE_PLUG_CHILD_LOCK;
@@ -178,7 +178,7 @@ pub mod garage {
 
 /// Garden · area `garden`
 pub mod garden {
-    use ::crabode_runtime::AreaId;
+    use ::crabode::AreaId;
 
     /// The id of the area.
     pub const AREA: AreaId = AreaId::new("garden");
@@ -188,7 +188,7 @@ pub mod garden {
 
 /// Porch · area `porch` · floor: Street level
 pub mod porch {
-    use ::crabode_runtime::AreaId;
+    use ::crabode::AreaId;
 
     /// The id of the area.
     pub const AREA: AreaId = AreaId::new("porch");
@@ -197,7 +197,7 @@ pub mod porch {
 
     /// This area's entities of the `binary_sensor` domain.
     pub mod binary_sensor {
-        use ::crabode_runtime::entity::BinarySensor;
+        use ::crabode::entity::BinarySensor;
 
         pub use super::super::super::entities::binary_sensor::PORCH_MOTION;
 
@@ -217,7 +217,7 @@ pub mod porch {
 
     /// This area's entities of the `event` domain.
     pub mod event {
-        use ::crabode_runtime::entity::Event;
+        use ::crabode::entity::Event;
 
         pub use super::super::super::entities::event::PORCH_DOORBELL;
 
@@ -227,7 +227,7 @@ pub mod porch {
 
     /// This area's entities of the `light` domain.
     pub mod light {
-        use ::crabode_runtime::entity::Light;
+        use ::crabode::entity::Light;
 
         pub use super::super::super::entities::light::PORCH;
 
@@ -237,7 +237,7 @@ pub mod porch {
 
     /// This area's entities of the `sensor` domain.
     pub mod sensor {
-        use ::crabode_runtime::entity::EntityId;
+        use ::crabode::entity::EntityId;
 
         pub use super::super::super::entities::sensor::PORCH_LAST_MOTION;
 
@@ -248,7 +248,7 @@ pub mod porch {
 
 /// Studio · area `studio` · floor: Upstairs
 pub mod studio {
-    use ::crabode_runtime::AreaId;
+    use ::crabode::AreaId;
 
     /// The id of the area.
     pub const AREA: AreaId = AreaId::new("studio");
@@ -257,7 +257,7 @@ pub mod studio {
 
     /// This area's entities of the `climate` domain.
     pub mod climate {
-        use ::crabode_runtime::entity::Climate;
+        use ::crabode::entity::Climate;
 
         pub use super::super::super::entities::climate::STUDIO;
 
@@ -267,7 +267,7 @@ pub mod studio {
 
     /// This area's entities of the `fan` domain.
     pub mod fan {
-        use ::crabode_runtime::entity::Fan;
+        use ::crabode::entity::Fan;
 
         pub use super::super::super::entities::fan::STUDIO;
 
@@ -277,7 +277,7 @@ pub mod studio {
 
     /// This area's entities of the `light` domain.
     pub mod light {
-        use ::crabode_runtime::entity::Light;
+        use ::crabode::entity::Light;
 
         pub use super::super::super::entities::light::STUDIO_CEILING;
 
@@ -287,7 +287,7 @@ pub mod studio {
 
     /// This area's entities of the `media_player` domain.
     pub mod media_player {
-        use ::crabode_runtime::entity::MediaPlayer;
+        use ::crabode::entity::MediaPlayer;
 
         pub use super::super::super::entities::media_player::STUDIO_SPEAKER;
 
@@ -297,7 +297,7 @@ pub mod studio {
 
     /// This area's entities of the `number` domain.
     pub mod number {
-        use ::crabode_runtime::entity::Number;
+        use ::crabode::entity::Number;
 
         pub use super::super::super::entities::number::STUDIO_SPEAKER_BASS;
 
@@ -307,7 +307,7 @@ pub mod studio {
 
     /// This area's entities of the `sensor` domain.
     pub mod sensor {
-        use ::crabode_runtime::entity::EntityId;
+        use ::crabode::entity::EntityId;
 
         pub use super::super::super::entities::sensor::STUDIO_CO2;
         pub use super::super::super::entities::sensor::STUDIO_CO_2;

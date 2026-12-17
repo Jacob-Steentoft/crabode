@@ -9,7 +9,7 @@
 
 /// Nameless · area ``
 pub mod unnamed {
-    use ::crabode_runtime::AreaId;
+    use ::crabode::AreaId;
 
     /// The id of the area.
     pub const AREA: AreaId = AreaId::new("");
@@ -18,7 +18,7 @@ pub mod unnamed {
 
     /// This area's entities of the `switch` domain.
     pub mod switch {
-        use ::crabode_runtime::entity::Switch;
+        use ::crabode::entity::Switch;
 
         pub use super::super::super::entities::switch::UNNAMED;
 
@@ -29,7 +29,7 @@ pub mod unnamed {
 
 /// 3D lab · area `3d_lab`
 pub mod _3d_lab {
-    use ::crabode_runtime::AreaId;
+    use ::crabode::AreaId;
 
     /// The id of the area.
     pub const AREA: AreaId = AreaId::new("3d_lab");
@@ -38,7 +38,7 @@ pub mod _3d_lab {
 
     /// This area's entities of the `switch` domain.
     pub mod switch {
-        use ::crabode_runtime::entity::Switch;
+        use ::crabode::entity::Switch;
 
         pub use super::super::super::entities::switch::_3D_2;
         pub use super::super::super::entities::switch::_3D;
@@ -50,7 +50,7 @@ pub mod _3d_lab {
 
 /// Self storage, in capitals · area `Self`
 pub mod self_ {
-    use ::crabode_runtime::AreaId;
+    use ::crabode::AreaId;
 
     /// The id of the area.
     pub const AREA: AreaId = AreaId::new("Self");
@@ -59,7 +59,7 @@ pub mod self_ {
 
     /// This area's entities of the `switch` domain.
     pub mod switch {
-        use ::crabode_runtime::entity::Switch;
+        use ::crabode::entity::Switch;
 
         pub use super::super::super::entities::switch::ALL_;
 
@@ -70,7 +70,7 @@ pub mod self_ {
 
 /// Type room, in capitals · area `Type`
 pub mod type_2 {
-    use ::crabode_runtime::AreaId;
+    use ::crabode::AreaId;
 
     /// The id of the area.
     pub const AREA: AreaId = AreaId::new("Type");
@@ -80,7 +80,7 @@ pub mod type_2 {
 
 /// Underscore · area `_`
 pub mod unnamed_2 {
-    use ::crabode_runtime::AreaId;
+    use ::crabode::AreaId;
 
     /// The id of the area.
     pub const AREA: AreaId = AreaId::new("_");
@@ -89,7 +89,7 @@ pub mod unnamed_2 {
 
     /// This area's entities of the `switch` domain.
     pub mod switch {
-        use ::crabode_runtime::entity::Switch;
+        use ::crabode::entity::Switch;
 
         pub use super::super::super::entities::switch::UNNAMED_2;
 
@@ -100,7 +100,7 @@ pub mod unnamed_2 {
 
 /// \*/ · area `a'b "c" */`
 pub mod a_b__c____ {
-    use ::crabode_runtime::AreaId;
+    use ::crabode::AreaId;
 
     /// The id of the area.
     pub const AREA: AreaId = AreaId::new("a`b\n\"c\" */");
@@ -120,7 +120,7 @@ pub mod a_b__c____ {
 
 /// Long · area `aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa`
 pub mod aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa {
-    use ::crabode_runtime::AreaId;
+    use ::crabode::AreaId;
 
     /// The id of the area.
     pub const AREA: AreaId = AreaId::new(
@@ -131,7 +131,7 @@ pub mod aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa
 
     /// This area's entities of the `switch` domain.
     pub mod switch {
-        use ::crabode_runtime::entity::Switch;
+        use ::crabode::entity::Switch;
 
         pub use super::super::super::entities::switch::AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA;
         pub use super::super::super::entities::switch::AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA_2;
@@ -146,7 +146,7 @@ pub mod aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa
 
 /// Longer · area `aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaab`
 pub mod aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa_2 {
-    use ::crabode_runtime::AreaId;
+    use ::crabode::AreaId;
 
     /// The id of the area.
     pub const AREA: AreaId = AreaId::new(
@@ -158,7 +158,7 @@ pub mod aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa
 
 /// Areas · area `areas`
 pub mod areas {
-    use ::crabode_runtime::AreaId;
+    use ::crabode::AreaId;
 
     /// The id of the area.
     pub const AREA: AreaId = AreaId::new("areas");
@@ -178,7 +178,7 @@ pub mod areas {
 
 /// Core · area `core`
 pub mod core {
-    use ::crabode_runtime::AreaId;
+    use ::crabode::AreaId;
 
     /// The id of the area.
     pub const AREA: AreaId = AreaId::new("core");
@@ -196,9 +196,19 @@ pub mod core {
     }
 }
 
+/// Crabode · area `crabode`
+pub mod crabode {
+    use ::crabode::AreaId;
+
+    /// The id of the area.
+    pub const AREA: AreaId = AreaId::new("crabode");
+    /// The name of the area in Home Assistant.
+    pub const NAME: &str = "Crabode";
+}
+
 /// Runtime · area `crabode_runtime`
 pub mod crabode_runtime {
-    use ::crabode_runtime::AreaId;
+    use ::crabode::AreaId;
 
     /// The id of the area.
     pub const AREA: AreaId = AreaId::new("crabode_runtime");
@@ -208,7 +218,7 @@ pub mod crabode_runtime {
 
 /// Crate store · area `crate`
 pub mod crate_ {
-    use ::crabode_runtime::AreaId;
+    use ::crabode::AreaId;
 
     /// The id of the area.
     pub const AREA: AreaId = AreaId::new("crate");
@@ -218,7 +228,7 @@ pub mod crate_ {
 
 /// `empty_name` · area `empty_name`
 pub mod empty_name {
-    use ::crabode_runtime::AreaId;
+    use ::crabode::AreaId;
 
     /// The id of the area.
     pub const AREA: AreaId = AreaId::new("empty_name");
@@ -228,7 +238,7 @@ pub mod empty_name {
 
 /// Entities · area `entities`
 pub mod entities {
-    use ::crabode_runtime::AreaId;
+    use ::crabode::AreaId;
 
     /// The id of the area.
     pub const AREA: AreaId = AreaId::new("entities");
@@ -248,7 +258,7 @@ pub mod entities {
 
 /// Floors · area `floors`
 pub mod floors {
-    use ::crabode_runtime::AreaId;
+    use ::crabode::AreaId;
 
     /// The id of the area.
     pub const AREA: AreaId = AreaId::new("floors");
@@ -258,7 +268,7 @@ pub mod floors {
 
 /// Generator shed · area `gen`
 pub mod r#gen {
-    use ::crabode_runtime::AreaId;
+    use ::crabode::AreaId;
 
     /// The id of the area.
     pub const AREA: AreaId = AreaId::new("gen");
@@ -268,7 +278,7 @@ pub mod r#gen {
 
 /// Generated · area `generated`
 pub mod generated {
-    use ::crabode_runtime::AreaId;
+    use ::crabode::AreaId;
 
     /// The id of the area.
     pub const AREA: AreaId = AreaId::new("generated");
@@ -278,7 +288,7 @@ pub mod generated {
 
 /// Labels · area `labels`
 pub mod labels {
-    use ::crabode_runtime::AreaId;
+    use ::crabode::AreaId;
 
     /// The id of the area.
     pub const AREA: AreaId = AreaId::new("labels");
@@ -288,7 +298,7 @@ pub mod labels {
 
 /// Mod · area `mod`
 pub mod r#mod {
-    use ::crabode_runtime::AreaId;
+    use ::crabode::AreaId;
 
     /// The id of the area.
     pub const AREA: AreaId = AreaId::new("mod");
@@ -298,7 +308,7 @@ pub mod r#mod {
 
 /// Porch "lamp" \*/ \`x\` \\ \<b\>\[1\]\</b\> /// # 🔥 desrever \*/ · area `porch` · floor: Porch "lamp" \*/ \`x\` \\ \<b\>\[1\]\</b\> /// # 🔥 desrever \*/
 pub mod porch {
-    use ::crabode_runtime::AreaId;
+    use ::crabode::AreaId;
 
     /// The id of the area.
     pub const AREA: AreaId = AreaId::new("porch");
@@ -307,7 +317,7 @@ pub mod porch {
 
     /// This area's entities of the `sensor` domain.
     pub mod sensor {
-        use ::crabode_runtime::entity::EntityId;
+        use ::crabode::entity::EntityId;
 
         pub use super::super::super::entities::sensor::BLANK;
         pub use super::super::super::entities::sensor::CAMEL;
@@ -358,7 +368,7 @@ pub mod porch {
 
 /// Self storage · area `self`
 pub mod self__2 {
-    use ::crabode_runtime::AreaId;
+    use ::crabode::AreaId;
 
     /// The id of the area.
     pub const AREA: AreaId = AreaId::new("self");
@@ -367,7 +377,7 @@ pub mod self__2 {
 
     /// This area's entities of the `light` domain.
     pub mod light {
-        use ::crabode_runtime::entity::Light;
+        use ::crabode::entity::Light;
 
         pub use super::super::super::entities::light::ALL__3;
         pub use super::super::super::entities::light::ALL_;
@@ -383,7 +393,7 @@ pub mod self__2 {
 
 /// Std · area `std`
 pub mod std {
-    use ::crabode_runtime::AreaId;
+    use ::crabode::AreaId;
 
     /// The id of the area.
     pub const AREA: AreaId = AreaId::new("std");
@@ -403,7 +413,7 @@ pub mod std {
 
 /// Str · area `str`
 pub mod str {
-    use ::crabode_runtime::AreaId;
+    use ::crabode::AreaId;
 
     /// The id of the area.
     pub const AREA: AreaId = AreaId::new("str");
@@ -423,7 +433,7 @@ pub mod str {
 
 /// Sun room · area `sun room`
 pub mod sun_room_2 {
-    use ::crabode_runtime::AreaId;
+    use ::crabode::AreaId;
 
     /// The id of the area.
     pub const AREA: AreaId = AreaId::new("sun room");
@@ -433,7 +443,7 @@ pub mod sun_room_2 {
 
 /// Sun room (old) · area `sun_room`
 pub mod sun_room {
-    use ::crabode_runtime::AreaId;
+    use ::crabode::AreaId;
 
     /// The id of the area.
     pub const AREA: AreaId = AreaId::new("sun_room");
@@ -443,7 +453,7 @@ pub mod sun_room {
 
 /// Supermarket · area `super`
 pub mod super_ {
-    use ::crabode_runtime::AreaId;
+    use ::crabode::AreaId;
 
     /// The id of the area.
     pub const AREA: AreaId = AreaId::new("super");
@@ -453,7 +463,7 @@ pub mod super_ {
 
 /// Type room · area `type` · floor: First
 pub mod r#type {
-    use ::crabode_runtime::AreaId;
+    use ::crabode::AreaId;
 
     /// The id of the area.
     pub const AREA: AreaId = AreaId::new("type");
@@ -548,6 +558,16 @@ pub mod r#type {
 
         /// This area's entities of the `core` domain, in the order of this file.
         pub const ALL: &[Core] = &[CORE];
+    }
+
+    /// This area's entities of the `crabode` domain.
+    pub mod crabode {
+        use super::super::super::entities::crabode::Crabode;
+
+        pub use super::super::super::entities::crabode::CRABODE;
+
+        /// This area's entities of the `crabode` domain, in the order of this file.
+        pub const ALL: &[Crabode] = &[CRABODE];
     }
 
     /// This area's entities of the `crabode_runtime` domain.

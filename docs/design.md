@@ -9,7 +9,7 @@ service field. Two parts: a **code generator** that turns one Home Assistant ins
 **runtime** that the automations run on.
 
 ```rust
-async fn porch_light(ha: Ha) -> Result<()> {
+async fn porch_light(ha: Ha) -> AutomationResult {
     loop {
         ha.wait_until(binary_sensor::PORCH_MOTION.on()).await;
         ha.turn_on(light::PORCH).await?;
@@ -25,6 +25,7 @@ async fn porch_light(ha: Ha) -> Result<()> {
 
 | Crate | Contents |
 |---|---|
+| `crabode` | The crate most programs depend on: re-exports `crabode-runtime` (and, with features, `crabode-mqtt`), a `prelude`, and forwards the features `mqtt`, `testing` and `rustls`. |
 | `crabode-client` | The WebSocket protocol and nothing else: connect, authenticate, `call(type, json) -> Value`, `subscribe(type, json) -> stream`, coalesced frames, ping, typed errors. No reconnect policy. |
 | `crabode-runtime` | Generations and supervisor, state cache, entity handles and per-domain state types, conditions and waits, timers, typed service calls, dry-run mode, a small persistent store. Feature `testing`: a fake Home Assistant with virtual time. Feature `mqtt`: `RuntimeBuilder::mqtt` and `Ha::mqtt`, the program's own entities (below). |
 | `crabode-codegen` | Library and CLI. `fetch` writes a schema snapshot (JSON); `generate` turns a snapshot into Rust. |
@@ -535,13 +536,13 @@ values keeps its order; an entity without a state keeps what its state said last
 exists is gone. The merge depends only on the two snapshots.
 
 **Output.** A folder of modules that belongs to the generator, mounted with `mod generated;` anywhere in a
-crate (paths inside it are relative, and the runtime is named `::crabode_runtime` unless `--runtime-crate` says
+crate (paths inside it are relative, and the runtime is named `::crabode`, the umbrella crate, unless `--runtime-crate` says
 otherwise). Entities, areas, floors, labels and services are implemented.
 
 ```rust
 // entities.rs
 pub mod light {
-    use ::crabode_runtime::entity::Light;
+    use ::crabode::entity::Light;
 
     /// Porch · `light.porch` · area: Porch
     pub const PORCH: Light = Light::new("light.porch");
@@ -571,7 +572,7 @@ pub const STREET_LEVEL: FloorId = FloorId::new("street_level");
 
 // entities.rs, a domain the runtime has no handle type for: it gets its own, in one line
 pub mod camera {
-    ::crabode_runtime::define_handle!(pub Camera, "camera");
+    ::crabode::define_handle!(pub Camera, "camera");
 
     /// Porch camera · `camera.porch` · area: Porch
     pub const PORCH: Camera = Camera::new("camera.porch");

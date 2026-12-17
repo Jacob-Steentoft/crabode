@@ -1,6 +1,6 @@
 # crabode-testkit
 
-A test kit for automations written with `crabode-runtime`. A test reads like the story it tells:
+A test kit for automations written with `crabode`. A test reads like the story it tells:
 given these entity states, when this happens or this long passes, then exactly these service
 calls, and nothing else.
 
@@ -11,25 +11,22 @@ time and let everything react, typed expectations on service calls, the log as d
 messages that say what happened.
 
 Add it as a dev-dependency (`crabode-testkit`; its feature `mqtt`, on by default, covers the
-program's own MQTT entities). Tests run with `#[tokio::test(start_paused = true)]`.
+program's own MQTT entities), with tokio's feature `test-util` (`tokio = { version = "1", features = ["test-util"] }`
+in `[dev-dependencies]`). Tests run with `#[tokio::test(start_paused = true)]`. [Getting started](https://github.com/Jacob-Steentoft/crabode/blob/main/docs/getting-started.md)
+shows a first test in a project of its own.
 
 ## Writing your first test
 
 The automation: the hall lights go on with motion, and off after two minutes without it.
 
 ```rust
-use std::time::Duration;
-
-use crabode_runtime::entity::{BinarySensor, Light};
-use crabode_runtime::runtime::BoxError;
-use crabode_runtime::service::ServiceCall;
-use crabode_runtime::Ha;
+use crabode::prelude::*;
 use crabode_testkit::{Scenario, off, on};
 
 const MOTION: BinarySensor = BinarySensor::new("binary_sensor.hall_motion");
 const HALL: Light = Light::new("light.hall");
 
-async fn hall_light(ha: Ha) -> Result<(), BoxError> {
+async fn hall_light(ha: Ha) -> AutomationResult {
     loop {
         ha.wait_until(MOTION.on()).await;
         ha.call(&ServiceCall::new("light", "turn_on").target(HALL)).await?;
@@ -140,9 +137,9 @@ calls in a row are `expect_calls([call(&a), call(&b)])`, or `expect_next_call(&a
 `expect_next_call(&b)` when later calls should stay unchecked.
 
 ```rust
-# use crabode_runtime::{Ha, runtime::BoxError};
-# use crabode_runtime::entity::Light;
-# use crabode_runtime::service::ServiceCall;
+# use crabode::{Ha, runtime::BoxError};
+# use crabode::entity::Light;
+# use crabode::service::ServiceCall;
 # use crabode_testkit::{Scenario, call};
 # const HALL: Light = Light::new("light.hall");
 # const KITCHEN: Light = Light::new("light.kitchen");
@@ -181,7 +178,7 @@ What is the home's own (a group of lamps that follows its members) goes in `home
 
 ```rust
 # use std::time::Duration;
-# use crabode_runtime::{Ha, runtime::BoxError, entity::Light, service::ServiceCall};
+# use crabode::{Ha, runtime::BoxError, entity::Light, service::ServiceCall};
 # use crabode_testkit::{Scenario, off};
 # const HALL: Light = Light::new("light.hall");
 # fn main() {
@@ -213,7 +210,7 @@ again against the same Home Assistant, store and broker.
 
 ```rust
 # use std::time::Duration;
-# use crabode_runtime::{Ha, runtime::BoxError, entity::BinarySensor};
+# use crabode::{Ha, runtime::BoxError, entity::BinarySensor};
 # use crabode_testkit::{Scenario, off, unavailable};
 # const MOTION: BinarySensor = BinarySensor::new("binary_sensor.hall_motion");
 # fn main() {
@@ -288,7 +285,7 @@ the automations have subscribed before the test starts, and wait for the reconne
 connection.
 
 ```rust
-# use crabode_runtime::{Ha, runtime::BoxError, entity::{Light, MediaPlayer}, service::ServiceCall};
+# use crabode::{Ha, runtime::BoxError, entity::{Light, MediaPlayer}, service::ServiceCall};
 # use crabode_testkit::{Scenario, standby};
 use serde_json::json;
 # const TV: MediaPlayer = MediaPlayer::new("media_player.living_room_tv");
@@ -328,7 +325,7 @@ light stays off even with `devices_obey`). A refusal that no call ever used is r
 `finish` (not in a lenient scenario). The timeline shows `refused  light.turn_on  (code)`.
 
 ```rust
-# use crabode_runtime::{Ha, runtime::BoxError, entity::{BinarySensor, Light}, service::ServiceCall};
+# use crabode::{Ha, runtime::BoxError, entity::{BinarySensor, Light}, service::ServiceCall};
 # use crabode_testkit::{Scenario, off, on};
 # const MOTION: BinarySensor = BinarySensor::new("binary_sensor.porch_motion");
 # const PORCH: Light = Light::new("light.porch");
@@ -370,7 +367,7 @@ the restore, not as changes.
 
 ```rust
 # use std::time::Duration;
-# use crabode_runtime::{Ha, runtime::BoxError, entity::BinarySensor};
+# use crabode::{Ha, runtime::BoxError, entity::BinarySensor};
 # use crabode_testkit::{Scenario, off};
 # const MOTION: BinarySensor = BinarySensor::new("binary_sensor.hall_motion");
 # fn main() {
@@ -401,9 +398,9 @@ its own offset), as an ISO 8601 text with offset like Home Assistant, and sets t
 `timestamp`; `unknown()` and `unavailable()` fit as always.
 
 ```rust
-# use crabode_runtime::Timestamp;
-# use crabode_runtime::entity::{MediaPlayer, Sensor};
-# use crabode_runtime::jiff::civil::date;
+# use crabode::Timestamp;
+# use crabode::entity::{MediaPlayer, Sensor};
+# use crabode::jiff::civil::date;
 # use crabode_testkit::{Scenario, paused, playing, timestamp, unknown};
 # const TV: MediaPlayer = MediaPlayer::new("media_player.living_room_tv");
 # const WASHER_DONE: Sensor<Timestamp> = Sensor::new("sensor.washer_finish");
@@ -436,7 +433,7 @@ again in the same step is a pulse the automation never sees as on. At the start 
 the whole home is one snapshot, so the order does not matter there.
 
 ```rust
-# use crabode_runtime::entity::Light;
+# use crabode::entity::Light;
 # use crabode_testkit::{Scenario, off, on};
 # const HALL: Light = Light::new("light.hall");
 # const KITCHEN: Light = Light::new("light.kitchen");
@@ -460,7 +457,7 @@ lines not yet taken and returns them. `finish` then only complains about what wa
 
 ```rust
 # use std::time::Duration;
-# use crabode_runtime::{Ha, runtime::BoxError};
+# use crabode::{Ha, runtime::BoxError};
 # use crabode_testkit::Scenario;
 # fn main() {
 # tokio::runtime::Builder::new_current_thread().enable_time().start_paused(true).build().unwrap().block_on(async {

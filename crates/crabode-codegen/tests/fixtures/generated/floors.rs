@@ -2,7 +2,7 @@
 
 //! The id of every floor, as a constant named after it.
 
-use ::crabode_runtime::FloorId;
+use ::crabode::FloorId;
 
 /// Basement · floor `basement` · level -1
 pub const BASEMENT: FloorId = FloorId::new("basement");

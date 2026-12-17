@@ -131,6 +131,7 @@ impl Clock {
         }
     }
 
+    #[cfg(feature = "testing")]
     /// Makes a simulated clock read `time` now, and move on from there. Nothing happens to
     /// a system clock.
     pub(crate) fn set(&self, time: Timestamp) {

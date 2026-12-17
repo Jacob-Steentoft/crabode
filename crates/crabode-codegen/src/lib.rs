@@ -1,4 +1,4 @@
-//! Code generator: turns one Home Assistant instance into typed Rust.
+#![doc = include_str!("../README.md")]
 //!
 //! It works in two steps. `fetch` asks Home Assistant for its states, registries and services (a
 //! [`raw::RawDump`]) and writes a [`schema::Snapshot`]: a file with the schema and no live values, meant to
@@ -74,8 +74,9 @@
 //!   one exact version of `prettyplease`), so expect a diff without a change in Home Assistant after
 //!   an update of the generator, and run `generate` with the version that CI checks with.
 //! - `--check` writes nothing, lists the files that would change and fails if there are any: for CI.
-//! - `--runtime-crate PATH` (default `::crabode_runtime`) is the path the generated code names the runtime
-//!   by, such as `crate::ha` for a crate that re-exports it.
+//! - `--runtime-crate PATH` (default `::crabode`) is the path the generated code names the runtime by:
+//!   `::crabode` for a program that depends on `crabode`, `::crabode_runtime` for one that depends on
+//!   the runtime directly, or `crate::ha` for a crate that re-exports one of them there.
 //! - A summary goes to standard error: entities per domain, how many services, and a note for every
 //!   name that could not be the plain id (a leading digit, a Rust keyword, two ids with the same
 //!   name) and for every service field whose selector the generator has no type for.

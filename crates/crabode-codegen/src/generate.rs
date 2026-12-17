@@ -20,7 +20,7 @@
 //!
 //! The domain decides: [`TYPED_DOMAINS`] names the handle type of each domain the runtime knows.
 //! Every other domain gets a handle type of its own, made in its module of `entities.rs` with one
-//! line (`::crabode_runtime::define_handle!(pub Camera, "camera");`): a thin handle like the runtime's,
+//! line (`::crabode::define_handle!(pub Camera, "camera");`): a thin handle like the runtime's,
 //! of that domain alone, with the state read as text. So every domain has a type, a service for
 //! cameras is not given a humidifier, and the services of the domain are methods of its handles.
 //! The type is the domain in upper camel case, or with a number when a constant next to it has
@@ -223,16 +223,17 @@ const BLANK_LINE: &str = "__crabode_codegen_blank_line__!();";
 /// What [`generate`] can be told.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct Options {
-    /// The path the generated code names the runtime crate by. It must mean the same in every
-    /// module, so it starts with `::` or `crate`: `::crabode_runtime` (the default), or `crate::ha` for a
-    /// crate that re-exports the runtime there.
+    /// The path the generated code names the runtime by. It must mean the same in every module, so
+    /// it starts with `::` or `crate`: `::crabode` (the default: the `crabode` crate, which
+    /// re-exports the runtime), `::crabode_runtime` for a program that depends on the runtime
+    /// directly, or `crate::ha` for a crate that re-exports one of them there.
     pub runtime_crate: String,
 }
 
 impl Default for Options {
     fn default() -> Self {
         Self {
-            runtime_crate: "::crabode_runtime".to_owned(),
+            runtime_crate: "::crabode".to_owned(),
         }
     }
 }
@@ -300,7 +301,7 @@ pub enum GenerateError {
     /// [`Options::runtime_crate`] is not a path that means the same in every module.
     #[error(
         "`{path}` cannot be used as the path of the runtime crate: it must be a plain path that \
-         starts with `::` or `crate`, such as `::crabode_runtime` or `crate::ha`"
+         starts with `::` or `crate`, such as `::crabode`, `::crabode_runtime` or `crate::ha`"
     )]
     RuntimeCrate {
         /// The path that was given.
@@ -357,7 +358,7 @@ pub fn generate(snapshot: &Snapshot, options: &Options) -> Result<Generated, Gen
         .keys()
         .filter_map(|file| file.strip_suffix(".rs"))
         .collect();
-    let mod_file = mod_file(&snapshot.ha_version, &modules);
+    let mod_file = mod_file(&snapshot.ha_version, &options.runtime_crate, &modules);
     // Written by hand, not laid out: still checked to be Rust.
     syn::parse_file(&mod_file).map_err(|error| GenerateError::Internal {
         file: "mod.rs",
@@ -938,7 +939,7 @@ fn labels_file(snapshot: &Snapshot, runtime: &TokenStream, notes: &mut Vec<Note>
 /// `mod.rs`. Nothing in it comes from Home Assistant but the version, so it is written as text, in
 /// the form `rustfmt` leaves alone: the user's `cargo fmt` reads this file, and skips the others
 /// because of the attribute on their declarations.
-fn mod_file(ha_version: &str, modules: &[&str]) -> String {
+fn mod_file(ha_version: &str, runtime_crate: &str, modules: &[&str]) -> String {
     // A version is digits, letters and dots (`2026.12.2`, `2026.12.0b3`, `2026.12.0.dev0`). Anything
     // else has no business in a comment.
     let version: String = ha_version
@@ -981,12 +982,16 @@ fn mod_file(ha_version: &str, modules: &[&str]) -> String {
          //! This folder belongs to the generator: `crabode-codegen generate` rewrites its files and removes\n\
          //! the ones it no longer produces. Mount it with `mod generated;`, anywhere in a crate.\n\
          //!\n\
+         //! This code names the crate `RUNTIMECRATE`. A program that depends on `crabode-runtime` and not on\n\
+         //! `crabode` generates it with `--runtime-crate ::crabode_runtime`.\n\
+         //!\n\
          //! The `allow` attributes below excuse this code from a few lints: most of it is unused in any\n\
          //! one program, and its names and doc comments follow Home Assistant's ids and names. An\n\
          //! `allow` cannot override a `forbid`: a crate that forbids one of these lints does not\n\
          //! compile with this module in it. Use `deny` for that lint instead.\n\
          \n",
     );
+    let mut text = text.replace("RUNTIMECRATE", runtime_crate);
     for lint in ALLOWED_LINTS {
         let _ = writeln!(text, "#![allow({lint})]");
     }

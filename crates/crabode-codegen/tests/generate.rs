@@ -492,11 +492,11 @@ fn a_domain_that_a_service_is_aimed_at_has_a_handle_type_with_or_without_entitie
 
     let entities = lines(&generated.files["entities.rs"]);
     for line in [
-        "::crabode_runtime::define_handle!(pub Camera, \"camera\");",
+        "::crabode::define_handle!(pub Camera, \"camera\");",
         "pub const ALL: &[Camera] = &[PORCH];",
         // No entity is a siren: the type is there for the service, and the list is empty.
         "pub mod siren {",
-        "::crabode_runtime::define_handle!(pub Siren, \"siren\", toggles);",
+        "::crabode::define_handle!(pub Siren, \"siren\", toggles);",
         "pub const ALL: &[Siren] = &[];",
     ] {
         assert!(entities.contains(&line), "{line}");
@@ -524,7 +524,7 @@ fn a_domain_that_a_service_is_aimed_at_has_a_handle_type_with_or_without_entitie
     // Only handles of made types get methods here: the prelude names nothing of the runtime's
     // entities, and an import it did not use would be a warning.
     let prelude = lines(&generated.files["prelude.rs"]);
-    assert!(prelude.contains(&"use ::crabode_runtime::service;"));
+    assert!(prelude.contains(&"use ::crabode::service;"));
     assert!(prelude.contains(
         &"pub trait SirenExt: service::AsTarget<Kind = super::entities::siren::Siren> {"
     ));
@@ -679,7 +679,7 @@ fn a_home_without_services_has_no_service_modules() {
     assert!(prelude.items.is_empty());
     let mod_file = &generated.files["mod.rs"];
     assert!(mod_file.contains("pub mod services;") && mod_file.contains("pub mod prelude;"));
-    assert!(lines(&generated.files["services.rs"]).contains(&"use ::crabode_runtime::service;"));
+    assert!(lines(&generated.files["services.rs"]).contains(&"use ::crabode::service;"));
 }
 
 #[test]
@@ -745,11 +745,11 @@ fn the_domain_decides_the_handle_type() {
         assert!(entities.contains(&expected.as_str()), "{expected}");
     }
     for line in [
-        "use ::crabode_runtime::entity::Light;",
+        "use ::crabode::entity::Light;",
         "pub const ALL: &[Light] = &[THING];",
         // A domain the runtime has no handle type for makes its own, with one line.
         "pub mod acme_heater {",
-        "::crabode_runtime::define_handle!(pub AcmeHeater, \"acme_heater\");",
+        "::crabode::define_handle!(pub AcmeHeater, \"acme_heater\");",
         "pub const ATTIC: AcmeHeater = AcmeHeater::new(\"acme_heater.attic\");",
         "pub const ALL: &[AcmeHeater] = &[ATTIC];",
     ] {
@@ -786,8 +786,8 @@ fn a_sensor_is_read_as_what_the_snapshot_says_its_state_is() {
     let generated = run(&snapshot);
     let entities = lines(&generated.files["entities.rs"]);
     for line in [
-        "use ::crabode_runtime::Timestamp;",
-        "use ::crabode_runtime::entity::{EntityId, Sensor};",
+        "use ::crabode::Timestamp;",
+        "use ::crabode::entity::{EntityId, Sensor};",
         "pub const NUMBER: Sensor<f64> = Sensor::new(\"sensor.number\");",
         "pub const MOMENT: Sensor<Timestamp> = Sensor::new(\"sensor.moment\");",
         "pub const DAY: Sensor<String> = Sensor::new(\"sensor.day\");",
@@ -1142,6 +1142,31 @@ fn an_area_without_entities_still_has_its_id_and_name() {
 // ---------------------------------------------------------------------------------------------
 
 #[test]
+fn the_default_names_the_umbrella_crate_and_the_runtime_can_be_named_directly() {
+    let snapshot = fixture_snapshot();
+    let by_default = generate(&snapshot, &Options::default()).unwrap();
+    assert_eq!(Options::default().runtime_crate, "::crabode");
+    let directly = generate(
+        &snapshot,
+        &Options {
+            runtime_crate: "::crabode_runtime".to_owned(),
+        },
+    )
+    .unwrap();
+    assert!(by_default.files["mod.rs"].contains("This code names the crate `::crabode`."));
+    assert!(by_default.files["mod.rs"].contains("--runtime-crate ::crabode_runtime"));
+    assert!(directly.files["mod.rs"].contains("This code names the crate `::crabode_runtime`."));
+    for file in ["entities.rs", "areas.rs", "services.rs", "prelude.rs"] {
+        let text = &by_default.files[file];
+        assert!(text.contains("use ::crabode::"), "{file}");
+        assert!(!text.contains("crabode_runtime"), "{file}");
+        let text = &directly.files[file];
+        assert!(text.contains("use ::crabode_runtime::"), "{file}");
+        assert!(!text.contains("::crabode::"), "{file}");
+    }
+}
+
+#[test]
 fn the_runtime_crate_can_be_named_by_another_path() {
     let snapshot = fixture_snapshot();
     let options = Options {
@@ -1158,7 +1183,7 @@ fn the_runtime_crate_can_be_named_by_another_path() {
     ] {
         let text = &generated.files[file];
         assert!(text.contains("use crate::ha::"), "{file}");
-        assert!(!text.contains("crabode_runtime"), "{file}");
+        assert!(!text.contains("::crabode"), "{file}");
     }
     assert!(
         lines(&generated.files["entities.rs"])
@@ -1167,10 +1192,10 @@ fn the_runtime_crate_can_be_named_by_another_path() {
 
     for path in [
         "",
-        "crabode_runtime",
+        "crabode",
         "self::ha",
         "super::ha",
-        "::crabode_runtime::<T>",
+        "::crabode::<T>",
         "::a b",
         "\"x\"",
         "::ha; fn f() {}",
@@ -1258,6 +1283,7 @@ fn hostile_home() -> Snapshot {
         ("std", "Std"),
         ("str", "Str"),
         ("crabode_runtime", "Runtime"),
+        ("crabode", "Crabode"),
         ("3d_lab", "3D lab"),
         ("sun room", "Sun room"),
         ("sun_room", "Sun room (old)"),
@@ -1323,6 +1349,7 @@ fn hostile_home() -> Snapshot {
         "string",
         "option",
         "crabode_runtime",
+        "crabode",
         "all",
         "area",
         "name",

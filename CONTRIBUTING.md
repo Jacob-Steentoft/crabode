@@ -15,7 +15,7 @@ cargo clippy --workspace --all-targets --no-default-features -- -D warnings
 cargo test --workspace --all-features
 RUSTDOCFLAGS="-D warnings" cargo doc --workspace --all-features --no-deps
 cargo deny check                                           # cargo install cargo-deny
-cargo hack check --workspace --each-feature --no-dev-deps  # cargo install cargo-hack
+cargo hack clippy --workspace --each-feature --no-dev-deps -- -D warnings  # cargo install cargo-hack
 cargo +<msrv> test --workspace --all-features --locked     # the toolchain named in rust-version
 cargo +<msrv> clippy --workspace --all-targets --all-features --locked -- -D warnings
 ```

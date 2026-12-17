@@ -18,10 +18,10 @@ use std::collections::BTreeSet;
 use std::path::Path;
 use std::time::Duration;
 
+use crabode::entity::{EntityId, GenericEntity, Light, Sensor, Switch, TypedEntity};
+use crabode::service::{ResponseKind, Rgb, Service, ServiceCall, Target};
+use crabode::{AreaId, FloorId, LabelId, Reading, StateCache, Timestamp};
 use crabode_codegen::{RawDump, Snapshot};
-use crabode_runtime::entity::{EntityId, GenericEntity, Light, Sensor, Switch, TypedEntity};
-use crabode_runtime::service::{ResponseKind, Rgb, Service, ServiceCall, Target};
-use crabode_runtime::{AreaId, FloorId, LabelId, Reading, StateCache, Timestamp};
 use generated::prelude::*;
 use generated::{areas, entities, floors, labels, services};
 use serde_json::{Value, json};
@@ -81,13 +81,13 @@ fn a_generated_constant_reads_the_typed_state_of_its_domain() {
     assert!(
         cache
             .get(entities::light::STUDIO_CEILING)
-            .is_and(crabode_runtime::state::LightState::is_off)
+            .is_and(crabode::state::LightState::is_off)
     );
     // The entity called `all` got another name; `ALL` is the list.
     assert!(
         cache
             .get(entities::light::ALL_)
-            .is_and(crabode_runtime::state::LightState::is_on)
+            .is_and(crabode::state::LightState::is_on)
     );
 
     // A number, a text and a point in time, each read as its type.
@@ -130,11 +130,7 @@ fn all_lists_the_entities_of_a_module() {
     let on: Vec<Light> = entities::light::ALL
         .iter()
         .copied()
-        .filter(|light| {
-            cache
-                .get(*light)
-                .is_and(crabode_runtime::state::LightState::is_on)
-        })
+        .filter(|light| cache.get(*light).is_and(crabode::state::LightState::is_on))
         .collect();
     assert_eq!(on, [entities::light::ALL_, entities::light::PORCH]);
 
@@ -182,11 +178,11 @@ fn an_area_module_has_the_id_the_name_and_the_same_constants() {
     assert_eq!(areas::porch::NAME, "Porch");
     assert_eq!(areas::porch::light::PORCH, entities::light::PORCH);
     assert_eq!(areas::porch::light::ALL, [entities::light::PORCH]);
-    assert!(areas::porch::light::ALL.iter().all(|light| {
-        cache
-            .get(*light)
-            .is_and(crabode_runtime::state::LightState::is_on)
-    }));
+    assert!(
+        areas::porch::light::ALL
+            .iter()
+            .all(|light| { cache.get(*light).is_and(crabode::state::LightState::is_on) })
+    );
     assert_eq!(areas::porch::camera::PORCH, entities::camera::PORCH);
     assert_eq!(
         areas::attic::sensor::ALL,
@@ -207,7 +203,7 @@ fn an_area_module_has_the_id_the_name_and_the_same_constants() {
     assert!(
         cache
             .get(areas::r#box::switch::BOX_HEATER)
-            .is_and(crabode_runtime::state::OnOffState::is_off)
+            .is_and(crabode::state::OnOffState::is_off)
     );
     assert_eq!(areas::garden::AREA.to_string(), "garden");
 
