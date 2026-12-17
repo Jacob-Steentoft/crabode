@@ -7,7 +7,9 @@ Write Home Assistant automations in Rust.
 - **Runtime**: keeps a local copy of all states and provides waits ("off for at least 30 s"),
   timers and service calls, and restarts automations cleanly when Home Assistant reconnects.
 
-Status: early, nothing is published. What works:
+## Status
+
+Early, and not yet published: not on crates.io, and the repository is private for now. What works:
 
 - the WebSocket client;
 - the read side of the runtime: state cache, typed entity handles and states, live changes;
@@ -74,11 +76,23 @@ async fn porch_mode(ha: Ha) -> Result<(), BoxError> {
 Not yet: sun waits. Nothing has run against a real Home Assistant for longer than a test. See
 [docs/design.md](docs/design.md).
 
-## Checks
+## Minimum supported Rust version
 
-```sh
-cargo fmt --check
-cargo clippy --all-targets -- -D warnings
-cargo test --workspace
-cargo deny check   # needs cargo-deny
-```
+Rust 1.89. The MSRV may rise in a minor 0.x release, never in a patch release.
+
+## Contributing
+
+See [CONTRIBUTING.md](CONTRIBUTING.md) for the checks, the rules and how changes are made.
+
+## Licence
+
+Licensed under either of
+
+- Apache License, Version 2.0 ([LICENSE-APACHE](LICENSE-APACHE) or <https://www.apache.org/licenses/LICENSE-2.0>)
+- MIT license ([LICENSE-MIT](LICENSE-MIT) or <https://opensource.org/licenses/MIT>)
+
+at your option.
+
+Unless you explicitly state otherwise, any contribution intentionally submitted for inclusion in the
+work by you, as defined in the Apache-2.0 license, shall be dual licensed as above, without any
+additional terms or conditions.
