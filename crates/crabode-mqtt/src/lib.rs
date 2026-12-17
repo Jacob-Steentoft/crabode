@@ -107,10 +107,14 @@ mod client;
 pub mod entities;
 mod error;
 mod options;
+#[cfg_attr(not(fuzzing), allow(unreachable_pub))]
+#[cfg_attr(fuzzing, allow(missing_docs))]
 mod packet;
 mod session;
 #[cfg(feature = "testing")]
 pub mod testing;
+#[cfg_attr(not(fuzzing), allow(unreachable_pub))]
+#[cfg_attr(fuzzing, allow(missing_docs))]
 mod topic;
 mod transport;
 
@@ -118,3 +122,13 @@ pub use client::{Client, ConnectInfo, ConnectionState, Subscription};
 pub use error::{CloseReason, LinkError, OptionsError, PublishError, Refusal, SubscribeError};
 pub use options::{Message, Options, Publish, QoS};
 pub use transport::{Connect, ConnectFuture, Stream, Tcp};
+
+#[cfg(fuzzing)]
+#[doc(hidden)]
+pub mod fuzzing {
+    pub use crate::packet::{
+        Connect as ConnectPacket, DecodeError, EncodeError, Packet, PublishPacket, Will, decode,
+        encode,
+    };
+    pub use crate::topic::{is_valid_filter, is_valid_topic, matches};
+}

@@ -4,13 +4,13 @@
 const MAX_LEN: usize = 65_535;
 
 /// Whether `topic` can be published to: not empty, no wildcards, no NUL.
-pub(crate) fn is_valid_topic(topic: &str) -> bool {
+pub fn is_valid_topic(topic: &str) -> bool {
     !topic.is_empty() && topic.len() <= MAX_LEN && !topic.contains(['+', '#', '\0'])
 }
 
 /// Whether `filter` can be subscribed to: `+` is a whole level, `#` is a whole level and
 /// the last one.
-pub(crate) fn is_valid_filter(filter: &str) -> bool {
+pub fn is_valid_filter(filter: &str) -> bool {
     if filter.is_empty() || filter.len() > MAX_LEN || filter.contains('\0') {
         return false;
     }
@@ -30,7 +30,7 @@ pub(crate) fn is_valid_filter(filter: &str) -> bool {
 ///
 /// `#` also matches the parent (`a/#` matches `a`), and a filter that starts with a
 /// wildcard does not match topics that start with `$` (`$SYS/..`).
-pub(crate) fn matches(filter: &str, topic: &str) -> bool {
+pub fn matches(filter: &str, topic: &str) -> bool {
     if topic.starts_with('$') && (filter.starts_with('+') || filter.starts_with('#')) {
         return false;
     }

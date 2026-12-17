@@ -101,6 +101,52 @@ CRABODE_TEST_MQTT_BROKER=127.0.0.1:18883 CRABODE_TEST_MQTT_USER=tester CRABODE_T
   cargo test -p crabode-runtime --all-features --test real_home_assistant -- --ignored --test-threads=1
 ```
 
+## Fuzzing
+
+Everything that parses bytes from a network or a file must never panic, hang or allocate without bound,
+whatever it is given. The targets in `fuzz/` check that with [`cargo-fuzz`](https://github.com/rust-fuzz/cargo-fuzz)
+(libFuzzer). `fuzz/` is a crate of its own, outside the workspace, so normal builds, `cargo deny` and the
+API snapshots do not see it. It needs a nightly toolchain, a C++ compiler, and Linux or macOS (on Windows use WSL).
+
+```sh
+cargo install cargo-fuzz --version =0.13.2 --locked
+cd fuzz
+cargo +nightly-2026-11-26 fuzz list                    # the targets
+cargo +nightly-2026-11-26 fuzz run mqtt_packet_decode corpus/mqtt_packet_decode seeds/mqtt_packet_decode \
+  -- -max_total_time=600 -rss_limit_mb=2048 -timeout=30
+```
+
+| Target | What it feeds |
+|---|---|
+| `mqtt_packet_decode` | bytes to the MQTT packet decoder; a decoded packet must encode and decode again to itself |
+| `mqtt_packet_roundtrip` | structured packets: encode, then decode gives the same packet |
+| `mqtt_topic` | topic names and filters; the matcher against a second implementation |
+| `mqtt_session_input` | bytes from a broker to a running client |
+| `mqtt_entity_payloads` | payloads of commands and retained state, through the entities |
+| `client_frames` | WebSocket frames and messages from Home Assistant to a running client, handshake included |
+| `client_url` | the Home Assistant URL |
+| `runtime_state` | state strings and attributes, read as every typed state |
+| `runtime_cache` | `subscribe_entities` events applied to the state cache |
+| `runtime_store` | a store file, opened, read, written and opened again |
+| `codegen_raw` | the nine raw responses of Home Assistant, turned into a snapshot and into Rust |
+| `codegen_snapshot` | a snapshot file, read, written and turned into Rust |
+
+`fuzz/seeds/<target>/` holds a few small hand-made inputs. `corpus/` and `artifacts/` are generated and not
+committed; a crash input is saved in `artifacts/<target>/`, and `cargo fuzz run <target> <that file>` replays it.
+Run `cargo fuzz fmt <target> <file>` to see a structured input.
+
+When a target finds a bug, fix it in the crate and add an ordinary test to that crate's own tests with the
+minimised input, so that `cargo test` keeps it. Commit the input to `fuzz/seeds/<target>/` only when it is small.
+
+A target reaches code through the public API. Where the code is private, the crate exposes it under
+`#[cfg(fuzzing)]` (which `cargo fuzz` sets) in a hidden `fuzzing` module, so that the public API does not change.
+For that, the items of `packet`, `topic` (`crabode-mqtt`) and `url` (`crabode-client`) are `pub` inside a private module, and
+`#[cfg_attr(not(fuzzing), allow(unreachable_pub))]` sits on those three module declarations.
+
+CI builds every target on each pull request (the `fuzz-build` job) and runs each for two minutes every
+Monday (`.github/workflows/fuzz.yml`, also startable by hand). The toolchain date and the `cargo-fuzz` version
+are written in both files.
+
 ## Branches and pull requests
 
 - One short-lived branch per topic, based on the newest `main`.

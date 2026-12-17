@@ -57,6 +57,7 @@ use std::collections::BTreeSet;
 use std::fmt;
 use std::hash::{Hash, Hasher};
 use std::marker::PhantomData;
+use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::{Mutex, PoisonError};
 
 use serde::{Serialize, Serializer};
@@ -88,6 +89,12 @@ pub enum InvalidEntityId {
     /// A character other than `a`–`z`, `0`–`9` and `_`.
     #[error("an entity id has only lower-case letters, digits and `_` around its `.`")]
     InvalidCharacter,
+    /// Longer than the 255 characters that Home Assistant allows. Only [`EntityId::parse`] checks it.
+    #[error("an entity id has at most 255 characters")]
+    TooLong,
+    /// [`EntityId::parse`] has already kept the most ids it keeps.
+    #[error("too many distinct entity ids")]
+    TooMany,
 }
 
 impl InvalidEntityId {
@@ -101,6 +108,8 @@ impl InvalidEntityId {
             Self::InvalidCharacter => {
                 "invalid entity id: only lower-case letters, digits and `_` are allowed"
             }
+            Self::TooLong => "invalid entity id: more than 255 characters",
+            Self::TooMany => "invalid entity id: too many distinct ids",
         }
     }
 }
@@ -165,7 +174,15 @@ pub const fn __in_domain(id: EntityId, domain: &str) -> bool {
     same(id.domain(), domain)
 }
 
+/// The longest entity id Home Assistant allows, in characters.
+const MAX_ID_LEN: usize = 255;
+
+/// The most distinct ids [`EntityId::parse`] keeps.
+const MAX_INTERNED: usize = 1 << 17;
+
 /// Every id that [`EntityId::parse`] has seen, so that each is leaked only once.
+static LIMIT_LOGGED: AtomicBool = AtomicBool::new(false);
+
 static INTERNED: Mutex<BTreeSet<&'static str>> = Mutex::new(BTreeSet::new());
 
 /// The id of one Home Assistant entity: `domain.object_id`, such as `light.porch`.
@@ -209,12 +226,26 @@ impl EntityId {
     ///
     /// The text is kept for the rest of the program's life (that is what makes the result
     /// `Copy` and `'static`). Each distinct id is kept once, however often it is parsed, so
-    /// the memory is bounded by the number of distinct entity ids the program ever sees.
+    /// the memory is bounded: an id longer than 255 characters is refused ([`InvalidEntityId::TooLong`]),
+    /// and so is a new one when 131 072 distinct ids are already kept ([`InvalidEntityId::TooMany`]).
+    /// The first refusal for that reason is logged at error level; a restart clears the ids.
     pub fn parse(id: &str) -> Result<Self, InvalidEntityId> {
+        if id.len() > MAX_ID_LEN {
+            return Err(InvalidEntityId::TooLong);
+        }
         check(id)?;
         let mut interned = INTERNED.lock().unwrap_or_else(PoisonError::into_inner);
         if let Some(known) = interned.get(id) {
             return Ok(Self(known));
+        }
+        if interned.len() >= MAX_INTERNED {
+            if !LIMIT_LOGGED.swap(true, Ordering::Relaxed) {
+                tracing::error!(
+                    limit = MAX_INTERNED,
+                    "the program keeps the most distinct entity ids it keeps; new ids are ignored until it is restarted"
+                );
+            }
+            return Err(InvalidEntityId::TooMany);
         }
         let leaked: &'static str = Box::leak(id.to_owned().into_boxed_str());
         interned.insert(leaked);

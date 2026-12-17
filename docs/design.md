@@ -193,6 +193,8 @@ restart) every automation task, wait and timer is cancelled; the runtime reconne
 generation. There is one rule for every case. Automations are therefore registered as functions that can be
 called again, not as futures.
 
+**Entity ids are kept until the program ends.** `EntityId::parse` keeps each distinct id for the life of the program, at most 131,072 of them, and an id of more than 255 characters is refused. Past the limit the cache leaves out an entity it has not seen before, counts it in `skipped_changes` and logs one error; a restart clears the ids.
+
 **Conditions are levels.** `wait_until(cond)` returns at once if the condition already holds. Automations are
 written against the current state, so a new generation re-evaluates the world instead of replaying events.
 Actions should be safe to repeat (turning off a light that is off). Actions that are not (a notification) need a

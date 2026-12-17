@@ -20,7 +20,15 @@ mod connection;
 mod error;
 #[cfg(feature = "rustls")]
 mod tls;
+#[cfg_attr(not(fuzzing), allow(unreachable_pub))]
+#[cfg_attr(fuzzing, allow(missing_docs))]
 mod url;
 
 pub use client::{Client, ClientOptions, Subscription};
 pub use error::{CallError, CloseReason, ConnectError, TransportError};
+
+#[cfg(fuzzing)]
+#[doc(hidden)]
+pub mod fuzzing {
+    pub use crate::url::websocket_url;
+}

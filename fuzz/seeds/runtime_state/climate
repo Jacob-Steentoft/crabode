@@ -1,0 +1,2 @@
+heat
+{"hvac_action":"heating","current_temperature":20.5,"temperature":21,"preset_mode":"eco"}

@@ -1,0 +1,9 @@
+{"state":"RUNNING","version":"2026.12.0","unit_system":{"temperature":"°C"},"components":["light"]}
+[{"entity_id":"light.porch","state":"on","attributes":{"friendly_name":"Porch","supported_color_modes":["xy"]}}]
+{"light":{"turn_on":{"fields":{"brightness_pct":{"selector":{"number":{"min":0,"max":100}}}}}}}
+[{"entity_id":"light.porch","platform":"acme_light","unique_id":"u1","area_id":"porch","device_id":"d1","labels":[]}]
+[{"id":"d1","name":"Porch lamp","area_id":null}]
+[{"area_id":"porch","name":"Porch","floor_id":null,"labels":[]}]
+[]
+[]
+{"resources":{}}

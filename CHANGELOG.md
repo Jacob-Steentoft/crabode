@@ -31,9 +31,14 @@ Nothing is published yet.
   expectations on service calls.
 - Licence `MIT OR Apache-2.0`, package metadata, a minimum supported Rust version (1.89), continuous
   integration, and `CONTRIBUTING.md`.
+- Fuzzing: twelve `cargo-fuzz` targets in `fuzz/` for everything that parses bytes from a network or a file,
+  built on every pull request and run weekly.
 
 ### Changed
 
+- `crabode-runtime`: `EntityId::parse` refuses ids longer than 255 characters (`TooLong`) and new ids once
+  131,072 are kept (`TooMany`); the state cache skips such an entity and logs the limit once.
+- `crabode-mqtt`: an MQTT command that cannot be read is logged as a short, escaped excerpt.
 - `crabode-codegen`: the generated code names `::crabode` by default (it was `::crabode_runtime`), so a
   program that depends on `crabode` alone compiles it. `--runtime-crate ::crabode_runtime` (or
   `Options::runtime_crate`) gives the old output for a program that depends on the runtime directly.

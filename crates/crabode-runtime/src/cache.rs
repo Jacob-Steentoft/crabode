@@ -277,6 +277,11 @@ impl StateCache {
     /// [`skipped_changes`](Self::skipped_changes), and the rest of the event is applied.
     /// Its content is not looked at.
     ///
+    /// An entry for an entity with a new id that [`EntityId::parse`] no longer keeps
+    /// ([`InvalidEntityId::TooMany`]) is left out and counted in
+    /// [`skipped_changes`](Self::skipped_changes) too, the rest of the event is applied, and
+    /// the limit is logged once at error level.
+    ///
     /// # Errors
     ///
     /// A malformed event is refused as a whole: the cache is as it was before the call,
@@ -293,6 +298,7 @@ impl StateCache {
             staged: HashMap::new(),
             changes: Vec::new(),
             skipped: Vec::new(),
+            unkept: 0,
         };
 
         if let Some(added) = event.get("a") {
@@ -301,7 +307,9 @@ impl StateCache {
                 expected: "an object",
             })?;
             for (id, compressed) in added {
-                let entity = pending.entity("a", id)?;
+                let Some(entity) = pending.entity("a", id)? else {
+                    continue;
+                };
                 let state =
                     added_state(compressed).map_err(|problem| in_entity(entity, problem))?;
                 pending.set(entity, Some(Arc::new(state)));
@@ -317,7 +325,9 @@ impl StateCache {
                     part: "r",
                     expected: "an array of strings",
                 })?;
-                let entity = pending.entity("r", id)?;
+                let Some(entity) = pending.entity("r", id)? else {
+                    continue;
+                };
                 if pending.current(entity).is_some() {
                     pending.set(entity, None);
                 }
@@ -329,7 +339,9 @@ impl StateCache {
                 expected: "an object",
             })?;
             for (id, diff) in changed {
-                let entity = pending.entity("c", id)?;
+                let Some(entity) = pending.entity("c", id)? else {
+                    continue;
+                };
                 let Some(old) = pending.current(entity) else {
                     pending.skipped.push(entity);
                     continue;
@@ -341,12 +353,15 @@ impl StateCache {
         }
 
         let Pending {
-            changes, skipped, ..
+            changes,
+            skipped,
+            unkept,
+            ..
         } = pending;
         for change in &changes {
             self.apply_change(change);
         }
-        self.skipped_changes += skipped.len() as u64;
+        self.skipped_changes += skipped.len() as u64 + unkept;
         Ok(Applied { changes, skipped })
     }
 
@@ -476,15 +491,26 @@ struct Pending<'a> {
     staged: HashMap<EntityId, Option<Arc<RawState>>>,
     changes: Vec<Change>,
     skipped: Vec<EntityId>,
+    unkept: u64,
 }
 
 impl Pending<'_> {
     /// The id of an entity named in the `part` of the event. An entity that the cache
     /// already has, which is nearly every one, is found there without asking the interner.
-    fn entity(&self, part: &'static str, id: &str) -> Result<EntityId, CacheError> {
+    ///
+    /// `None` when the interner keeps no more ids ([`InvalidEntityId::TooMany`]): the entry is
+    /// left out and counted, and the rest of the event goes on.
+    fn entity(&mut self, part: &'static str, id: &str) -> Result<Option<EntityId>, CacheError> {
         match self.cache.get_key_value(id) {
-            Some((known, _)) => Ok(*known),
-            None => EntityId::parse(id).map_err(|problem| CacheError::EntityId { part, problem }),
+            Some((known, _)) => Ok(Some(*known)),
+            None => match EntityId::parse(id) {
+                Ok(entity) => Ok(Some(entity)),
+                Err(InvalidEntityId::TooMany) => {
+                    self.unkept += 1;
+                    Ok(None)
+                }
+                Err(problem) => Err(CacheError::EntityId { part, problem }),
+            },
         }
     }
 

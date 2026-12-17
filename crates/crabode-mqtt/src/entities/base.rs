@@ -437,6 +437,16 @@ fn show(payload: &[u8]) -> std::borrow::Cow<'_, str> {
     String::from_utf8_lossy(payload)
 }
 
+const EXCERPT_CHARS: usize = 200;
+
+/// The start of `text`, for a log line: whatever a peer sends must not make one without end.
+fn excerpt(text: &str) -> String {
+    match text.char_indices().nth(EXCERPT_CHARS) {
+        Some((end, _)) => format!("{}…", &text[..end]),
+        None => text.to_owned(),
+    }
+}
+
 impl Core {
     fn shared(&self) -> &Shared {
         &self.entities.shared
@@ -626,8 +636,8 @@ impl<C> Commands<C> {
                 Err(reason) => tracing::warn!(
                     entity = %self.entity,
                     topic = %message.topic,
-                    payload = %show(&message.payload),
-                    %reason,
+                    payload = ?excerpt(&show(&message.payload)),
+                    reason = %excerpt(&reason),
                     "skipping an MQTT command that cannot be read"
                 ),
             }
@@ -954,5 +964,23 @@ impl RawEntity {
     /// See [`PublishError`].
     pub async fn remove(&self) -> Result<(), PublishError> {
         self.core.remove().await
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn an_excerpt_is_short() {
+        assert_eq!(excerpt("on"), "on");
+        let long = "é".repeat(1_000_000);
+        let shown = excerpt(&long);
+        assert_eq!(shown.chars().count(), EXCERPT_CHARS + 1);
+        assert!(shown.starts_with("éé") && shown.ends_with('…'));
+        assert_eq!(
+            excerpt(&"a".repeat(EXCERPT_CHARS)).chars().count(),
+            EXCERPT_CHARS
+        );
     }
 }
