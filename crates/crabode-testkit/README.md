@@ -331,7 +331,7 @@ let run = Scenario::new()
     .automation("tv_wakes_the_lamp", move |ha: Ha| {
         let config = config.clone();
         async move {
-            ha.triggers(config).await?.next().await;
+            ha.triggers(config).await?.next().await?;
             ha.call(&ServiceCall::new("light", "turn_on").target(LAMP)).await?;
             Ok::<(), BoxError>(())
         }
@@ -506,6 +506,46 @@ run.expect_no_warnings();
 run.advance(Duration::from_secs(2)).await;
 run.expect_warning("the lamp is slow");
 run.expect_no_warnings();
+run.finish().await;
+# });
+# }
+```
+
+**An automation that falls behind.** Every stream holds a limited number of items for its
+reader (4096); past that the reader gets a `Lagged` with the number it missed.
+`Scenario::queue_limit(n)` makes the limit small, so a test can show what the automation does
+then.
+
+```rust
+# use std::num::NonZeroUsize;
+# use std::time::Duration;
+# use crabode::{Ha, runtime::BoxError};
+# use crabode_testkit::Scenario;
+# use serde_json::json;
+# fn main() {
+# tokio::runtime::Builder::new_current_thread().enable_time().start_paused(true).build().unwrap().block_on(async {
+let run = Scenario::new()
+    .queue_limit(NonZeroUsize::new(2).unwrap())
+    .automation("doorbell", |ha: Ha| async move {
+        let mut rings = ha
+            .client()
+            .subscribe("subscribe_events", json!({"event_type": "doorbell"}))
+            .await?;
+        ha.sleep(Duration::from_secs(60)).await;
+        while let Some(ring) = rings.next().await {
+            if let Err(lagged) = ring {
+                tracing::warn!(missed = lagged.missed, "rings missed");
+            }
+        }
+        Ok::<(), BoxError>(())
+    })
+    .start()
+    .await;
+for _ in 0..5 {
+    run.fire_event("doorbell", json!({})).await;
+}
+run.advance(Duration::from_secs(60)).await;
+run.expect_warning("rings missed");
 run.finish().await;
 # });
 # }

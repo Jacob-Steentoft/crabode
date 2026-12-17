@@ -1,4 +1,5 @@
 pub mod crabode_mqtt
+pub use crabode_mqtt::Lagged
 pub mod crabode_mqtt::entities
 #[non_exhaustive] pub enum crabode_mqtt::entities::AvailabilityMode
 pub crabode_mqtt::entities::AvailabilityMode::All
@@ -195,7 +196,7 @@ pub crabode_mqtt::entities::ClimateRestored::preset: core::option::Option<alloc:
 pub crabode_mqtt::entities::ClimateRestored::target_temperature: core::option::Option<f64>
 pub struct crabode_mqtt::entities::Commands<C>
 impl<C> crabode_mqtt::entities::Commands<C>
-pub async fn crabode_mqtt::entities::Commands<C>::next(&self) -> core::option::Option<C>
+pub async fn crabode_mqtt::entities::Commands<C>::next(&self) -> core::option::Option<core::result::Result<C, crabode_queue::Lagged>>
 impl<C> core::clone::Clone for crabode_mqtt::entities::Commands<C>
 pub fn crabode_mqtt::entities::Commands<C>::clone(&self) -> Self
 impl<C> core::fmt::Debug for crabode_mqtt::entities::Commands<C>
@@ -596,6 +597,7 @@ pub fn crabode_mqtt::Options::credentials(self, impl core::convert::Into<alloc::
 pub fn crabode_mqtt::Options::keep_alive(self, core::time::Duration) -> Self
 pub fn crabode_mqtt::Options::max_packet_size(self, usize) -> Self
 pub fn crabode_mqtt::Options::new(impl core::convert::Into<alloc::string::String>) -> Self
+pub fn crabode_mqtt::Options::queue_limit(self, core::num::nonzero::NonZeroUsize) -> Self
 pub fn crabode_mqtt::Options::will(self, crabode_mqtt::Publish) -> Self
 impl core::fmt::Debug for crabode_mqtt::Options
 pub fn crabode_mqtt::Options::fmt(&self, &mut core::fmt::Formatter<'_>) -> core::fmt::Result
@@ -615,9 +617,9 @@ pub fn crabode_mqtt::Publish::text(impl core::convert::Into<alloc::string::Strin
 pub struct crabode_mqtt::Subscription
 impl crabode_mqtt::Subscription
 pub fn crabode_mqtt::Subscription::filter(&self) -> &str
-pub async fn crabode_mqtt::Subscription::next(&mut self) -> core::option::Option<crabode_mqtt::Message>
+pub async fn crabode_mqtt::Subscription::next(&mut self) -> core::option::Option<core::result::Result<crabode_mqtt::Message, crabode_queue::Lagged>>
 pub async fn crabode_mqtt::Subscription::retained(&mut self) -> alloc::vec::Vec<crabode_mqtt::Message>
-pub fn crabode_mqtt::Subscription::try_next(&mut self) -> core::option::Option<crabode_mqtt::Message>
+pub fn crabode_mqtt::Subscription::try_next(&mut self) -> core::option::Option<core::result::Result<crabode_mqtt::Message, crabode_queue::Lagged>>
 impl core::ops::drop::Drop for crabode_mqtt::Subscription
 pub fn crabode_mqtt::Subscription::drop(&mut self)
 pub struct crabode_mqtt::Tcp

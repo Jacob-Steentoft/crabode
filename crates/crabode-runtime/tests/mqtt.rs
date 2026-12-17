@@ -66,7 +66,7 @@ fn select_automation(
                 .await?;
             report.send((object_id, ha.is_dry_run())).ok();
             select.set("auto").await?;
-            while let Some(option) = select.commands().next().await {
+            while let Some(Ok(option)) = select.commands().next().await {
                 select.set(&option).await?;
             }
             Ok(())
@@ -265,7 +265,12 @@ async fn an_automation_that_the_supervisor_restarts_declares_again() {
                             return Err::<(), BoxError>("first run fails".into());
                         }
                         loop {
-                            let option = select.commands().next().await.expect("commands");
+                            let option = select
+                                .commands()
+                                .next()
+                                .await
+                                .expect("commands")
+                                .expect("not lagged");
                             select.set(&option).await?;
                         }
                     }

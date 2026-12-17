@@ -36,10 +36,11 @@ client.on_connect(|_| {
 });
 client.wait_connected().await?;
 
-// Commands arrive as a stream. It goes on across reconnects.
+// Commands arrive as a stream. It goes on across reconnects. An `Err` (the `?` here) would
+// say that this reader fell so far behind that messages were dropped.
 let mut commands = client.subscribe("porch/light/set").await?;
 broker.publish(Publish::text("porch/light/set", "ON"));
-let command = commands.next().await.expect("a command");
+let command = commands.next().await.expect("a command")?;
 assert_eq!(command.payload_str(), Some("ON"));
 
 // State is retained, so that a restart of Home Assistant finds it.

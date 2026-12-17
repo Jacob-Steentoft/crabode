@@ -2,12 +2,13 @@
 #![allow(clippy::unwrap_used, clippy::expect_used, clippy::panic)]
 
 use std::future::Future;
+use std::num::NonZeroUsize;
 use std::time::Duration;
 
 use crabode_mqtt::testing::FakeBroker;
 use crabode_mqtt::{
-    Client, CloseReason, ConnectionState, LinkError, Options, Publish, PublishError, QoS, Refusal,
-    SubscribeError,
+    Client, CloseReason, ConnectionState, Lagged, LinkError, Options, Publish, PublishError, QoS,
+    Refusal, SubscribeError,
 };
 use tokio::time::{Instant, sleep};
 
@@ -521,7 +522,11 @@ async fn a_large_message_goes_through_a_small_pipe() {
         .unwrap();
     assert_eq!(broker.next_published().await.payload, payload);
     // And back, in pieces that no read of the client lines up with.
-    let message = within(commands.next()).await.unwrap();
+    let message = within(commands.next())
+        .await
+        .transpose()
+        .expect("not lagged")
+        .unwrap();
     assert_eq!(message.payload, payload);
 }
 
@@ -692,6 +697,7 @@ async fn messages_reach_the_streams_whose_filters_match() {
     let drain = |subscription: &mut crabode_mqtt::Subscription| {
         let mut messages = Vec::new();
         while let Some(message) = subscription.try_next() {
+            let message = message.expect("not lagged");
             assert!(!message.retain);
             messages.push(message);
         }
@@ -710,7 +716,11 @@ async fn the_clients_own_publishes_come_back_if_it_subscribes() {
     let client = connected(&broker).await;
     let mut stream = client.subscribe("loop/#").await.unwrap();
     client.publish(Publish::text("loop/a", "x")).await.unwrap();
-    let message = within(stream.next()).await.unwrap();
+    let message = within(stream.next())
+        .await
+        .transpose()
+        .expect("not lagged")
+        .unwrap();
     assert_eq!(
         (message.topic.as_str(), message.payload_str()),
         ("loop/a", Some("x"))
@@ -727,7 +737,11 @@ async fn retained_messages_arrive_on_subscribe_and_say_so() {
     let mut stream = client.subscribe("cfg/+").await.unwrap();
     let mut seen = Vec::new();
     for _ in 0..2 {
-        let message = within(stream.next()).await.unwrap();
+        let message = within(stream.next())
+            .await
+            .transpose()
+            .expect("not lagged")
+            .unwrap();
         assert!(message.retain, "{message:?}");
         seen.push(message.topic);
     }
@@ -736,7 +750,11 @@ async fn retained_messages_arrive_on_subscribe_and_say_so() {
 
     // What is published while subscribed is news, also when it is retained.
     broker.publish(retained_state("cfg/c", "4"));
-    let message = within(stream.next()).await.unwrap();
+    let message = within(stream.next())
+        .await
+        .transpose()
+        .expect("not lagged")
+        .unwrap();
     assert_eq!(message.topic, "cfg/c");
     assert!(!message.retain);
 }
@@ -748,17 +766,36 @@ async fn a_second_stream_on_a_filter_gets_the_retained_messages_and_the_first_do
     broker.publish(retained_state("t/a", "1"));
     let client = connected(&broker).await;
     let mut first = client.subscribe("t/#").await.unwrap();
-    assert_eq!(within(first.next()).await.unwrap().topic, "t/a");
+    assert_eq!(
+        within(first.next())
+            .await
+            .transpose()
+            .expect("not lagged")
+            .unwrap()
+            .topic,
+        "t/a"
+    );
 
     let mut second = client.subscribe("t/#").await.unwrap();
-    let message = within(second.next()).await.unwrap();
+    let message = within(second.next())
+        .await
+        .transpose()
+        .expect("not lagged")
+        .unwrap();
     assert_eq!((message.topic.as_str(), message.retain), ("t/a", true));
     broker.settle().await;
     assert_eq!(first.try_next(), None, "the first stream saw it already");
 
     // A stream with another filter that overlaps is new too, and only it gets them.
     let mut third = client.subscribe("t/a").await.unwrap();
-    assert!(within(third.next()).await.unwrap().retain);
+    assert!(
+        within(third.next())
+            .await
+            .transpose()
+            .expect("not lagged")
+            .unwrap()
+            .retain
+    );
     broker.settle().await;
     assert_eq!(first.try_next(), None);
     assert_eq!(second.try_next(), None);
@@ -766,7 +803,11 @@ async fn a_second_stream_on_a_filter_gets_the_retained_messages_and_the_first_do
     // Live news goes to all.
     broker.publish(Publish::text("t/a", "2"));
     for stream in [&mut first, &mut second, &mut third] {
-        let message = within(stream.next()).await.unwrap();
+        let message = within(stream.next())
+            .await
+            .transpose()
+            .expect("not lagged")
+            .unwrap();
         assert_eq!((message.payload_str(), message.retain), (Some("2"), false));
     }
 }
@@ -840,7 +881,12 @@ async fn subscribing_without_a_connection_waits_for_it() {
     let mut stream = within(waiting).await.unwrap().unwrap();
     broker.publish(Publish::text("a/b", "hi"));
     assert_eq!(
-        within(stream.next()).await.unwrap().payload_str(),
+        within(stream.next())
+            .await
+            .transpose()
+            .expect("not lagged")
+            .unwrap()
+            .payload_str(),
         Some("hi")
     );
 }
@@ -852,7 +898,14 @@ async fn streams_survive_a_reconnect_and_get_the_retained_messages_again() {
     let client = connected(&broker).await;
     let mut stream = client.subscribe("cfg/#").await.unwrap();
     let mut commands = client.subscribe("cmd/+").await.unwrap();
-    assert!(within(stream.next()).await.unwrap().retain);
+    assert!(
+        within(stream.next())
+            .await
+            .transpose()
+            .expect("not lagged")
+            .unwrap()
+            .retain
+    );
 
     for round in 2..=4u64 {
         broker.drop_connection();
@@ -862,11 +915,19 @@ async fn streams_survive_a_reconnect_and_get_the_retained_messages_again() {
         .await;
         // Subscribed again to both filters, with no help.
         assert_eq!(broker.subscriptions(), ["cfg/#", "cmd/+"]);
-        let message = within(stream.next()).await.unwrap();
+        let message = within(stream.next())
+            .await
+            .transpose()
+            .expect("not lagged")
+            .unwrap();
         assert_eq!((message.topic.as_str(), message.retain), ("cfg/a", true));
 
         broker.publish(Publish::text("cmd/x", round.to_string()));
-        let command = within(commands.next()).await.unwrap();
+        let command = within(commands.next())
+            .await
+            .transpose()
+            .expect("not lagged")
+            .unwrap();
         assert_eq!(command.payload_str(), Some(round.to_string().as_str()));
         assert!(!command.retain);
     }
@@ -886,7 +947,12 @@ async fn overlapping_filters_see_a_message_once_per_subscription() {
     for stream in [&mut a, &mut b] {
         for _ in 0..2 {
             assert_eq!(
-                within(stream.next()).await.unwrap().payload_str(),
+                within(stream.next())
+                    .await
+                    .transpose()
+                    .expect("not lagged")
+                    .unwrap()
+                    .payload_str(),
                 Some("1")
             );
         }
@@ -904,7 +970,11 @@ async fn qos_1_messages_to_the_client_are_acknowledged_and_delivered() {
         broker.publish(Publish::text("q/1", number.to_string()).qos(QoS::AtLeastOnce));
     }
     for number in 0..5 {
-        let message = within(stream.next()).await.unwrap();
+        let message = within(stream.next())
+            .await
+            .transpose()
+            .expect("not lagged")
+            .unwrap();
         assert_eq!(message.payload_str(), Some(number.to_string().as_str()));
     }
 }
@@ -955,7 +1025,14 @@ async fn the_hook_runs_on_every_connection_before_anything_else() {
         ]
     );
     // The subscription came before the publish that waited, so it is news.
-    assert!(!within(stream.next()).await.unwrap().retain);
+    assert!(
+        !within(stream.next())
+            .await
+            .transpose()
+            .expect("not lagged")
+            .unwrap()
+            .retain
+    );
 
     // Again after a reconnect; the state is not repeated, the hook is.
     broker.drop_connection();
@@ -1035,7 +1112,10 @@ async fn shutdown_publishes_the_farewell_and_the_will_is_discarded() {
         ConnectionState::Closed(CloseReason::Requested)
     );
     // The streams end, and nothing is sent any more.
-    assert_eq!(within(stream.next()).await, None);
+    assert_eq!(
+        within(stream.next()).await.transpose().expect("not lagged"),
+        None
+    );
     assert_eq!(
         client.publish(Publish::text("a", "b")).await,
         Err(PublishError::Closed)
@@ -1244,7 +1324,12 @@ async fn retained_returns_what_was_retained_and_nothing_else() {
     // Live messages come through `next` as before.
     broker.publish(Publish::text("r/3", "live"));
     assert_eq!(
-        within(sub.next()).await.unwrap().payload_str(),
+        within(sub.next())
+            .await
+            .transpose()
+            .expect("not lagged")
+            .unwrap()
+            .payload_str(),
         Some("live")
     );
 }
@@ -1273,7 +1358,12 @@ async fn a_live_message_that_beats_the_end_of_the_retained_ones_is_kept() {
     assert_eq!(batch.len(), 1);
     assert_eq!(batch[0].payload_str(), Some("old"));
     assert_eq!(
-        within(sub.next()).await.unwrap().payload_str(),
+        within(sub.next())
+            .await
+            .transpose()
+            .expect("not lagged")
+            .unwrap()
+            .payload_str(),
         Some("live")
     );
 }
@@ -1626,7 +1716,15 @@ async fn a_byte_order_mark_in_a_topic_is_kept() {
     let mut stream = client.subscribe("studio/#").await.unwrap();
     let topic = "studio/\u{FEFF}lamp";
     broker.publish(Publish::text(topic, "on"));
-    assert_eq!(within(stream.next()).await.unwrap().topic, topic);
+    assert_eq!(
+        within(stream.next())
+            .await
+            .transpose()
+            .expect("not lagged")
+            .unwrap()
+            .topic,
+        topic
+    );
     client.publish(Publish::text(topic, "off")).await.unwrap();
     assert_eq!(broker.next_published().await.topic, topic);
 }
@@ -1653,4 +1751,62 @@ async fn the_client_never_sets_dup() {
         .unwrap();
     assert_eq!(broker.published().len(), 3);
     assert_eq!(broker.publishes_with_dup(), 0);
+}
+
+fn limited(limit: usize) -> Options {
+    options().queue_limit(NonZeroUsize::new(limit).unwrap())
+}
+
+#[tokio::test(start_paused = true)]
+async fn a_stream_that_falls_behind_is_told_how_many_messages_it_missed() {
+    let broker = FakeBroker::new();
+    let client = Client::start(broker.connector(), limited(2)).unwrap();
+    within(client.wait_connected()).await.unwrap();
+    let mut slow = within(client.subscribe("t/slow")).await.unwrap();
+    let mut quick = within(client.subscribe("t/quick")).await.unwrap();
+    for n in 1..=5 {
+        broker.publish(Publish::text("t/slow", n.to_string()));
+    }
+    broker.publish(Publish::text("t/quick", "quick"));
+    within(broker.settle()).await;
+
+    // The limit is per stream.
+    let message = within(quick.next()).await.unwrap().unwrap();
+    assert_eq!(message.payload_str(), Some("quick"));
+    let payload = |message: Option<Result<crabode_mqtt::Message, Lagged>>| {
+        message.map(|message| message.map(|message| message.payload_str().unwrap().to_owned()))
+    };
+    assert_eq!(payload(within(slow.next()).await), Some(Ok("1".to_owned())));
+    assert_eq!(payload(slow.try_next()), Some(Ok("2".to_owned())));
+    assert_eq!(payload(slow.try_next()), Some(Err(Lagged { missed: 3 })));
+    assert_eq!(payload(slow.try_next()), None);
+
+    broker.publish(Publish::text("t/slow", "6"));
+    assert_eq!(
+        payload(within(slow.next()).await),
+        Some(Ok("6".to_owned())),
+        "it carries on"
+    );
+    assert_eq!(broker.connections(), 1, "the connection never waited");
+}
+
+#[tokio::test(start_paused = true)]
+async fn retained_messages_beyond_the_limit_are_counted_after_the_batch() {
+    let broker = FakeBroker::new();
+    for topic in ["cfg/a", "cfg/b", "cfg/c"] {
+        broker.publish(retained_state(topic, "x"));
+    }
+    let client = Client::start(broker.connector(), limited(2)).unwrap();
+    within(client.wait_connected()).await.unwrap();
+    let mut stream = within(client.subscribe("cfg/#")).await.unwrap();
+
+    let batch = within(stream.retained()).await;
+    assert_eq!(batch.len(), 2, "{batch:?}");
+    assert_eq!(
+        within(stream.next()).await.unwrap(),
+        Err(Lagged { missed: 1 })
+    );
+    broker.publish(Publish::text("cfg/live", "y"));
+    let live = within(stream.next()).await.unwrap().unwrap();
+    assert_eq!((live.topic.as_str(), live.retain), ("cfg/live", false));
 }

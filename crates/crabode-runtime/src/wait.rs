@@ -342,7 +342,8 @@ impl<End: AtFeedEnd> Future for Wait<End> {
                 return Poll::Ready(End::met());
             }
             match Pin::new(&mut this.watch).poll_next(cx) {
-                Poll::Ready(Some(_change)) => this.step(),
+                // After a gap the view has caught up with the cache: judged again all the same.
+                Poll::Ready(Some(_change_or_gap)) => this.step(),
                 Poll::Ready(None) => {
                     // The reason is recorded before the watch is told.
                     this.ended = Some(this.watch.end_reason().unwrap_or(FeedEnd::Stopped));

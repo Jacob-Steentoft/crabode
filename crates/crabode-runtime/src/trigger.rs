@@ -25,7 +25,14 @@
 //!         .triggers(json!({"trigger": "samsungtv.turn_on", "entity_id": "media_player.tv"}))
 //!         .await?;
 //!     loop {
-//!         let firing = asked.next().await;
+//!         let firing = match asked.next().await {
+//!             Ok(firing) => firing,
+//!             // This automation fell so far behind that firings were dropped.
+//!             Err(lagged) => {
+//!                 tracing::warn!(%lagged, "missed some requests to turn the TV on");
+//!                 continue;
+//!             }
+//!         };
 //!         tracing::info!(description = firing.description(), "the TV was asked to turn on");
 //!         ha.call(&ServiceCall::new("light", "turn_on").target(PORCH)).await?;
 //!     }
@@ -57,9 +64,11 @@
 //!
 //! # Ending
 //!
-//! The firings wait in a buffer without limit until they are read, like the events of a
-//! [`Subscription`]: read them promptly or drop the stream. Dropping it unsubscribes. When
-//! the connection ends, the stream ends after the firings it already has;
+//! The firings wait until they are read, like the events of a [`Subscription`]: up to the
+//! connection's [`queue_limit`](crabode_client::ClientOptions::queue_limit), after which a
+//! reader that is that far behind gets one [`Lagged`] with the number of firings it missed,
+//! and then the firings after them. Dropping the stream unsubscribes. When the connection
+//! ends, the stream ends after the firings it already has;
 //! [`Triggers::next`] then never returns (the automation is cancelled at that point and
 //! started again in the next generation), and as a [`Stream`] it ends.
 
@@ -67,7 +76,7 @@ use std::future::pending;
 use std::pin::Pin;
 use std::task::{Context as TaskContext, Poll};
 
-use crabode_client::{CallError, Client, CloseReason, ErrorCode, Refusal, Subscription};
+use crabode_client::{CallError, Client, CloseReason, ErrorCode, Lagged, Refusal, Subscription};
 use futures_core::Stream;
 use serde::Serialize;
 use serde_json::{Map, Value};
@@ -249,7 +258,8 @@ impl Triggers {
         }
     }
 
-    /// Waits for the next firing.
+    /// Waits for the next firing. `Err` where firings were dropped because this stream fell
+    /// too far behind (see the [module documentation](self#ending)).
     ///
     /// When the connection has ended and every firing before that has been handed out, this
     /// never returns, like the waits of [`Ha`](crate::Ha): the runtime cancels the
@@ -257,22 +267,22 @@ impl Triggers {
     /// has ended instead.
     ///
     /// Cancel-safe: a call that is dropped has taken no firing.
-    pub async fn next(&mut self) -> Firing {
+    pub async fn next(&mut self) -> Result<Firing, Lagged> {
         match self.next_or_end().await {
             Some(firing) => firing,
             None => pending().await,
         }
     }
 
-    /// Waits for the next firing. `None` when the connection has ended and every firing
-    /// before that has been handed out.
+    /// Waits for the next firing, or a [`Lagged`] where firings were dropped. `None` when the
+    /// connection has ended and every firing before that has been handed out.
     ///
     /// Cancel-safe.
-    pub async fn next_or_end(&mut self) -> Option<Firing> {
+    pub async fn next_or_end(&mut self) -> Option<Result<Firing, Lagged>> {
         self.events
             .next()
             .await
-            .map(|event| Firing::from_event(&event))
+            .map(|event| event.map(|event| Firing::from_event(&event)))
     }
 
     /// Why the connection ended, or `None` while it is open. Does not wait.
@@ -285,13 +295,16 @@ impl Triggers {
 }
 
 impl Stream for Triggers {
-    type Item = Firing;
+    type Item = Result<Firing, Lagged>;
 
     /// Like [`Triggers::next_or_end`]: `None` when the connection has ended.
-    fn poll_next(mut self: Pin<&mut Self>, cx: &mut TaskContext<'_>) -> Poll<Option<Firing>> {
+    fn poll_next(
+        mut self: Pin<&mut Self>,
+        cx: &mut TaskContext<'_>,
+    ) -> Poll<Option<Result<Firing, Lagged>>> {
         Pin::new(&mut self.events)
             .poll_next(cx)
-            .map(|event| event.map(|event| Firing::from_event(&event)))
+            .map(|event| event.map(|event| event.map(|event| Firing::from_event(&event))))
     }
 }
 

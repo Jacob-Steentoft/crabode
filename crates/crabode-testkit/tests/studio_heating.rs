@@ -71,7 +71,7 @@ async fn studio_heating(ha: Ha) -> Result<(), BoxError> {
     let commands = number.commands();
     let mut last_write: Option<Instant> = None;
     loop {
-        let raw = commands.next().await.ok_or("MQTT closed")?;
+        let raw = commands.next().await.ok_or("MQTT closed")??;
         let Some(mut wanted) = accept(&ha, &number, raw).await? else {
             continue;
         };
@@ -81,7 +81,7 @@ async fn studio_heating(ha: Ha) -> Result<(), BoxError> {
                 tokio::select! {
                     biased;
                     later = commands.next() => {
-                        let later = later.ok_or("MQTT closed")?;
+                        let later = later.ok_or("MQTT closed")??;
                         if let Some(value) = accept(&ha, &number, later).await? {
                             wanted = value;
                         }

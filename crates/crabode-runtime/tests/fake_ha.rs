@@ -387,7 +387,11 @@ async fn a_batch_is_one_frame_and_a_pulse_is_two_changes() {
 
         // The watch sees both steps, each with a consistent view, while the cache is
         // already at the end.
-        let on = watch.next().await.expect("the first change");
+        let on = watch
+            .next()
+            .await
+            .expect("the first change")
+            .expect("not lagged");
         assert_eq!(on.new.as_ref().expect("a state").state, "on");
         assert!(
             watch
@@ -399,7 +403,11 @@ async fn a_batch_is_one_frame_and_a_pulse_is_two_changes() {
                 .get(GARDEN_GATE)
                 .is_and(crabode_runtime::state::OnOffState::is_off)
         );
-        let off = watch.next().await.expect("the second change");
+        let off = watch
+            .next()
+            .await
+            .expect("the second change")
+            .expect("not lagged");
         assert_eq!(off.new.expect("a state").state, "off");
 
         // A single change is a single message, not an array of one.
@@ -660,7 +668,11 @@ async fn events_reach_those_who_subscribed_to_them() {
             .expect("subscribing");
 
         fake.fire_event("porch_doorbell", json!({"times": 2}));
-        let event = everything.next().await.expect("an event");
+        let event = everything
+            .next()
+            .await
+            .expect("an event")
+            .expect("not lagged");
         assert_eq!(event["event_type"], "porch_doorbell");
         assert_eq!(event["data"], json!({"times": 2}));
         assert!(event["time_fired"].is_string());
@@ -668,11 +680,15 @@ async fn events_reach_those_who_subscribed_to_them() {
 
         fake.fire_event("homeassistant_started", json!({}));
         assert_eq!(
-            started.next().await.expect("an event")["event_type"],
+            started.next().await.expect("an event").expect("not lagged")["event_type"],
             "homeassistant_started"
         );
         assert_eq!(
-            everything.next().await.expect("an event")["event_type"],
+            everything
+                .next()
+                .await
+                .expect("an event")
+                .expect("not lagged")["event_type"],
             "homeassistant_started"
         );
 
@@ -859,7 +875,7 @@ async fn a_handler_lets_a_call_change_states_with_the_context_of_the_call() {
         assert!(porch.context.user_id.is_some());
         assert_ne!(porch.context.id, before.context.id);
         assert_eq!(porch.friendly_name(), Some("Porch"));
-        let change = changes.next().await.expect("a change");
+        let change = changes.next().await.expect("a change").expect("not lagged");
         assert_eq!(change.new, Some(porch));
         assert_eq!(cached(&states), fake.states());
 

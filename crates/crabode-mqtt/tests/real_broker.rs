@@ -192,6 +192,7 @@ async fn next(stream: &mut Subscription) -> Message {
         .await
         .expect("a message within 10 s")
         .expect("the stream is open")
+        .expect("not lagged")
 }
 
 async fn silence(stream: &mut Subscription, millis: u64) {

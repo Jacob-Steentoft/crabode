@@ -34,7 +34,7 @@
 //! // and then says what the state is.
 //! let mut commands = mode.commands();
 //! broker.publish(crabode_mqtt::Publish::text("porch-automations/porch_mode/set", "on"));
-//! let command = commands.next().await.expect("a command");
+//! let command = commands.next().await.expect("a command")?;
 //! assert_eq!(command, "on");
 //! mode.set(&command).await?;
 //! assert_eq!(broker.retained("porch-automations/porch_mode/state").unwrap().payload, b"on");

@@ -101,7 +101,7 @@ impl Run {
 ///     .automation("hall_mode", |ha: Ha| async move {
 ///         let select = ha.mqtt()?.select("hall_mode", ["Auto", "Off"]).declare().await?;
 ///         select.set("Auto").await?;
-///         let chosen = select.commands().next().await.ok_or("MQTT closed")?;
+///         let chosen = select.commands().next().await.ok_or("MQTT closed")??;
 ///         select.set(&chosen).await?;
 ///         Ok::<(), BoxError>(())
 ///     })

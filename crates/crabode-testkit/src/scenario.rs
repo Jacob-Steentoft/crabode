@@ -6,6 +6,7 @@ use std::cell::{Cell, RefCell};
 use std::collections::VecDeque;
 use std::fmt::Write as _;
 use std::future::Future;
+use std::num::NonZeroUsize;
 use std::pin::Pin;
 use std::sync::{Arc, Mutex, PoisonError};
 use std::time::Duration;
@@ -136,6 +137,7 @@ pub struct Scenario {
     lenient: bool,
     trigger_subscriptions: usize,
     real_time_limit: Duration,
+    queue_limit: Option<NonZeroUsize>,
     #[cfg(feature = "mqtt")]
     broker: Option<(crabode_mqtt::testing::FakeBroker, String)>,
 }
@@ -172,6 +174,7 @@ impl Scenario {
             lenient: false,
             trigger_subscriptions: 0,
             real_time_limit: REAL_TIME_LIMIT,
+            queue_limit: None,
             #[cfg(feature = "mqtt")]
             broker: None,
         }
@@ -381,6 +384,54 @@ impl Scenario {
         self
     }
 
+    /// How many items each stream of the program holds for an automation that has not read
+    /// them yet: the events, changes and trigger firings from Home Assistant, and the MQTT
+    /// messages and commands (default: 4096, as in a real program). An automation that falls
+    /// that far behind gets a [`Lagged`](crabode_runtime::Lagged) where items were dropped;
+    /// a small limit is how a test makes that happen.
+    ///
+    /// ```
+    /// use std::num::NonZeroUsize;
+    /// use std::time::Duration;
+    /// use crabode_runtime::Ha;
+    /// use crabode_runtime::runtime::BoxError;
+    /// use crabode_testkit::Scenario;
+    /// use serde_json::json;
+    ///
+    /// # tokio::runtime::Builder::new_current_thread().enable_time().start_paused(true).build().unwrap().block_on(async {
+    /// let run = Scenario::new()
+    ///     .queue_limit(NonZeroUsize::new(1).unwrap())
+    ///     .automation("doorbell", |ha: Ha| async move {
+    ///         let mut rings = ha
+    ///             .client()
+    ///             .subscribe("subscribe_events", json!({"event_type": "doorbell"}))
+    ///             .await?;
+    ///         // Busy for a minute: the rings of that minute do not all fit.
+    ///         tokio::time::sleep(Duration::from_secs(60)).await;
+    ///         while let Some(ring) = rings.next().await {
+    ///             match ring {
+    ///                 Ok(_) => tracing::info!("ring"),
+    ///                 Err(lagged) => tracing::warn!(missed = lagged.missed, "rings missed"),
+    ///             }
+    ///         }
+    ///         Ok::<(), BoxError>(())
+    ///     })
+    ///     .start()
+    ///     .await;
+    /// for _ in 0..3 {
+    ///     run.fire_event("doorbell", json!({})).await;
+    /// }
+    /// run.advance(Duration::from_secs(60)).await;
+    /// run.expect_warning("rings missed");
+    /// run.finish().await;
+    /// # });
+    /// ```
+    #[must_use]
+    pub fn queue_limit(mut self, limit: NonZeroUsize) -> Self {
+        self.queue_limit = Some(limit);
+        self
+    }
+
     /// An MQTT broker, and the program's own entities on it under the node `node` (needs
     /// the feature `mqtt`).
     #[cfg(feature = "mqtt")]
@@ -476,6 +527,7 @@ impl Scenario {
             automations: self.automations,
             lenient: self.lenient,
             trigger_subscriptions: self.trigger_subscriptions,
+            queue_limit: self.queue_limit,
             #[cfg(feature = "mqtt")]
             broker: self.broker,
             #[cfg(feature = "mqtt")]
@@ -600,6 +652,7 @@ pub struct Run {
     automations: Vec<(String, Boxed)>,
     lenient: bool,
     trigger_subscriptions: usize,
+    queue_limit: Option<NonZeroUsize>,
     #[cfg(feature = "mqtt")]
     pub(crate) broker: Option<(crabode_mqtt::testing::FakeBroker, String)>,
     #[cfg(feature = "mqtt")]
@@ -649,8 +702,13 @@ impl Run {
     // ---- the program ----
 
     async fn spawn_program(&self) -> Program {
+        let mut connector = self.fake.connector();
+        if let Some(limit) = self.queue_limit {
+            connector = connector
+                .with_options(crabode_client::ClientOptions::default().with_queue_limit(limit));
+        }
         let mut builder = Runtime::builder()
-            .connector(self.fake.connector())
+            .connector(connector)
             .dry_run(self.dry_run)
             .store(self.store.clone());
         for (name, automation) in &self.automations {
@@ -659,11 +717,12 @@ impl Run {
         }
         #[cfg(feature = "mqtt")]
         if let Some((broker, node)) = &self.broker {
+            let mut options = crabode_mqtt::Options::new(node.as_str());
+            if let Some(limit) = self.queue_limit {
+                options = options.queue_limit(limit);
+            }
             let owner = crabode_mqtt::entities::Entities::builder(node.as_str())
-                .start(
-                    broker.connector(),
-                    crabode_mqtt::Options::new(node.as_str()),
-                )
+                .start(broker.connector(), options)
                 .expect("MQTT options that a test can build");
             builder = builder.mqtt(owner);
         }
@@ -1789,7 +1848,7 @@ impl Run {
     ///         let config = config.clone();
     ///         async move {
     ///             let mut asked = ha.triggers(config).await?;
-    ///             asked.next().await;
+    ///             asked.next().await?;
     ///             ha.call(&ServiceCall::new("light", "turn_on").target(LAMP)).await?;
     ///             Ok::<(), BoxError>(())
     ///         }
@@ -1873,7 +1932,7 @@ impl Run {
     ///             .client()
     ///             .subscribe("subscribe_events", json!({"event_type": "porch_doorbell"}))
     ///             .await?;
-    ///         events.next().await;
+    ///         events.next().await.transpose()?;
     ///         ha.call(&ServiceCall::new("light", "turn_on").target(PORCH)).await?;
     ///         Ok::<(), BoxError>(())
     ///     })

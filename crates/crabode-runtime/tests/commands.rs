@@ -284,7 +284,7 @@ async fn a_fired_event_reaches_subscribers_and_is_recorded_and_counts_as_own() {
             .expect("fired");
         let context = outcome.into_result().expect("sent").context;
 
-        let event = events.next().await.expect("the event");
+        let event = events.next().await.expect("the event").expect("not lagged");
         assert_eq!(event.event_type, "doorbell_pressed");
         assert_eq!(event.data["button"], "front");
         let fired = fake.expect_fired_event("doorbell_pressed").await;
@@ -425,7 +425,7 @@ async fn a_template_renders_as_scripted_and_a_failing_one_is_an_error() {
             .await
             .expect("subscribed");
         fake.render_template_as("{{ broken }}", json!("mended"));
-        match rendered.next().await {
+        match rendered.next().await.transpose().expect("not lagged") {
             Some(crabode_client::command::TemplateEvent::Rendered { result, .. }) => {
                 assert_eq!(result, "mended");
             }
@@ -479,12 +479,12 @@ async fn conditions_are_tested_and_followed() {
             .await
             .expect("subscribed");
         assert!(matches!(
-            followed.next().await,
+            followed.next().await.transpose().expect("not lagged"),
             Some(ConditionEvent::Result { holds: false, .. })
         ));
         fake.update_state(PORCH, "on");
         assert!(matches!(
-            followed.next().await,
+            followed.next().await.transpose().expect("not lagged"),
             Some(ConditionEvent::Result { holds: true, .. })
         ));
     })
@@ -614,7 +614,7 @@ async fn states_can_be_limited_to_some_entities_or_a_filter() {
         assert!(filtered.get_raw(GARDEN.id()).is_none());
         fake.update_state(DOOR, "on");
         fake.update_state(PORCH, "on");
-        let change = lights.next().await.expect("a change");
+        let change = lights.next().await.expect("a change").expect("not lagged");
         assert_eq!(change.entity, PORCH.id());
 
         let raw = client

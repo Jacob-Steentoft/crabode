@@ -1,6 +1,7 @@
 //! The public handles: [`Client`], [`Subscription`] and [`ConnectionState`].
 
 use std::collections::VecDeque;
+use std::num::NonZeroUsize;
 use std::sync::Arc;
 use std::sync::atomic::{AtomicU64, Ordering};
 use std::time::Duration;
@@ -11,7 +12,8 @@ use crate::session::{Command, Event, Hook, Session};
 use crate::topic;
 use crate::transport::Connect;
 use crate::{
-    CloseReason, LinkError, Message, Options, OptionsError, Publish, PublishError, SubscribeError,
+    CloseReason, Lagged, LinkError, Message, Options, OptionsError, Publish, PublishError,
+    SubscribeError,
 };
 
 /// What the client is doing about its connection. See [`Client::state`] and
@@ -78,8 +80,8 @@ impl ConnectInfo {
 /// Messages and commands wait in a queue until the connection takes them, and that queue has
 /// no limit, like the one of `crabode-client`: what bounds it is the callers, because a publish at
 /// QoS 1 and a subscription wait for their answer, and a publish at QoS 0 waits until it has
-/// been written. The messages of a [`Subscription`] are buffered without limit as well: a
-/// stream that is not read grows. The only publishes that wait through a disconnection are
+/// been written. The messages of a [`Subscription`] wait in a queue of their own, up to
+/// [`Options::queue_limit`]: see there. The only publishes that wait through a disconnection are
 /// retained QoS 1 ones, and there is at most one per topic.
 #[derive(Debug, Clone)]
 pub struct Client {
@@ -87,6 +89,7 @@ pub struct Client {
     state: watch::Receiver<ConnectionState>,
     ids: Arc<AtomicU64>,
     max_packet_size: usize,
+    queue_limit: NonZeroUsize,
 }
 
 impl Client {
@@ -104,6 +107,7 @@ impl Client {
         let (commands, command_queue) = mpsc::unbounded_channel();
         let (state_sender, state) = watch::channel(ConnectionState::Connecting);
         let max_packet_size = options.max_packet_size;
+        let queue_limit = options.queue_limit;
         let session = Session::new(Arc::new(connector), options, command_queue, state_sender);
         tokio::spawn(session.run());
         Ok(Self {
@@ -111,7 +115,13 @@ impl Client {
             state,
             ids: Arc::new(AtomicU64::new(0)),
             max_packet_size,
+            queue_limit,
         })
+    }
+
+    /// The [`queue_limit`](Options::queue_limit) of the client, for queues of the same kind.
+    pub(crate) fn queue_limit(&self) -> NonZeroUsize {
+        self.queue_limit
     }
 
     /// What the client is doing now.
@@ -207,7 +217,7 @@ impl Client {
             return Err(SubscribeError::InvalidFilter);
         }
         let id = self.ids.fetch_add(1, Ordering::Relaxed);
-        let (events, receiver) = mpsc::unbounded_channel();
+        let (events, receiver) = crabode_queue::channel(self.queue_limit);
         let (reply, answer) = oneshot::channel();
         // Made before the command is sent: if this future is dropped while waiting, the
         // subscription is dropped, and that unsubscribes.
@@ -339,15 +349,22 @@ impl Client {
 /// filter). From [`Client::subscribe`].
 ///
 /// It ends when the client closes, not when a connection does.
+///
+/// # A slow reader
+///
+/// Messages wait until they are read, and the connection never waits for a reader. They wait
+/// up to [`Options::queue_limit`]. When a reader is that far behind, newer messages are
+/// dropped and counted, and after the messages it still has the reader gets one
+/// `Err(`[`Lagged`]`)` with the number it missed, then the messages after them.
 #[derive(Debug)]
 pub struct Subscription {
     id: u64,
     filter: String,
-    events: mpsc::UnboundedReceiver<Event>,
+    events: crabode_queue::Receiver<Event>,
     commands: mpsc::UnboundedSender<Command>,
-    /// Live messages that arrived before the end of the retained ones, while
+    /// Live messages (and gaps) that arrived before the end of the retained ones, while
     /// [`retained`](Self::retained) was reading.
-    ahead: VecDeque<Message>,
+    ahead: VecDeque<Result<Message, Lagged>>,
     /// The retained messages that [`retained`](Self::retained) has read so far (kept in the
     /// stream so that a cancelled call loses nothing).
     batch: Vec<Message>,
@@ -356,30 +373,33 @@ pub struct Subscription {
 }
 
 impl Subscription {
-    /// The next message, or `None` when the client has closed.
+    /// The next message, `Err` where messages were dropped because this stream fell too far
+    /// behind (see [A slow reader](Self#a-slow-reader)), or `None` when the client has closed.
     ///
     /// Cancel-safe: a message is never lost by dropping this future.
-    pub async fn next(&mut self) -> Option<Message> {
+    pub async fn next(&mut self) -> Option<Result<Message, Lagged>> {
         loop {
             if let Some(message) = self.ahead.pop_front() {
                 return Some(message);
             }
             match self.events.recv().await? {
-                Event::Message(message) => return Some(message),
-                Event::EndOfRetained => self.retained_ended = true,
+                Ok(Event::Message(message)) => return Some(Ok(message)),
+                Ok(Event::EndOfRetained) => self.retained_ended = true,
+                Err(lagged) => return Some(Err(lagged)),
             }
         }
     }
 
-    /// The next message if there is one now.
-    pub fn try_next(&mut self) -> Option<Message> {
+    /// The next message if there is one now, like [`next`](Self::next) without waiting.
+    pub fn try_next(&mut self) -> Option<Result<Message, Lagged>> {
         loop {
             if let Some(message) = self.ahead.pop_front() {
                 return Some(message);
             }
-            match self.events.try_recv().ok()? {
-                Event::Message(message) => return Some(message),
-                Event::EndOfRetained => self.retained_ended = true,
+            match self.events.try_recv()? {
+                Ok(Event::Message(message)) => return Some(Ok(message)),
+                Ok(Event::EndOfRetained) => self.retained_ended = true,
+                Err(lagged) => return Some(Err(lagged)),
             }
         }
     }
@@ -398,13 +418,17 @@ impl Subscription {
     /// first batch has already been passed by `next` (or by an earlier call) this returns
     /// at once with an empty list. Also returns when the client closes.
     ///
+    /// More retained messages than [`Options::queue_limit`] do not all fit: the list then
+    /// holds those that did, and [`next`](Self::next) reports the rest as [`Lagged`].
+    ///
     /// Cancel-safe.
     pub async fn retained(&mut self) -> Vec<Message> {
         while !self.retained_ended {
             match self.events.recv().await {
-                Some(Event::Message(message)) if message.retain => self.batch.push(message),
-                Some(Event::Message(message)) => self.ahead.push_back(message),
-                Some(Event::EndOfRetained) => self.retained_ended = true,
+                Some(Ok(Event::Message(message))) if message.retain => self.batch.push(message),
+                Some(Ok(Event::Message(message))) => self.ahead.push_back(Ok(message)),
+                Some(Ok(Event::EndOfRetained)) => self.retained_ended = true,
+                Some(Err(lagged)) => self.ahead.push_back(Err(lagged)),
                 None => break,
             }
         }

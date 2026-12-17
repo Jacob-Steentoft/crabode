@@ -29,6 +29,7 @@ async fn porch_light(ha: Ha) -> AutomationResult {
 | `crabode-client` | The WebSocket protocol and nothing else: connect (also through the Supervisor proxy), authenticate, `call(type, json) -> Value`, `subscribe(type, json) -> stream`, a type per command (`command`: `send`, `subscribe_to`), coalesced frames, ping, typed errors with Home Assistant's code and translation. No reconnect policy. |
 | `crabode-runtime` | Generations and supervisor, state cache, entity handles and per-domain state types, conditions and waits, timers, typed service calls, dry-run mode, a small persistent store. Feature `testing`: a fake Home Assistant with virtual time. Feature `mqtt`: `RuntimeBuilder::mqtt` and `Ha::mqtt`, the program's own entities (below). |
 | `crabode-codegen` | Library and CLI. `fetch` writes a schema snapshot (JSON); `generate` turns a snapshot into Rust. |
+| `crabode-queue` | The queue between a connection and its readers (below, "Queues"): bounded, never blocking the connection, with `Lagged` for what a slow reader missed. Used by the three crates above; programs only meet `Lagged`. |
 | `crabode-mqtt` | An MQTT 3.1.1 connection that survives its own connections: publish, subscribe as streams, a last will, reconnect with backoff, a hook for every (re)connect, clean shutdown; and on top of it `entities`: discovery, typed sensor / binary sensor / switch / select / number / button / text / climate builders and handles, state, typed commands, restored state, availability, dry run. Feature `testing`: a fake broker that speaks the protocol over an in-memory stream. |
 
 ## Client
@@ -41,6 +42,25 @@ async fn porch_light(ha: Ha) -> AutomationResult {
   ends and every pending call fails.
 - The client asks for `coalesce_messages` and accepts both a single message and an array of messages per frame.
 - The client never reconnects. Reconnecting is the runtime's job, because it changes what automations may assume.
+
+### Queues
+
+What comes in (the events of a subscription, the changes of the state cache, trigger firings, MQTT messages, the
+commands of an MQTT entity) waits for its reader in a queue of its own (`crabode-queue`).
+
+- **The connection never waits for a reader.** One slow automation must not hold up the socket, and with it every
+  call and every other stream.
+- **Each queue has a limit,** `ClientOptions::queue_limit` and `Options::queue_limit` for MQTT, 4096 by default:
+  the number of messages Home Assistant itself holds for a slow client before it disconnects it.
+- **Past the limit the newest items are dropped and counted.** After the items it still has, the reader gets one
+  `Err(Lagged { missed })`, then the items after the gap, in order; like Tokio's `broadcast`, except that the
+  newest are dropped rather than the oldest, and nothing is allocated before it is sent. Every stream's item is
+  `Result<T, Lagged>`, so a reader decides what a gap means for it.
+- **The state feed is the exception.** A gap in `subscribe_entities` would leave the cache wrong for good, so the
+  feed ends (`FeedEnd::Lagged`) and the runtime starts a new generation, which reads every state again: the
+  resync loses nothing. A `Watch` that falls behind moves its view to the cache as it is at that moment, so a wait
+  is judged on current states, not on a view with changes missing.
+- Commands going out have no limit: a caller waits for its answer, so there is at most one per call in flight.
 
 ## MQTT
 
@@ -99,8 +119,9 @@ options)`; the task that owns the socket starts at once, `wait_connected` waits 
   that only publishes still learns that the broker is gone), and a connection whose ping is not answered, with
   nothing else heard, within `keep_alive`/2 is lost (`KeepAliveTimeout`): the broker itself waits 1.5 times the
   keep-alive, and the client is as patient. This finds a connection that died without a sound.
-- **Queues have no limit,** like `crabode-client`: what bounds them is the callers (calls wait for their answer),
-  and the queue of waiting state is one per topic.
+- **Queues.** Going out, no limit: what bounds it is the callers (calls wait for their answer), and the queue of
+  waiting state is one per topic. Coming in, a stream and the commands of an entity hold up to `Options::queue_limit`
+  messages and then report `Lagged`, as under "Queues" for the client.
 
 **Entities of the program's own** (`crabode_mqtt::entities`, implemented). Home Assistant has no other way to
 give an outside program real entities (a mode select per room, status sensors, the thermostats of a heating
@@ -509,7 +530,8 @@ typed `service::Target` converts into.
 device trigger such as `samsungtv.turn_on`, a `webhook`, an `event`, a `zone`, an `mqtt` trigger) is reached with
 `subscribe_trigger`. `ha.triggers(config).await` takes anything that serialises to the trigger configuration (one
 trigger or a list, as in an automation; `ha.triggers_with_variables` adds `variables`) and returns a `Triggers`
-once Home Assistant has accepted the subscription. `triggers.next().await` is the next `Firing`: the `variables`
+once Home Assistant has accepted the subscription. `triggers.next().await` is the next `Firing` (or a `Lagged` where
+firings were dropped, see "Queues" under Client): the `variables`
 Home Assistant sends (with `trigger`: `platform`, `entity_id`, `description`, `id` have accessors, `get` reads any
 other field) and the context if there is one. Tried against a real Home Assistant (2026.12, `crates/crabode-runtime/tests/real_home_assistant.rs`):
 a `state` trigger gives `platform: "state"`, `entity_id`, `description: "state of input_boolean.test_flag"`, `from_state` and

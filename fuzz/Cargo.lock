@@ -74,6 +74,7 @@ dependencies = [
 name = "crabode-client"
 version = "0.0.0"
 dependencies = [
+ "crabode-queue",
  "futures-util",
  "serde",
  "serde_json",
@@ -115,6 +116,7 @@ dependencies = [
 name = "crabode-mqtt"
 version = "0.0.0"
 dependencies = [
+ "crabode-queue",
  "serde_json",
  "thiserror",
  "tokio",
@@ -122,10 +124,18 @@ dependencies = [
 ]
 
 [[package]]
+name = "crabode-queue"
+version = "0.0.0"
+dependencies = [
+ "thiserror",
+]
+
+[[package]]
 name = "crabode-runtime"
 version = "0.0.0"
 dependencies = [
  "crabode-client",
+ "crabode-queue",
  "futures-core",
  "futures-util",
  "jiff",

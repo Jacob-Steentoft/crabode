@@ -49,7 +49,7 @@ pub(crate) enum Command {
     Subscribe {
         id: u64,
         filter: String,
-        events: mpsc::UnboundedSender<Event>,
+        events: crabode_queue::Sender<Event>,
         reply: SubscribeReply,
     },
     Unsubscribe {
@@ -114,7 +114,7 @@ enum Retained {
 
 struct StreamEntry {
     filter: String,
-    events: mpsc::UnboundedSender<Event>,
+    events: crabode_queue::Sender<Event>,
     retained: Retained,
     /// Waiting for the broker's acceptance.
     join: Option<SubscribeReply>,
@@ -774,7 +774,7 @@ impl Session {
                     if stream.retained == Retained::Fenced {
                         stream.retained = Retained::Done;
                         // A stream that is gone does not need the mark.
-                        drop(stream.events.send(Event::EndOfRetained));
+                        let _ = stream.events.send_unlimited(Event::EndOfRetained);
                     }
                 }
             }

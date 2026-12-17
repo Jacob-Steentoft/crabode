@@ -411,6 +411,7 @@ async fn next<C: Send>(commands: &crabode_mqtt::entities::Commands<C>) -> C {
         .await
         .expect("a command within 8 s")
         .expect("the stream is open")
+        .expect("not lagged")
 }
 
 /// No command arrives within a moment.
@@ -431,7 +432,7 @@ impl Spy {
     /// Everything of this run that arrives until nothing has arrived for `quiet`.
     async fn drain(&mut self, quiet: Duration) -> Vec<(String, String)> {
         let mut seen = Vec::new();
-        while let Ok(Some(message)) = timeout(quiet, self.sub.next()).await {
+        while let Ok(Some(Ok(message))) = timeout(quiet, self.sub.next()).await {
             if message.topic.contains(&self.run) {
                 seen.push((
                     message.topic,
@@ -1462,7 +1463,7 @@ async fn a_state_trigger_fires_for_a_real_change() {
                     .await?;
                 ready.send(()).ok();
                 loop {
-                    let firing = triggers.next().await;
+                    let firing = triggers.next().await.expect("not lagged");
                     fired
                         .send((firing.trigger().clone(), firing.context().cloned()))
                         .ok();
@@ -1570,7 +1571,11 @@ async fn a_home_assistant_restart_is_answered_with_the_configs_and_states_again(
     let mut seen = Vec::new();
     timeout(restart_wait, async {
         loop {
-            let message = births.next().await.expect("the status stream is open");
+            let message = births
+                .next()
+                .await
+                .expect("the status stream is open")
+                .expect("not lagged");
             let payload = String::from_utf8_lossy(&message.payload).into_owned();
             seen.push(payload.clone());
             if payload == "online" && !message.retain {

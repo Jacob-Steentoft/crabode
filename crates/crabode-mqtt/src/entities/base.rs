@@ -5,11 +5,11 @@ use std::collections::BTreeMap;
 use std::sync::Arc;
 
 use serde_json::{Map, Value};
-use tokio::sync::{Mutex as AsyncMutex, mpsc};
+use tokio::sync::Mutex as AsyncMutex;
 
 use super::{DeclareError, Entities, Shared, retained};
 use crate::topic;
-use crate::{Message, PublishError, SubscribeError, Subscription};
+use crate::{Lagged, Message, PublishError, SubscribeError, Subscription};
 
 /// A device that entities belong to. Entities that give the same identifiers (or connections)
 /// are shown together in Home Assistant.
@@ -814,7 +814,9 @@ pub(crate) struct Spec {
     pub(crate) attributes_topic: Option<String>,
 }
 
-pub(crate) type CommandReceiver = Arc<AsyncMutex<mpsc::UnboundedReceiver<(usize, Message)>>>;
+/// The commands of one entity, merged from its command topics, with the gaps of each.
+pub(crate) type CommandReceiver = Arc<AsyncMutex<crabode_queue::Receiver<Forwarded>>>;
+type Forwarded = Result<(usize, Message), Lagged>;
 
 pub(crate) struct Declared {
     pub(crate) core: Core,
@@ -1006,9 +1008,10 @@ type Parse<C> = Arc<dyn Fn(usize, &Message) -> Result<C, String> + Send + Sync>;
 ///   command (a payload that is not text, not one of the options, not a number) is logged at
 ///   warn level and skipped: the stream never ends because of it.
 /// - Clones share the stream: each command goes to one of them, whichever asks first.
-/// - Commands are only read when someone calls `next`; unread ones wait in memory, so a
-///   program that declares an entity that can be commanded and never reads its commands
-///   keeps them (one small message per command).
+/// - Commands are only read when someone calls `next`; unread ones wait in memory, up to the
+///   [`queue_limit`](crate::Options::queue_limit) of the client. A reader that is that far
+///   behind gets one [`Lagged`] with the number of commands that were dropped, then the
+///   commands after them.
 /// - Holds the entity like a handle does: the entity can be declared again once the handle
 ///   and all its commands are gone.
 pub struct Commands<C> {
@@ -1051,16 +1054,20 @@ impl<C> Commands<C> {
         }
     }
 
-    /// The next command. `None` when the connection has been closed for good (the client was
-    /// shut down or gave up).
+    /// The next command, `Err` where commands were dropped because nobody read them in time,
+    /// or `None` when the connection has been closed for good (the client was shut down or
+    /// gave up).
     ///
     /// Cancel-safe.
-    pub async fn next(&self) -> Option<C> {
+    pub async fn next(&self) -> Option<Result<C, Lagged>> {
         let mut receiver = self.receiver.lock().await;
         loop {
-            let (slot, message) = receiver.recv().await?;
+            let (slot, message) = match receiver.recv().await? {
+                Ok(Ok(command)) => command,
+                Ok(Err(lagged)) | Err(lagged) => return Some(Err(lagged)),
+            };
             match (self.parse)(slot, &message) {
-                Ok(command) => return Some(command),
+                Ok(command) => return Some(Ok(command)),
                 Err(reason) => tracing::warn!(
                     entity = %self.entity,
                     topic = %message.topic,
@@ -1081,6 +1088,13 @@ where
     Fut: Future<Output = Result<(), PublishError>>,
 {
     while let Some(command) = commands.next().await {
+        let command = match command {
+            Ok(command) => command,
+            Err(lagged) => {
+                tracing::warn!(entity = %commands.entity, %lagged, "MQTT commands were dropped");
+                continue;
+            }
+        };
         match apply(command).await {
             Ok(()) => {}
             Err(PublishError::Closed) => return,
@@ -1238,7 +1252,7 @@ impl Entities {
 
         // Commands: one stream per topic, merged. Subscribed before the config is published
         // so that no command is missed.
-        let (sender, receiver) = mpsc::unbounded_channel();
+        let (sender, receiver) = crabode_queue::channel(shared.client.queue_limit());
         for (slot, topic) in spec.commands.iter().enumerate() {
             let subscription = shared.client.subscribe(topic.clone()).await?;
             tokio::spawn(forward(slot, subscription, sender.clone()));
@@ -1326,22 +1340,30 @@ impl Entities {
 async fn forward(
     slot: usize,
     mut subscription: Subscription,
-    sender: mpsc::UnboundedSender<(usize, Message)>,
+    sender: crabode_queue::Sender<Forwarded>,
 ) {
     loop {
-        tokio::select! {
+        let message = tokio::select! {
+            // The entity is gone: dropping the subscription unsubscribes.
             () = sender.closed() => return,
-            message = subscription.next() => {
-                let Some(message) = message else { return };
-                // A retained command is what somebody left on the topic, not an order.
-                if message.retain {
-                    tracing::debug!(topic = %message.topic, "ignoring a retained MQTT command");
-                    continue;
-                }
-                if sender.send((slot, message)).is_err() {
-                    return;
-                }
+            message = subscription.next() => message,
+        };
+        let Some(message) = message else {
+            return;
+        };
+        let sent = match message {
+            // A retained command is what somebody left on the topic, not an order.
+            Ok(message) if message.retain => {
+                tracing::debug!(topic = %message.topic, "ignoring a retained MQTT command");
+                continue;
             }
+            Ok(message) => sender.send(Ok((slot, message))),
+            // Its own room: a gap upstream must reach the reader even when the merged queue
+            // is full too.
+            Err(lagged) => sender.send_unlimited(Err(lagged)),
+        };
+        if sent.is_err() {
+            return;
         }
     }
 }

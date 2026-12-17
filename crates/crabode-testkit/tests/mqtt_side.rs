@@ -27,7 +27,7 @@ fn with_select() -> Scenario {
             select.set("Auto").await?;
             let commands = select.commands();
             loop {
-                let chosen = commands.next().await.ok_or("MQTT closed")?;
+                let chosen = commands.next().await.ok_or("MQTT closed")??;
                 select.set(&chosen).await?;
             }
             #[allow(unreachable_code)]

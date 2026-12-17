@@ -1,5 +1,6 @@
 //! The public handles: [`Client`], [`Subscription`] and [`ClientOptions`].
 
+use std::num::NonZeroUsize;
 use std::pin::Pin;
 use std::sync::Arc;
 use std::task::{Context, Poll};
@@ -13,6 +14,7 @@ use tokio_tungstenite::WebSocketStream;
 use tokio_tungstenite::tungstenite::client::IntoClientRequest;
 use tokio_tungstenite::tungstenite::protocol::WebSocketConfig;
 
+use crate::Lagged;
 use crate::connection::{Command, Connection, authenticate};
 use crate::{CallError, CloseReason, ConnectError};
 
@@ -41,6 +43,11 @@ pub struct ClientOptions {
     /// largest result (all states, a registry, a long history) and the memory one message
     /// can take.
     pub max_message_size: usize,
+    /// How many events a [`Subscription`] holds for a reader that has not taken them yet.
+    /// When a reader is that far behind, the newer events are dropped and the reader gets one
+    /// [`Lagged`] with their number in their place. Default: 4096, the number of messages
+    /// Home Assistant itself holds for a slow client before it disconnects it.
+    pub queue_limit: NonZeroUsize,
 }
 
 impl Default for ClientOptions {
@@ -49,6 +56,7 @@ impl Default for ClientOptions {
             ping_interval: Some(Duration::from_secs(30)),
             pong_timeout: Duration::from_secs(10),
             max_message_size: 64 * 1024 * 1024,
+            queue_limit: crabode_queue::DEFAULT_LIMIT,
         }
     }
 }
@@ -72,6 +80,13 @@ impl ClientOptions {
     #[must_use]
     pub fn with_max_message_size(mut self, max_message_size: usize) -> Self {
         self.max_message_size = max_message_size;
+        self
+    }
+
+    /// Sets [`queue_limit`](Self::queue_limit).
+    #[must_use]
+    pub fn with_queue_limit(mut self, queue_limit: NonZeroUsize) -> Self {
+        self.queue_limit = queue_limit;
         self
     }
 
@@ -118,12 +133,14 @@ impl ClientOptions {
 /// has also stopped sending, the heartbeat ends the connection and the commands that were
 /// never written fail with [`CallError::NotSent`].
 ///
-/// The events of a subscription are buffered without limit as well: see [`Subscription`].
+/// The events of a subscription wait in a queue of their own, up to
+/// [`ClientOptions::queue_limit`]: see [`Subscription`].
 #[derive(Debug, Clone)]
 pub struct Client {
     commands: mpsc::UnboundedSender<Command>,
     closed: watch::Receiver<Option<CloseReason>>,
     ha_version: Arc<str>,
+    queue_limit: NonZeroUsize,
 }
 
 impl Client {
@@ -244,12 +261,21 @@ impl Client {
         let (commands, command_queue) = mpsc::unbounded_channel();
         let (close_reason, closed) = watch::channel(None);
         let handles = commands.downgrade();
+        let queue_limit = options.queue_limit;
         tokio::spawn(Connection::new(ws, command_queue, handles, close_reason, options).run());
         Ok(Self {
             commands,
             closed,
             ha_version: ha_version.into(),
+            queue_limit,
         })
+    }
+
+    /// The [`queue_limit`](ClientOptions::queue_limit) this client was connected with, for
+    /// streams built on top of it that hold items of their own.
+    #[must_use]
+    pub fn queue_limit(&self) -> NonZeroUsize {
+        self.queue_limit
     }
 
     /// The version of Home Assistant, as it reported when the connection was authenticated.
@@ -393,21 +419,26 @@ fn object(fields: Value) -> Result<Map<String, Value>, CallError> {
 /// ends. Dropping the `Subscription` sends `unsubscribe_events` for it (best effort: nothing
 /// waits for the answer).
 ///
-/// Events are buffered without limit until they are read. This is deliberate: one slow
-/// reader must not hold up the socket, and with it every call and every other
-/// subscription. A reader that stays slower than its events for good grows the buffer for
-/// good, so read promptly or drop the subscription.
+/// # A slow reader
+///
+/// Events wait until they are read, and the socket never waits for a reader: one slow
+/// reader must not hold up every call and every other subscription. They wait up to
+/// [`ClientOptions::queue_limit`]. When a reader is that far behind, newer events are
+/// dropped and counted, and after the events it still has the reader gets one
+/// `Err(`[`Lagged`]`)` with the number it missed, then the events that came after it,
+/// in order. What was missed is gone: read a state again, or subscribe again, to know where
+/// things stand.
 #[derive(Debug)]
 pub struct Subscription {
     id: u64,
-    events: mpsc::UnboundedReceiver<Value>,
+    events: crabode_queue::Receiver<Value>,
     commands: mpsc::UnboundedSender<Command>,
 }
 
 impl Subscription {
     pub(crate) fn new(
         id: u64,
-        events: mpsc::UnboundedReceiver<Value>,
+        events: crabode_queue::Receiver<Value>,
         commands: mpsc::UnboundedSender<Command>,
     ) -> Self {
         Self {
@@ -417,18 +448,23 @@ impl Subscription {
         }
     }
 
-    /// Waits for the next event. `None` when the connection has ended.
+    /// Waits for the next event: `Ok` with one, `Err` where events were dropped because the
+    /// reader was too far behind (see [A slow reader](Self#a-slow-reader)), `None` when the
+    /// connection has ended and every event before that has been read.
     ///
     /// The same as `StreamExt::next`, without the import. Cancel-safe.
-    pub async fn next(&mut self) -> Option<Value> {
+    pub async fn next(&mut self) -> Option<Result<Value, Lagged>> {
         self.events.recv().await
     }
 }
 
 impl Stream for Subscription {
-    type Item = Value;
+    type Item = Result<Value, Lagged>;
 
-    fn poll_next(mut self: Pin<&mut Self>, cx: &mut Context<'_>) -> Poll<Option<Value>> {
+    fn poll_next(
+        mut self: Pin<&mut Self>,
+        cx: &mut Context<'_>,
+    ) -> Poll<Option<Result<Value, Lagged>>> {
         self.events.poll_recv(cx)
     }
 }

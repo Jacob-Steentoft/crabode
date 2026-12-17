@@ -137,6 +137,7 @@ pub fn crabode_testkit::Scenario::lenient(self) -> Self
 pub fn crabode_testkit::Scenario::new() -> Self
 pub fn crabode_testkit::Scenario::not_admin(self) -> Self
 pub fn crabode_testkit::Scenario::only_services<'a>(self, impl core::iter::traits::collect::IntoIterator<Item = (&'a str, &'a str)>) -> Self
+pub fn crabode_testkit::Scenario::queue_limit(self, core::num::nonzero::NonZeroUsize) -> Self
 pub fn crabode_testkit::Scenario::real_time_limit(self, core::time::Duration) -> Self
 pub fn crabode_testkit::Scenario::remembers<T: serde_core::ser::Serialize + ?core::marker::Sized>(self, &str, &str, &T) -> Self
 pub fn crabode_testkit::Scenario::renders(self, &str, serde_json::value::Value) -> Self
