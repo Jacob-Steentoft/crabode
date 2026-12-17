@@ -729,6 +729,10 @@ impl Run {
         }
         // What the program did while it shut down counts too.
         self.sync();
+        // A connection that is still broken on purpose explains the warnings of the outage.
+        if let Some(from) = self.broken_from.take() {
+            self.claim_outage_warnings(from);
+        }
         if !self.lenient
             && let Some((headline, body)) = self.leftovers()
         {
@@ -1808,6 +1812,12 @@ impl Run {
         self.settle().await;
     }
 
+    fn claim_outage_warnings(&self, from: usize) {
+        self.claim_warnings(from, "generation ended");
+        self.claim_warnings(from, "could not connect to Home Assistant");
+        self.claim_warnings(from, "connecting to Home Assistant took too long");
+    }
+
     /// Home Assistant accepts connections again. Waits until the program has connected,
     /// subscribed and started its automations again (the paused clock runs through the
     /// backoff), and settles. See [`break_connection`](Self::break_connection).
@@ -1832,9 +1842,7 @@ impl Run {
         }
         self.settle().await;
         if let Some(from) = self.broken_from.take() {
-            self.claim_warnings(from, "generation ended");
-            self.claim_warnings(from, "could not connect to Home Assistant");
-            self.claim_warnings(from, "connecting to Home Assistant took too long");
+            self.claim_outage_warnings(from);
         }
     }
 

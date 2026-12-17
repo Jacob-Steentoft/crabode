@@ -398,7 +398,7 @@ impl<T: AtMoment + ?Sized> AtMoment for &T {
 /// const DISHWASHER_DONE: Sensor<Timestamp> = Sensor::new("sensor.dishwasher_finish");
 ///
 /// # tokio::runtime::Builder::new_current_thread().enable_time().start_paused(true).build().unwrap().block_on(async {
-/// let done = date(2026, 3, 28).at(19, 30, 0, 0).intz("Europe/Berlin").unwrap();
+/// let done = date(2026, 3, 28).at(19, 30, 0, 0).in_tz("Europe/Berlin").unwrap();
 /// let run = Scenario::new().state(DISHWASHER_DONE, timestamp(&done)).start().await;
 /// assert_eq!(run.state(DISHWASHER_DONE), "2026-03-28T19:30:00+01:00");
 /// run.set(DISHWASHER_DONE, unknown()).await;
