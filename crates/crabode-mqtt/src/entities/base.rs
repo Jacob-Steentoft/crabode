@@ -241,6 +241,10 @@ impl Device {
         }
     }
 
+    pub(crate) fn has_child_device(&self) -> bool {
+        self.child_device.is_some()
+    }
+
     pub(crate) fn to_json(&self) -> Value {
         let mut map = Map::new();
         if !self.identifiers.is_empty() {
@@ -951,6 +955,9 @@ impl Core {
     /// that were published (an entity that is gone must not come back with an old state if it
     /// is declared again).
     pub(crate) async fn remove(&self) -> Result<(), PublishError> {
+        if let Some(target) = &self.entities.device {
+            return super::device::remove_component(&self.entities, target, &self.key).await;
+        }
         let dry_run = self.entities.dry_run;
         let topics: Vec<String> = {
             let mut registry = self.shared().registry(dry_run);
@@ -1132,7 +1139,7 @@ pub(crate) fn number_payload(value: f64) -> Result<Vec<u8>, PublishError> {
     }
 }
 
-fn valid_name(text: &str) -> bool {
+pub(crate) fn valid_name(text: &str) -> bool {
     !text.is_empty()
         && text
             .chars()
@@ -1156,6 +1163,14 @@ impl Entities {
         {
             return invalid(format!(
                 "the node id {node:?} may only have letters, digits, _ and -"
+            ));
+        }
+        if let Some(target) = &self.device
+            && common.device.is_some()
+        {
+            return invalid(format!(
+                "{:?} is a component of the device {}, which has the device mapping: leave out .device()",
+                common.object_id, target.topic
             ));
         }
         if !common.raw {
@@ -1190,7 +1205,8 @@ impl Entities {
             }
         }
 
-        let key = match &common.node_id {
+        // For a component of a device: where its config was before it moved into the device.
+        let single_topic = match &common.node_id {
             Some(node) => format!(
                 "{}/{}/{node}/{}/config",
                 shared.prefix, spec.component, common.object_id
@@ -1200,9 +1216,13 @@ impl Entities {
                 shared.prefix, spec.component, common.object_id
             ),
         };
-        if !topic::is_valid_topic(&key) {
-            return invalid(format!("{key:?} is not a valid discovery topic"));
+        if !topic::is_valid_topic(&single_topic) {
+            return invalid(format!("{single_topic:?} is not a valid discovery topic"));
         }
+        let key = match &self.device {
+            Some(target) => target.component_key(&common.object_id),
+            None => single_topic.clone(),
+        };
 
         // The config.
         let config = if common.raw {
@@ -1220,6 +1240,11 @@ impl Entities {
                 };
             }
             config
+        };
+        let config = match &self.device {
+            Some(_) => super::device::component_config(&spec.component, config)
+                .map_err(DeclareError::Invalid)?,
+            None => config,
         };
         let unique_id = config
             .get("unique_id")
@@ -1240,6 +1265,7 @@ impl Entities {
                 return Err(DeclareError::AlreadyDeclared { topic: key });
             }
             entry.claimed = true;
+            entry.device = self.device.as_ref().map(|target| target.topic.clone());
         }
         if !self.dry_run {
             shared.follow_birth();
@@ -1292,33 +1318,18 @@ impl Entities {
             }
         }
 
-        // The config, unless this is the same one that is out there.
-        let previous = {
-            let mut registry = shared.registry(self.dry_run);
-            let entry = registry.entries.entry(key.clone()).or_default();
-            if entry.config.as_deref() == Some(payload.as_slice()) {
-                None
-            } else {
-                Some(entry.config.replace(payload.clone()))
-            }
-        };
-        if let Some(previous) = previous {
-            if self.dry_run {
-                tracing::info!(topic = %key, payload = %show(&payload), retain = true, "dry run: MQTT message not published");
-            } else {
-                match shared.client.publish(retained(&key, payload)).await {
-                    Ok(()) | Err(PublishError::Superseded) => {}
-                    Err(error) => {
-                        // What the program remembers must be what it sent.
-                        if error.not_sent()
-                            && let Some(entry) = shared.registry(false).entries.get_mut(&key)
-                        {
-                            entry.config = previous;
-                        }
-                        return Err(error.into());
-                    }
-                }
-            }
+        if let Some(target) = &self.device {
+            super::device::declare_component(
+                self,
+                target,
+                &key,
+                &unique_id,
+                payload,
+                &single_topic,
+            )
+            .await?;
+        } else {
+            self.publish_config(&key, payload).await?;
         }
 
         Ok(Declared {
@@ -1333,6 +1344,45 @@ impl Entities {
             },
             commands: Arc::new(AsyncMutex::new(receiver)),
         })
+    }
+
+    /// Publishes the config of an entity of its own, unless it is the one that is out there.
+    async fn publish_config(&self, key: &str, payload: Vec<u8>) -> Result<(), DeclareError> {
+        let shared = &self.shared;
+        let previous = {
+            let mut registry = shared.registry(self.dry_run);
+            let entry = registry.entries.entry(key.to_owned()).or_default();
+            if entry.config.as_deref() == Some(payload.as_slice()) {
+                None
+            } else {
+                Some(entry.config.replace(payload.clone()))
+            }
+        };
+        if let Some(previous) = previous
+            && let Err(error) = self.send(key, payload).await
+        {
+            // What the program remembers must be what it sent.
+            if error.not_sent()
+                && let Some(entry) = shared.registry(self.dry_run).entries.get_mut(key)
+            {
+                entry.config = previous;
+            }
+            return Err(error.into());
+        }
+        Ok(())
+    }
+
+    /// Publishes a retained QoS 1 message, or logs it in dry run. A message that a newer one on
+    /// the same topic took the place of has done its job.
+    pub(crate) async fn send(&self, topic: &str, payload: Vec<u8>) -> Result<(), PublishError> {
+        if self.dry_run {
+            tracing::info!(%topic, payload = %show(&payload), retain = true, "dry run: MQTT message not published");
+            return Ok(());
+        }
+        match self.shared.client.publish(retained(topic, payload)).await {
+            Ok(()) | Err(PublishError::Superseded) => Ok(()),
+            Err(error) => Err(error),
+        }
     }
 }
 

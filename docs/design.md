@@ -30,7 +30,7 @@ async fn porch_light(ha: Ha) -> AutomationResult {
 | `crabode-runtime` | Generations and supervisor, state cache, entity handles and per-domain state types, conditions and waits, timers, typed service calls, dry-run mode, a small persistent store. Feature `testing`: a fake Home Assistant with virtual time. Feature `mqtt`: `RuntimeBuilder::mqtt` and `Ha::mqtt`, the program's own entities (below). |
 | `crabode-codegen` | Library and CLI. `fetch` writes a schema snapshot (JSON); `generate` turns a snapshot into Rust. |
 | `crabode-queue` | The queue between a connection and its readers (below, "Queues"): bounded, never blocking the connection, with `Lagged` for what a slow reader missed. Used by the three crates above; programs only meet `Lagged`. |
-| `crabode-mqtt` | An MQTT 3.1.1 connection that survives its own connections: publish, subscribe as streams, a last will, reconnect with backoff, a hook for every (re)connect, clean shutdown; and on top of it `entities`: discovery, typed sensor / binary sensor / switch / select / number / button / text / climate builders and handles, state, typed commands, restored state, availability, dry run. Feature `testing`: a fake broker that speaks the protocol over an in-memory stream. |
+| `crabode-mqtt` | An MQTT 3.1.1 connection that survives its own connections: publish, subscribe as streams, a last will, reconnect with backoff, a hook for every (re)connect, clean shutdown; and on top of it `entities`: discovery (of single entities and of devices), typed sensor / binary sensor / switch / select / number / button / text / climate builders and handles, state, typed commands, restored state, availability, dry run. Feature `testing`: a fake broker that speaks the protocol over an in-memory stream. |
 
 ## Client
 
@@ -147,6 +147,15 @@ bridge), and they must show as unavailable when the program is down.
   Values are plain payloads (no `value_template`). The config is JSON with sorted keys, so it is the same
   bytes every time, which is how "unchanged" is decided. The entity id is suggested with `default_entity_id`
   (`select.porch_mode`), the object id of the discovery topic being only a topic.
+- *Devices.* `entities.device(object_id, Device)` gives a `DeviceEntities` with the same builders; what is declared
+  through it is a component of one config on `<prefix>/device/<object_id>/config` (Home Assistant's device discovery),
+  with the device mapping and the origin once and each component's `platform`. The config is made from the registry and
+  published again on every change, under one lock, so two declarations at once cannot leave an older config retained.
+  The defaults of a component have the device's object id in them (unique id, entity id, topics). Removing a component
+  publishes the config with only its platform, then without it: Home Assistant removes an entity of a device only on the
+  first. An entity announced on its own before, with the same unique id, is moved: `migrate_discovery` on its old
+  topic, the device's config, then the old topic cleared. Child devices (`child_devices`) and options shared at the
+  top of the config are not supported.
 - *State.* `set(value)` publishes retained at QoS 1 and **sends nothing if it is the value published last**
   (so a loop that sets the same state does not flood the broker); `set_forced` and `resend` send anyway. The last
   value is recorded before the publish (the reconnect hook republishes from the record) and rolled back if the
