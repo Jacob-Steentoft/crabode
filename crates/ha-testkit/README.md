@@ -115,7 +115,8 @@ test did not mention:
 
 - a service call that no `expect_call` / `expect_calls` / `expect_next_call` took;
 - a dry-run call that no `expect_dry_call` took;
-- a WARN or ERROR log line that no `expect_log` took (an automation that panics or fails
+- a refusal (`refuse_next_call`) that no call used;
+- a WARN or ERROR log line that no `expect_log`, `expect_warning` or `take_warnings` took (an automation that panics or fails
   logs an ERROR, so it shows up here with its message);
 - an MQTT message the program published that is **not retained** and that no
   `Mqtt::expect_published` took. Retained messages are state (discovery, what an entity shows,
@@ -269,11 +270,223 @@ an entity shows, its discovery config), `expect_published(topic, payload)`,
 `expect_no_publish()`, `expect_no_publish_under(prefix)`, `discard_published()` and
 `restart_broker(Retained::Keep | Retained::Forget)`. See the documentation of `Mqtt`.
 
+## More verbs (second round)
+
+These came from porting real tests, which had to reach around the kit to the fakes. They
+follow the same rules: a verb on `Scenario` or `Run`, everything settles by itself, and a
+failure says what was expected and what happened, at the line of the test. The examples use a
+made-up home with a porch, a hall and a "Living room TV".
+
+**Firing a trigger or an event.** `run.fire_trigger(config, trigger).await` plays Home
+Assistant firing a trigger at the automations that subscribed to `config` with `ha.triggers`
+(`fire_trigger_at_all(trigger)` for any subscriber), and `run.fire_event("type", data).await`
+an event for `subscribe_events`. Both settle. A trigger that reaches nobody fails the test and
+lists what is subscribed (a test that fires at nothing checks nothing); an event nobody listens
+to does not, because an event is a broadcast. Use `Scenario::waiting_for_triggers(n)` so that
+the automations have subscribed before the test starts, and wait for the reconnect
+(`restore_connection`) before firing again after a break: the old subscriptions end with the
+connection.
+
+```rust
+# use ha_runtime::{Ha, runtime::BoxError, entity::{Light, MediaPlayer}, service::ServiceCall};
+# use ha_testkit::{Scenario, standby};
+use serde_json::json;
+# const TV: MediaPlayer = MediaPlayer::new("media_player.living_room_tv");
+# const LAMP: Light = Light::new("light.living_room_lamp");
+# fn main() {
+# tokio::runtime::Builder::new_current_thread().enable_time().start_paused(true).build().unwrap().block_on(async {
+let tv_turned_on = json!({"trigger": "device", "entity_id": "media_player.living_room_tv"});
+let config = tv_turned_on.clone();
+let run = Scenario::new()
+    .state(TV, standby())
+    .automation("tv_wakes_the_lamp", move |ha: Ha| {
+        let config = config.clone();
+        async move {
+            ha.triggers(config).await?.next().await;
+            ha.call(&ServiceCall::new("light", "turn_on").target(LAMP)).await?;
+            Ok::<(), BoxError>(())
+        }
+    })
+    .waiting_for_triggers(1)
+    .start()
+    .await;
+run.fire_trigger(tv_turned_on, json!({"platform": "device", "description": "turn on"})).await;
+run.expect_call(&ServiceCall::new("light", "turn_on").target(LAMP));
+run.fire_event("porch_doorbell", json!({"times": 2})).await;   // nobody listens: fine
+run.finish().await;
+# });
+# }
+```
+
+**Refusing a call.** `run.refuse_next_call()` makes Home Assistant answer the next service
+call, whichever it is, with an error (`home_assistant_error`); `refuse_next_call_with(code,
+message)` picks the code and message; `refuse_next_service("light.turn_on")` and
+`refuse_next_service_with(service, code, message)` refuse the next call of that service and let
+others pass. Each refusal is used once, in the order made. The refused call **still counts as
+a call**: the test must `expect_call` it, and nothing in the home changes because of it (a
+light stays off even with `devices_obey`). A refusal that no call ever used is reported by
+`finish` (not in a lenient scenario). The timeline shows `refused  light.turn_on  (code)`.
+
+```rust
+# use ha_runtime::{Ha, runtime::BoxError, entity::{BinarySensor, Light}, service::ServiceCall};
+# use ha_testkit::{Scenario, off, on};
+# const MOTION: BinarySensor = BinarySensor::new("binary_sensor.porch_motion");
+# const PORCH: Light = Light::new("light.porch");
+# fn main() {
+# tokio::runtime::Builder::new_current_thread().enable_time().start_paused(true).build().unwrap().block_on(async {
+let run = Scenario::new()
+    .state(MOTION, off())
+    .state(PORCH, off())
+    .devices_obey()
+    .automation("porch", |ha: Ha| async move {
+        ha.wait_until(MOTION.on()).await;
+        if let Err(error) = ha.call(&ServiceCall::new("light", "turn_on").target(PORCH)).await {
+            tracing::warn!(%error, "the porch light did not turn on");
+        }
+        Ok::<(), BoxError>(())
+    })
+    .start()
+    .await;
+run.refuse_next_service_with("light.turn_on", "home_assistant_error", "the lamp is unplugged");
+run.set(MOTION, on()).await;
+run.expect_call(&ServiceCall::new("light", "turn_on").target(PORCH));  // it arrived, and failed
+assert_eq!(run.state(PORCH), "off");
+run.expect_warning("the lamp is unplugged");
+run.finish().await;
+# });
+# }
+```
+
+**A connection that stays broken.** `lose_connection()` breaks the connection and waits for the
+program to come back. For "Home Assistant is away for an hour" use the two halves:
+`break_connection().await` drops it and refuses new connections, the test lets time pass with
+`advance` (the program backs off and fails again and again, as it does for real), and
+`restore_connection().await` accepts connections again and waits for the fresh start (the
+automations started again, the trigger subscriptions made again). The runtime's own warnings
+about the outage ("generation ended", "could not connect") are taken for the test, like those of
+`lose_connection`; `finish` also works while the connection is still broken. What changed in
+Home Assistant meanwhile (`run.set(..)` still works) is seen as the state of the world after
+the restore, not as changes.
+
+```rust
+# use std::time::Duration;
+# use ha_runtime::{Ha, runtime::BoxError, entity::BinarySensor};
+# use ha_testkit::{Scenario, off};
+# const MOTION: BinarySensor = BinarySensor::new("binary_sensor.hall_motion");
+# fn main() {
+# tokio::runtime::Builder::new_current_thread().enable_time().start_paused(true).build().unwrap().block_on(async {
+let run = Scenario::new()
+    .state(MOTION, off())
+    .automation("watcher", |ha: Ha| async move {
+        ha.wait_until(MOTION.on()).await;
+        Ok::<(), BoxError>(())
+    })
+    .start()
+    .await;
+run.break_connection().await;
+run.advance(Duration::from_secs(3600)).await;   // away for an hour
+run.restore_connection().await;                 // back; the automation has started again
+run.expect_no_warnings();
+run.finish().await;
+# });
+# }
+```
+
+**A media player and a timestamp sensor.** Next to `on()`, `reading(..)` and `thermostat(..)`:
+`playing()`, `paused()`, `idle()`, `standby()` and `buffering()` fit a `MediaPlayer`
+(`Media::on()` and `Media::off()` for the plain states), each with optional `.source("HDMI 1")`,
+`.volume(0.35)`, `.muted(false)`, `.title("..")` and `.attr(key, value)`. `timestamp(at)` fits a
+`Sensor<Timestamp>`: it takes a `jiff` `Timestamp` (written in UTC) or a zoned time (written with
+its own offset), as an ISO 8601 text with offset like Home Assistant, and sets the device class
+`timestamp`; `unknown()` and `unavailable()` fit as always.
+
+```rust
+# use ha_runtime::Timestamp;
+# use ha_runtime::entity::{MediaPlayer, Sensor};
+# use ha_runtime::jiff::civil::date;
+# use ha_testkit::{Scenario, paused, playing, timestamp, unknown};
+# const TV: MediaPlayer = MediaPlayer::new("media_player.living_room_tv");
+# const WASHER_DONE: Sensor<Timestamp> = Sensor::new("sensor.washer_finish");
+# fn main() {
+# tokio::runtime::Builder::new_current_thread().enable_time().start_paused(true).build().unwrap().block_on(async {
+let done = date(2026, 3, 28).at(19, 30, 0, 0).in_tz("Europe/Berlin").unwrap();
+let run = Scenario::new()
+    .state(TV, playing().source("HDMI 1").volume(0.35))
+    .state(WASHER_DONE, timestamp(&done))
+    .start()
+    .await;
+run.set(TV, paused()).await;
+run.set(WASHER_DONE, unknown()).await;
+assert_eq!(run.state(TV), "paused");
+run.finish().await;
+# });
+# }
+```
+
+**Many states in one step.** `Scenario::states_from(iter)` (at the start) and
+`run.set_all(iter).await` (later) take `(entity, state)` pairs; inside `set_together` there is
+`changes.set_all(iter)` next to `changes.set(..)`, which is how entities of different types are
+changed in one step. The entities of one `set_all` are of one type and are shown with one kind of
+state; `lamps.map(|lamp| (lamp, off()))` is the usual form. **When order and atomicity matter:**
+everything in one `set_all` or `set_together` reaches the automation as **one update**, applied
+in the order given. An automation waiting for "the hall is off" can then rely on the kitchen
+lamp, set in the same step, being off too; with one `run.set(..)` per lamp it would see the
+step in between. An entity listed twice ends with its last state, and one that goes on and off
+again in the same step is a pulse the automation never sees as on. At the start of a scenario
+the whole home is one snapshot, so the order does not matter there.
+
+```rust
+# use ha_runtime::entity::Light;
+# use ha_testkit::{Scenario, off, on};
+# const HALL: Light = Light::new("light.hall");
+# const KITCHEN: Light = Light::new("light.kitchen");
+# const PORCH: Light = Light::new("light.porch");
+# fn main() {
+# tokio::runtime::Builder::new_current_thread().enable_time().start_paused(true).build().unwrap().block_on(async {
+let lamps = [HALL, KITCHEN, PORCH];
+let run = Scenario::new().states_from(lamps.map(|lamp| (lamp, on()))).start().await;
+run.set_all(lamps.map(|lamp| (lamp, off()))).await;   // one update, all three
+assert_eq!(run.state(PORCH), "off");
+run.finish().await;
+# });
+# }
+```
+
+**Warnings in the middle of a test.** `finish` checks the WARN and ERROR lines at the end;
+`run.expect_no_warnings()` is the same check at any point ("so far, nothing went wrong"); it
+takes nothing. `run.expect_warning("text")` takes one WARN line that contains the text (the
+same as `expect_log(Level::WARN, ..)`), and `run.take_warnings()` takes all the WARN and ERROR
+lines not yet taken and returns them. `finish` then only complains about what was not taken.
+
+```rust
+# use std::time::Duration;
+# use ha_runtime::{Ha, runtime::BoxError};
+# use ha_testkit::Scenario;
+# fn main() {
+# tokio::runtime::Builder::new_current_thread().enable_time().start_paused(true).build().unwrap().block_on(async {
+let run = Scenario::new()
+    .automation("slow_lamp", |ha: Ha| async move {
+        ha.sleep(Duration::from_secs(60)).await;
+        tracing::warn!("the lamp is slow");
+        Ok::<(), BoxError>(())
+    })
+    .start()
+    .await;
+run.advance(Duration::from_secs(59)).await;
+run.expect_no_warnings();
+run.advance(Duration::from_secs(2)).await;
+run.expect_warning("the lamp is slow");
+run.expect_no_warnings();
+run.finish().await;
+# });
+# }
+```
+
 ## Reaching the fakes
 
 The kit does not hide `FakeHa` and `FakeBroker`: `run.fake_home_assistant()` and
-`run.mqtt().fake_broker()` return them for anything the kit does not cover (a refused service
-call, a scripted answer, `fire_trigger`), and so do `Scenario::fake_home_assistant()` and
+`run.mqtt().fake_broker()` return them for anything the kit does not cover (a scripted response, a command that is
+refused), and so do `Scenario::fake_home_assistant()` and
 `Scenario::fake_broker()` before the start (a broker that refuses connections, a message left
 retained by another program). Calls that go through the fakes' own recording (`take_calls`,
 `expect_call` of `FakeHa`) bypass the kit's bookkeeping, so do not mix the two for the same
@@ -303,7 +516,7 @@ The kit is new and is changed by what its first users need. The scenario verbs, 
 | `assert!(fake.calls().is_empty())` | `run.expect_no_calls()` |
 | a `Log` / `capture()` helper and `log.count(&["text"])` | `run.expect_log(Level::WARN, "text")` |
 | `fake.restart(); fake.mark_restored(E); ...` | `run.restart_home_assistant([E])`, `home_assistant_running()`, `integration_loaded(E)` |
-| `fake.drop_connection(); sleep; settle` | `run.lose_connection().await` |
+| `fake.drop_connection(); sleep; settle` | `run.lose_connection().await` (stay away: `break_connection()` and `restore_connection()`) |
 | `broker.publish(Publish::text(t, p)); broker.settle(); fake.settle()` | `run.mqtt().publish(t, p).await` |
 | `broker.retained(t)` and a UTF-8 conversion | `run.mqtt().retained(t)` |
 
