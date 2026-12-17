@@ -66,7 +66,7 @@ async fn porch_modes(ha: Ha) -> Result<(), BoxError> {
     select.set(&first).await?;
     let commands = select.commands();
     loop {
-        let chosen = commands.next().await.ok_or("MQTT closed")?;
+        let chosen = commands.next().await.ok_or("MQTT closed")??;
         apply(&ha, &chosen).await?;
         select.set(&chosen).await?;
         store.set("mode", &chosen).await?;

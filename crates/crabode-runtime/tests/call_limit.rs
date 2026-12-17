@@ -530,7 +530,7 @@ async fn a_call_after_a_trigger_firing_in_a_dry_run_automation_is_only_logged() 
                     let mut triggers = ha
                         .triggers(serde_json::json!({"platform": "event", "event_type": "ring"}))
                         .await?;
-                    triggers.next().await;
+                    triggers.next().await.expect("not lagged");
                     let came = short(ha.call(&turn_on()).await);
                     drop(report.send((name, came)));
                     std::future::pending::<()>().await;

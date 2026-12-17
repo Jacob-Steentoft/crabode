@@ -34,7 +34,11 @@ pub(crate) async fn porch_mode(ha: Ha) -> AutomationResult {
         .await?;
     let commands = mode.commands();
     loop {
-        let chosen = commands.next().await.ok_or("MQTT closed")?;
+        let chosen = match commands.next().await.ok_or("MQTT closed")? {
+            Ok(chosen) => chosen,
+            // Commands were dropped while this was busy: the next one is what counts.
+            Err(_lagged) => continue,
+        };
         match chosen.as_str() {
             "on" => {
                 ha.call(&turn_on()).await?;

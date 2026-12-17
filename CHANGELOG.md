@@ -47,8 +47,17 @@ Nothing is published yet.
 - `crabode-runtime`: `RuntimeBuilder::entities` and `LiveStates::start_with`, to follow only some entities.
 - `crabode-runtime`: `FakeHa` answers the typed commands; `refuse_unknown_services`, `set_admin`, `place_in_area`.
 - `crabode-testkit`: `expect_fired_event`, `render_template_as`, `fail_template`, `not_admin`, `only_services`.
+- `crabode-queue`: the queue behind every stream that comes in, with `Lagged` for what a slow reader missed.
+- `ClientOptions::queue_limit` (`crabode-client`), `Options::queue_limit` (`crabode-mqtt`) and
+  `Scenario::queue_limit` (`crabode-testkit`); `Client::queue_limit`; `FeedEnd::Lagged`.
 
 ### Changed
+
+- Every stream that comes in holds at most 4096 items for its reader (breaking): the events of a `Subscription`
+  and a `TypedSubscription`, `Changes`, `Watch`, `Triggers`, an MQTT `Subscription` and the `Commands` of an
+  entity. Their items are `Result<T, Lagged>`: past the limit the newest are dropped, and the reader gets one
+  `Lagged` with their number. A `Watch` that falls behind moves its view to the current states. The state feed
+  instead ends with `FeedEnd::Lagged`, and the runtime reconnects and reads every state again.
 
 - `crabode-runtime`: `EntityId::parse` refuses ids longer than 255 characters (`TooLong`) and new ids once
   131,072 are kept (`TooMany`); the state cache skips such an entity and logs the limit once.

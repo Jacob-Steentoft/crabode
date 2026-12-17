@@ -50,7 +50,7 @@ enum Waiter {
     /// The receiving end of the events waits here until the command has succeeded.
     Subscribe {
         reply: SubscribeReply,
-        events: mpsc::UnboundedReceiver<Value>,
+        events: crabode_queue::Receiver<Value>,
     },
     /// A heartbeat ping: the reply is a `pong`, tracked in `Connection::awaiting_pong`.
     Ping,
@@ -182,7 +182,7 @@ pub(crate) struct Connection<S> {
     /// Commands handed to the socket and not yet answered. If the connection ends their
     /// outcome is *unknown*.
     waiters: HashMap<u64, Waiter>,
-    subscriptions: HashMap<u64, mpsc::UnboundedSender<Value>>,
+    subscriptions: HashMap<u64, crabode_queue::Sender<Value>>,
     /// When to send the next ping. `None`: the heartbeat is off.
     next_ping: Option<Instant>,
     /// The id of the ping that is not answered yet, and when to give up on the connection
@@ -299,7 +299,7 @@ where
                 reply,
             } => {
                 // The slot exists before the command goes out, so no event can be missed.
-                let (slot, events) = mpsc::unbounded_channel();
+                let (slot, events) = crabode_queue::channel(self.options.queue_limit);
                 let id = self.queue(&command_type, fields, Waiter::Subscribe { reply, events });
                 self.subscriptions.insert(id, slot);
             }

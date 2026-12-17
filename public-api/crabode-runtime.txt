@@ -1,4 +1,5 @@
 pub mod crabode_runtime
+pub use crabode_runtime::Lagged
 pub use crabode_runtime::Timestamp
 pub use crabode_runtime::jiff
 pub mod crabode_runtime::cache
@@ -1543,15 +1544,16 @@ pub const crabode_runtime::limit::WARN_EVERY: core::time::Duration
 pub mod crabode_runtime::live
 #[non_exhaustive] pub enum crabode_runtime::live::FeedEnd
 pub crabode_runtime::live::FeedEnd::Closed(crabode_client::error::CloseReason)
+pub crabode_runtime::live::FeedEnd::Lagged(crabode_queue::Lagged)
 pub crabode_runtime::live::FeedEnd::Malformed(crabode_runtime::cache::CacheError)
 pub crabode_runtime::live::FeedEnd::Stopped
 pub struct crabode_runtime::live::Changes
 impl crabode_runtime::live::Changes
 pub fn crabode_runtime::live::Changes::end_reason(&self) -> core::option::Option<crabode_runtime::live::FeedEnd>
-pub async fn crabode_runtime::live::Changes::next(&mut self) -> core::option::Option<crabode_runtime::cache::Change>
+pub async fn crabode_runtime::live::Changes::next(&mut self) -> core::option::Option<core::result::Result<crabode_runtime::cache::Change, crabode_queue::Lagged>>
 impl futures_core::stream::Stream for crabode_runtime::live::Changes
-pub type crabode_runtime::live::Changes::Item = crabode_runtime::cache::Change
-pub fn crabode_runtime::live::Changes::poll_next(core::pin::Pin<&mut Self>, &mut core::task::wake::Context<'_>) -> core::task::poll::Poll<core::option::Option<crabode_runtime::cache::Change>>
+pub type crabode_runtime::live::Changes::Item = core::result::Result<crabode_runtime::cache::Change, crabode_queue::Lagged>
+pub fn crabode_runtime::live::Changes::poll_next(core::pin::Pin<&mut Self>, &mut core::task::wake::Context<'_>) -> core::task::poll::Poll<core::option::Option<core::result::Result<crabode_runtime::cache::Change, crabode_queue::Lagged>>>
 pub struct crabode_runtime::live::LiveStates
 impl crabode_runtime::live::LiveStates
 pub fn crabode_runtime::live::LiveStates::changes(&self) -> crabode_runtime::live::Changes
@@ -1575,11 +1577,11 @@ pub struct crabode_runtime::live::Watch
 impl crabode_runtime::live::Watch
 pub fn crabode_runtime::live::Watch::end_reason(&self) -> core::option::Option<crabode_runtime::live::FeedEnd>
 pub fn crabode_runtime::live::Watch::get<E: crabode_runtime::entity::Entity>(&self, E) -> crabode_runtime::state::Reading<<E as crabode_runtime::entity::Entity>::State>
-pub async fn crabode_runtime::live::Watch::next(&mut self) -> core::option::Option<crabode_runtime::cache::Change>
+pub async fn crabode_runtime::live::Watch::next(&mut self) -> core::option::Option<core::result::Result<crabode_runtime::cache::Change, crabode_queue::Lagged>>
 pub fn crabode_runtime::live::Watch::view(&self) -> &crabode_runtime::cache::StateCache
 impl futures_core::stream::Stream for crabode_runtime::live::Watch
-pub type crabode_runtime::live::Watch::Item = crabode_runtime::cache::Change
-pub fn crabode_runtime::live::Watch::poll_next(core::pin::Pin<&mut Self>, &mut core::task::wake::Context<'_>) -> core::task::poll::Poll<core::option::Option<crabode_runtime::cache::Change>>
+pub type crabode_runtime::live::Watch::Item = core::result::Result<crabode_runtime::cache::Change, crabode_queue::Lagged>
+pub fn crabode_runtime::live::Watch::poll_next(core::pin::Pin<&mut Self>, &mut core::task::wake::Context<'_>) -> core::task::poll::Poll<core::option::Option<core::result::Result<crabode_runtime::cache::Change, crabode_queue::Lagged>>>
 pub mod crabode_runtime::runtime
 #[non_exhaustive] pub enum crabode_runtime::runtime::BuildError
 pub crabode_runtime::runtime::BuildError::DuplicateAutomation
@@ -2477,11 +2479,11 @@ pub fn crabode_runtime::trigger::Firing::variables(&self) -> &serde_json::value:
 pub struct crabode_runtime::trigger::Triggers
 impl crabode_runtime::trigger::Triggers
 pub fn crabode_runtime::trigger::Triggers::end_reason(&self) -> core::option::Option<crabode_client::error::CloseReason>
-pub async fn crabode_runtime::trigger::Triggers::next(&mut self) -> crabode_runtime::trigger::Firing
-pub async fn crabode_runtime::trigger::Triggers::next_or_end(&mut self) -> core::option::Option<crabode_runtime::trigger::Firing>
+pub async fn crabode_runtime::trigger::Triggers::next(&mut self) -> core::result::Result<crabode_runtime::trigger::Firing, crabode_queue::Lagged>
+pub async fn crabode_runtime::trigger::Triggers::next_or_end(&mut self) -> core::option::Option<core::result::Result<crabode_runtime::trigger::Firing, crabode_queue::Lagged>>
 impl futures_core::stream::Stream for crabode_runtime::trigger::Triggers
-pub type crabode_runtime::trigger::Triggers::Item = crabode_runtime::trigger::Firing
-pub fn crabode_runtime::trigger::Triggers::poll_next(core::pin::Pin<&mut Self>, &mut core::task::wake::Context<'_>) -> core::task::poll::Poll<core::option::Option<crabode_runtime::trigger::Firing>>
+pub type crabode_runtime::trigger::Triggers::Item = core::result::Result<crabode_runtime::trigger::Firing, crabode_queue::Lagged>
+pub fn crabode_runtime::trigger::Triggers::poll_next(core::pin::Pin<&mut Self>, &mut core::task::wake::Context<'_>) -> core::task::poll::Poll<core::option::Option<core::result::Result<crabode_runtime::trigger::Firing, crabode_queue::Lagged>>>
 pub mod crabode_runtime::wait
 pub struct crabode_runtime::wait::OrError(_)
 impl crabode_runtime::wait::AtFeedEnd for crabode_runtime::wait::OrError
@@ -2943,11 +2945,11 @@ pub fn crabode_runtime::store::Store::set<T: serde_core::ser::Serialize + ?core:
 pub struct crabode_runtime::Triggers
 impl crabode_runtime::trigger::Triggers
 pub fn crabode_runtime::trigger::Triggers::end_reason(&self) -> core::option::Option<crabode_client::error::CloseReason>
-pub async fn crabode_runtime::trigger::Triggers::next(&mut self) -> crabode_runtime::trigger::Firing
-pub async fn crabode_runtime::trigger::Triggers::next_or_end(&mut self) -> core::option::Option<crabode_runtime::trigger::Firing>
+pub async fn crabode_runtime::trigger::Triggers::next(&mut self) -> core::result::Result<crabode_runtime::trigger::Firing, crabode_queue::Lagged>
+pub async fn crabode_runtime::trigger::Triggers::next_or_end(&mut self) -> core::option::Option<core::result::Result<crabode_runtime::trigger::Firing, crabode_queue::Lagged>>
 impl futures_core::stream::Stream for crabode_runtime::trigger::Triggers
-pub type crabode_runtime::trigger::Triggers::Item = crabode_runtime::trigger::Firing
-pub fn crabode_runtime::trigger::Triggers::poll_next(core::pin::Pin<&mut Self>, &mut core::task::wake::Context<'_>) -> core::task::poll::Poll<core::option::Option<crabode_runtime::trigger::Firing>>
+pub type crabode_runtime::trigger::Triggers::Item = core::result::Result<crabode_runtime::trigger::Firing, crabode_queue::Lagged>
+pub fn crabode_runtime::trigger::Triggers::poll_next(core::pin::Pin<&mut Self>, &mut core::task::wake::Context<'_>) -> core::task::poll::Poll<core::option::Option<core::result::Result<crabode_runtime::trigger::Firing, crabode_queue::Lagged>>>
 pub struct crabode_runtime::Wait<End>
 impl crabode_runtime::wait::Wait
 pub fn crabode_runtime::wait::Wait::or_never(self) -> crabode_runtime::wait::Wait<crabode_runtime::wait::OrNever>

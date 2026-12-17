@@ -122,11 +122,13 @@ fuzz_target!(|input: Input| {
         let wait = Duration::from_millis(10);
         while let Ok(Some(_)) = tokio::time::timeout(wait, c_select.next()).await {}
         while let Ok(Some(value)) = tokio::time::timeout(wait, c_number.next()).await {
-            assert!(value.is_finite());
+            if let Ok(value) = value {
+                assert!(value.is_finite());
+            }
         }
         while let Ok(Some(_)) = tokio::time::timeout(wait, c_switch.next()).await {}
         while let Ok(Some(_)) = tokio::time::timeout(wait, c_text.next()).await {}
-        while let Ok(Some(())) = tokio::time::timeout(wait, c_button.next()).await {}
+        while let Ok(Some(_)) = tokio::time::timeout(wait, c_button.next()).await {}
         while let Ok(Some(_)) = tokio::time::timeout(wait, c_climate.next()).await {}
     });
 });

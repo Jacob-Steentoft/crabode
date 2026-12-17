@@ -21,6 +21,7 @@ workspace = true
 futures-core = { version = "0.3.34", default-features = false }
 futures-util = { version = "0.3.34", default-features = false, features = ["std"] }
 crabode-client = { version = "=0.0.0", path = "../crabode-client" }
+crabode-queue = { version = "=0.0.0", path = "../crabode-queue" }
 # Optional: entities of the program's own over MQTT discovery (`Ha::mqtt`).
 crabode-mqtt = { version = "=0.0.0", path = "../crabode-mqtt", optional = true }
 # `serde`: a `Timestamp` can be kept in the persistent store as it is.

@@ -86,7 +86,7 @@ fn watcher(fake: &FakeHa, config: Value) -> (Running, mpsc::UnboundedReceiver<Fi
             async move {
                 let mut triggers = ha.triggers(config).await?;
                 loop {
-                    let firing = triggers.next().await;
+                    let firing = triggers.next().await.expect("not lagged");
                     if sender.send(firing).is_err() {
                         return Ok::<(), BoxError>(());
                     }
@@ -107,7 +107,7 @@ async fn an_automation_reacts_to_a_trigger_of_home_assistant() {
             .automation("tv_on_porch_on", |ha: Ha| async move {
                 let mut asked = ha.triggers(tv_on()).await?;
                 loop {
-                    let firing = asked.next().await;
+                    let firing = asked.next().await.expect("not lagged");
                     if firing.entity_id() == Some("media_player.tv") {
                         ha.call(&ServiceCall::new("light", "turn_on").target(PORCH))
                             .await?;
@@ -304,7 +304,7 @@ async fn nothing_arrives_after_the_stream_is_dropped() {
                 let taken = taken.clone();
                 async move {
                     let mut triggers = ha.triggers(tv_on()).await?;
-                    let firing = triggers.next().await;
+                    let firing = triggers.next().await.expect("not lagged");
                     // The stream is dropped here, and so is the subscription.
                     drop(triggers);
                     taken.send(firing).ok();
@@ -342,8 +342,8 @@ async fn the_stream_is_a_futures_stream() {
                 let sender = sender.clone();
                 async move {
                     let triggers = ha.triggers(tv_on()).await?;
-                    let mut descriptions =
-                        triggers.map(|firing| firing.description().map(str::to_owned));
+                    let mut descriptions = triggers
+                        .map(|firing| firing.expect("not lagged").description().map(str::to_owned));
                     while let Some(description) = descriptions.next().await {
                         sender.send(description).ok();
                     }
@@ -458,7 +458,7 @@ async fn only_the_next_subscription_is_refused() {
                 // after a pause.
                 let mut triggers = ha.triggers(tv_on()).await?;
                 loop {
-                    triggers.next().await;
+                    triggers.next().await.expect("not lagged");
                 }
                 #[allow(unreachable_code)]
                 Ok::<(), BoxError>(())
@@ -530,7 +530,7 @@ async fn a_reconnect_ends_the_old_stream_and_the_new_generation_subscribes_again
                         starts.fetch_add(1, Ordering::SeqCst);
                         let mut triggers = ha.triggers(tv_on()).await?;
                         loop {
-                            let firing = triggers.next().await;
+                            let firing = triggers.next().await.expect("not lagged");
                             sender.send((ha.generation(), firing)).ok();
                         }
                         // `next` does not return once the connection has ended: the
@@ -589,7 +589,7 @@ async fn a_firing_before_anybody_subscribed_is_not_delivered_later() {
                     }
                     let mut triggers = ha.triggers(tv_on()).await?;
                     loop {
-                        let firing = triggers.next().await;
+                        let firing = triggers.next().await.expect("not lagged");
                         sender.send(firing).ok();
                     }
                     #[allow(unreachable_code)]
@@ -642,7 +642,7 @@ async fn firings_while_the_automation_is_busy_wait_for_it_and_nothing_else_does(
                         wait.await.ok();
                     }
                     loop {
-                        sender.send(triggers.next().await).ok();
+                        sender.send(triggers.next().await.expect("not lagged")).ok();
                     }
                     #[allow(unreachable_code)]
                     Ok::<(), BoxError>(())
@@ -713,7 +713,8 @@ async fn a_stream_kept_past_its_connection_ends_and_next_never_returns() {
         let firing = triggers
             .next_or_end()
             .await
-            .expect("the firing from before");
+            .expect("the firing from before")
+            .expect("not lagged");
         assert_eq!(firing.description(), Some("last one"));
         assert!(triggers.next_or_end().await.is_none());
         assert!(triggers.next_or_end().await.is_none());

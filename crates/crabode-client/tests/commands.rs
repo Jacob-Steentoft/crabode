@@ -907,20 +907,21 @@ async fn a_typed_subscription_reads_its_events_and_unsubscribes_when_dropped() {
         id
     });
     let mut rendered = rendered.unwrap();
-    let TemplateEvent::Rendered { result, listeners } = rendered.next().await.unwrap() else {
+    let TemplateEvent::Rendered { result, listeners } = rendered.next().await.unwrap().unwrap()
+    else {
         panic!("not a rendering");
     };
     assert_eq!(result, json!(21.5));
     assert_eq!(listeners.entities, ["sensor.porch_temperature"]);
     assert_eq!(
-        rendered.next().await.unwrap(),
+        rendered.next().await.unwrap().unwrap(),
         TemplateEvent::Error {
             error: "'x' is undefined".to_owned(),
             level: Some("WARNING".to_owned()),
         }
     );
     assert_eq!(
-        rendered.next().await.unwrap(),
+        rendered.next().await.unwrap().unwrap(),
         TemplateEvent::Unknown(json!({"something": "new"}))
     );
 

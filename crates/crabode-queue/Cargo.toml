@@ -1,0 +1,21 @@
+[package]
+name = "crabode-queue"
+description = "The queue between a connection and its readers in crabode: bounded, never blocking the connection, and saying how much a slow reader missed"
+edition.workspace = true
+version.workspace = true
+publish.workspace = true
+readme = "README.md"
+license.workspace = true
+repository.workspace = true
+rust-version.workspace = true
+keywords.workspace = true
+categories.workspace = true
+
+[lints]
+workspace = true
+
+[dependencies]
+thiserror = "2.0.21"
+
+[dev-dependencies]
+tokio = { version = "1.54.2", features = ["rt", "macros", "time", "test-util"] }

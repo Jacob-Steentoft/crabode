@@ -2,15 +2,16 @@
 //! follow it, [`Watch`] and [`Changes`].
 
 use std::collections::BTreeSet;
+use std::num::NonZeroUsize;
 use std::pin::Pin;
 use std::sync::{Arc, Mutex, PoisonError, RwLock, RwLockReadGuard, RwLockWriteGuard};
 use std::task::{Context, Poll};
 
 use crabode_client::command::SubscribeEntities;
-use crabode_client::{Client, CloseReason, Subscription};
+use crabode_client::{Client, CloseReason, Lagged, Subscription};
 use futures_core::Stream;
 use serde_json::Value;
-use tokio::sync::{mpsc, watch};
+use tokio::sync::watch;
 
 use crate::Error;
 use crate::cache::{CacheError, Change, StateCache};
@@ -32,6 +33,12 @@ pub enum FeedEnd {
     /// shut down, or the task panicked.
     #[error("the task that feeds the states stopped")]
     Stopped,
+    /// The feed fell so far behind Home Assistant that events were dropped
+    /// ([`ClientOptions::queue_limit`](crabode_client::ClientOptions::queue_limit)). The
+    /// cache stopped at the state before the gap: it cannot be brought up to date from what
+    /// is left, only by reading every state again, which a new connection does.
+    #[error("the state feed fell behind and {} events were dropped", .0.missed)]
+    Lagged(#[source] Lagged),
 }
 
 /// One reader of the changes: a [`Watch`] or a [`Changes`] stream.
@@ -39,7 +46,7 @@ pub enum FeedEnd {
 struct Listener {
     /// The entities it wants to hear about. `None`: all of them.
     only: Option<BTreeSet<EntityId>>,
-    sender: mpsc::UnboundedSender<Change>,
+    sender: crabode_queue::Sender<Change>,
 }
 
 impl Listener {
@@ -99,6 +106,8 @@ pub struct LiveStates {
     shared: Arc<RwLock<Shared>>,
     end: watch::Receiver<Option<FeedEnd>>,
     selection: Option<Arc<Selection>>,
+    /// How many changes a `Watch` or `Changes` holds for its reader.
+    queue_limit: NonZeroUsize,
 }
 
 /// The entities a [`LiveStates`] was started for, when not all, and those outside it that were
@@ -144,7 +153,8 @@ impl LiveStates {
             .await
             .map_err(Error::Subscribe)?
             .into_raw();
-        let Some(snapshot) = events.next().await else {
+        // A queue never starts with a gap: the first item always fits.
+        let Some(Ok(snapshot)) = events.next().await else {
             return Err(Error::Closed(client.closed().await));
         };
         let mut shared = Shared {
@@ -172,6 +182,7 @@ impl LiveStates {
             shared,
             end,
             selection,
+            queue_limit: client.queue_limit(),
         })
     }
 
@@ -262,13 +273,15 @@ impl LiveStates {
     /// [`watch`](Self::watch) and its view; do not read this `LiveStates` for that, which
     /// may be further along.
     ///
-    /// # Buffering
+    /// # A slow reader
     ///
-    /// Changes wait in a buffer without limit until the stream is read (the same holds for
-    /// a [`Watch`]). This is deliberate: a slow reader must not hold up the cache (and
-    /// through it every other reader), and a bounded buffer would have to drop changes
-    /// instead. A stream that is never read grows for as long as it lives, so read it or
-    /// drop it.
+    /// Changes wait until the stream is read, and the feed never waits for a reader: a slow
+    /// one must not hold up the cache, and through it every other reader. They wait up to
+    /// the [`queue_limit`](crabode_client::ClientOptions::queue_limit) of the connection.
+    /// When a reader is that far behind, newer changes are dropped and counted, and after the
+    /// changes it still has the stream yields one `Err(`[`Lagged`]`)` with their number,
+    /// then the changes after them. A [`Watch`] does the same, and also moves its view to
+    /// the cache as it is at that point.
     #[must_use]
     pub fn changes(&self) -> Changes {
         let (receiver, end) = self.listen(None, |_| ()).1;
@@ -320,14 +333,14 @@ impl LiveStates {
 
     fn register(&self, only: Option<BTreeSet<EntityId>>) -> Watch {
         let seed = only.clone();
-        let (view, (receiver, end)) = self.listen(only, |cache| match &seed {
-            Some(entities) => cache.subset(entities),
-            None => cache.snapshot(),
-        });
+        let (view, (receiver, end)) =
+            self.listen(only.clone(), |cache| seed_view(cache, seed.as_ref()));
         Watch {
             view,
             receiver,
             end,
+            shared: Arc::clone(&self.shared),
+            only,
         }
     }
 
@@ -337,8 +350,8 @@ impl LiveStates {
         &self,
         only: Option<BTreeSet<EntityId>>,
         seed: impl FnOnce(&StateCache) -> T,
-    ) -> (T, (mpsc::UnboundedReceiver<Change>, EndWatch)) {
-        let (sender, receiver) = mpsc::unbounded_channel();
+    ) -> (T, (crabode_queue::Receiver<Change>, EndWatch)) {
+        let (sender, receiver) = crabode_queue::channel(self.queue_limit);
         let mut shared = write(&self.shared);
         let seeded = seed(&shared.cache);
         // Checked under the lock: the feed sets the end before it drops the listeners (also
@@ -349,6 +362,14 @@ impl LiveStates {
         }
         drop(shared);
         (seeded, (receiver, self.end.clone()))
+    }
+}
+
+/// The view of a watch: the watched entities, or all of them.
+fn seed_view(cache: &StateCache, only: Option<&BTreeSet<EntityId>>) -> StateCache {
+    match only {
+        Some(entities) => cache.subset(entities),
+        None => cache.snapshot(),
     }
 }
 
@@ -409,9 +430,16 @@ async fn feed(mut events: Subscription, client: Client, mut guard: EndGuard) {
             // Every `LiveStates`, `Watch` and `Changes` is gone: nobody can read the cache.
             () = guard.end.closed() => break,
         };
-        let Some(event) = event else {
-            guard.reason = Some(FeedEnd::Closed(client.closed().await));
-            break;
+        let event = match event {
+            Some(Ok(event)) => event,
+            Some(Err(lagged)) => {
+                guard.reason = Some(FeedEnd::Lagged(lagged));
+                break;
+            }
+            None => {
+                guard.reason = Some(FeedEnd::Closed(client.closed().await));
+                break;
+            }
         };
         // The lock is taken and released inside this statement: nothing waits under it.
         let applied = write(&guard.shared).apply(&event);
@@ -462,13 +490,16 @@ async fn feed(mut events: Subscription, client: Client, mut guard: EndGuard) {
 /// }
 /// ```
 ///
-/// Changes wait in a buffer without limit until they are read: see
-/// [`LiveStates::changes`]. Only changes to the watched entities are buffered.
+/// Changes wait until they are read, up to a limit: see "A slow reader" under
+/// [`LiveStates::changes`]. Only changes to the watched entities are queued.
 #[derive(Debug)]
 pub struct Watch {
     view: StateCache,
-    receiver: mpsc::UnboundedReceiver<Change>,
+    receiver: crabode_queue::Receiver<Change>,
     end: EndWatch,
+    /// The cache, to take the view again after a gap.
+    shared: Arc<RwLock<Shared>>,
+    only: Option<BTreeSet<EntityId>>,
 }
 
 impl Watch {
@@ -476,11 +507,40 @@ impl Watch {
     /// it. `None` when the feed has ended and every change before that has been handed
     /// out; the view then stays at the last one.
     ///
+    /// `Err` when this watch fell so far behind that changes were dropped: the view has
+    /// then moved to the cache as it is now, and the changes in between are not handed out.
+    /// [`Lagged::missed`] counts them. The changes after that come one at a time again.
+    ///
     /// Cancel-safe: a call that is dropped has taken no change.
-    pub async fn next(&mut self) -> Option<Change> {
-        let change = self.receiver.recv().await?;
-        self.view.apply_change(&change);
-        Some(change)
+    pub async fn next(&mut self) -> Option<Result<Change, Lagged>> {
+        std::future::poll_fn(|cx| self.poll_change(cx)).await
+    }
+
+    fn poll_change(&mut self, cx: &mut Context<'_>) -> Poll<Option<Result<Change, Lagged>>> {
+        let next = std::task::ready!(self.receiver.poll_recv(cx));
+        Poll::Ready(next.map(|next| match next {
+            Ok(change) => {
+                self.view.apply_change(&change);
+                Ok(change)
+            }
+            Err(lagged) => Err(self.catch_up(lagged)),
+        }))
+    }
+
+    /// Takes the view again from the cache, and drops the changes it already holds. Under the
+    /// lock the feed applies and queues under, so the changes queued after this are exactly
+    /// those the new view does not have.
+    fn catch_up(&mut self, lagged: Lagged) -> Lagged {
+        let shared = read(&self.shared);
+        let mut missed = lagged.missed;
+        while let Some(skipped) = self.receiver.try_recv() {
+            missed = missed.saturating_add(match skipped {
+                Ok(_) => 1,
+                Err(lagged) => lagged.missed,
+            });
+        }
+        self.view = seed_view(&shared.cache, self.only.as_ref());
+        Lagged { missed }
     }
 
     /// The watched entities as they were right after the change that [`next`](Self::next)
@@ -509,33 +569,33 @@ impl Watch {
 }
 
 impl Stream for Watch {
-    type Item = Change;
+    type Item = Result<Change, Lagged>;
 
     /// Like [`Watch::next`]: the view has moved to the change when it is yielded.
-    fn poll_next(mut self: Pin<&mut Self>, cx: &mut Context<'_>) -> Poll<Option<Change>> {
-        let change = std::task::ready!(self.receiver.poll_recv(cx));
-        if let Some(change) = &change {
-            self.view.apply_change(change);
-        }
-        Poll::Ready(change)
+    fn poll_next(
+        mut self: Pin<&mut Self>,
+        cx: &mut Context<'_>,
+    ) -> Poll<Option<Result<Change, Lagged>>> {
+        self.poll_change(cx)
     }
 }
 
 /// The changes to a [`LiveStates`] since [`LiveStates::changes`] was called, as a
-/// [`Stream`]. See there for the guarantees and the buffering.
+/// [`Stream`]. See there for the guarantees and for a slow reader.
 ///
 /// The stream ends when the feed ends, after the changes that were applied before that.
 #[derive(Debug)]
 pub struct Changes {
-    receiver: mpsc::UnboundedReceiver<Change>,
+    receiver: crabode_queue::Receiver<Change>,
     end: EndWatch,
 }
 
 impl Changes {
-    /// Waits for the next change. `None` when the feed has ended.
+    /// Waits for the next change: `Err` where changes were dropped because this stream fell
+    /// too far behind, `None` when the feed has ended.
     ///
     /// The same as `StreamExt::next`, without the import. Cancel-safe.
-    pub async fn next(&mut self) -> Option<Change> {
+    pub async fn next(&mut self) -> Option<Result<Change, Lagged>> {
         self.receiver.recv().await
     }
 
@@ -550,9 +610,12 @@ impl Changes {
 }
 
 impl Stream for Changes {
-    type Item = Change;
+    type Item = Result<Change, Lagged>;
 
-    fn poll_next(mut self: Pin<&mut Self>, cx: &mut Context<'_>) -> Poll<Option<Change>> {
+    fn poll_next(
+        mut self: Pin<&mut Self>,
+        cx: &mut Context<'_>,
+    ) -> Poll<Option<Result<Change, Lagged>>> {
         self.receiver.poll_recv(cx)
     }
 }

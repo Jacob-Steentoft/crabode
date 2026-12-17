@@ -1,0 +1,27 @@
+pub mod crabode_queue
+pub struct crabode_queue::Closed
+pub struct crabode_queue::Lagged
+pub crabode_queue::Lagged::missed: u64
+pub struct crabode_queue::Receiver<T>
+impl<T> crabode_queue::Receiver<T>
+pub fn crabode_queue::Receiver<T>::poll_recv(&mut self, &mut core::task::wake::Context<'_>) -> core::task::poll::Poll<core::option::Option<core::result::Result<T, crabode_queue::Lagged>>>
+pub async fn crabode_queue::Receiver<T>::recv(&mut self) -> core::option::Option<core::result::Result<T, crabode_queue::Lagged>>
+pub fn crabode_queue::Receiver<T>::try_recv(&mut self) -> core::option::Option<core::result::Result<T, crabode_queue::Lagged>>
+impl<T> core::fmt::Debug for crabode_queue::Receiver<T>
+pub fn crabode_queue::Receiver<T>::fmt(&self, &mut core::fmt::Formatter<'_>) -> core::fmt::Result
+impl<T> core::ops::drop::Drop for crabode_queue::Receiver<T>
+pub fn crabode_queue::Receiver<T>::drop(&mut self)
+pub struct crabode_queue::Sender<T>
+impl<T> crabode_queue::Sender<T>
+pub async fn crabode_queue::Sender<T>::closed(&self)
+pub fn crabode_queue::Sender<T>::is_closed(&self) -> bool
+pub fn crabode_queue::Sender<T>::send(&self, T) -> core::result::Result<(), crabode_queue::Closed>
+pub fn crabode_queue::Sender<T>::send_unlimited(&self, T) -> core::result::Result<(), crabode_queue::Closed>
+impl<T> core::clone::Clone for crabode_queue::Sender<T>
+pub fn crabode_queue::Sender<T>::clone(&self) -> Self
+impl<T> core::fmt::Debug for crabode_queue::Sender<T>
+pub fn crabode_queue::Sender<T>::fmt(&self, &mut core::fmt::Formatter<'_>) -> core::fmt::Result
+impl<T> core::ops::drop::Drop for crabode_queue::Sender<T>
+pub fn crabode_queue::Sender<T>::drop(&mut self)
+pub const crabode_queue::DEFAULT_LIMIT: core::num::nonzero::NonZeroUsize
+pub fn crabode_queue::channel<T>(core::num::nonzero::NonZeroUsize) -> (crabode_queue::Sender<T>, crabode_queue::Receiver<T>)

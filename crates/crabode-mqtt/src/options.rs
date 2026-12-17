@@ -2,6 +2,7 @@
 //! connection ([`Options`]).
 
 use std::fmt;
+use std::num::NonZeroUsize;
 use std::time::Duration;
 
 use crate::OptionsError;
@@ -116,11 +117,13 @@ pub struct Options {
     pub(crate) will: Option<Publish>,
     pub(crate) connect_timeout: Duration,
     pub(crate) max_packet_size: usize,
+    pub(crate) queue_limit: NonZeroUsize,
 }
 
 impl Options {
     /// Settings with a client id and the defaults: no credentials, no last will, a keep-alive
-    /// of 30 seconds, 10 seconds to connect, packets up to 16 MiB.
+    /// of 30 seconds, 10 seconds to connect, packets up to 16 MiB, and 4096 messages waiting
+    /// per stream.
     ///
     /// The id names the client to the broker. Two clients with the same id push each other
     /// off the broker, so it must be unique per program. (They do not fight in a tight loop:
@@ -137,6 +140,7 @@ impl Options {
             will: None,
             connect_timeout: Duration::from_secs(10),
             max_packet_size: 16 * 1024 * 1024,
+            queue_limit: crabode_queue::DEFAULT_LIMIT,
         }
     }
 
@@ -180,6 +184,16 @@ impl Options {
     #[must_use]
     pub fn max_packet_size(mut self, max_packet_size: usize) -> Self {
         self.max_packet_size = max_packet_size;
+        self
+    }
+
+    /// How many messages a [`Subscription`](crate::Subscription), and the commands of an
+    /// entity, hold for a reader that has not taken them yet. When a reader is that far
+    /// behind, newer messages are dropped and the reader gets one [`Lagged`](crate::Lagged)
+    /// with their number in their place. Default: 4096.
+    #[must_use]
+    pub fn queue_limit(mut self, queue_limit: NonZeroUsize) -> Self {
+        self.queue_limit = queue_limit;
         self
     }
 
@@ -228,6 +242,7 @@ impl fmt::Debug for Options {
             .field("will", &self.will)
             .field("connect_timeout", &self.connect_timeout)
             .field("max_packet_size", &self.max_packet_size)
+            .field("queue_limit", &self.queue_limit)
             .finish()
     }
 }

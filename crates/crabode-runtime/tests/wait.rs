@@ -216,7 +216,11 @@ impl Home {
             .map(|payload| entries(payload, "a") + entries(payload, "c") + entries(payload, "r"))
             .sum();
         for _ in 0..changes {
-            self.applied.next().await.expect("the feed is live");
+            self.applied
+                .next()
+                .await
+                .expect("the feed is live")
+                .expect("not lagged");
         }
     }
 

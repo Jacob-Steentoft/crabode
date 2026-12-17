@@ -245,14 +245,19 @@ impl Caller {
         let mut rendered = self.subscribe_to(&template.clone().report_errors()).await?;
         loop {
             let kind = match rendered.next().await {
-                Some(TemplateEvent::Rendered { result, .. }) => return Ok(result),
-                Some(TemplateEvent::Error { level, .. }) if level.as_deref() == Some("WARNING") => {
+                Some(Ok(TemplateEvent::Rendered { result, .. })) => return Ok(result),
+                Some(Ok(TemplateEvent::Error { level, .. }))
+                    if level.as_deref() == Some("WARNING") =>
+                {
                     continue;
                 }
-                Some(TemplateEvent::Error { error, .. }) => {
+                Some(Ok(TemplateEvent::Error { error, .. })) => {
                     CommandErrorKind::Refused(Refusal::new(ErrorCode::TemplateError, error))
                 }
-                Some(_) => CommandErrorKind::InvalidResult(
+                // Only warnings can come before the first rendering, and a rendering after the
+                // gap is as good as the one that was dropped.
+                Some(Err(_)) => continue,
+                Some(Ok(_)) => CommandErrorKind::InvalidResult(
                     "an event of render_template that is neither a result nor an error".to_owned(),
                 ),
                 None => CommandErrorKind::OutcomeUnknown,

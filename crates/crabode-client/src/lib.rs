@@ -40,6 +40,7 @@ mod tls;
 mod url;
 
 pub use client::{Client, ClientOptions, Subscription};
+pub use crabode_queue::Lagged;
 pub use error::{
     CallError, CloseReason, ConnectError, ErrorCode, Refusal, Translation, TransportError,
 };

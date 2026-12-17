@@ -10,12 +10,14 @@
 
 use std::collections::HashSet;
 use std::future::{Future, poll_fn};
+use std::num::NonZeroUsize;
 use std::pin::Pin;
 use std::task::Poll;
 use std::time::Duration;
 
 use crabode_client::{
-    CallError, Client, ClientOptions, CloseReason, ConnectError, ErrorCode, Refusal, Subscription,
+    CallError, Client, ClientOptions, CloseReason, ConnectError, ErrorCode, Lagged, Refusal,
+    Subscription,
 };
 use futures_util::{SinkExt, StreamExt};
 use serde_json::{Value, json};
@@ -440,17 +442,17 @@ async fn a_subscription_delivers_events_in_order() {
 
         assert_eq!(
             subscription.next().await,
-            Some(json!({"n": 1, "entity_id": "sensor.attic_temperature"}))
+            Some(Ok(json!({"n": 1, "entity_id": "sensor.attic_temperature"})))
         );
         assert_eq!(
             subscription.next().await,
-            Some(json!({"n": 2, "entity_id": "light.porch"}))
+            Some(Ok(json!({"n": 2, "entity_id": "light.porch"})))
         );
         // Through the `Stream` implementation as well.
         for n in 3..=5 {
             assert_eq!(
                 StreamExt::next(&mut subscription).await,
-                Some(json!({"n": n}))
+                Some(Ok(json!({"n": n})))
             );
         }
     })
@@ -555,7 +557,7 @@ async fn a_coalesced_frame_can_mix_results_and_events() {
         );
         assert_eq!(config, Ok(json!({"state": "RUNNING"})));
         for n in 1..=3 {
-            assert_eq!(subscription.next().await, Some(json!({"n": n})));
+            assert_eq!(subscription.next().await, Some(Ok(json!({"n": n}))));
         }
     })
     .await;
@@ -581,7 +583,7 @@ async fn unknown_messages_are_ignored() {
             .await
             .expect("sending");
 
-        assert_eq!(subscription.next().await, Some(json!("kept")));
+        assert_eq!(subscription.next().await, Some(Ok(json!("kept"))));
         assert_still_works(&client, &mut ha).await;
     })
     .await;
@@ -602,11 +604,47 @@ async fn a_slow_subscriber_does_not_hold_up_the_rest() {
         }
         ha.send(event(quick_id, json!("quick"))).await;
 
-        assert_eq!(quick.next().await, Some(json!("quick")));
+        assert_eq!(quick.next().await, Some(Ok(json!("quick"))));
         assert_still_works(&client, &mut ha).await;
         for n in 0..500 {
-            assert_eq!(slow.next().await.expect("an event")["n"], n);
+            assert_eq!(
+                slow.next().await.expect("an event").expect("not lagged")["n"],
+                n
+            );
         }
+    })
+    .await;
+}
+
+#[tokio::test]
+async fn a_reader_behind_by_the_limit_is_told_how_many_events_it_missed() {
+    within(REAL, async {
+        let limit = NonZeroUsize::new(3).expect("not zero");
+        let (client, mut ha) = connect_with(ClientOptions::default().with_queue_limit(limit)).await;
+        assert_eq!(client.queue_limit(), limit);
+        let (mut slow, slow_id) = subscribe(&client, &mut ha).await;
+        let (mut quick, quick_id) = subscribe(&client, &mut ha).await;
+
+        for n in 0..10 {
+            ha.send(event(slow_id, json!(n))).await;
+        }
+        ha.send(event(quick_id, json!("quick"))).await;
+        // The limit is per subscription: the other one is untouched.
+        assert_eq!(quick.next().await, Some(Ok(json!("quick"))));
+        assert_still_works(&client, &mut ha).await;
+
+        assert_eq!(slow.next().await, Some(Ok(json!(0))));
+        assert_eq!(slow.next().await, Some(Ok(json!(1))));
+        assert_eq!(slow.next().await, Some(Ok(json!(2))));
+        assert_eq!(slow.next().await, Some(Err(Lagged { missed: 7 })));
+        ha.send(event(slow_id, json!(10))).await;
+        assert_eq!(slow.next().await, Some(Ok(json!(10))), "it carries on");
+
+        // The stream still ends with the connection, after what it holds.
+        ha.send(event(slow_id, json!(11))).await;
+        drop(ha);
+        assert_eq!(slow.next().await, Some(Ok(json!(11))));
+        assert_eq!(slow.next().await, None);
     })
     .await;
 }
@@ -698,7 +736,7 @@ async fn subscriptions_end_when_the_connection_ends() {
         ha.send(event(id, json!("last words"))).await;
         drop(ha);
         assert_eq!(client.closed().await, CloseReason::PeerClosed);
-        assert_eq!(subscription.next().await, Some(json!("last words")));
+        assert_eq!(subscription.next().await, Some(Ok(json!("last words"))));
         assert_eq!(subscription.next().await, None);
         assert_eq!(subscription.next().await, None);
 
@@ -736,7 +774,7 @@ async fn dropping_every_handle_closes_the_socket() {
         // A subscription keeps the connection open without any `Client`.
         drop(client);
         ha.send(event(id, json!("still here"))).await;
-        assert_eq!(subscription.next().await, Some(json!("still here")));
+        assert_eq!(subscription.next().await, Some(Ok(json!("still here"))));
 
         drop(subscription);
         ha.expect_close_frame().await;
@@ -1012,7 +1050,10 @@ async fn a_peer_that_stops_reading_does_not_stop_the_client() {
                 assert_eq!(ha.receive().await["type"], "get_config");
                 // From here the server reads nothing. The client still hears it.
                 ha.send(event(id, json!("still listening"))).await;
-                assert_eq!(subscription.next().await, Some(json!("still listening")));
+                assert_eq!(
+                    subscription.next().await,
+                    Some(Ok(json!("still listening")))
+                );
             }
         );
 

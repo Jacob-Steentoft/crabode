@@ -37,6 +37,7 @@ that the program owns over MQTT, and the connection setup.
 | [`crabode-runtime`](crates/crabode-runtime/README.md) | The runtime: states, conditions and waits, service calls, the supervisor, the clock, the store. |
 | [`crabode-client`](crates/crabode-client/README.md) | The WebSocket API client. |
 | [`crabode-mqtt`](crates/crabode-mqtt/README.md) | An MQTT connection, and the entities that a program owns. |
+| [`crabode-queue`](crates/crabode-queue/README.md) | The queue behind every stream, and its `Lagged`. Used by the others. |
 
 How the parts work and why: [docs/design.md](docs/design.md).
 

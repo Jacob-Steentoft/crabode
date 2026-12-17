@@ -45,7 +45,7 @@ fn doorbell(
         Box::pin(async move {
             let mut triggers = ha.triggers(config).await?;
             loop {
-                let firing = triggers.next().await;
+                let firing = triggers.next().await?;
                 tracing::info!(description = firing.description(), "rung");
                 ha.call(&turn_on(PORCH)).await?;
             }
@@ -134,7 +134,7 @@ async fn event_listener(ha: Ha) -> Result<(), BoxError> {
         .subscribe("subscribe_events", json!({"event_type": "porch_doorbell"}))
         .await?;
     loop {
-        let event = events.next().await;
+        let event = events.next().await.transpose()?;
         let times = event.as_ref().and_then(|e| e["data"]["times"].as_u64());
         tracing::info!(?times, "doorbell event");
         ha.call(&turn_on(PORCH)).await?;

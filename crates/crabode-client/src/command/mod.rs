@@ -19,7 +19,9 @@
 //!     .subscribe_to(&RenderTemplate::new("{{ states('sensor.porch_temperature') }}"))
 //!     .await?;
 //! while let Some(event) = rendered.next().await {
-//!     if let TemplateEvent::Rendered { result, .. } = event {
+//!     // An `Err` says renderings were dropped while this reader was behind; the next one is
+//!     // whole again.
+//!     if let Ok(TemplateEvent::Rendered { result, .. }) = event {
 //!         println!("the porch is at {result}");
 //!     }
 //! }
@@ -202,8 +204,9 @@ impl Context {
 /// The events of a [`SubscribeCommand`], each read as its
 /// [`Event`](SubscribeCommand::Event) type: a [`Subscription`] with types.
 ///
-/// Like a [`Subscription`]: the events arrive in order and are buffered without limit, the stream
-/// ends when the connection ends, and dropping it sends `unsubscribe_events`.
+/// Like a [`Subscription`]: the events arrive in order, a reader that falls behind by the
+/// queue's limit gets a [`Lagged`](crate::Lagged) where events were dropped, the stream ends
+/// when the connection ends, and dropping it sends `unsubscribe_events`.
 pub struct TypedSubscription<E> {
     events: Subscription,
     event: PhantomData<fn() -> E>,
@@ -217,9 +220,13 @@ impl<E: FromEvent> TypedSubscription<E> {
         }
     }
 
-    /// Waits for the next event. `None` when the connection has ended. Cancel-safe.
-    pub async fn next(&mut self) -> Option<E> {
-        self.events.next().await.map(E::from_event)
+    /// Waits for the next event: `Err` where events were dropped (see
+    /// [`Subscription::next`]), `None` when the connection has ended. Cancel-safe.
+    pub async fn next(&mut self) -> Option<Result<E, crate::Lagged>> {
+        self.events
+            .next()
+            .await
+            .map(|event| event.map(E::from_event))
     }
 
     /// The subscription underneath, whose events are JSON.
@@ -238,12 +245,15 @@ impl<E> fmt::Debug for TypedSubscription<E> {
 }
 
 impl<E: FromEvent> Stream for TypedSubscription<E> {
-    type Item = E;
+    type Item = Result<E, crate::Lagged>;
 
-    fn poll_next(mut self: Pin<&mut Self>, cx: &mut TaskContext<'_>) -> Poll<Option<E>> {
+    fn poll_next(
+        mut self: Pin<&mut Self>,
+        cx: &mut TaskContext<'_>,
+    ) -> Poll<Option<Result<E, crate::Lagged>>> {
         Pin::new(&mut self.events)
             .poll_next(cx)
-            .map(|event| event.map(E::from_event))
+            .map(|event| event.map(|event| event.map(E::from_event)))
     }
 }
 

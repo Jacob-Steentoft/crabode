@@ -1400,7 +1400,7 @@ async fn the_reply_and_the_change_in_either_order_through_live_states() {
             porch("on", "01JG000000000000000000000A", 1_797_500_001.0),
         ))
         .await;
-        let change = changes.next().await.expect("a change");
+        let change = changes.next().await.expect("a change").expect("not lagged");
         assert!(change.state_changed());
         assert!(!caller.is_own(&change));
         let mut settled = pin!(caller.is_own_settled(&change));
@@ -1425,7 +1425,7 @@ async fn the_reply_and_the_change_in_either_order_through_live_states() {
             porch("off", "01JG000000000000000000000B", 1_797_500_002.0),
         ))
         .await;
-        let change = changes.next().await.expect("a change");
+        let change = changes.next().await.expect("a change").expect("not lagged");
         assert!(caller.is_own(&change));
         assert!(caller.is_own_settled(&change).await);
 
@@ -1435,7 +1435,7 @@ async fn the_reply_and_the_change_in_either_order_through_live_states() {
             porch("on", "01JG000000000000000000000C", 1_797_500_003.0),
         ))
         .await;
-        let change = changes.next().await.expect("a change");
+        let change = changes.next().await.expect("a change").expect("not lagged");
         assert!(!caller.is_own(&change));
         assert!(!caller.is_own_settled(&change).await);
         // The state itself can be asked, too.

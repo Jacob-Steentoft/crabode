@@ -301,7 +301,8 @@ async fn a_fired_event_and_a_script_carry_their_context() {
     let event = timeout(WAIT, events.next())
         .await
         .expect("the event")
-        .expect("an event");
+        .expect("an event")
+        .expect("not lagged");
     assert_eq!(event.data["tone"], 2);
     assert!(fired.context.id.is_some());
     assert_eq!(event.context.map(|c| c.id), Some(fired.context.id));
@@ -320,7 +321,8 @@ async fn a_fired_event_and_a_script_carry_their_context() {
     let event = timeout(WAIT, events.next())
         .await
         .expect("the script's event")
-        .expect("an event");
+        .expect("an event")
+        .expect("not lagged");
     assert_eq!(event.data["tone"], 3);
     assert!(run.context.id.is_some());
     assert_eq!(event.context.map(|c| c.id), Some(run.context.id));
@@ -383,7 +385,9 @@ async fn a_condition_is_followed_as_the_helper_changes() {
         .expect("subscribe_condition");
     let first = timeout(WAIT, followed.next())
         .await
-        .expect("the first answer");
+        .expect("the first answer")
+        .transpose()
+        .expect("not lagged");
     assert!(
         matches!(first, Some(ConditionEvent::Result { holds, .. }) if holds == (initial == "on")),
         "{first:?}"
@@ -395,7 +399,11 @@ async fn a_condition_is_followed_as_the_helper_changes() {
         )
     };
     toggle().await.expect("toggled");
-    let second = timeout(WAIT, followed.next()).await.expect("the change");
+    let second = timeout(WAIT, followed.next())
+        .await
+        .expect("the change")
+        .transpose()
+        .expect("not lagged");
     assert!(
         matches!(second, Some(ConditionEvent::Result { holds, .. }) if holds != (initial == "on")),
         "{second:?}"
@@ -534,7 +542,8 @@ async fn an_automation_fires_an_event_and_renders_a_template_through_its_handle(
     let event = timeout(WAIT, events.next())
         .await
         .expect("the event")
-        .expect("an event");
+        .expect("an event")
+        .expect("not lagged");
     assert_eq!(event.data["greeting"], "HELLO");
     drop(stop);
     timeout(WAIT, run)

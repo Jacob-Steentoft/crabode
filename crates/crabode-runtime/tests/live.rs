@@ -9,11 +9,12 @@
 )]
 
 use std::future::Future;
+use std::num::NonZeroUsize;
 use std::sync::Arc;
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::time::Duration;
 
-use crabode_client::{CallError, Client, CloseReason, Refusal};
+use crabode_client::{CallError, Client, ClientOptions, CloseReason, Lagged, Refusal};
 use crabode_runtime::cache::{CacheError, Change, EntryProblem};
 use crabode_runtime::entity::{EntityId, Light, Sensor};
 use crabode_runtime::live::{Changes, FeedEnd, Watch};
@@ -26,7 +27,7 @@ use support::{FakeHa, event, refusal, success};
 /// The scripted server: the idea of the helper in `crabode-client`'s tests, cut down to what
 /// these tests need.
 mod support {
-    use crabode_client::Client;
+    use crabode_client::{Client, ClientOptions};
     use futures_util::{SinkExt, StreamExt};
     use serde_json::{Value, json};
     use tokio::io::DuplexStream;
@@ -45,6 +46,11 @@ mod support {
     impl FakeHa {
         /// A client and its server, authenticated, over an in-memory pipe.
         pub(crate) async fn connect() -> (Client, FakeHa) {
+            Self::connect_with(ClientOptions::default()).await
+        }
+
+        /// Like [`connect`](Self::connect), with settings.
+        pub(crate) async fn connect_with(options: ClientOptions) -> (Client, FakeHa) {
             let (client_end, server_end) = tokio::io::duplex(64 * 1024);
             let server = async {
                 let ws = tokio_tungstenite::accept_async(server_end)
@@ -54,7 +60,10 @@ mod support {
                 ha.authenticate().await;
                 ha
             };
-            let (client, ha) = tokio::join!(Client::connect_over(client_end, TOKEN), server);
+            let (client, ha) = tokio::join!(
+                Client::connect_over_with(client_end, TOKEN, options),
+                server
+            );
             (client.expect("connecting"), ha)
         }
 
@@ -174,7 +183,12 @@ fn attic_reads(temperature: f64, n: u32) -> Value {
 /// Starts `LiveStates` against a server that answers with [`snapshot`]. Returns the id of
 /// the subscription too.
 async fn start() -> (LiveStates, FakeHa, Client, u64) {
-    let (client, mut ha) = FakeHa::connect().await;
+    start_with(ClientOptions::default()).await
+}
+
+/// Like [`start`], with settings.
+async fn start_with(options: ClientOptions) -> (LiveStates, FakeHa, Client, u64) {
+    let (client, mut ha) = FakeHa::connect_with(options).await;
     let (states, id) = tokio::join!(LiveStates::start(&client), async {
         let id = ha.expect_subscribe_entities().await;
         ha.send(success(id, Value::Null)).await;
@@ -186,7 +200,11 @@ async fn start() -> (LiveStates, FakeHa, Client, u64) {
 
 /// The next change of a stream that must have one.
 async fn next(changes: &mut Changes) -> Change {
-    changes.next().await.expect("the feed is live")
+    changes
+        .next()
+        .await
+        .expect("the feed is live")
+        .expect("not lagged")
 }
 
 /// The attic temperatures of the next `count` changes.
@@ -301,7 +319,10 @@ async fn every_subscriber_sees_every_change_since_it_subscribed() {
 
         // As a `Stream`.
         ha.send(event(id, attic_reads(20.0, 5))).await;
-        let change = StreamExt::next(&mut second).await.expect("a change");
+        let change = StreamExt::next(&mut second)
+            .await
+            .expect("a change")
+            .expect("not lagged");
         assert_eq!(change.new.expect("a new state").state, "20");
     })
     .await;
@@ -385,6 +406,164 @@ async fn coalesced_frames_are_applied_in_order() {
                 .get(PORCH)
                 .is_and(crabode_runtime::state::LightState::is_off)
         );
+    })
+    .await;
+}
+
+/// A connection whose queues hold `limit` items.
+fn limited(limit: usize) -> ClientOptions {
+    ClientOptions::default().with_queue_limit(NonZeroUsize::new(limit).expect("not zero"))
+}
+
+/// The porch light and the attic temperature change in one event, at second `n`.
+fn both_change(porch: &str, temperature: f64, n: u32) -> Value {
+    json!({"c": {
+        "light.porch": {"+": {
+            "s": porch, "lc": 1_797_500_100.0 + f64::from(n), "c": "01JFCCCCCCCCCCCCCCCCCCCCCC",
+        }},
+        "sensor.attic_temperature": {"+": {
+            "s": temperature.to_string(), "lc": 1_797_500_100.0 + f64::from(n), "c": "01JFDDDDDDDDDDDDDDDDDDDDDD",
+        }},
+    }})
+}
+
+/// Waits until the cache shows the attic at `temperature`.
+async fn attic_at(states: &LiveStates, temperature: f64) {
+    while !states
+        .get(ATTIC_TEMPERATURE)
+        .is_and(|attic| *attic.value() == temperature)
+    {
+        tokio::task::yield_now().await;
+    }
+}
+
+#[tokio::test]
+async fn a_changes_stream_that_falls_behind_is_told_how_many_it_missed() {
+    within(async {
+        let (states, mut ha, _client, id) = start_with(limited(1)).await;
+        let mut changes = states.changes();
+        ha.send(event(id, both_change("on", 18.0, 1))).await;
+        attic_at(&states, 18.0).await;
+
+        assert_eq!(next(&mut changes).await.entity, PORCH.id());
+        assert_eq!(changes.next().await, Some(Err(Lagged { missed: 1 })));
+        // It carries on with the changes after the gap.
+        ha.send(event(id, attic_reads(19.0, 2))).await;
+        assert_eq!(temperatures(&mut changes, 1).await, [19.0]);
+        assert!(!states.is_stale(), "the feed itself kept up");
+    })
+    .await;
+}
+
+#[tokio::test]
+async fn a_watch_that_falls_behind_moves_its_view_to_the_cache() {
+    within(async {
+        let (states, mut ha, _client, id) = start_with(limited(1)).await;
+        let mut watch = states.watch([PORCH.id(), ATTIC_TEMPERATURE.id()]);
+        // Each event applied before the next: the feed's own queue holds one.
+        ha.send(event(id, both_change("on", 18.0, 1))).await;
+        attic_at(&states, 18.0).await;
+        ha.send(event(id, both_change("off", 18.5, 2))).await;
+        attic_at(&states, 18.5).await;
+
+        let porch_on = watch.next().await.expect("live").expect("not lagged");
+        assert_eq!(porch_on.entity, PORCH.id());
+        assert!(
+            watch
+                .get(PORCH)
+                .is_and(crabode_runtime::state::LightState::is_on)
+        );
+        assert!(
+            watch
+                .get(ATTIC_TEMPERATURE)
+                .is_and(|attic| *attic.value() == 17.5)
+        );
+
+        assert_eq!(watch.next().await, Some(Err(Lagged { missed: 3 })));
+        assert!(
+            watch
+                .get(PORCH)
+                .is_and(crabode_runtime::state::LightState::is_off)
+        );
+        assert!(
+            watch
+                .get(ATTIC_TEMPERATURE)
+                .is_and(|attic| *attic.value() == 18.5)
+        );
+
+        ha.send(event(id, attic_reads(19.0, 3))).await;
+        let change = watch.next().await.expect("live").expect("not lagged");
+        assert_eq!(change.new.expect("a new state").state, "19");
+        assert!(
+            watch
+                .get(ATTIC_TEMPERATURE)
+                .is_and(|attic| *attic.value() == 19.0)
+        );
+    })
+    .await;
+}
+
+#[tokio::test]
+async fn a_watch_catching_up_drops_the_changes_it_held_and_counts_them() {
+    within(async {
+        let (states, mut ha, _client, id) = start_with(limited(1)).await;
+        let mut watch = states.watch([PORCH.id(), ATTIC_TEMPERATURE.id()]);
+        ha.send(event(id, both_change("on", 18.0, 1))).await;
+        attic_at(&states, 18.0).await;
+        assert_eq!(
+            watch
+                .next()
+                .await
+                .expect("live")
+                .expect("not lagged")
+                .entity,
+            PORCH.id()
+        );
+        // The gap is still unread when the next change arrives behind it.
+        ha.send(event(id, attic_reads(19.0, 2))).await;
+        attic_at(&states, 19.0).await;
+
+        assert_eq!(watch.next().await, Some(Err(Lagged { missed: 2 })));
+        assert!(
+            watch
+                .get(ATTIC_TEMPERATURE)
+                .is_and(|attic| *attic.value() == 19.0)
+        );
+        ha.send(event(id, porch_turns("off", 3))).await;
+        let change = watch.next().await.expect("live").expect("not lagged");
+        assert_eq!(change.entity, PORCH.id());
+        assert!(
+            watch
+                .get(PORCH)
+                .is_and(crabode_runtime::state::LightState::is_off)
+        );
+    })
+    .await;
+}
+
+#[tokio::test]
+async fn the_feed_ends_when_it_falls_behind_home_assistant() {
+    within(async {
+        let (states, mut ha, _client, id) = start_with(limited(1)).await;
+        let mut changes = states.changes();
+        // One frame: the connection queues all three before the feed can take any.
+        ha.send(json!([
+            event(id, attic_reads(18.0, 1)),
+            event(id, attic_reads(19.0, 2)),
+            event(id, attic_reads(20.0, 3)),
+        ]))
+        .await;
+
+        assert_eq!(states.ended().await, FeedEnd::Lagged(Lagged { missed: 2 }));
+        assert!(states.is_stale());
+        assert!(
+            states
+                .get(ATTIC_TEMPERATURE)
+                .is_and(|attic| *attic.value() == 18.0),
+            "the cache stops before the gap"
+        );
+        assert_eq!(temperatures(&mut changes, 1).await, [18.0]);
+        assert_eq!(changes.next().await, None);
     })
     .await;
 }
@@ -694,7 +873,11 @@ fn porch_on_and_attic_cold(states: &impl StateView) -> bool {
 
 /// The next change of a watch that must have one.
 async fn step(watch: &mut Watch) -> Change {
-    watch.next().await.expect("the feed is live")
+    watch
+        .next()
+        .await
+        .expect("the feed is live")
+        .expect("not lagged")
 }
 
 #[tokio::test]
@@ -912,14 +1095,20 @@ async fn a_watch_is_a_stream_that_moves_its_view() {
         ha.send(event(id, attic_reads(18.0, 1))).await;
         ha.send(event(id, attic_reads(19.0, 2))).await;
 
-        let change = StreamExt::next(&mut watch).await.expect("a change");
+        let change = StreamExt::next(&mut watch)
+            .await
+            .expect("a change")
+            .expect("not lagged");
         assert_eq!(change.new.expect("a new state").state, "18");
         assert!(
             watch
                 .get(ATTIC_TEMPERATURE)
                 .is_and(|attic| *attic.value() == 18.0)
         );
-        let change = StreamExt::next(&mut watch).await.expect("a change");
+        let change = StreamExt::next(&mut watch)
+            .await
+            .expect("a change")
+            .expect("not lagged");
         assert_eq!(change.new.expect("a new state").state, "19");
         assert!(
             watch

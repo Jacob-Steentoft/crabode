@@ -37,7 +37,11 @@ let mut changes = client
     .subscribe("subscribe_events", json!({"event_type": "state_changed"}))
     .await?;
 while let Some(event) = changes.next().await {
-    println!("{event}");
+    match event {
+        Ok(event) => println!("{event}"),
+        // This reader fell so far behind that events were dropped: say how many.
+        Err(lagged) => println!("{lagged}"),
+    }
 }
 
 // The stream ended, so the connection did.

@@ -72,7 +72,9 @@ fuzz_target!(|input: &[u8]| {
             if let Ok(mut subscription) = client.subscribe("a/#").await {
                 drop(subscription.retained().await);
                 while let Some(message) = subscription.next().await {
-                    drop(message.payload_str());
+                    if let Ok(message) = message {
+                        drop(message.payload_str());
+                    }
                 }
             }
         };

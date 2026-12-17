@@ -239,6 +239,7 @@ dependencies = [
 name = "crabode-client"
 version = "0.0.0"
 dependencies = [
+ "crabode-queue",
  "futures-util",
  "rustls",
  "rustls-native-certs",
@@ -275,10 +276,19 @@ name = "crabode-mqtt"
 version = "0.0.0"
 dependencies = [
  "crabode-mqtt",
+ "crabode-queue",
  "serde_json",
  "thiserror",
  "tokio",
  "tracing",
+]
+
+[[package]]
+name = "crabode-queue"
+version = "0.0.0"
+dependencies = [
+ "thiserror",
+ "tokio",
 ]
 
 [[package]]
@@ -287,6 +297,7 @@ version = "0.0.0"
 dependencies = [
  "crabode-client",
  "crabode-mqtt",
+ "crabode-queue",
  "crabode-runtime",
  "futures-core",
  "futures-util",
@@ -304,6 +315,7 @@ name = "crabode-testkit"
 version = "0.0.0"
 dependencies = [
  "crabode",
+ "crabode-client",
  "crabode-mqtt",
  "crabode-runtime",
  "serde",

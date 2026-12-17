@@ -305,7 +305,7 @@ async fn an_automation_tells_its_own_changes_from_someone_elses_across_a_reconne
                 let reports = reports.clone();
                 async move {
                     let mut lights = ha.watch([PORCH.id(), STUDIO.id()]);
-                    while let Some(change) = lights.next().await {
+                    while let Some(Ok(change)) = lights.next().await {
                         let own = ha.caller().is_own_settled(&change).await;
                         let _ = reports.send((ha.generation(), change.entity, own));
                     }

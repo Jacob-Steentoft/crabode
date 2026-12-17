@@ -24,6 +24,7 @@ default = ["mqtt"]
 mqtt = ["dep:crabode-mqtt", "crabode-runtime/mqtt"]
 
 [dependencies]
+crabode-client = { version = "=0.0.0", path = "../crabode-client" }
 crabode-mqtt = { version = "=0.0.0", path = "../crabode-mqtt", features = ["testing"], optional = true }
 crabode-runtime = { version = "=0.0.0", path = "../crabode-runtime", features = ["testing"] }
 serde = "1.0.230"

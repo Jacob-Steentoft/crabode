@@ -120,6 +120,7 @@ mod topic;
 mod transport;
 
 pub use client::{Client, ConnectInfo, ConnectionState, Subscription};
+pub use crabode_queue::Lagged;
 pub use error::{CloseReason, LinkError, OptionsError, PublishError, Refusal, SubscribeError};
 pub use options::{Message, Options, Publish, QoS};
 pub use transport::{Connect, ConnectFuture, Stream, Tcp};

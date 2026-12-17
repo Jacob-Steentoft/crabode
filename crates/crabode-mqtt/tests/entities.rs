@@ -2,6 +2,7 @@
 #![allow(clippy::unwrap_used, clippy::expect_used, clippy::panic)]
 
 use std::future::Future;
+use std::num::NonZeroUsize;
 use std::time::Duration;
 
 use crabode_mqtt::entities::{
@@ -10,7 +11,7 @@ use crabode_mqtt::entities::{
     NumberMode, Origin, StateClass, TextMode,
 };
 use crabode_mqtt::testing::FakeBroker;
-use crabode_mqtt::{Client, Options, Publish, PublishError, QoS};
+use crabode_mqtt::{Client, Lagged, Options, Publish, PublishError, QoS};
 use serde_json::json;
 
 /// Fails a test that waits for something that never happens (in virtual time).
@@ -483,11 +484,59 @@ async fn commands_of_a_switch_with_a_malformed_one_between() {
     broker.publish(Publish::text("porch-automations/lamp/set", "maybe"));
     broker.publish(Publish::new("porch-automations/lamp/set", vec![0xff, 0xfe]));
     broker.publish(Publish::text("porch-automations/lamp/set", "OFF"));
-    assert_eq!(within(commands.next()).await, Some(true));
-    assert_eq!(within(commands.next()).await, Some(false));
+    assert_eq!(
+        within(commands.next())
+            .await
+            .transpose()
+            .expect("not lagged"),
+        Some(true)
+    );
+    assert_eq!(
+        within(commands.next())
+            .await
+            .transpose()
+            .expect("not lagged"),
+        Some(false)
+    );
     // Nothing was echoed.
     within(broker.settle()).await;
     assert_eq!(broker.take_published(), [] as [Publish; 0]);
+}
+
+#[tokio::test(start_paused = true)]
+async fn commands_nobody_reads_in_time_are_counted_and_the_stream_goes_on() {
+    let broker = FakeBroker::new();
+    let entities = Entities::builder("porch-automations")
+        .start(
+            broker.connector(),
+            Options::new("porch-automations").queue_limit(NonZeroUsize::new(2).unwrap()),
+        )
+        .unwrap();
+    within(entities.wait_connected()).await.unwrap();
+    let switch = entities.switch("lamp").declare().await.unwrap();
+    let commands = switch.commands();
+    for payload in ["ON", "OFF", "ON", "OFF"] {
+        broker.publish(Publish::text("porch-automations/lamp/set", payload));
+    }
+    within(broker.settle()).await;
+
+    assert_eq!(within(commands.next()).await, Some(Ok(true)));
+    assert_eq!(within(commands.next()).await, Some(Ok(false)));
+    assert_eq!(
+        within(commands.next()).await,
+        Some(Err(Lagged { missed: 2 }))
+    );
+    broker.publish(Publish::text("porch-automations/lamp/set", "ON"));
+    assert_eq!(within(commands.next()).await, Some(Ok(true)));
+}
+
+#[tokio::test(start_paused = true)]
+async fn dropping_the_commands_unsubscribes_without_waiting_for_a_message() {
+    let (broker, entities) = start().await;
+    let switch = entities.switch("lamp").declare().await.unwrap();
+    within(broker.wait_until_subscribed("porch-automations/lamp/set")).await;
+    drop(switch);
+    within(broker.wait_until_unsubscribed("porch-automations/lamp/set")).await;
 }
 
 #[tokio::test(start_paused = true)]
@@ -501,11 +550,25 @@ async fn commands_of_a_select_are_checked_against_the_options() {
     let commands = select.commands();
     broker.publish(Publish::text("porch-automations/mode/set", "nonsense"));
     broker.publish(Publish::text("porch-automations/mode/set", "on"));
-    assert_eq!(within(commands.next()).await.as_deref(), Some("on"));
+    assert_eq!(
+        within(commands.next())
+            .await
+            .transpose()
+            .expect("not lagged")
+            .as_deref(),
+        Some("on")
+    );
     // Cloned streams share the commands.
     let other = commands.clone();
     broker.publish(Publish::text("porch-automations/mode/set", "auto"));
-    assert_eq!(within(other.next()).await.as_deref(), Some("auto"));
+    assert_eq!(
+        within(other.next())
+            .await
+            .transpose()
+            .expect("not lagged")
+            .as_deref(),
+        Some("auto")
+    );
     drop(commands);
 }
 
@@ -521,15 +584,28 @@ async fn commands_of_a_number_a_text_and_a_button() {
     broker.publish(Publish::text("porch-automations/delay/set", "NaN"));
     broker.publish(Publish::text("porch-automations/delay/set", "inf"));
     broker.publish(Publish::text("porch-automations/delay/set", " 12.5 "));
-    assert_eq!(within(n.next()).await, Some(12.5));
+    assert_eq!(
+        within(n.next()).await.transpose().expect("not lagged"),
+        Some(12.5)
+    );
 
     broker.publish(Publish::new("porch-automations/note/set", vec![0xff]));
     broker.publish(Publish::text("porch-automations/note/set", "hello there"));
-    assert_eq!(within(t.next()).await.as_deref(), Some("hello there"));
+    assert_eq!(
+        within(t.next())
+            .await
+            .transpose()
+            .expect("not lagged")
+            .as_deref(),
+        Some("hello there")
+    );
 
     broker.publish(Publish::text("porch-automations/reset/press", "HOLD"));
     broker.publish(Publish::text("porch-automations/reset/press", "PRESS"));
-    assert_eq!(within(b.next()).await, Some(()));
+    assert_eq!(
+        within(b.next()).await.transpose().expect("not lagged"),
+        Some(())
+    );
 }
 
 #[tokio::test(start_paused = true)]
@@ -555,15 +631,24 @@ async fn commands_of_a_thermostat() {
         within(broker.settle()).await;
     }
     assert_eq!(
-        within(commands.next()).await,
+        within(commands.next())
+            .await
+            .transpose()
+            .expect("not lagged"),
         Some(ClimateCommand::SetTemperature(21.5))
     );
     assert_eq!(
-        within(commands.next()).await,
+        within(commands.next())
+            .await
+            .transpose()
+            .expect("not lagged"),
         Some(ClimateCommand::SetMode(HvacMode::Heat))
     );
     assert_eq!(
-        within(commands.next()).await,
+        within(commands.next())
+            .await
+            .transpose()
+            .expect("not lagged"),
         Some(ClimateCommand::SetPreset("eco".into()))
     );
 }
@@ -614,7 +699,14 @@ async fn a_retained_command_is_a_leftover_and_is_ignored() {
         .unwrap();
     let commands = select.commands();
     broker.publish(Publish::text("porch-automations/mode/set", "auto"));
-    assert_eq!(within(commands.next()).await.as_deref(), Some("auto"));
+    assert_eq!(
+        within(commands.next())
+            .await
+            .transpose()
+            .expect("not lagged")
+            .as_deref(),
+        Some("auto")
+    );
 }
 
 // ---- Restoring ----
@@ -761,7 +853,11 @@ async fn everything_is_published_again_after_a_broker_restart() {
     // The commands still arrive.
     broker.publish(Publish::text("porch-automations/mode/set", "auto"));
     assert_eq!(
-        within(select.commands().next()).await.as_deref(),
+        within(select.commands().next())
+            .await
+            .transpose()
+            .expect("not lagged")
+            .as_deref(),
         Some("auto")
     );
 }
@@ -865,7 +961,10 @@ async fn every_topic_of_a_thermostat_can_be_set() {
     assert_eq!(broker.retained("t/cur").unwrap().payload, b"18");
     broker.publish(Publish::text("t/pre/cmd", "eco"));
     assert_eq!(
-        within(climate.commands().next()).await,
+        within(climate.commands().next())
+            .await
+            .transpose()
+            .expect("not lagged"),
         Some(ClimateCommand::SetPreset("eco".into()))
     );
 }
@@ -909,7 +1008,15 @@ async fn raw_config_keys_and_a_raw_declaration() {
     assert_eq!(broker.take_published().len(), 1);
     let mut stream = raw.subscribe("x/y").await.unwrap();
     broker.publish(Publish::text("x/y", "go"));
-    assert_eq!(within(stream.next()).await.unwrap().payload, b"go");
+    assert_eq!(
+        within(stream.next())
+            .await
+            .transpose()
+            .expect("not lagged")
+            .unwrap()
+            .payload,
+        b"go"
+    );
     raw.remove().await.unwrap();
     assert!(
         broker
@@ -1079,7 +1186,11 @@ async fn declaring_again_after_the_handle_was_dropped_works_and_keeps_the_comman
     assert_eq!(broker.take_published(), [] as [Publish; 0]);
     broker.publish(Publish::text("porch-automations/mode/set", "auto"));
     assert_eq!(
-        within(second.commands().next()).await.as_deref(),
+        within(second.commands().next())
+            .await
+            .transpose()
+            .expect("not lagged")
+            .as_deref(),
         Some("auto")
     );
 
@@ -1116,7 +1227,11 @@ async fn dry_run_publishes_nothing_but_still_receives() {
     assert_eq!(select.restored().as_deref(), Some("on"));
     broker.publish(Publish::text("porch-automations/mode/set", "auto"));
     assert_eq!(
-        within(select.commands().next()).await.as_deref(),
+        within(select.commands().next())
+            .await
+            .transpose()
+            .expect("not lagged")
+            .as_deref(),
         Some("auto")
     );
     // `set` behaves as if it had worked.
@@ -1933,7 +2048,12 @@ async fn online_on_another_topic_is_not_a_birth() {
     broker.publish(Publish::text("elsewhere/status", "online"));
     within(broker.settle()).await;
     assert_eq!(
-        within(elsewhere.next()).await.unwrap().payload_str(),
+        within(elsewhere.next())
+            .await
+            .transpose()
+            .expect("not lagged")
+            .unwrap()
+            .payload_str(),
         Some("online")
     );
     assert_eq!(broker.take_published(), [] as [Publish; 0]);

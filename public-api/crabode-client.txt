@@ -1,4 +1,5 @@
 pub mod crabode_client
+pub use crabode_client::Lagged
 pub mod crabode_client::command
 #[non_exhaustive] pub enum crabode_client::command::Assistant
 pub crabode_client::command::Assistant::CloudAlexa
@@ -468,10 +469,10 @@ pub fn crabode_client::command::TriggerEvent::from_event(serde_json::value::Valu
 pub struct crabode_client::command::TypedSubscription<E>
 impl<E: crabode_client::command::FromEvent> crabode_client::command::TypedSubscription<E>
 pub fn crabode_client::command::TypedSubscription<E>::into_raw(self) -> crabode_client::Subscription
-pub async fn crabode_client::command::TypedSubscription<E>::next(&mut self) -> core::option::Option<E>
+pub async fn crabode_client::command::TypedSubscription<E>::next(&mut self) -> core::option::Option<core::result::Result<E, crabode_queue::Lagged>>
 impl<E: crabode_client::command::FromEvent> futures_core::stream::Stream for crabode_client::command::TypedSubscription<E>
-pub type crabode_client::command::TypedSubscription<E>::Item = E
-pub fn crabode_client::command::TypedSubscription<E>::poll_next(core::pin::Pin<&mut Self>, &mut core::task::wake::Context<'_>) -> core::task::poll::Poll<core::option::Option<E>>
+pub type crabode_client::command::TypedSubscription<E>::Item = core::result::Result<E, crabode_queue::Lagged>
+pub fn crabode_client::command::TypedSubscription<E>::poll_next(core::pin::Pin<&mut Self>, &mut core::task::wake::Context<'_>) -> core::task::poll::Poll<core::option::Option<core::result::Result<E, crabode_queue::Lagged>>>
 impl<E> core::fmt::Debug for crabode_client::command::TypedSubscription<E>
 pub fn crabode_client::command::TypedSubscription<E>::fmt(&self, &mut core::fmt::Formatter<'_>) -> core::fmt::Result
 #[non_exhaustive] pub struct crabode_client::command::User
@@ -733,6 +734,7 @@ pub async fn crabode_client::Client::connect_over_with<S>(S, &str, crabode_clien
 pub async fn crabode_client::Client::connect_to_supervisor() -> core::result::Result<Self, crabode_client::ConnectError>
 pub async fn crabode_client::Client::connect_with(&str, &str, crabode_client::ClientOptions) -> core::result::Result<Self, crabode_client::ConnectError>
 pub fn crabode_client::Client::ha_version(&self) -> &str
+pub fn crabode_client::Client::queue_limit(&self) -> core::num::nonzero::NonZeroUsize
 pub async fn crabode_client::Client::send<C: crabode_client::command::Command + ?core::marker::Sized>(&self, &C) -> core::result::Result<<C as crabode_client::command::Command>::Output, crabode_client::CallError>
 pub async fn crabode_client::Client::subscribe(&self, &str, serde_json::value::Value) -> core::result::Result<crabode_client::Subscription, crabode_client::CallError>
 pub async fn crabode_client::Client::subscribe_to<C: crabode_client::command::SubscribeCommand + ?core::marker::Sized>(&self, &C) -> core::result::Result<crabode_client::command::TypedSubscription<<C as crabode_client::command::SubscribeCommand>::Event>, crabode_client::CallError>
@@ -740,10 +742,12 @@ pub async fn crabode_client::Client::subscribe_to<C: crabode_client::command::Su
 pub crabode_client::ClientOptions::max_message_size: usize
 pub crabode_client::ClientOptions::ping_interval: core::option::Option<core::time::Duration>
 pub crabode_client::ClientOptions::pong_timeout: core::time::Duration
+pub crabode_client::ClientOptions::queue_limit: core::num::nonzero::NonZeroUsize
 impl crabode_client::ClientOptions
 pub fn crabode_client::ClientOptions::with_max_message_size(self, usize) -> Self
 pub fn crabode_client::ClientOptions::with_ping_interval(self, impl core::convert::Into<core::option::Option<core::time::Duration>>) -> Self
 pub fn crabode_client::ClientOptions::with_pong_timeout(self, core::time::Duration) -> Self
+pub fn crabode_client::ClientOptions::with_queue_limit(self, core::num::nonzero::NonZeroUsize) -> Self
 impl core::default::Default for crabode_client::ClientOptions
 pub fn crabode_client::ClientOptions::default() -> Self
 #[non_exhaustive] pub struct crabode_client::Refusal
@@ -758,12 +762,12 @@ impl core::fmt::Display for crabode_client::Refusal
 pub fn crabode_client::Refusal::fmt(&self, &mut core::fmt::Formatter<'_>) -> core::fmt::Result
 pub struct crabode_client::Subscription
 impl crabode_client::Subscription
-pub async fn crabode_client::Subscription::next(&mut self) -> core::option::Option<serde_json::value::Value>
+pub async fn crabode_client::Subscription::next(&mut self) -> core::option::Option<core::result::Result<serde_json::value::Value, crabode_queue::Lagged>>
 impl core::ops::drop::Drop for crabode_client::Subscription
 pub fn crabode_client::Subscription::drop(&mut self)
 impl futures_core::stream::Stream for crabode_client::Subscription
-pub type crabode_client::Subscription::Item = serde_json::value::Value
-pub fn crabode_client::Subscription::poll_next(core::pin::Pin<&mut Self>, &mut core::task::wake::Context<'_>) -> core::task::poll::Poll<core::option::Option<serde_json::value::Value>>
+pub type crabode_client::Subscription::Item = core::result::Result<serde_json::value::Value, crabode_queue::Lagged>
+pub fn crabode_client::Subscription::poll_next(core::pin::Pin<&mut Self>, &mut core::task::wake::Context<'_>) -> core::task::poll::Poll<core::option::Option<core::result::Result<serde_json::value::Value, crabode_queue::Lagged>>>
 #[non_exhaustive] pub struct crabode_client::Translation
 pub crabode_client::Translation::domain: core::option::Option<alloc::string::String>
 pub crabode_client::Translation::key: alloc::string::String

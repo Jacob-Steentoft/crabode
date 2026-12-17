@@ -33,13 +33,13 @@
 //! // Someone else sends a command; the client's subscription gets it.
 //! let mut commands = client.subscribe("porch/light/set").await?;
 //! broker.publish(Publish::text("porch/light/set", "OFF"));
-//! assert_eq!(commands.next().await.unwrap().payload_str(), Some("OFF"));
+//! assert_eq!(commands.next().await.unwrap().unwrap().payload_str(), Some("OFF"));
 //!
 //! // The connection breaks. The client connects again by itself and the stream goes on.
 //! broker.drop_connection();
 //! broker.wait_until_subscribed("porch/light/set").await;
 //! broker.publish(Publish::text("porch/light/set", "ON"));
-//! assert_eq!(commands.next().await.unwrap().payload_str(), Some("ON"));
+//! assert_eq!(commands.next().await.unwrap().unwrap().payload_str(), Some("ON"));
 //! # Ok::<(), Box<dyn std::error::Error>>(())
 //! # }).unwrap();
 //! ```
