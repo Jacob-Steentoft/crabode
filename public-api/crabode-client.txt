@@ -1,11 +1,667 @@
 pub mod crabode_client
+pub mod crabode_client::command
+#[non_exhaustive] pub enum crabode_client::command::Assistant
+pub crabode_client::command::Assistant::CloudAlexa
+pub crabode_client::command::Assistant::CloudGoogleAssistant
+pub crabode_client::command::Assistant::Conversation
+pub crabode_client::command::Assistant::Other(alloc::string::String)
+impl crabode_client::command::Assistant
+pub fn crabode_client::command::Assistant::as_str(&self) -> &str
+impl core::cmp::Eq for crabode_client::command::Assistant
+impl core::cmp::Ord for crabode_client::command::Assistant
+pub fn crabode_client::command::Assistant::cmp(&self, &Self) -> core::cmp::Ordering
+impl core::cmp::PartialEq for crabode_client::command::Assistant
+pub fn crabode_client::command::Assistant::eq(&self, &Self) -> bool
+impl core::cmp::PartialOrd for crabode_client::command::Assistant
+pub fn crabode_client::command::Assistant::partial_cmp(&self, &Self) -> core::option::Option<core::cmp::Ordering>
+impl core::convert::From<&str> for crabode_client::command::Assistant
+pub fn crabode_client::command::Assistant::from(&str) -> Self
+impl core::fmt::Display for crabode_client::command::Assistant
+pub fn crabode_client::command::Assistant::fmt(&self, &mut core::fmt::Formatter<'_>) -> core::fmt::Result
+impl core::hash::Hash for crabode_client::command::Assistant
+pub fn crabode_client::command::Assistant::hash<H: core::hash::Hasher>(&self, &mut H)
+impl serde_core::ser::Serialize for crabode_client::command::Assistant
+pub fn crabode_client::command::Assistant::serialize<S: serde_core::ser::Serializer>(&self, S) -> core::result::Result<<S as serde_core::ser::Serializer>::Ok, <S as serde_core::ser::Serializer>::Error>
+impl<'de> serde_core::de::Deserialize<'de> for crabode_client::command::Assistant
+pub fn crabode_client::command::Assistant::deserialize<D: serde_core::de::Deserializer<'de>>(D) -> core::result::Result<Self, <D as serde_core::de::Deserializer>::Error>
+#[non_exhaustive] pub enum crabode_client::command::ConditionEvent
+pub crabode_client::command::ConditionEvent::Error
+pub crabode_client::command::ConditionEvent::Error::error: alloc::string::String
+pub crabode_client::command::ConditionEvent::Error::template_errors: alloc::vec::Vec<serde_json::value::Value>
+pub crabode_client::command::ConditionEvent::Result
+pub crabode_client::command::ConditionEvent::Result::holds: bool
+pub crabode_client::command::ConditionEvent::Result::template_errors: alloc::vec::Vec<serde_json::value::Value>
+pub crabode_client::command::ConditionEvent::Unknown(serde_json::value::Value)
+impl crabode_client::command::FromEvent for crabode_client::command::ConditionEvent
+pub fn crabode_client::command::ConditionEvent::from_event(serde_json::value::Value) -> Self
+#[non_exhaustive] pub enum crabode_client::command::TemplateEvent
+pub crabode_client::command::TemplateEvent::Error
+pub crabode_client::command::TemplateEvent::Error::error: alloc::string::String
+pub crabode_client::command::TemplateEvent::Error::level: core::option::Option<alloc::string::String>
+pub crabode_client::command::TemplateEvent::Rendered
+pub crabode_client::command::TemplateEvent::Rendered::listeners: crabode_client::command::Listeners
+pub crabode_client::command::TemplateEvent::Rendered::result: serde_json::value::Value
+pub crabode_client::command::TemplateEvent::Unknown(serde_json::value::Value)
+impl crabode_client::command::FromEvent for crabode_client::command::TemplateEvent
+pub fn crabode_client::command::TemplateEvent::from_event(serde_json::value::Value) -> Self
+pub struct crabode_client::command::CallService
+impl crabode_client::command::CallService
+pub fn crabode_client::command::CallService::data(self, serde_json::map::Map<alloc::string::String, serde_json::value::Value>) -> Self
+pub fn crabode_client::command::CallService::new(impl core::convert::Into<alloc::string::String>, impl core::convert::Into<alloc::string::String>) -> Self
+pub fn crabode_client::command::CallService::return_response(self) -> Self
+pub fn crabode_client::command::CallService::target(self, crabode_client::command::TargetSelector) -> Self
+impl crabode_client::command::Acts for crabode_client::command::CallService
+pub fn crabode_client::command::CallService::context(&crabode_client::command::ServiceCalled) -> core::option::Option<&crabode_client::command::Context>
+impl crabode_client::command::Command for crabode_client::command::CallService
+pub type crabode_client::command::CallService::Output = crabode_client::command::ServiceCalled
+pub const crabode_client::command::CallService::TYPE: &'static str
+#[non_exhaustive] pub struct crabode_client::command::ConditionTested
+pub crabode_client::command::ConditionTested::result: bool
+pub crabode_client::command::ConditionTested::template_errors: alloc::vec::Vec<serde_json::value::Value>
+#[non_exhaustive] pub struct crabode_client::command::Config
+pub crabode_client::command::Config::components: alloc::vec::Vec<alloc::string::String>
+pub crabode_client::command::Config::country: core::option::Option<alloc::string::String>
+pub crabode_client::command::Config::currency: core::option::Option<alloc::string::String>
+pub crabode_client::command::Config::elevation: core::option::Option<f64>
+pub crabode_client::command::Config::external_url: core::option::Option<alloc::string::String>
+pub crabode_client::command::Config::internal_url: core::option::Option<alloc::string::String>
+pub crabode_client::command::Config::language: core::option::Option<alloc::string::String>
+pub crabode_client::command::Config::latitude: core::option::Option<f64>
+pub crabode_client::command::Config::location_name: core::option::Option<alloc::string::String>
+pub crabode_client::command::Config::longitude: core::option::Option<f64>
+pub crabode_client::command::Config::other: serde_json::map::Map<alloc::string::String, serde_json::value::Value>
+pub crabode_client::command::Config::radius: core::option::Option<f64>
+pub crabode_client::command::Config::recovery_mode: bool
+pub crabode_client::command::Config::safe_mode: bool
+pub crabode_client::command::Config::state: core::option::Option<alloc::string::String>
+pub crabode_client::command::Config::time_zone: core::option::Option<alloc::string::String>
+pub crabode_client::command::Config::unit_system: alloc::collections::btree::map::BTreeMap<alloc::string::String, alloc::string::String>
+pub crabode_client::command::Config::version: core::option::Option<alloc::string::String>
+#[non_exhaustive] pub struct crabode_client::command::Context
+pub crabode_client::command::Context::id: core::option::Option<alloc::string::String>
+pub crabode_client::command::Context::parent_id: core::option::Option<alloc::string::String>
+pub crabode_client::command::Context::user_id: core::option::Option<alloc::string::String>
+impl crabode_client::command::Context
+pub fn crabode_client::command::Context::new(impl core::convert::Into<alloc::string::String>) -> Self
+pub fn crabode_client::command::Context::with_parent(self, impl core::convert::Into<alloc::string::String>) -> Self
+pub fn crabode_client::command::Context::with_user(self, impl core::convert::Into<alloc::string::String>) -> Self
+#[non_exhaustive] pub struct crabode_client::command::Credential
+pub crabode_client::command::Credential::auth_provider_id: core::option::Option<alloc::string::String>
+pub crabode_client::command::Credential::auth_provider_type: core::option::Option<alloc::string::String>
+pub struct crabode_client::command::CurrentUser
+impl crabode_client::command::Command for crabode_client::command::CurrentUser
+pub type crabode_client::command::CurrentUser::Output = crabode_client::command::User
+pub const crabode_client::command::CurrentUser::TYPE: &'static str
+impl crabode_client::command::ReadOnly for crabode_client::command::CurrentUser
+#[non_exhaustive] pub struct crabode_client::command::DisplayEntities
+pub crabode_client::command::DisplayEntities::entities: alloc::vec::Vec<crabode_client::command::DisplayEntity>
+pub crabode_client::command::DisplayEntities::entity_categories: alloc::collections::btree::map::BTreeMap<alloc::string::String, alloc::string::String>
+impl crabode_client::command::DisplayEntities
+pub fn crabode_client::command::DisplayEntities::category(&self, &crabode_client::command::DisplayEntity) -> core::option::Option<&str>
+#[non_exhaustive] pub struct crabode_client::command::DisplayEntity
+pub crabode_client::command::DisplayEntity::area_id: core::option::Option<alloc::string::String>
+pub crabode_client::command::DisplayEntity::device_id: core::option::Option<alloc::string::String>
+pub crabode_client::command::DisplayEntity::display_precision: core::option::Option<u32>
+pub crabode_client::command::DisplayEntity::entity_category: core::option::Option<u32>
+pub crabode_client::command::DisplayEntity::entity_id: alloc::string::String
+pub crabode_client::command::DisplayEntity::hidden: bool
+pub crabode_client::command::DisplayEntity::icon: core::option::Option<alloc::string::String>
+pub crabode_client::command::DisplayEntity::labels: alloc::vec::Vec<alloc::string::String>
+pub crabode_client::command::DisplayEntity::name: core::option::Option<alloc::string::String>
+pub crabode_client::command::DisplayEntity::next_name_part: core::option::Option<alloc::string::String>
+pub crabode_client::command::DisplayEntity::other: serde_json::map::Map<alloc::string::String, serde_json::value::Value>
+pub crabode_client::command::DisplayEntity::platform: core::option::Option<alloc::string::String>
+pub crabode_client::command::DisplayEntity::translation_key: core::option::Option<alloc::string::String>
+#[non_exhaustive] pub struct crabode_client::command::EntityFilter
+pub crabode_client::command::EntityFilter::exclude: crabode_client::command::FilterPart
+pub crabode_client::command::EntityFilter::include: crabode_client::command::FilterPart
+impl crabode_client::command::EntityFilter
+pub fn crabode_client::command::EntityFilter::exclude_domain(self, impl core::convert::Into<alloc::string::String>) -> Self
+pub fn crabode_client::command::EntityFilter::exclude_entity(self, impl core::convert::Into<alloc::string::String>) -> Self
+pub fn crabode_client::command::EntityFilter::exclude_glob(self, impl core::convert::Into<alloc::string::String>) -> Self
+pub fn crabode_client::command::EntityFilter::include_domain(self, impl core::convert::Into<alloc::string::String>) -> Self
+pub fn crabode_client::command::EntityFilter::include_entity(self, impl core::convert::Into<alloc::string::String>) -> Self
+pub fn crabode_client::command::EntityFilter::include_glob(self, impl core::convert::Into<alloc::string::String>) -> Self
+pub fn crabode_client::command::EntityFilter::is_empty(&self) -> bool
+pub fn crabode_client::command::EntityFilter::matches(&self, &str) -> bool
+pub fn crabode_client::command::EntityFilter::new() -> Self
+pub struct crabode_client::command::EntitySource
+impl crabode_client::command::Command for crabode_client::command::EntitySource
+pub type crabode_client::command::EntitySource::Output = alloc::collections::btree::map::BTreeMap<alloc::string::String, crabode_client::command::EntitySourceInfo>
+pub const crabode_client::command::EntitySource::TYPE: &'static str
+impl crabode_client::command::ReadOnly for crabode_client::command::EntitySource
+#[non_exhaustive] pub struct crabode_client::command::EntitySourceInfo
+pub crabode_client::command::EntitySourceInfo::domain: alloc::string::String
+#[non_exhaustive] pub struct crabode_client::command::EntityState
+pub crabode_client::command::EntityState::attributes: serde_json::map::Map<alloc::string::String, serde_json::value::Value>
+pub crabode_client::command::EntityState::context: core::option::Option<crabode_client::command::Context>
+pub crabode_client::command::EntityState::entity_id: alloc::string::String
+pub crabode_client::command::EntityState::last_changed: core::option::Option<alloc::string::String>
+pub crabode_client::command::EntityState::last_reported: core::option::Option<alloc::string::String>
+pub crabode_client::command::EntityState::last_updated: core::option::Option<alloc::string::String>
+pub crabode_client::command::EntityState::state: alloc::string::String
+#[non_exhaustive] pub struct crabode_client::command::EventFired
+pub crabode_client::command::EventFired::context: crabode_client::command::Context
+#[non_exhaustive] pub struct crabode_client::command::Exclusion
+pub crabode_client::command::Exclusion::area_id: alloc::vec::Vec<alloc::string::String>
+pub crabode_client::command::Exclusion::device_id: alloc::vec::Vec<alloc::string::String>
+pub crabode_client::command::Exclusion::entity_id: alloc::vec::Vec<alloc::string::String>
+pub crabode_client::command::Exclusion::floor_id: alloc::vec::Vec<alloc::string::String>
+pub crabode_client::command::Exclusion::label_id: alloc::vec::Vec<alloc::string::String>
+impl crabode_client::command::Exclusion
+pub fn crabode_client::command::Exclusion::area(self, impl core::convert::Into<alloc::string::String>) -> Self
+pub fn crabode_client::command::Exclusion::device(self, impl core::convert::Into<alloc::string::String>) -> Self
+pub fn crabode_client::command::Exclusion::entity(self, impl core::convert::Into<alloc::string::String>) -> Self
+pub fn crabode_client::command::Exclusion::floor(self, impl core::convert::Into<alloc::string::String>) -> Self
+pub fn crabode_client::command::Exclusion::label(self, impl core::convert::Into<alloc::string::String>) -> Self
+pub fn crabode_client::command::Exclusion::new() -> Self
+pub struct crabode_client::command::ExecuteScript
+impl crabode_client::command::ExecuteScript
+pub fn crabode_client::command::ExecuteScript::new(serde_json::value::Value) -> Self
+pub fn crabode_client::command::ExecuteScript::sequence(&self) -> &serde_json::value::Value
+pub fn crabode_client::command::ExecuteScript::variables(self, serde_json::map::Map<alloc::string::String, serde_json::value::Value>) -> Self
+impl crabode_client::command::Acts for crabode_client::command::ExecuteScript
+pub fn crabode_client::command::ExecuteScript::context(&crabode_client::command::ScriptRun) -> core::option::Option<&crabode_client::command::Context>
+impl crabode_client::command::Command for crabode_client::command::ExecuteScript
+pub type crabode_client::command::ExecuteScript::Output = crabode_client::command::ScriptRun
+pub const crabode_client::command::ExecuteScript::TYPE: &'static str
+pub struct crabode_client::command::ExplainTarget
+impl crabode_client::command::ExplainTarget
+pub fn crabode_client::command::ExplainTarget::new(crabode_client::command::TargetSelector) -> Self
+pub fn crabode_client::command::ExplainTarget::with_secondary_entities(self) -> Self
+pub fn crabode_client::command::ExplainTarget::without_expanding_groups(self) -> Self
+impl crabode_client::command::Command for crabode_client::command::ExplainTarget
+pub type crabode_client::command::ExplainTarget::Output = crabode_client::command::TargetExplanation
+pub const crabode_client::command::ExplainTarget::TYPE: &'static str
+impl crabode_client::command::ReadOnly for crabode_client::command::ExplainTarget
+pub struct crabode_client::command::ExposeEntities
+impl crabode_client::command::ExposeEntities
+pub fn crabode_client::command::ExposeEntities::expose(impl core::iter::traits::collect::IntoIterator<Item = impl core::convert::Into<alloc::string::String>>, impl core::iter::traits::collect::IntoIterator<Item = crabode_client::command::Assistant>) -> Self
+pub fn crabode_client::command::ExposeEntities::unexpose(impl core::iter::traits::collect::IntoIterator<Item = impl core::convert::Into<alloc::string::String>>, impl core::iter::traits::collect::IntoIterator<Item = crabode_client::command::Assistant>) -> Self
+impl crabode_client::command::Command for crabode_client::command::ExposeEntities
+pub type crabode_client::command::ExposeEntities::Output = core::option::Option<crabode_client::command::ExposureChange>
+pub const crabode_client::command::ExposeEntities::TYPE: &'static str
+#[non_exhaustive] pub struct crabode_client::command::ExposedEntities
+pub crabode_client::command::ExposedEntities::exposed_entities: alloc::collections::btree::map::BTreeMap<alloc::string::String, alloc::collections::btree::map::BTreeMap<crabode_client::command::Assistant, bool>>
+impl crabode_client::command::ExposedEntities
+pub fn crabode_client::command::ExposedEntities::is_exposed(&self, &str, &crabode_client::command::Assistant) -> bool
+#[non_exhaustive] pub struct crabode_client::command::ExposureChange
+pub crabode_client::command::ExposureChange::changed_entity_ids: alloc::vec::Vec<alloc::string::String>
+pub struct crabode_client::command::ExtractFromTarget
+impl crabode_client::command::ExtractFromTarget
+pub fn crabode_client::command::ExtractFromTarget::expand_groups(self) -> Self
+pub fn crabode_client::command::ExtractFromTarget::new(crabode_client::command::TargetSelector) -> Self
+pub fn crabode_client::command::ExtractFromTarget::with_secondary_entities(self) -> Self
+impl crabode_client::command::Command for crabode_client::command::ExtractFromTarget
+pub type crabode_client::command::ExtractFromTarget::Output = crabode_client::command::ExtractedTarget
+pub const crabode_client::command::ExtractFromTarget::TYPE: &'static str
+impl crabode_client::command::ReadOnly for crabode_client::command::ExtractFromTarget
+#[non_exhaustive] pub struct crabode_client::command::ExtractedTarget
+pub crabode_client::command::ExtractedTarget::missing_areas: alloc::vec::Vec<alloc::string::String>
+pub crabode_client::command::ExtractedTarget::missing_devices: alloc::vec::Vec<alloc::string::String>
+pub crabode_client::command::ExtractedTarget::missing_floors: alloc::vec::Vec<alloc::string::String>
+pub crabode_client::command::ExtractedTarget::missing_labels: alloc::vec::Vec<alloc::string::String>
+pub crabode_client::command::ExtractedTarget::referenced_areas: alloc::vec::Vec<alloc::string::String>
+pub crabode_client::command::ExtractedTarget::referenced_devices: alloc::vec::Vec<alloc::string::String>
+pub crabode_client::command::ExtractedTarget::referenced_entities: alloc::vec::Vec<alloc::string::String>
+#[non_exhaustive] pub struct crabode_client::command::FilterPart
+pub crabode_client::command::FilterPart::domains: alloc::vec::Vec<alloc::string::String>
+pub crabode_client::command::FilterPart::entities: alloc::vec::Vec<alloc::string::String>
+pub crabode_client::command::FilterPart::entity_globs: alloc::vec::Vec<alloc::string::String>
+impl crabode_client::command::FilterPart
+pub fn crabode_client::command::FilterPart::is_empty(&self) -> bool
+pub struct crabode_client::command::FireEvent
+impl crabode_client::command::FireEvent
+pub fn crabode_client::command::FireEvent::data(self, serde_json::map::Map<alloc::string::String, serde_json::value::Value>) -> Self
+pub fn crabode_client::command::FireEvent::event_data(&self) -> core::option::Option<&serde_json::map::Map<alloc::string::String, serde_json::value::Value>>
+pub fn crabode_client::command::FireEvent::event_type(&self) -> &str
+pub fn crabode_client::command::FireEvent::new(impl core::convert::Into<alloc::string::String>) -> Self
+impl crabode_client::command::Acts for crabode_client::command::FireEvent
+pub fn crabode_client::command::FireEvent::context(&crabode_client::command::EventFired) -> core::option::Option<&crabode_client::command::Context>
+impl crabode_client::command::Command for crabode_client::command::FireEvent
+pub type crabode_client::command::FireEvent::Output = crabode_client::command::EventFired
+pub const crabode_client::command::FireEvent::TYPE: &'static str
+pub struct crabode_client::command::GetConditionsForTarget
+impl crabode_client::command::GetConditionsForTarget
+pub fn crabode_client::command::GetConditionsForTarget::new(crabode_client::command::TargetSelector) -> Self
+pub fn crabode_client::command::GetConditionsForTarget::without_expanding_groups(self) -> Self
+impl crabode_client::command::Command for crabode_client::command::GetConditionsForTarget
+pub type crabode_client::command::GetConditionsForTarget::Output = alloc::vec::Vec<alloc::string::String>
+pub const crabode_client::command::GetConditionsForTarget::TYPE: &'static str
+impl crabode_client::command::ReadOnly for crabode_client::command::GetConditionsForTarget
+pub struct crabode_client::command::GetConfig
+impl crabode_client::command::Command for crabode_client::command::GetConfig
+pub type crabode_client::command::GetConfig::Output = crabode_client::command::Config
+pub const crabode_client::command::GetConfig::TYPE: &'static str
+impl crabode_client::command::ReadOnly for crabode_client::command::GetConfig
+pub struct crabode_client::command::GetPanels
+impl crabode_client::command::Command for crabode_client::command::GetPanels
+pub type crabode_client::command::GetPanels::Output = alloc::collections::btree::map::BTreeMap<alloc::string::String, crabode_client::command::Panel>
+pub const crabode_client::command::GetPanels::TYPE: &'static str
+impl crabode_client::command::ReadOnly for crabode_client::command::GetPanels
+pub struct crabode_client::command::GetServices
+impl crabode_client::command::Command for crabode_client::command::GetServices
+pub type crabode_client::command::GetServices::Output = alloc::collections::btree::map::BTreeMap<alloc::string::String, alloc::collections::btree::map::BTreeMap<alloc::string::String, crabode_client::command::ServiceDescription>>
+pub const crabode_client::command::GetServices::TYPE: &'static str
+impl crabode_client::command::ReadOnly for crabode_client::command::GetServices
+pub struct crabode_client::command::GetServicesForTarget
+impl crabode_client::command::GetServicesForTarget
+pub fn crabode_client::command::GetServicesForTarget::new(crabode_client::command::TargetSelector) -> Self
+pub fn crabode_client::command::GetServicesForTarget::without_expanding_groups(self) -> Self
+impl crabode_client::command::Command for crabode_client::command::GetServicesForTarget
+pub type crabode_client::command::GetServicesForTarget::Output = alloc::vec::Vec<alloc::string::String>
+pub const crabode_client::command::GetServicesForTarget::TYPE: &'static str
+impl crabode_client::command::ReadOnly for crabode_client::command::GetServicesForTarget
+pub struct crabode_client::command::GetStates
+impl crabode_client::command::Command for crabode_client::command::GetStates
+pub type crabode_client::command::GetStates::Output = alloc::vec::Vec<crabode_client::command::EntityState>
+pub const crabode_client::command::GetStates::TYPE: &'static str
+impl crabode_client::command::ReadOnly for crabode_client::command::GetStates
+pub struct crabode_client::command::GetTriggersForTarget
+impl crabode_client::command::GetTriggersForTarget
+pub fn crabode_client::command::GetTriggersForTarget::new(crabode_client::command::TargetSelector) -> Self
+pub fn crabode_client::command::GetTriggersForTarget::without_expanding_groups(self) -> Self
+impl crabode_client::command::Command for crabode_client::command::GetTriggersForTarget
+pub type crabode_client::command::GetTriggersForTarget::Output = alloc::vec::Vec<alloc::string::String>
+pub const crabode_client::command::GetTriggersForTarget::TYPE: &'static str
+impl crabode_client::command::ReadOnly for crabode_client::command::GetTriggersForTarget
+#[non_exhaustive] pub struct crabode_client::command::HaEvent
+pub crabode_client::command::HaEvent::context: core::option::Option<crabode_client::command::Context>
+pub crabode_client::command::HaEvent::data: serde_json::value::Value
+pub crabode_client::command::HaEvent::event_type: alloc::string::String
+pub crabode_client::command::HaEvent::origin: core::option::Option<alloc::string::String>
+pub crabode_client::command::HaEvent::time_fired: core::option::Option<alloc::string::String>
+impl crabode_client::command::FromEvent for crabode_client::command::HaEvent
+pub fn crabode_client::command::HaEvent::from_event(serde_json::value::Value) -> Self
+#[non_exhaustive] pub struct crabode_client::command::IncludedItem
+pub crabode_client::command::IncludedItem::item: crabode_client::command::TargetItem
+pub crabode_client::command::IncludedItem::referenced_areas: alloc::vec::Vec<alloc::string::String>
+pub crabode_client::command::IncludedItem::referenced_devices: alloc::vec::Vec<alloc::string::String>
+pub struct crabode_client::command::IntegrationDescriptions
+impl crabode_client::command::Command for crabode_client::command::IntegrationDescriptions
+pub type crabode_client::command::IntegrationDescriptions::Output = serde_json::map::Map<alloc::string::String, serde_json::value::Value>
+pub const crabode_client::command::IntegrationDescriptions::TYPE: &'static str
+impl crabode_client::command::ReadOnly for crabode_client::command::IntegrationDescriptions
+pub struct crabode_client::command::IntegrationSetupInfo
+impl crabode_client::command::Command for crabode_client::command::IntegrationSetupInfo
+pub type crabode_client::command::IntegrationSetupInfo::Output = alloc::vec::Vec<crabode_client::command::SetupTime>
+pub const crabode_client::command::IntegrationSetupInfo::TYPE: &'static str
+impl crabode_client::command::ReadOnly for crabode_client::command::IntegrationSetupInfo
+pub struct crabode_client::command::IntegrationWait
+impl crabode_client::command::IntegrationWait
+pub fn crabode_client::command::IntegrationWait::new(impl core::convert::Into<alloc::string::String>) -> Self
+impl crabode_client::command::Command for crabode_client::command::IntegrationWait
+pub type crabode_client::command::IntegrationWait::Output = crabode_client::command::IntegrationWaited
+pub const crabode_client::command::IntegrationWait::TYPE: &'static str
+impl crabode_client::command::ReadOnly for crabode_client::command::IntegrationWait
+#[non_exhaustive] pub struct crabode_client::command::IntegrationWaited
+pub crabode_client::command::IntegrationWaited::integration_loaded: bool
+pub struct crabode_client::command::ListEntitiesForDisplay
+impl crabode_client::command::ListEntitiesForDisplay
+pub fn crabode_client::command::ListEntitiesForDisplay::all() -> Self
+pub fn crabode_client::command::ListEntitiesForDisplay::filtered(self, crabode_client::command::EntityFilter) -> Self
+pub fn crabode_client::command::ListEntitiesForDisplay::only(impl core::iter::traits::collect::IntoIterator<Item = impl core::convert::Into<alloc::string::String>>) -> Self
+impl crabode_client::command::Command for crabode_client::command::ListEntitiesForDisplay
+pub type crabode_client::command::ListEntitiesForDisplay::Output = crabode_client::command::DisplayEntities
+pub const crabode_client::command::ListEntitiesForDisplay::TYPE: &'static str
+impl crabode_client::command::ReadOnly for crabode_client::command::ListEntitiesForDisplay
+pub struct crabode_client::command::ListExposedEntities
+impl crabode_client::command::Command for crabode_client::command::ListExposedEntities
+pub type crabode_client::command::ListExposedEntities::Output = crabode_client::command::ExposedEntities
+pub const crabode_client::command::ListExposedEntities::TYPE: &'static str
+impl crabode_client::command::ReadOnly for crabode_client::command::ListExposedEntities
+#[non_exhaustive] pub struct crabode_client::command::Listeners
+pub crabode_client::command::Listeners::all: bool
+pub crabode_client::command::Listeners::domains: alloc::vec::Vec<alloc::string::String>
+pub crabode_client::command::Listeners::entities: alloc::vec::Vec<alloc::string::String>
+pub crabode_client::command::Listeners::time: bool
+#[non_exhaustive] pub struct crabode_client::command::Manifest
+pub crabode_client::command::Manifest::documentation: core::option::Option<alloc::string::String>
+pub crabode_client::command::Manifest::domain: alloc::string::String
+pub crabode_client::command::Manifest::iot_class: core::option::Option<alloc::string::String>
+pub crabode_client::command::Manifest::is_built_in: core::option::Option<bool>
+pub crabode_client::command::Manifest::name: core::option::Option<alloc::string::String>
+pub crabode_client::command::Manifest::other: serde_json::map::Map<alloc::string::String, serde_json::value::Value>
+pub crabode_client::command::Manifest::version: core::option::Option<alloc::string::String>
+pub struct crabode_client::command::ManifestGet
+impl crabode_client::command::ManifestGet
+pub fn crabode_client::command::ManifestGet::new(impl core::convert::Into<alloc::string::String>) -> Self
+impl crabode_client::command::Command for crabode_client::command::ManifestGet
+pub type crabode_client::command::ManifestGet::Output = crabode_client::command::Manifest
+pub const crabode_client::command::ManifestGet::TYPE: &'static str
+impl crabode_client::command::ReadOnly for crabode_client::command::ManifestGet
+pub struct crabode_client::command::ManifestList
+impl crabode_client::command::ManifestList
+pub fn crabode_client::command::ManifestList::loaded() -> Self
+pub fn crabode_client::command::ManifestList::of(impl core::iter::traits::collect::IntoIterator<Item = impl core::convert::Into<alloc::string::String>>) -> Self
+impl crabode_client::command::Command for crabode_client::command::ManifestList
+pub type crabode_client::command::ManifestList::Output = alloc::vec::Vec<crabode_client::command::Manifest>
+pub const crabode_client::command::ManifestList::TYPE: &'static str
+impl crabode_client::command::ReadOnly for crabode_client::command::ManifestList
+#[non_exhaustive] pub struct crabode_client::command::MfaModule
+pub crabode_client::command::MfaModule::enabled: bool
+pub crabode_client::command::MfaModule::id: alloc::string::String
+pub crabode_client::command::MfaModule::name: core::option::Option<alloc::string::String>
+#[non_exhaustive] pub struct crabode_client::command::Panel
+pub crabode_client::command::Panel::component_name: core::option::Option<alloc::string::String>
+pub crabode_client::command::Panel::config: core::option::Option<serde_json::value::Value>
+pub crabode_client::command::Panel::icon: core::option::Option<alloc::string::String>
+pub crabode_client::command::Panel::other: serde_json::map::Map<alloc::string::String, serde_json::value::Value>
+pub crabode_client::command::Panel::require_admin: bool
+pub crabode_client::command::Panel::title: core::option::Option<alloc::string::String>
+pub crabode_client::command::Panel::url_path: core::option::Option<alloc::string::String>
+#[non_exhaustive] pub struct crabode_client::command::RemovedItem
+pub crabode_client::command::RemovedItem::id: alloc::string::String
+pub crabode_client::command::RemovedItem::kind: alloc::string::String
+pub crabode_client::command::RemovedItem::removed: alloc::vec::Vec<crabode_client::command::TargetItem>
+pub struct crabode_client::command::RenderTemplate
+impl crabode_client::command::RenderTemplate
+pub fn crabode_client::command::RenderTemplate::new(impl core::convert::Into<alloc::string::String>) -> Self
+pub fn crabode_client::command::RenderTemplate::report_errors(self) -> Self
+pub fn crabode_client::command::RenderTemplate::strict(self) -> Self
+pub fn crabode_client::command::RenderTemplate::template(&self) -> &str
+pub fn crabode_client::command::RenderTemplate::timeout(self, core::time::Duration) -> Self
+pub fn crabode_client::command::RenderTemplate::variables(self, serde_json::map::Map<alloc::string::String, serde_json::value::Value>) -> Self
+impl core::convert::From<&str> for crabode_client::command::RenderTemplate
+pub fn crabode_client::command::RenderTemplate::from(&str) -> Self
+impl core::convert::From<alloc::string::String> for crabode_client::command::RenderTemplate
+pub fn crabode_client::command::RenderTemplate::from(alloc::string::String) -> Self
+impl crabode_client::command::Observes for crabode_client::command::RenderTemplate
+impl crabode_client::command::SubscribeCommand for crabode_client::command::RenderTemplate
+pub type crabode_client::command::RenderTemplate::Event = crabode_client::command::TemplateEvent
+pub const crabode_client::command::RenderTemplate::TYPE: &'static str
+#[non_exhaustive] pub struct crabode_client::command::ScriptRun
+pub crabode_client::command::ScriptRun::context: crabode_client::command::Context
+pub crabode_client::command::ScriptRun::response: core::option::Option<serde_json::value::Value>
+#[non_exhaustive] pub struct crabode_client::command::ServiceCalled
+pub crabode_client::command::ServiceCalled::context: crabode_client::command::Context
+pub crabode_client::command::ServiceCalled::response: core::option::Option<serde_json::value::Value>
+#[non_exhaustive] pub struct crabode_client::command::ServiceDescription
+pub crabode_client::command::ServiceDescription::description: core::option::Option<alloc::string::String>
+pub crabode_client::command::ServiceDescription::fields: serde_json::map::Map<alloc::string::String, serde_json::value::Value>
+pub crabode_client::command::ServiceDescription::name: core::option::Option<alloc::string::String>
+pub crabode_client::command::ServiceDescription::response: core::option::Option<serde_json::value::Value>
+pub crabode_client::command::ServiceDescription::target: core::option::Option<serde_json::value::Value>
+#[non_exhaustive] pub struct crabode_client::command::SetupTime
+pub crabode_client::command::SetupTime::domain: alloc::string::String
+pub crabode_client::command::SetupTime::seconds: f64
+#[non_exhaustive] pub struct crabode_client::command::Slug
+pub crabode_client::command::Slug::slug: alloc::string::String
+pub struct crabode_client::command::Slugify
+impl crabode_client::command::Slugify
+pub fn crabode_client::command::Slugify::new(impl core::convert::Into<alloc::string::String>) -> Self
+impl crabode_client::command::Command for crabode_client::command::Slugify
+pub type crabode_client::command::Slugify::Output = crabode_client::command::Slug
+pub const crabode_client::command::Slugify::TYPE: &'static str
+impl crabode_client::command::ReadOnly for crabode_client::command::Slugify
+pub struct crabode_client::command::SubscribeCondition
+impl crabode_client::command::SubscribeCondition
+pub fn crabode_client::command::SubscribeCondition::new(serde_json::value::Value) -> Self
+impl crabode_client::command::Observes for crabode_client::command::SubscribeCondition
+impl crabode_client::command::SubscribeCommand for crabode_client::command::SubscribeCondition
+pub type crabode_client::command::SubscribeCondition::Event = crabode_client::command::ConditionEvent
+pub const crabode_client::command::SubscribeCondition::TYPE: &'static str
+pub struct crabode_client::command::SubscribeEntities
+impl crabode_client::command::SubscribeEntities
+pub fn crabode_client::command::SubscribeEntities::all() -> Self
+pub fn crabode_client::command::SubscribeEntities::filtered(self, crabode_client::command::EntityFilter) -> Self
+pub fn crabode_client::command::SubscribeEntities::includes(&self, &str) -> bool
+pub fn crabode_client::command::SubscribeEntities::only(impl core::iter::traits::collect::IntoIterator<Item = impl core::convert::Into<alloc::string::String>>) -> Self
+pub fn crabode_client::command::SubscribeEntities::with(self, impl core::convert::Into<alloc::string::String>) -> Self
+impl crabode_client::command::Observes for crabode_client::command::SubscribeEntities
+impl crabode_client::command::SubscribeCommand for crabode_client::command::SubscribeEntities
+pub type crabode_client::command::SubscribeEntities::Event = serde_json::value::Value
+pub const crabode_client::command::SubscribeEntities::TYPE: &'static str
+pub struct crabode_client::command::SubscribeEvents
+impl crabode_client::command::SubscribeEvents
+pub fn crabode_client::command::SubscribeEvents::all() -> Self
+pub fn crabode_client::command::SubscribeEvents::of(impl core::convert::Into<alloc::string::String>) -> Self
+impl crabode_client::command::Observes for crabode_client::command::SubscribeEvents
+impl crabode_client::command::SubscribeCommand for crabode_client::command::SubscribeEvents
+pub type crabode_client::command::SubscribeEvents::Event = crabode_client::command::HaEvent
+pub const crabode_client::command::SubscribeEvents::TYPE: &'static str
+pub struct crabode_client::command::SubscribeTrigger
+impl crabode_client::command::SubscribeTrigger
+pub fn crabode_client::command::SubscribeTrigger::new(serde_json::value::Value) -> Self
+pub fn crabode_client::command::SubscribeTrigger::variables(self, serde_json::map::Map<alloc::string::String, serde_json::value::Value>) -> Self
+impl crabode_client::command::Observes for crabode_client::command::SubscribeTrigger
+impl crabode_client::command::SubscribeCommand for crabode_client::command::SubscribeTrigger
+pub type crabode_client::command::SubscribeTrigger::Event = crabode_client::command::TriggerEvent
+pub const crabode_client::command::SubscribeTrigger::TYPE: &'static str
+#[non_exhaustive] pub struct crabode_client::command::TargetExplanation
+pub crabode_client::command::TargetExplanation::excludes: alloc::vec::Vec<crabode_client::command::RemovedItem>
+pub crabode_client::command::TargetExplanation::includes: alloc::vec::Vec<crabode_client::command::IncludedItem>
+#[non_exhaustive] pub struct crabode_client::command::TargetItem
+pub crabode_client::command::TargetItem::entities: alloc::vec::Vec<alloc::string::String>
+pub crabode_client::command::TargetItem::id: alloc::string::String
+pub crabode_client::command::TargetItem::kind: alloc::string::String
+#[non_exhaustive] pub struct crabode_client::command::TargetSelector
+pub crabode_client::command::TargetSelector::area_id: alloc::vec::Vec<alloc::string::String>
+pub crabode_client::command::TargetSelector::device_id: alloc::vec::Vec<alloc::string::String>
+pub crabode_client::command::TargetSelector::entity_id: alloc::vec::Vec<alloc::string::String>
+pub crabode_client::command::TargetSelector::exclude: core::option::Option<crabode_client::command::Exclusion>
+pub crabode_client::command::TargetSelector::floor_id: alloc::vec::Vec<alloc::string::String>
+pub crabode_client::command::TargetSelector::label_id: alloc::vec::Vec<alloc::string::String>
+impl crabode_client::command::TargetSelector
+pub fn crabode_client::command::TargetSelector::area(self, impl core::convert::Into<alloc::string::String>) -> Self
+pub fn crabode_client::command::TargetSelector::device(self, impl core::convert::Into<alloc::string::String>) -> Self
+pub fn crabode_client::command::TargetSelector::entities(impl core::iter::traits::collect::IntoIterator<Item = impl core::convert::Into<alloc::string::String>>) -> Self
+pub fn crabode_client::command::TargetSelector::entity(self, impl core::convert::Into<alloc::string::String>) -> Self
+pub fn crabode_client::command::TargetSelector::excluding(self, crabode_client::command::Exclusion) -> Self
+pub fn crabode_client::command::TargetSelector::floor(self, impl core::convert::Into<alloc::string::String>) -> Self
+pub fn crabode_client::command::TargetSelector::is_empty(&self) -> bool
+pub fn crabode_client::command::TargetSelector::label(self, impl core::convert::Into<alloc::string::String>) -> Self
+pub fn crabode_client::command::TargetSelector::new() -> Self
+pub struct crabode_client::command::TestCondition
+impl crabode_client::command::TestCondition
+pub fn crabode_client::command::TestCondition::new(serde_json::value::Value) -> Self
+pub fn crabode_client::command::TestCondition::variables(self, serde_json::map::Map<alloc::string::String, serde_json::value::Value>) -> Self
+impl crabode_client::command::Command for crabode_client::command::TestCondition
+pub type crabode_client::command::TestCondition::Output = crabode_client::command::ConditionTested
+pub const crabode_client::command::TestCondition::TYPE: &'static str
+impl crabode_client::command::ReadOnly for crabode_client::command::TestCondition
+#[non_exhaustive] pub struct crabode_client::command::TriggerEvent
+pub crabode_client::command::TriggerEvent::context: core::option::Option<crabode_client::command::Context>
+pub crabode_client::command::TriggerEvent::variables: serde_json::value::Value
+impl crabode_client::command::FromEvent for crabode_client::command::TriggerEvent
+pub fn crabode_client::command::TriggerEvent::from_event(serde_json::value::Value) -> Self
+pub struct crabode_client::command::TypedSubscription<E>
+impl<E: crabode_client::command::FromEvent> crabode_client::command::TypedSubscription<E>
+pub fn crabode_client::command::TypedSubscription<E>::into_raw(self) -> crabode_client::Subscription
+pub async fn crabode_client::command::TypedSubscription<E>::next(&mut self) -> core::option::Option<E>
+impl<E: crabode_client::command::FromEvent> futures_core::stream::Stream for crabode_client::command::TypedSubscription<E>
+pub type crabode_client::command::TypedSubscription<E>::Item = E
+pub fn crabode_client::command::TypedSubscription<E>::poll_next(core::pin::Pin<&mut Self>, &mut core::task::wake::Context<'_>) -> core::task::poll::Poll<core::option::Option<E>>
+impl<E> core::fmt::Debug for crabode_client::command::TypedSubscription<E>
+pub fn crabode_client::command::TypedSubscription<E>::fmt(&self, &mut core::fmt::Formatter<'_>) -> core::fmt::Result
+#[non_exhaustive] pub struct crabode_client::command::User
+pub crabode_client::command::User::credentials: alloc::vec::Vec<crabode_client::command::Credential>
+pub crabode_client::command::User::id: alloc::string::String
+pub crabode_client::command::User::is_admin: bool
+pub crabode_client::command::User::is_owner: bool
+pub crabode_client::command::User::mfa_modules: alloc::vec::Vec<crabode_client::command::MfaModule>
+pub crabode_client::command::User::name: core::option::Option<alloc::string::String>
+pub struct crabode_client::command::ValidateConfig
+impl crabode_client::command::ValidateConfig
+pub fn crabode_client::command::ValidateConfig::actions(serde_json::value::Value) -> Self
+pub fn crabode_client::command::ValidateConfig::and_actions(self, serde_json::value::Value) -> Self
+pub fn crabode_client::command::ValidateConfig::and_conditions(self, serde_json::value::Value) -> Self
+pub fn crabode_client::command::ValidateConfig::and_triggers(self, serde_json::value::Value) -> Self
+pub fn crabode_client::command::ValidateConfig::conditions(serde_json::value::Value) -> Self
+pub fn crabode_client::command::ValidateConfig::triggers(serde_json::value::Value) -> Self
+impl crabode_client::command::Command for crabode_client::command::ValidateConfig
+pub type crabode_client::command::ValidateConfig::Output = crabode_client::command::ValidationResults
+pub const crabode_client::command::ValidateConfig::TYPE: &'static str
+impl crabode_client::command::ReadOnly for crabode_client::command::ValidateConfig
+#[non_exhaustive] pub struct crabode_client::command::Validation
+pub crabode_client::command::Validation::error: core::option::Option<alloc::string::String>
+pub crabode_client::command::Validation::errors: alloc::vec::Vec<crabode_client::command::ValidationIssue>
+pub crabode_client::command::Validation::valid: bool
+#[non_exhaustive] pub struct crabode_client::command::ValidationIssue
+pub crabode_client::command::ValidationIssue::code: core::option::Option<alloc::string::String>
+pub crabode_client::command::ValidationIssue::message: alloc::string::String
+pub crabode_client::command::ValidationIssue::path: alloc::vec::Vec<serde_json::value::Value>
+pub crabode_client::command::ValidationIssue::translation_domain: core::option::Option<alloc::string::String>
+pub crabode_client::command::ValidationIssue::translation_key: core::option::Option<alloc::string::String>
+pub crabode_client::command::ValidationIssue::translation_placeholders: serde_json::map::Map<alloc::string::String, serde_json::value::Value>
+#[non_exhaustive] pub struct crabode_client::command::ValidationResults
+pub crabode_client::command::ValidationResults::actions: core::option::Option<crabode_client::command::Validation>
+pub crabode_client::command::ValidationResults::conditions: core::option::Option<crabode_client::command::Validation>
+pub crabode_client::command::ValidationResults::triggers: core::option::Option<crabode_client::command::Validation>
+pub trait crabode_client::command::Acts: crabode_client::command::Command
+pub fn crabode_client::command::Acts::context(&Self::Output) -> core::option::Option<&crabode_client::command::Context>
+impl crabode_client::command::Acts for crabode_client::command::CallService
+pub fn crabode_client::command::CallService::context(&crabode_client::command::ServiceCalled) -> core::option::Option<&crabode_client::command::Context>
+impl crabode_client::command::Acts for crabode_client::command::ExecuteScript
+pub fn crabode_client::command::ExecuteScript::context(&crabode_client::command::ScriptRun) -> core::option::Option<&crabode_client::command::Context>
+impl crabode_client::command::Acts for crabode_client::command::FireEvent
+pub fn crabode_client::command::FireEvent::context(&crabode_client::command::EventFired) -> core::option::Option<&crabode_client::command::Context>
+pub trait crabode_client::command::Command: serde_core::ser::Serialize
+pub type crabode_client::command::Command::Output: serde_core::de::DeserializeOwned
+pub const crabode_client::command::Command::TYPE: &'static str
+impl crabode_client::command::Command for crabode_client::command::CallService
+pub type crabode_client::command::CallService::Output = crabode_client::command::ServiceCalled
+pub const crabode_client::command::CallService::TYPE: &'static str
+impl crabode_client::command::Command for crabode_client::command::CurrentUser
+pub type crabode_client::command::CurrentUser::Output = crabode_client::command::User
+pub const crabode_client::command::CurrentUser::TYPE: &'static str
+impl crabode_client::command::Command for crabode_client::command::EntitySource
+pub type crabode_client::command::EntitySource::Output = alloc::collections::btree::map::BTreeMap<alloc::string::String, crabode_client::command::EntitySourceInfo>
+pub const crabode_client::command::EntitySource::TYPE: &'static str
+impl crabode_client::command::Command for crabode_client::command::ExecuteScript
+pub type crabode_client::command::ExecuteScript::Output = crabode_client::command::ScriptRun
+pub const crabode_client::command::ExecuteScript::TYPE: &'static str
+impl crabode_client::command::Command for crabode_client::command::ExplainTarget
+pub type crabode_client::command::ExplainTarget::Output = crabode_client::command::TargetExplanation
+pub const crabode_client::command::ExplainTarget::TYPE: &'static str
+impl crabode_client::command::Command for crabode_client::command::ExposeEntities
+pub type crabode_client::command::ExposeEntities::Output = core::option::Option<crabode_client::command::ExposureChange>
+pub const crabode_client::command::ExposeEntities::TYPE: &'static str
+impl crabode_client::command::Command for crabode_client::command::ExtractFromTarget
+pub type crabode_client::command::ExtractFromTarget::Output = crabode_client::command::ExtractedTarget
+pub const crabode_client::command::ExtractFromTarget::TYPE: &'static str
+impl crabode_client::command::Command for crabode_client::command::FireEvent
+pub type crabode_client::command::FireEvent::Output = crabode_client::command::EventFired
+pub const crabode_client::command::FireEvent::TYPE: &'static str
+impl crabode_client::command::Command for crabode_client::command::GetConditionsForTarget
+pub type crabode_client::command::GetConditionsForTarget::Output = alloc::vec::Vec<alloc::string::String>
+pub const crabode_client::command::GetConditionsForTarget::TYPE: &'static str
+impl crabode_client::command::Command for crabode_client::command::GetConfig
+pub type crabode_client::command::GetConfig::Output = crabode_client::command::Config
+pub const crabode_client::command::GetConfig::TYPE: &'static str
+impl crabode_client::command::Command for crabode_client::command::GetPanels
+pub type crabode_client::command::GetPanels::Output = alloc::collections::btree::map::BTreeMap<alloc::string::String, crabode_client::command::Panel>
+pub const crabode_client::command::GetPanels::TYPE: &'static str
+impl crabode_client::command::Command for crabode_client::command::GetServices
+pub type crabode_client::command::GetServices::Output = alloc::collections::btree::map::BTreeMap<alloc::string::String, alloc::collections::btree::map::BTreeMap<alloc::string::String, crabode_client::command::ServiceDescription>>
+pub const crabode_client::command::GetServices::TYPE: &'static str
+impl crabode_client::command::Command for crabode_client::command::GetServicesForTarget
+pub type crabode_client::command::GetServicesForTarget::Output = alloc::vec::Vec<alloc::string::String>
+pub const crabode_client::command::GetServicesForTarget::TYPE: &'static str
+impl crabode_client::command::Command for crabode_client::command::GetStates
+pub type crabode_client::command::GetStates::Output = alloc::vec::Vec<crabode_client::command::EntityState>
+pub const crabode_client::command::GetStates::TYPE: &'static str
+impl crabode_client::command::Command for crabode_client::command::GetTriggersForTarget
+pub type crabode_client::command::GetTriggersForTarget::Output = alloc::vec::Vec<alloc::string::String>
+pub const crabode_client::command::GetTriggersForTarget::TYPE: &'static str
+impl crabode_client::command::Command for crabode_client::command::IntegrationDescriptions
+pub type crabode_client::command::IntegrationDescriptions::Output = serde_json::map::Map<alloc::string::String, serde_json::value::Value>
+pub const crabode_client::command::IntegrationDescriptions::TYPE: &'static str
+impl crabode_client::command::Command for crabode_client::command::IntegrationSetupInfo
+pub type crabode_client::command::IntegrationSetupInfo::Output = alloc::vec::Vec<crabode_client::command::SetupTime>
+pub const crabode_client::command::IntegrationSetupInfo::TYPE: &'static str
+impl crabode_client::command::Command for crabode_client::command::IntegrationWait
+pub type crabode_client::command::IntegrationWait::Output = crabode_client::command::IntegrationWaited
+pub const crabode_client::command::IntegrationWait::TYPE: &'static str
+impl crabode_client::command::Command for crabode_client::command::ListEntitiesForDisplay
+pub type crabode_client::command::ListEntitiesForDisplay::Output = crabode_client::command::DisplayEntities
+pub const crabode_client::command::ListEntitiesForDisplay::TYPE: &'static str
+impl crabode_client::command::Command for crabode_client::command::ListExposedEntities
+pub type crabode_client::command::ListExposedEntities::Output = crabode_client::command::ExposedEntities
+pub const crabode_client::command::ListExposedEntities::TYPE: &'static str
+impl crabode_client::command::Command for crabode_client::command::ManifestGet
+pub type crabode_client::command::ManifestGet::Output = crabode_client::command::Manifest
+pub const crabode_client::command::ManifestGet::TYPE: &'static str
+impl crabode_client::command::Command for crabode_client::command::ManifestList
+pub type crabode_client::command::ManifestList::Output = alloc::vec::Vec<crabode_client::command::Manifest>
+pub const crabode_client::command::ManifestList::TYPE: &'static str
+impl crabode_client::command::Command for crabode_client::command::Slugify
+pub type crabode_client::command::Slugify::Output = crabode_client::command::Slug
+pub const crabode_client::command::Slugify::TYPE: &'static str
+impl crabode_client::command::Command for crabode_client::command::TestCondition
+pub type crabode_client::command::TestCondition::Output = crabode_client::command::ConditionTested
+pub const crabode_client::command::TestCondition::TYPE: &'static str
+impl crabode_client::command::Command for crabode_client::command::ValidateConfig
+pub type crabode_client::command::ValidateConfig::Output = crabode_client::command::ValidationResults
+pub const crabode_client::command::ValidateConfig::TYPE: &'static str
+pub trait crabode_client::command::FromEvent: core::marker::Sized
+pub fn crabode_client::command::FromEvent::from_event(serde_json::value::Value) -> Self
+impl crabode_client::command::FromEvent for crabode_client::command::ConditionEvent
+pub fn crabode_client::command::ConditionEvent::from_event(serde_json::value::Value) -> Self
+impl crabode_client::command::FromEvent for crabode_client::command::HaEvent
+pub fn crabode_client::command::HaEvent::from_event(serde_json::value::Value) -> Self
+impl crabode_client::command::FromEvent for crabode_client::command::TemplateEvent
+pub fn crabode_client::command::TemplateEvent::from_event(serde_json::value::Value) -> Self
+impl crabode_client::command::FromEvent for crabode_client::command::TriggerEvent
+pub fn crabode_client::command::TriggerEvent::from_event(serde_json::value::Value) -> Self
+impl crabode_client::command::FromEvent for serde_json::value::Value
+pub fn serde_json::value::Value::from_event(serde_json::value::Value) -> Self
+pub trait crabode_client::command::Observes: crabode_client::command::SubscribeCommand
+impl crabode_client::command::Observes for crabode_client::command::RenderTemplate
+impl crabode_client::command::Observes for crabode_client::command::SubscribeCondition
+impl crabode_client::command::Observes for crabode_client::command::SubscribeEntities
+impl crabode_client::command::Observes for crabode_client::command::SubscribeEvents
+impl crabode_client::command::Observes for crabode_client::command::SubscribeTrigger
+pub trait crabode_client::command::ReadOnly: crabode_client::command::Command
+impl crabode_client::command::ReadOnly for crabode_client::command::CurrentUser
+impl crabode_client::command::ReadOnly for crabode_client::command::EntitySource
+impl crabode_client::command::ReadOnly for crabode_client::command::ExplainTarget
+impl crabode_client::command::ReadOnly for crabode_client::command::ExtractFromTarget
+impl crabode_client::command::ReadOnly for crabode_client::command::GetConditionsForTarget
+impl crabode_client::command::ReadOnly for crabode_client::command::GetConfig
+impl crabode_client::command::ReadOnly for crabode_client::command::GetPanels
+impl crabode_client::command::ReadOnly for crabode_client::command::GetServices
+impl crabode_client::command::ReadOnly for crabode_client::command::GetServicesForTarget
+impl crabode_client::command::ReadOnly for crabode_client::command::GetStates
+impl crabode_client::command::ReadOnly for crabode_client::command::GetTriggersForTarget
+impl crabode_client::command::ReadOnly for crabode_client::command::IntegrationDescriptions
+impl crabode_client::command::ReadOnly for crabode_client::command::IntegrationSetupInfo
+impl crabode_client::command::ReadOnly for crabode_client::command::IntegrationWait
+impl crabode_client::command::ReadOnly for crabode_client::command::ListEntitiesForDisplay
+impl crabode_client::command::ReadOnly for crabode_client::command::ListExposedEntities
+impl crabode_client::command::ReadOnly for crabode_client::command::ManifestGet
+impl crabode_client::command::ReadOnly for crabode_client::command::ManifestList
+impl crabode_client::command::ReadOnly for crabode_client::command::Slugify
+impl crabode_client::command::ReadOnly for crabode_client::command::TestCondition
+impl crabode_client::command::ReadOnly for crabode_client::command::ValidateConfig
+pub trait crabode_client::command::SubscribeCommand: serde_core::ser::Serialize
+pub type crabode_client::command::SubscribeCommand::Event: crabode_client::command::FromEvent
+pub const crabode_client::command::SubscribeCommand::TYPE: &'static str
+impl crabode_client::command::SubscribeCommand for crabode_client::command::RenderTemplate
+pub type crabode_client::command::RenderTemplate::Event = crabode_client::command::TemplateEvent
+pub const crabode_client::command::RenderTemplate::TYPE: &'static str
+impl crabode_client::command::SubscribeCommand for crabode_client::command::SubscribeCondition
+pub type crabode_client::command::SubscribeCondition::Event = crabode_client::command::ConditionEvent
+pub const crabode_client::command::SubscribeCondition::TYPE: &'static str
+impl crabode_client::command::SubscribeCommand for crabode_client::command::SubscribeEntities
+pub type crabode_client::command::SubscribeEntities::Event = serde_json::value::Value
+pub const crabode_client::command::SubscribeEntities::TYPE: &'static str
+impl crabode_client::command::SubscribeCommand for crabode_client::command::SubscribeEvents
+pub type crabode_client::command::SubscribeEvents::Event = crabode_client::command::HaEvent
+pub const crabode_client::command::SubscribeEvents::TYPE: &'static str
+impl crabode_client::command::SubscribeCommand for crabode_client::command::SubscribeTrigger
+pub type crabode_client::command::SubscribeTrigger::Event = crabode_client::command::TriggerEvent
+pub const crabode_client::command::SubscribeTrigger::TYPE: &'static str
+pub fn crabode_client::command::read_result<C: crabode_client::command::Command + ?core::marker::Sized>(serde_json::value::Value) -> core::result::Result<<C as crabode_client::command::Command>::Output, crabode_client::CallError>
 #[non_exhaustive] pub enum crabode_client::CallError
 pub crabode_client::CallError::InvalidFields
+pub crabode_client::CallError::InvalidResult(alloc::string::String)
 pub crabode_client::CallError::NotSent
 pub crabode_client::CallError::OutcomeUnknown
-pub crabode_client::CallError::Refused
-pub crabode_client::CallError::Refused::code: alloc::string::String
-pub crabode_client::CallError::Refused::message: alloc::string::String
+pub crabode_client::CallError::Refused(crabode_client::Refusal)
+impl crabode_client::CallError
+pub fn crabode_client::CallError::code(&self) -> core::option::Option<&crabode_client::ErrorCode>
+pub fn crabode_client::CallError::refusal(&self) -> core::option::Option<&crabode_client::Refusal>
 #[non_exhaustive] pub enum crabode_client::CloseReason
 pub crabode_client::CloseReason::HeartbeatTimeout
 pub crabode_client::CloseReason::Io(alloc::string::String)
@@ -23,12 +679,48 @@ pub crabode_client::ConnectError::InvalidOptions::reason: &'static str
 pub crabode_client::ConnectError::InvalidUrl
 pub crabode_client::ConnectError::InvalidUrl::reason: &'static str
 pub crabode_client::ConnectError::InvalidUrl::url: alloc::string::String
+pub crabode_client::ConnectError::NoSupervisorToken
 pub crabode_client::ConnectError::Protocol(alloc::string::String)
 pub crabode_client::ConnectError::TlsNotEnabled
 pub crabode_client::ConnectError::TlsNotEnabled::url: alloc::string::String
 pub crabode_client::ConnectError::Transport(crabode_client::TransportError)
 impl core::convert::From<tungstenite::error::Error> for crabode_client::ConnectError
 pub fn crabode_client::ConnectError::from(tungstenite::error::Error) -> Self
+#[non_exhaustive] pub enum crabode_client::ErrorCode
+pub crabode_client::ErrorCode::HomeAssistantError
+pub crabode_client::ErrorCode::IdReuse
+pub crabode_client::ErrorCode::InvalidFormat
+pub crabode_client::ErrorCode::NotAllowed
+pub crabode_client::ErrorCode::NotFound
+pub crabode_client::ErrorCode::NotSupported
+pub crabode_client::ErrorCode::Other(alloc::string::String)
+pub crabode_client::ErrorCode::ServiceValidationError
+pub crabode_client::ErrorCode::TemplateError
+pub crabode_client::ErrorCode::Timeout
+pub crabode_client::ErrorCode::Unauthorized
+pub crabode_client::ErrorCode::UnknownCommand
+pub crabode_client::ErrorCode::UnknownError
+impl crabode_client::ErrorCode
+pub fn crabode_client::ErrorCode::as_str(&self) -> &str
+impl core::cmp::Eq for crabode_client::ErrorCode
+impl core::cmp::Ord for crabode_client::ErrorCode
+pub fn crabode_client::ErrorCode::cmp(&self, &Self) -> core::cmp::Ordering
+impl core::cmp::PartialEq for crabode_client::ErrorCode
+pub fn crabode_client::ErrorCode::eq(&self, &Self) -> bool
+impl core::cmp::PartialEq<&str> for crabode_client::ErrorCode
+pub fn crabode_client::ErrorCode::eq(&self, &&str) -> bool
+impl core::cmp::PartialEq<str> for crabode_client::ErrorCode
+pub fn crabode_client::ErrorCode::eq(&self, &str) -> bool
+impl core::cmp::PartialOrd for crabode_client::ErrorCode
+pub fn crabode_client::ErrorCode::partial_cmp(&self, &Self) -> core::option::Option<core::cmp::Ordering>
+impl core::convert::From<&str> for crabode_client::ErrorCode
+pub fn crabode_client::ErrorCode::from(&str) -> Self
+impl core::convert::From<alloc::string::String> for crabode_client::ErrorCode
+pub fn crabode_client::ErrorCode::from(alloc::string::String) -> Self
+impl core::fmt::Display for crabode_client::ErrorCode
+pub fn crabode_client::ErrorCode::fmt(&self, &mut core::fmt::Formatter<'_>) -> core::fmt::Result
+impl core::hash::Hash for crabode_client::ErrorCode
+pub fn crabode_client::ErrorCode::hash<H: core::hash::Hasher>(&self, &mut H)
 pub struct crabode_client::Client
 impl crabode_client::Client
 pub async fn crabode_client::Client::call(&self, &str, serde_json::value::Value) -> core::result::Result<serde_json::value::Value, crabode_client::CallError>
@@ -38,9 +730,12 @@ pub async fn crabode_client::Client::closed(&self) -> crabode_client::CloseReaso
 pub async fn crabode_client::Client::connect(&str, &str) -> core::result::Result<Self, crabode_client::ConnectError>
 pub async fn crabode_client::Client::connect_over<S>(S, &str) -> core::result::Result<Self, crabode_client::ConnectError> where S: tokio::io::async_read::AsyncRead + tokio::io::async_write::AsyncWrite + core::marker::Unpin + core::marker::Send + 'static
 pub async fn crabode_client::Client::connect_over_with<S>(S, &str, crabode_client::ClientOptions) -> core::result::Result<Self, crabode_client::ConnectError> where S: tokio::io::async_read::AsyncRead + tokio::io::async_write::AsyncWrite + core::marker::Unpin + core::marker::Send + 'static
+pub async fn crabode_client::Client::connect_to_supervisor() -> core::result::Result<Self, crabode_client::ConnectError>
 pub async fn crabode_client::Client::connect_with(&str, &str, crabode_client::ClientOptions) -> core::result::Result<Self, crabode_client::ConnectError>
 pub fn crabode_client::Client::ha_version(&self) -> &str
+pub async fn crabode_client::Client::send<C: crabode_client::command::Command + ?core::marker::Sized>(&self, &C) -> core::result::Result<<C as crabode_client::command::Command>::Output, crabode_client::CallError>
 pub async fn crabode_client::Client::subscribe(&self, &str, serde_json::value::Value) -> core::result::Result<crabode_client::Subscription, crabode_client::CallError>
+pub async fn crabode_client::Client::subscribe_to<C: crabode_client::command::SubscribeCommand + ?core::marker::Sized>(&self, &C) -> core::result::Result<crabode_client::command::TypedSubscription<<C as crabode_client::command::SubscribeCommand>::Event>, crabode_client::CallError>
 #[non_exhaustive] pub struct crabode_client::ClientOptions
 pub crabode_client::ClientOptions::max_message_size: usize
 pub crabode_client::ClientOptions::ping_interval: core::option::Option<core::time::Duration>
@@ -51,6 +746,16 @@ pub fn crabode_client::ClientOptions::with_ping_interval(self, impl core::conver
 pub fn crabode_client::ClientOptions::with_pong_timeout(self, core::time::Duration) -> Self
 impl core::default::Default for crabode_client::ClientOptions
 pub fn crabode_client::ClientOptions::default() -> Self
+#[non_exhaustive] pub struct crabode_client::Refusal
+pub crabode_client::Refusal::code: crabode_client::ErrorCode
+pub crabode_client::Refusal::message: alloc::string::String
+pub crabode_client::Refusal::translation: core::option::Option<alloc::boxed::Box<crabode_client::Translation>>
+impl crabode_client::Refusal
+pub fn crabode_client::Refusal::new(impl core::convert::Into<crabode_client::ErrorCode>, impl core::convert::Into<alloc::string::String>) -> Self
+pub fn crabode_client::Refusal::to_json(&self) -> serde_json::value::Value
+pub fn crabode_client::Refusal::with_translation(self, crabode_client::Translation) -> Self
+impl core::fmt::Display for crabode_client::Refusal
+pub fn crabode_client::Refusal::fmt(&self, &mut core::fmt::Formatter<'_>) -> core::fmt::Result
 pub struct crabode_client::Subscription
 impl crabode_client::Subscription
 pub async fn crabode_client::Subscription::next(&mut self) -> core::option::Option<serde_json::value::Value>
@@ -59,6 +764,15 @@ pub fn crabode_client::Subscription::drop(&mut self)
 impl futures_core::stream::Stream for crabode_client::Subscription
 pub type crabode_client::Subscription::Item = serde_json::value::Value
 pub fn crabode_client::Subscription::poll_next(core::pin::Pin<&mut Self>, &mut core::task::wake::Context<'_>) -> core::task::poll::Poll<core::option::Option<serde_json::value::Value>>
+#[non_exhaustive] pub struct crabode_client::Translation
+pub crabode_client::Translation::domain: core::option::Option<alloc::string::String>
+pub crabode_client::Translation::key: alloc::string::String
+pub crabode_client::Translation::placeholders: serde_json::map::Map<alloc::string::String, serde_json::value::Value>
+impl crabode_client::Translation
+pub fn crabode_client::Translation::new(impl core::convert::Into<alloc::string::String>, impl core::convert::Into<alloc::string::String>) -> Self
+pub fn crabode_client::Translation::placeholder(self, impl core::convert::Into<alloc::string::String>, impl core::convert::Into<serde_json::value::Value>) -> Self
 pub struct crabode_client::TransportError(_)
 impl core::convert::From<tungstenite::error::Error> for crabode_client::TransportError
 pub fn crabode_client::TransportError::from(tungstenite::error::Error) -> Self
+pub const crabode_client::SUPERVISOR_TOKEN_VARIABLE: &str
+pub const crabode_client::SUPERVISOR_URL: &str

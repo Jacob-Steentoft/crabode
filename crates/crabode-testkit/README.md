@@ -113,6 +113,8 @@ test did not mention:
 - a service call that no `expect_call` / `expect_calls` / `expect_next_call` took;
 - a dry-run call that no `expect_dry_call` took;
 - a refusal (`refuse_next_call`) that no call used;
+- an event the program fired (`Ha::fire_event`, or a script it ran) that no
+  `expect_fired_event` / `take_next_fired_event` took;
 - a WARN or ERROR log line that no `expect_log`, `expect_warning` or `take_warnings` took (an automation that panics or fails
   logs an ERROR, so it shows up here with its message);
 - an MQTT message the program published that is **not retained** and that no
@@ -509,6 +511,41 @@ run.finish().await;
 # }
 ```
 
+**Events and templates.** An event the program fires is checked like a call:
+`run.expect_fired_event("type", data)` takes the oldest one not yet checked,
+`take_next_fired_event()` hands it over whole, and `expect_no_fired_events()` says there are
+none. In dry-run mode nothing is fired. What a template renders to is the test's to say:
+`Scenario::renders(template, result)` before the start, `run.render_template_as(template,
+result)` and `run.fail_template(template, error)` during the run (the fake renders plain text as
+it is, and any other template it was not told about fails). `Scenario::not_admin()` makes the
+token a non-administrator's, which Home Assistant does not let fire events.
+
+```rust
+# use crabode::{Ha, runtime::BoxError, entity::BinarySensor};
+# use crabode_testkit::{Scenario, off, on};
+# use serde_json::json;
+# const GATE_BUTTON: BinarySensor = BinarySensor::new("binary_sensor.gate_button");
+# fn main() {
+# tokio::runtime::Builder::new_current_thread().enable_time().start_paused(true).build().unwrap().block_on(async {
+const GREETING: &str = "{{ states('input_text.gate_greeting') }}";
+let run = Scenario::new()
+    .state(GATE_BUTTON, off())
+    .renders(GREETING, json!("Welcome"))
+    .automation("gate", |ha: Ha| async move {
+        ha.wait_until(GATE_BUTTON.on()).await;
+        let greeting = ha.render_template(GREETING).await?;
+        ha.fire_event("gate_greeted", json!({"greeting": greeting})).await?;
+        Ok::<(), BoxError>(())
+    })
+    .start()
+    .await;
+run.set(GATE_BUTTON, on()).await;
+run.expect_fired_event("gate_greeted", json!({"greeting": "Welcome"}));
+run.finish().await;
+# });
+# }
+```
+
 ## Reaching the fakes
 
 The kit does not hide `FakeHa` and `FakeBroker`: `run.fake_home_assistant()` and
@@ -519,7 +556,11 @@ retained by another program). Calls that go through the fakes' own recording (`t
 `expect_call` of `FakeHa`) bypass the kit's bookkeeping, so do not mix the two for the same
 thing; what a test does through a fake directly does not settle by itself (`run.settle()`).
 `Scenario::home_reacts(..)` is the supported way to script how the fake home answers a call:
-the fakes' own `on_call` would replace the kit's handler.
+the fakes' own `on_call` would replace the kit's handler. `FakeHa` answers the typed
+commands of `crabode_client::command` as Home Assistant does; `add_service` gives it services
+for `get_services`, `refuse_unknown_services` (or `Scenario::only_services`) makes it refuse a
+call of any other as Home Assistant does (by default every service is accepted), and
+`place_in_area` gives the target commands areas to expand.
 
 ## Stability
 

@@ -233,7 +233,7 @@ use std::sync::{Arc, Mutex, MutexGuard, PoisonError};
 use std::task::Poll;
 use std::time::Duration;
 
-use crabode_client::{CallError, Client};
+use crabode_client::{CallError, Client, Refusal};
 use serde_json::Value;
 use tokio::sync::watch;
 use tokio::time::Instant;
@@ -243,6 +243,10 @@ use crate::cache::Change;
 use crate::limit::{CallLimit, Limiter};
 use crate::service::{ResponseKind, Service, ServiceCall, Target};
 use crate::state::Context;
+
+mod command;
+
+pub use command::{CommandError, CommandErrorKind, CommandOutcome};
 
 // ---------------------------------------------------------------------------------------------
 // What can be called
@@ -461,7 +465,7 @@ impl ServiceError {
             | ServiceErrorKind::EmptyTarget
             | ServiceErrorKind::RateLimited => true,
             ServiceErrorKind::OutcomeUnknown
-            | ServiceErrorKind::Refused { .. }
+            | ServiceErrorKind::Refused(_)
             | ServiceErrorKind::NoResponse => false,
         }
     }
@@ -495,15 +499,10 @@ pub enum ServiceErrorKind {
     /// may not have carried it out.
     #[error("the connection ended before the reply: the call may or may not have happened")]
     OutcomeUnknown,
-    /// Home Assistant answered with an error.
-    #[error("Home Assistant refused the call: {message} ({code})")]
-    Refused {
-        /// The error code, such as `not_found`, `service_validation_error` or
-        /// `home_assistant_error`.
-        code: String,
-        /// The human-readable message.
-        message: String,
-    },
+    /// Home Assistant answered with an error, such as `not_found`,
+    /// `service_validation_error` or `home_assistant_error`.
+    #[error("Home Assistant refused the call: {0}")]
+    Refused(Refusal),
     /// Dry-run mode: the call was logged and not sent, and it was made for its answer,
     /// which there is none of. See [`Caller::query`] for services that only read.
     #[error("not sent (dry run), so there is no answer")]
@@ -933,9 +932,7 @@ impl Caller {
                     drop(flight);
                     let kind = match error {
                         CallError::NotSent => ServiceErrorKind::NotSent,
-                        CallError::Refused { code, message } => {
-                            ServiceErrorKind::Refused { code, message }
-                        }
+                        CallError::Refused(refusal) => ServiceErrorKind::Refused(refusal),
                         // `OutcomeUnknown`, and whatever the client may tell apart one day:
                         // without knowing better, the call may have happened. (The fields
                         // are always an object, so `InvalidFields` does not come up.)
@@ -1103,10 +1100,7 @@ mod tests {
     const HOUR: Duration = Duration::from_secs(3600);
 
     fn context(id: &str) -> Context {
-        Context {
-            id: Some(id.to_owned()),
-            ..Context::default()
-        }
+        Context::new(id)
     }
 
     #[test]

@@ -67,7 +67,7 @@ use std::future::pending;
 use std::pin::Pin;
 use std::task::{Context as TaskContext, Poll};
 
-use crabode_client::{CallError, Client, CloseReason, Subscription};
+use crabode_client::{CallError, Client, CloseReason, ErrorCode, Refusal, Subscription};
 use futures_core::Stream;
 use serde::Serialize;
 use serde_json::{Map, Value};
@@ -90,14 +90,10 @@ pub enum TriggerError {
     },
     /// Home Assistant did not accept the trigger configuration, or refused the command for
     /// another reason.
-    #[error("Home Assistant refused the trigger: {message} ({code})")]
-    Refused {
-        /// The error code, such as `invalid_format` or `home_assistant_error`.
-        code: String,
-        /// The message of Home Assistant: for a configuration that does not validate, what
-        /// is wrong with it.
-        message: String,
-    },
+    /// The code is, for example, `invalid_format` or `home_assistant_error`; for a configuration
+    /// that does not validate, the message says what is wrong with it.
+    #[error("Home Assistant refused the trigger: {0}")]
+    Refused(Refusal),
     /// The configuration is neither a trigger (a JSON object) nor a list of triggers, or it
     /// cannot be written as JSON. Nothing was sent.
     #[error("the trigger configuration must be a JSON object or a list of them: {0}")]
@@ -130,11 +126,11 @@ impl Firing {
                         .and_then(Value::as_str)
                         .map(str::to_owned)
                 };
-                Context {
-                    id: text("id"),
-                    parent_id: text("parent_id"),
-                    user_id: text("user_id"),
-                }
+                let mut read = Context::default();
+                read.id = text("id");
+                read.parent_id = text("parent_id");
+                read.user_id = text("user_id");
+                read
             });
         Self { variables, context }
     }
@@ -242,12 +238,12 @@ impl Triggers {
                 events,
                 client: client.clone(),
             }),
-            Err(CallError::Refused { code, message }) if code == "unauthorized" => {
-                Err(TriggerError::NotAllowed { message })
+            Err(CallError::Refused(refusal)) if refusal.code == ErrorCode::Unauthorized => {
+                Err(TriggerError::NotAllowed {
+                    message: refusal.message,
+                })
             }
-            Err(CallError::Refused { code, message }) => {
-                Err(TriggerError::Refused { code, message })
-            }
+            Err(CallError::Refused(refusal)) => Err(TriggerError::Refused(refusal)),
             // The fields are an object; the connection is what is left.
             Err(_) => Err(TriggerError::Closed(client.closed().await)),
         }

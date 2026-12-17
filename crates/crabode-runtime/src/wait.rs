@@ -143,6 +143,7 @@ impl LiveStates {
     /// known states.
     #[must_use]
     pub fn holds(&self, condition: &Condition) -> bool {
+        self.note_reads(condition.entities());
         self.read(|cache| condition.holds(cache))
     }
 }

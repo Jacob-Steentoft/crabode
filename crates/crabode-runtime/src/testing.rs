@@ -175,7 +175,7 @@ use std::future::Future;
 use std::sync::{Arc, Condvar, Mutex, MutexGuard, PoisonError};
 use std::time::Duration;
 
-use crabode_client::{Client, ClientOptions, ConnectError};
+use crabode_client::{Client, ClientOptions, ConnectError, Refusal};
 use futures_util::{SinkExt, StreamExt};
 use jiff::Timestamp;
 use serde_json::{Map, Value, json};
@@ -188,6 +188,11 @@ use crate::clock::Clock;
 use crate::entity::{Entity, EntityId};
 use crate::runtime::{ConnectFuture, Connector};
 use crate::state::{Context, RawState};
+
+mod commands;
+
+pub use commands::FiredEvent;
+use commands::{ConditionSubscription, Selection, TemplateSubscription};
 
 /// The token a new [`FakeHa`] accepts.
 const TOKEN: &str = "fake-token";
@@ -261,6 +266,20 @@ struct State {
     trigger_refusals: VecDeque<(String, String)>,
     /// The messages of the step in progress, by connection: sent together when it is done.
     outbox: BTreeMap<u64, Vec<Value>>,
+    /// Whether the user of the token is an administrator.
+    admin: bool,
+    /// The services, by domain, that `get_services` lists.
+    services: BTreeMap<String, BTreeSet<String>>,
+    /// Whether a call of a service that is not in `services` is refused.
+    refuse_unknown_services: bool,
+    /// The events that clients fired, oldest first.
+    fired: VecDeque<FiredEvent>,
+    /// What templates render to, or the error they fail with.
+    templates: HashMap<String, Result<Value, String>>,
+    /// The assistants each entity was exposed to, or not.
+    exposure: BTreeMap<String, BTreeMap<String, bool>>,
+    /// The entities of each area.
+    areas: BTreeMap<String, BTreeSet<EntityId>>,
 }
 
 /// One entity of the fake.
@@ -282,12 +301,16 @@ struct Connection {
     /// Whether the client asked for `coalesce_messages`.
     coalesce: bool,
     last_id: u64,
-    /// `subscribe_entities` subscriptions, with their entity filter.
-    entity_subscriptions: BTreeMap<u64, Option<BTreeSet<String>>>,
+    /// `subscribe_entities` subscriptions, with the entities they get.
+    entity_subscriptions: BTreeMap<u64, Selection>,
     /// `subscribe_events` subscriptions, with their event type.
     event_subscriptions: BTreeMap<u64, Option<String>>,
     /// `subscribe_trigger` subscriptions.
     trigger_subscriptions: BTreeMap<u64, TriggerSubscription>,
+    /// `render_template` subscriptions.
+    template_subscriptions: BTreeMap<u64, TemplateSubscription>,
+    /// `subscribe_condition` subscriptions.
+    condition_subscriptions: BTreeMap<u64, ConditionSubscription>,
 }
 
 /// One subscription to triggers (`subscribe_trigger`) that a client made at a [`FakeHa`].
@@ -377,23 +400,16 @@ pub enum CallReply {
     /// The call succeeded, with this response. As with Home Assistant, the response is
     /// only sent if the caller asked for it (`return_response`).
     Response(Value),
-    /// Home Assistant refuses the call.
-    Refused {
-        /// The error code, such as `home_assistant_error` or `service_validation_error`.
-        code: String,
-        /// The message.
-        message: String,
-    },
+    /// Home Assistant refuses the call, with a code such as `home_assistant_error` or
+    /// `service_validation_error`.
+    Refused(Refusal),
 }
 
 impl CallReply {
     /// A refusal with this code and message.
     #[must_use]
     pub fn refused(code: impl Into<String>, message: impl Into<String>) -> Self {
-        Self::Refused {
-            code: code.into(),
-            message: message.into(),
-        }
+        Self::Refused(Refusal::new(code.into(), message))
     }
 }
 
@@ -527,6 +543,13 @@ impl FakeHa {
             received: HashMap::new(),
             trigger_refusals: VecDeque::new(),
             outbox: BTreeMap::new(),
+            admin: true,
+            services: BTreeMap::new(),
+            refuse_unknown_services: false,
+            fired: VecDeque::new(),
+            templates: HashMap::new(),
+            exposure: BTreeMap::new(),
+            areas: BTreeMap::new(),
         };
         Self {
             inner: Arc::new(Inner {
@@ -598,6 +621,8 @@ impl FakeHa {
                     entity_subscriptions: BTreeMap::new(),
                     event_subscriptions: BTreeMap::new(),
                     trigger_subscriptions: BTreeMap::new(),
+                    template_subscriptions: BTreeMap::new(),
+                    condition_subscriptions: BTreeMap::new(),
                 },
             );
             Some((id, frames, dropped))
@@ -1336,6 +1361,15 @@ fn result_message(id: u64, result: &Value) -> Value {
     json!({"id": id, "type": "result", "success": true, "result": result})
 }
 
+fn refusal_message(id: u64, refusal: &Refusal) -> Value {
+    json!({
+        "id": id,
+        "type": "result",
+        "success": false,
+        "error": refusal.to_json(),
+    })
+}
+
 fn error_message(id: u64, code: &str, message: &str) -> Value {
     json!({
         "id": id,
@@ -1471,11 +1505,8 @@ impl State {
     fn tell_entity_subscribers(&mut self, entity: EntityId, event: &Value) {
         let mut messages = Vec::new();
         for (id, connection) in &self.connections {
-            for (subscription, only) in &connection.entity_subscriptions {
-                if only
-                    .as_ref()
-                    .is_none_or(|only| only.contains(entity.as_str()))
-                {
+            for (subscription, selection) in &connection.entity_subscriptions {
+                if selection.includes(entity.as_str()) {
                     messages.push((*id, event_message(*subscription, event)));
                 }
             }
@@ -1500,11 +1531,7 @@ impl State {
     /// The context of a change of state with this cause.
     fn context(&mut self, cause: &Cause) -> Context {
         match cause {
-            Cause::Nobody => Context {
-                id: Some(self.new_context_id()),
-                parent_id: None,
-                user_id: None,
-            },
+            Cause::Nobody => Context::new(self.new_context_id()),
             Cause::Call(context) => context.clone(),
         }
     }
@@ -1562,11 +1589,13 @@ impl State {
             }
         };
         self.tell_entity_subscribers(entity, &event);
+        self.tell_condition_subscribers();
     }
 
     fn remove(&mut self, entity: EntityId) {
         if self.entities.remove(&entity).is_some() {
             self.tell_entity_subscribers(entity, &json!({"r": [entity.as_str()]}));
+            self.tell_condition_subscribers();
         }
     }
 
@@ -1606,18 +1635,19 @@ impl State {
     }
 
     fn fire_event(&mut self, event_type: &str, data: &Value) {
+        let context = Context::new(self.new_context_id());
+        self.fire_event_in(event_type, data, &context);
+    }
+
+    /// Fires an event in a context: every subscriber to its type, or to all, gets it.
+    fn fire_event_in(&mut self, event_type: &str, data: &Value, context: &Context) {
         let time_fired = self.clock.now().to_string();
-        let context = Context {
-            id: Some(self.new_context_id()),
-            parent_id: None,
-            user_id: None,
-        };
         let event = json!({
             "event_type": event_type,
             "data": data,
             "origin": "LOCAL",
             "time_fired": time_fired,
-            "context": context_object(&context),
+            "context": context_object(context),
         });
         let mut messages = Vec::new();
         for (id, connection) in &self.connections {
@@ -1640,14 +1670,19 @@ impl State {
             // Home Assistant hangs up on what is not JSON.
             return false;
         };
-        let id = message.get("id").and_then(Value::as_u64);
+        let id = message
+            .get("id")
+            .and_then(Value::as_u64)
+            .filter(|id| *id > 0);
         let command_type = message.get("type").and_then(Value::as_str);
         let (Some(id), Some(command_type)) = (id, command_type) else {
-            let reply = error_message(
-                id.unwrap_or(0),
-                "invalid_format",
-                "Message incorrectly formatted.",
-            );
+            // Home Assistant answers with the id as it came, or `null`.
+            let reply = json!({
+                "id": message.get("id").cloned().unwrap_or(Value::Null),
+                "type": "result",
+                "success": false,
+                "error": {"code": "invalid_format", "message": "Message incorrectly formatted."},
+            });
             self.send(connection, reply);
             return true;
         };
@@ -1667,6 +1702,13 @@ impl State {
             self.send(connection, reply);
             return true;
         }
+        if let Some(reply) = self.gate(id, command_type, &message) {
+            self.send(connection, reply);
+            return true;
+        }
+        if self.on_command(connection, id, command_type, &message) {
+            return true;
+        }
         match command_type {
             "ping" => self.send(connection, json!({"id": id, "type": "pong"})),
             "supported_features" => {
@@ -1677,15 +1719,6 @@ impl State {
                     entry.coalesce = coalesce;
                 }
                 self.send(connection, result_message(id, &Value::Null));
-            }
-            "get_config" => {
-                let config = json!({
-                    "state": self.core_state,
-                    "time_zone": self.time_zone,
-                    "version": self.ha_version,
-                    "location_name": "Fake home",
-                });
-                self.send(connection, result_message(id, &config));
             }
             "subscribe_entities" => self.subscribe_entities(connection, id, &message),
             "subscribe_events" => {
@@ -1704,6 +1737,11 @@ impl State {
                         entry.entity_subscriptions.remove(&subscription).is_some()
                             | entry.event_subscriptions.remove(&subscription).is_some()
                             | entry.trigger_subscriptions.remove(&subscription).is_some()
+                            | entry.template_subscriptions.remove(&subscription).is_some()
+                            | entry
+                                .condition_subscriptions
+                                .remove(&subscription)
+                                .is_some()
                     })
                 });
                 let reply = if found {
@@ -1724,31 +1762,21 @@ impl State {
     }
 
     fn subscribe_entities(&mut self, connection: u64, id: u64, message: &Value) {
-        let only: Option<BTreeSet<String>> = match message.get("entity_ids") {
-            None | Some(Value::Null) => None,
-            Some(Value::Array(ids)) => Some(
-                ids.iter()
-                    .filter_map(Value::as_str)
-                    .map(str::to_owned)
-                    .collect(),
-            ),
-            Some(_) => {
-                let reply = error_message(id, "invalid_format", "entity_ids must be a list.");
-                self.send(connection, reply);
+        let selection = match Selection::read(message) {
+            Ok(selection) => selection,
+            Err(problem) => {
+                self.send(connection, error_message(id, "invalid_format", &problem));
                 return;
             }
         };
         let snapshot: Map<String, Value> = self
             .entities
             .iter()
-            .filter(|(entity, _)| {
-                only.as_ref()
-                    .is_none_or(|only| only.contains(entity.as_str()))
-            })
+            .filter(|(entity, _)| selection.includes(entity.as_str()))
             .map(|(entity, entry)| (entity.as_str().to_owned(), compressed(&entry.shown)))
             .collect();
         if let Some(entry) = self.connections.get_mut(&connection) {
-            entry.entity_subscriptions.insert(id, only);
+            entry.entity_subscriptions.insert(id, selection);
         }
         self.send(connection, result_message(id, &Value::Null));
         self.send(connection, event_message(id, &json!({"a": snapshot})));
@@ -1827,11 +1855,20 @@ impl State {
             self.send(connection, reply);
             return;
         };
-        let context = Context {
-            id: Some(self.new_context_id()),
-            parent_id: None,
-            user_id: Some(USER_ID.to_owned()),
-        };
+        if self.unknown_service(domain, service) {
+            let refusal = Refusal::new(
+                crabode_client::ErrorCode::NotFound,
+                format!("Service {domain}.{service} not found."),
+            )
+            .with_translation(
+                crabode_client::Translation::new("homeassistant", "service_not_found")
+                    .placeholder("domain", domain)
+                    .placeholder("service", service),
+            );
+            self.send(connection, refusal_message(id, &refusal));
+            return;
+        }
+        let context = Context::new(self.new_context_id()).with_user(USER_ID);
         let call = RecordedCall {
             domain: domain.to_owned(),
             service: service.to_owned(),
@@ -1844,8 +1881,27 @@ impl State {
             context_id: context.id.clone().unwrap_or_default(),
             at: tokio::time::Instant::now(),
         };
-        self.calls.push_back(call.clone());
+        let reply = self.carry_out(call.clone(), &context);
+        let response = match reply {
+            CallReply::Done => Value::Null,
+            CallReply::Response(response) => response,
+            CallReply::Refused(refusal) => {
+                self.send(connection, refusal_message(id, &refusal));
+                return;
+            }
+        };
+        // What Home Assistant answers: the context of the call, and the response only
+        // when it was asked for.
+        let mut result = Map::new();
+        result.insert("context".to_owned(), context_object(&context));
+        if call.return_response {
+            result.insert("response".to_owned(), response);
+        }
+        self.send(connection, result_message(id, &Value::Object(result)));
+    }
 
+    /// Records a service call and decides its reply: scripted, from the handler, or done.
+    fn carry_out(&mut self, call: RecordedCall, context: &Context) -> CallReply {
         let reply = if let Some(scripted) = self.scripted.pop_front() {
             scripted
         } else if let Some(mut handler) = self.handler.take() {
@@ -1861,22 +1917,8 @@ impl State {
         } else {
             CallReply::Done
         };
-        let response = match reply {
-            CallReply::Done => Value::Null,
-            CallReply::Response(response) => response,
-            CallReply::Refused { code, message } => {
-                self.send(connection, error_message(id, &code, &message));
-                return;
-            }
-        };
-        // What Home Assistant answers: the context of the call, and the response only
-        // when it was asked for.
-        let mut result = Map::new();
-        result.insert("context".to_owned(), context_object(&context));
-        if call.return_response {
-            result.insert("response".to_owned(), response);
-        }
-        self.send(connection, result_message(id, &Value::Object(result)));
+        self.calls.push_back(call);
+        reply
     }
 }
 

@@ -142,7 +142,7 @@ async fn optional(
 ) -> Result<Option<Value>, FetchError> {
     match client.call(command, fields).await {
         Ok(result) => Ok(Some(result)),
-        Err(CallError::Refused { code, .. }) if code == UNKNOWN_COMMAND => Ok(None),
+        Err(CallError::Refused(refusal)) if refusal.code == UNKNOWN_COMMAND => Ok(None),
         Err(error) => Err(failure(command, error)),
     }
 }
@@ -150,9 +150,9 @@ async fn optional(
 fn failure(command: &'static str, error: CallError) -> FetchError {
     match error {
         // The message of a refusal is free text from Home Assistant: it is not passed on.
-        CallError::Refused { code, .. } => FetchError::Refused {
+        CallError::Refused(refusal) => FetchError::Refused {
             command,
-            code: Some(code).filter(|code| is_plain_identifier(code)),
+            code: Some(refusal.code.as_str().to_owned()).filter(|code| is_plain_identifier(code)),
         },
         CallError::NotSent | CallError::OutcomeUnknown => FetchError::ConnectionLost { command },
         _ => FetchError::Failed { command },
@@ -170,14 +170,12 @@ fn is_plain_identifier(code: &str) -> bool {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crabode_client::Refusal;
 
     fn refused(code: &str) -> FetchError {
         failure(
             "get_states",
-            CallError::Refused {
-                code: code.to_owned(),
-                message: "SENTINEL_MESSAGE".to_owned(),
-            },
+            CallError::Refused(Refusal::new(code, "SENTINEL_MESSAGE")),
         )
     }
 

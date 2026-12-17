@@ -26,7 +26,7 @@ async fn porch_light(ha: Ha) -> AutomationResult {
 | Crate | Contents |
 |---|---|
 | `crabode` | The crate most programs depend on: re-exports `crabode-runtime` (and, with features, `crabode-mqtt`), a `prelude`, and forwards the features `mqtt`, `testing` and `rustls`. |
-| `crabode-client` | The WebSocket protocol and nothing else: connect, authenticate, `call(type, json) -> Value`, `subscribe(type, json) -> stream`, coalesced frames, ping, typed errors. No reconnect policy. |
+| `crabode-client` | The WebSocket protocol and nothing else: connect (also through the Supervisor proxy), authenticate, `call(type, json) -> Value`, `subscribe(type, json) -> stream`, a type per command (`command`: `send`, `subscribe_to`), coalesced frames, ping, typed errors with Home Assistant's code and translation. No reconnect policy. |
 | `crabode-runtime` | Generations and supervisor, state cache, entity handles and per-domain state types, conditions and waits, timers, typed service calls, dry-run mode, a small persistent store. Feature `testing`: a fake Home Assistant with virtual time. Feature `mqtt`: `RuntimeBuilder::mqtt` and `Ha::mqtt`, the program's own entities (below). |
 | `crabode-codegen` | Library and CLI. `fetch` writes a schema snapshot (JSON); `generate` turns a snapshot into Rust. |
 | `crabode-mqtt` | An MQTT 3.1.1 connection that survives its own connections: publish, subscribe as streams, a last will, reconnect with backoff, a hook for every (re)connect, clean shutdown; and on top of it `entities`: discovery, typed sensor / binary sensor / switch / select / number / button / text / climate builders and handles, state, typed commands, restored state, availability, dry run. Feature `testing`: a fake broker that speaks the protocol over an in-memory stream. |
@@ -495,7 +495,15 @@ that is only away is waited for. Without `.mqtt(..)` the call `ha.mqtt()` is an 
 panic: it is a mistake in the program's setup, and `?` puts it into the log like any failure of an automation. Without
 the feature the method does not exist. There is no call limit for MQTT.
 
-**Escape hatches.** Raw `call` and `subscribe` (`ha.client()`), `render_template`.
+**WebSocket commands.** `ha.command(..)` sends a typed command that only reads (also in dry-run mode),
+`ha.act(..)` one that does something (only logged in dry-run mode; its context counts as the program's own),
+`ha.subscribe_to(..)` a typed subscription that only watches (`Observes`); `fire_event`, `execute_script` and
+`render_template` are shortcuts. They count against the call limit, except subscriptions. `RuntimeBuilder::entities`
+limits the states to some entities or a filter; `sun.sun` is always kept, and a read of an entity left out warns once.
+The client's `Context` is the runtime's `state::Context`; its `TargetSelector` is the wire form that the runtime's
+typed `service::Target` converts into.
+
+**Escape hatches.** Raw `call` and `subscribe` (`ha.client()`).
 
 **Triggers of Home Assistant as a stream (implemented).** What only Home Assistant's own trigger engine knows (a
 device trigger such as `samsungtv.turn_on`, a `webhook`, an `event`, a `zone`, an `mqtt` trigger) is reached with

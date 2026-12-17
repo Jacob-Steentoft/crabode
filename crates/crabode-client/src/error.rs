@@ -1,5 +1,8 @@
 //! The error and close-reason types.
 
+use std::fmt;
+
+use serde_json::{Map, Value};
 use tokio_tungstenite::tungstenite;
 
 /// Why [`Client::connect`](crate::Client::connect) failed.
@@ -41,6 +44,11 @@ pub enum ConnectError {
     /// The connection closed before authentication finished.
     #[error("the connection closed during authentication")]
     Closed,
+    /// [`Client::connect_to_supervisor`](crate::Client::connect_to_supervisor) found no token in
+    /// `SUPERVISOR_TOKEN`: the program does not run as an app (add-on), or its `config.yaml` lacks
+    /// `homeassistant_api: true`.
+    #[error("SUPERVISOR_TOKEN is not set: run as an app (add-on) with `homeassistant_api: true`")]
+    NoSupervisorToken,
 }
 
 /// An error from the transport under the protocol: I/O, TLS or WebSocket framing.
@@ -80,17 +88,281 @@ pub enum CallError {
     /// Home Assistant may or may not have carried it out.
     #[error("the connection ended before the reply: the outcome of the command is unknown")]
     OutcomeUnknown,
-    /// Home Assistant answered with `success: false`.
-    #[error("Home Assistant refused the command: {message} ({code})")]
-    Refused {
-        /// The error code, such as `not_found` or `unauthorized`.
-        code: String,
-        /// The human-readable message.
-        message: String,
-    },
-    /// The `fields` argument was neither a JSON object nor `null`. Nothing was sent.
+    /// Home Assistant answered with `success: false`: the code, the message and, when Home
+    /// Assistant has them, the translation fields.
+    #[error("Home Assistant refused the command: {0}")]
+    Refused(Refusal),
+    /// The `fields` argument was neither a JSON object nor `null`, or a typed command could not
+    /// be written as one. Nothing was sent.
     #[error("the command fields must be a JSON object or null")]
     InvalidFields,
+    /// Home Assistant carried the command out and answered with a `result` that is not of the
+    /// shape the [typed command](crate::command) expects. The command was not refused: what it
+    /// does has happened. [`Client::call`](crate::Client::call) gives the raw result.
+    #[error("Home Assistant carried the command out, but its result could not be read: {0}")]
+    InvalidResult(String),
+}
+
+impl CallError {
+    /// The refusal, if Home Assistant refused the command.
+    #[must_use]
+    pub fn refusal(&self) -> Option<&Refusal> {
+        match self {
+            Self::Refused(refusal) => Some(refusal),
+            _ => None,
+        }
+    }
+
+    /// The error code, if Home Assistant refused the command.
+    #[must_use]
+    pub fn code(&self) -> Option<&ErrorCode> {
+        self.refusal().map(|refusal| &refusal.code)
+    }
+}
+
+/// The `error` of a `result` with `success: false`: why Home Assistant refused a command.
+///
+/// Home Assistant (`websocket_api/messages.py` `error_message`, 2026.12) always sends `code` and
+/// `message`; when the error it raised has a translation key it adds `translation_key`,
+/// `translation_domain` and `translation_placeholders`, which are in
+/// [`translation`](Self::translation).
+#[derive(Debug, Clone, PartialEq, Eq)]
+#[non_exhaustive]
+pub struct Refusal {
+    /// The error code, such as [`ErrorCode::NotFound`] or [`ErrorCode::Unauthorized`].
+    pub code: ErrorCode,
+    /// The human-readable message, in English.
+    pub message: String,
+    /// What a user interface needs to show the message in the user's language.
+    pub translation: Option<Box<Translation>>,
+}
+
+impl Refusal {
+    /// A refusal with this code and message and no translation.
+    pub fn new(code: impl Into<ErrorCode>, message: impl Into<String>) -> Self {
+        Self {
+            code: code.into(),
+            message: message.into(),
+            translation: None,
+        }
+    }
+
+    /// The same refusal with a translation.
+    #[must_use]
+    pub fn with_translation(mut self, translation: Translation) -> Self {
+        self.translation = Some(Box::new(translation));
+        self
+    }
+
+    /// Reads the `error` object of a result. Missing or mistyped fields are empty.
+    pub(crate) fn from_error(error: &Value) -> Self {
+        let text = |key: &str| error.get(key).and_then(Value::as_str).map(str::to_owned);
+        let translation = text("translation_key").map(|key| {
+            Box::new(Translation {
+                key,
+                domain: text("translation_domain"),
+                placeholders: error
+                    .get("translation_placeholders")
+                    .and_then(Value::as_object)
+                    .cloned()
+                    .unwrap_or_default(),
+            })
+        });
+        Self {
+            code: ErrorCode::from(text("code").unwrap_or_default().as_str()),
+            message: text("message").unwrap_or_default(),
+            translation,
+        }
+    }
+
+    /// The `error` object as Home Assistant writes it.
+    #[must_use]
+    pub fn to_json(&self) -> Value {
+        let mut error = Map::new();
+        error.insert("code".to_owned(), self.code.as_str().into());
+        error.insert("message".to_owned(), self.message.clone().into());
+        if let Some(translation) = &self.translation {
+            error.insert("translation_key".to_owned(), translation.key.clone().into());
+            error.insert(
+                "translation_placeholders".to_owned(),
+                Value::Object(translation.placeholders.clone()),
+            );
+            error.insert(
+                "translation_domain".to_owned(),
+                translation.domain.clone().into(),
+            );
+        }
+        Value::Object(error)
+    }
+}
+
+impl fmt::Display for Refusal {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        write!(f, "{} ({})", self.message, self.code)
+    }
+}
+
+/// The translation fields of a [`Refusal`]: the key of the message in the translations of
+/// `domain`, and the values to fill into it.
+#[derive(Debug, Clone, PartialEq, Eq)]
+#[non_exhaustive]
+pub struct Translation {
+    /// `translation_key`, such as `service_not_found`.
+    pub key: String,
+    /// `translation_domain`: the integration whose translations have the key, such as
+    /// `homeassistant`. Home Assistant may send `null`.
+    pub domain: Option<String>,
+    /// `translation_placeholders`: the values to fill into the message. Empty when Home Assistant
+    /// sends `null`.
+    pub placeholders: Map<String, Value>,
+}
+
+impl Translation {
+    /// A translation key of `domain`, without placeholders.
+    pub fn new(domain: impl Into<String>, key: impl Into<String>) -> Self {
+        Self {
+            key: key.into(),
+            domain: Some(domain.into()),
+            placeholders: Map::new(),
+        }
+    }
+
+    /// The same translation with one more placeholder.
+    #[must_use]
+    pub fn placeholder(mut self, name: impl Into<String>, value: impl Into<Value>) -> Self {
+        self.placeholders.insert(name.into(), value.into());
+        self
+    }
+}
+
+/// The `code` of a refusal: the codes of Home Assistant's `websocket_api/const.py` (2026.12), and
+/// [`Other`](Self::Other) for any other code an integration sends.
+///
+/// The enum may grow; a code that becomes a variant is no longer `Other`, so match on the
+/// variants and treat `Other` as "a code this version does not know".
+/// Two codes are equal when their names are: `Other("not_found")` is [`NotFound`](Self::NotFound).
+#[derive(Debug, Clone)]
+#[non_exhaustive]
+pub enum ErrorCode {
+    /// `id_reuse`: the command's id is not higher than the one before.
+    IdReuse,
+    /// `invalid_format`: the command does not match its schema.
+    InvalidFormat,
+    /// `not_allowed`.
+    NotAllowed,
+    /// `not_found`: an unknown service, subscription, integration, …
+    NotFound,
+    /// `not_supported`.
+    NotSupported,
+    /// `home_assistant_error`: the command failed in Home Assistant.
+    HomeAssistantError,
+    /// `service_validation_error`: a service refused what it was given.
+    ServiceValidationError,
+    /// `unknown_command`: this Home Assistant has no such command (it is older, or the
+    /// integration that adds it is not loaded).
+    UnknownCommand,
+    /// `unknown_error`: an unexpected exception in Home Assistant.
+    UnknownError,
+    /// `unauthorized`: the user of the token may not do this (most often: not an admin).
+    Unauthorized,
+    /// `timeout`.
+    Timeout,
+    /// `template_error`: a template did not render.
+    TemplateError,
+    /// Any other code, as it was sent.
+    Other(String),
+}
+
+impl ErrorCode {
+    /// The code as Home Assistant writes it.
+    #[must_use]
+    pub fn as_str(&self) -> &str {
+        match self {
+            Self::IdReuse => "id_reuse",
+            Self::InvalidFormat => "invalid_format",
+            Self::NotAllowed => "not_allowed",
+            Self::NotFound => "not_found",
+            Self::NotSupported => "not_supported",
+            Self::HomeAssistantError => "home_assistant_error",
+            Self::ServiceValidationError => "service_validation_error",
+            Self::UnknownCommand => "unknown_command",
+            Self::UnknownError => "unknown_error",
+            Self::Unauthorized => "unauthorized",
+            Self::Timeout => "timeout",
+            Self::TemplateError => "template_error",
+            Self::Other(code) => code,
+        }
+    }
+}
+
+impl PartialEq for ErrorCode {
+    fn eq(&self, other: &Self) -> bool {
+        self.as_str() == other.as_str()
+    }
+}
+
+impl Eq for ErrorCode {}
+
+impl std::hash::Hash for ErrorCode {
+    fn hash<H: std::hash::Hasher>(&self, state: &mut H) {
+        self.as_str().hash(state);
+    }
+}
+
+impl PartialOrd for ErrorCode {
+    fn partial_cmp(&self, other: &Self) -> Option<std::cmp::Ordering> {
+        Some(self.cmp(other))
+    }
+}
+
+impl Ord for ErrorCode {
+    fn cmp(&self, other: &Self) -> std::cmp::Ordering {
+        self.as_str().cmp(other.as_str())
+    }
+}
+
+impl From<&str> for ErrorCode {
+    fn from(code: &str) -> Self {
+        match code {
+            "id_reuse" => Self::IdReuse,
+            "invalid_format" => Self::InvalidFormat,
+            "not_allowed" => Self::NotAllowed,
+            "not_found" => Self::NotFound,
+            "not_supported" => Self::NotSupported,
+            "home_assistant_error" => Self::HomeAssistantError,
+            "service_validation_error" => Self::ServiceValidationError,
+            "unknown_command" => Self::UnknownCommand,
+            "unknown_error" => Self::UnknownError,
+            "unauthorized" => Self::Unauthorized,
+            "timeout" => Self::Timeout,
+            "template_error" => Self::TemplateError,
+            other => Self::Other(other.to_owned()),
+        }
+    }
+}
+
+impl From<String> for ErrorCode {
+    fn from(code: String) -> Self {
+        Self::from(code.as_str())
+    }
+}
+
+impl PartialEq<str> for ErrorCode {
+    fn eq(&self, other: &str) -> bool {
+        self.as_str() == other
+    }
+}
+
+impl PartialEq<&str> for ErrorCode {
+    fn eq(&self, other: &&str) -> bool {
+        self.as_str() == *other
+    }
+}
+
+impl fmt::Display for ErrorCode {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        f.write_str(self.as_str())
+    }
 }
 
 /// Why the connection ended. See [`Client::closed`](crate::Client::closed).

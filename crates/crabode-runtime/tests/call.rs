@@ -13,7 +13,7 @@ use std::sync::Arc;
 use std::task::Poll;
 use std::time::Duration;
 
-use crabode_client::Client;
+use crabode_client::{Client, Refusal};
 use crabode_runtime::call::{Caller, CallerOptions, Mode, Outcome, ServiceError, ServiceErrorKind};
 use crabode_runtime::entity::{EntityId, Light};
 use crabode_runtime::service::{Map, ResponseKind, Service, ServiceCall, Target, codegen};
@@ -723,10 +723,10 @@ async fn a_refusal_comes_back_with_its_code_and_message() {
         let error = outcome.expect_err("refused");
         assert_eq!(
             error.kind(),
-            &ServiceErrorKind::Refused {
-                code: "service_validation_error".to_owned(),
-                message: "Validation error: the porch light cannot do that".to_owned(),
-            }
+            &ServiceErrorKind::Refused(Refusal::new(
+                "service_validation_error",
+                "Validation error: the porch light cannot do that"
+            ))
         );
         assert_eq!(error.domain(), "light");
         assert_eq!(error.service(), "turn_on");
@@ -752,10 +752,10 @@ async fn a_refusal_comes_back_with_its_code_and_message() {
         });
         assert_eq!(
             kind(answer),
-            ServiceErrorKind::Refused {
-                code: "not_found".to_owned(),
-                message: "Service weather.get_forecasts not found.".to_owned(),
-            }
+            ServiceErrorKind::Refused(Refusal::new(
+                "not_found",
+                "Service weather.get_forecasts not found."
+            ))
         );
 
         // The connection is as good as before.
@@ -1307,7 +1307,7 @@ async fn a_call_that_fails_in_flight_is_not_waited_for_any_longer() {
         assert!(!settled.await);
         assert!(matches!(
             kind(call.await.expect("the task")),
-            ServiceErrorKind::Refused { .. }
+            ServiceErrorKind::Refused(_)
         ));
 
         // The connection ends.

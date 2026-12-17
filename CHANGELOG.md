@@ -39,12 +39,24 @@ Nothing is published yet.
   `availability_sources` with `AvailabilityMode`.
 - `crabode-testkit`: `Mqtt::restart_home_assistant` and `take_published_json`; `FakeBroker::home_assistant_restarts`,
   `pings` and `publishes_with_dup`.
+- `crabode-client`: typed WebSocket commands in `command`, sent with `Client::send` and `Client::subscribe_to`.
+- `crabode-client`: the markers `ReadOnly` (commands) and `Observes` (subscriptions) for what changes nothing.
+- `crabode-client`: `Client::connect_to_supervisor`, which reads `SUPERVISOR_TOKEN`.
+- `crabode-client`: `Refusal`, `ErrorCode` and `Translation`: Home Assistant's error code and translation fields.
+- `crabode-runtime`: `Ha::command`, `act`, `fire_event`, `execute_script`, `render_template` and `subscribe_to`.
+- `crabode-runtime`: `RuntimeBuilder::entities` and `LiveStates::start_with`, to follow only some entities.
+- `crabode-runtime`: `FakeHa` answers the typed commands; `refuse_unknown_services`, `set_admin`, `place_in_area`.
+- `crabode-testkit`: `expect_fired_event`, `render_template_as`, `fail_template`, `not_admin`, `only_services`.
 
 ### Changed
 
 - `crabode-runtime`: `EntityId::parse` refuses ids longer than 255 characters (`TooLong`) and new ids once
   131,072 are kept (`TooMany`); the state cache skips such an entity and logs the limit once.
 - `crabode-mqtt`: an MQTT command that cannot be read is logged as a short, escaped excerpt.
+- `crabode-client`, `crabode-runtime` (breaking): the `Refused` variants hold a `Refusal` instead of a code and a message.
+- `crabode-runtime` (breaking): `state::Context` is the client's `Context`, whose `id` is an `Option<String>`.
+- `crabode-client` (breaking): a URL ending in `/api` gets `/websocket` added; other paths are kept as given.
+- `crabode-runtime` (breaking): `FakeHa` refuses id 0, checks for an administrator and sends the full `get_config`.
 - `crabode-codegen`: the generated code names `::crabode` by default (it was `::crabode_runtime`), so a
   program that depends on `crabode` alone compiles it. `--runtime-crate ::crabode_runtime` (or
   `Options::runtime_crate`) gives the old output for a program that depends on the runtime directly.
@@ -53,5 +65,7 @@ Nothing is published yet.
 
 - `crabode-mqtt`: a client that only published was disconnected every 1.5 × keep-alive; it now pings after a
   keep-alive of sending or hearing nothing (MQTT-3.1.2-23).
+- `crabode-client`: the Supervisor's proxy URL `ws://supervisor/core/websocket` is kept as given; `/api/websocket`
+  was appended to it.
 
 [Unreleased]: https://github.com/Jacob-Steentoft/crabode/commits/main

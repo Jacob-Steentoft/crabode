@@ -11,7 +11,7 @@ use std::collections::BTreeMap;
 use std::future::Future;
 use std::time::Duration;
 
-use crabode_client::{CallError, Client, ClientOptions, CloseReason, ConnectError};
+use crabode_client::{CallError, Client, ClientOptions, CloseReason, ConnectError, Refusal};
 use crabode_runtime::entity::{BinarySensor, EntityId, Light, Sensor, Switch};
 use crabode_runtime::live::FeedEnd;
 use crabode_runtime::runtime::Connector;
@@ -687,7 +687,7 @@ async fn events_reach_those_who_subscribed_to_them() {
         let unknown = client
             .call("unsubscribe_events", json!({"subscription": 999}))
             .await;
-        assert!(matches!(unknown, Err(CallError::Refused { code, .. }) if code == "not_found"));
+        assert!(matches!(unknown, Err(CallError::Refused(refusal)) if refusal.code == "not_found"));
     })
     .await;
 }
@@ -767,7 +767,7 @@ async fn service_calls_are_recorded_as_they_were_sent() {
             .call("call_service", json!({"domain": "light"}))
             .await;
         assert!(
-            matches!(nameless, Err(CallError::Refused { code, .. }) if code == "invalid_format")
+            matches!(nameless, Err(CallError::Refused(refusal)) if refusal.code == "invalid_format")
         );
         assert_eq!(fake.calls(), [] as [RecordedCall; 0]);
     })
@@ -788,10 +788,10 @@ async fn the_answer_to_a_call_can_be_scripted() {
             .await;
         assert_eq!(
             refused,
-            Err(CallError::Refused {
-                code: "service_validation_error".to_owned(),
-                message: "The porch light is not for you".to_owned(),
-            })
+            Err(CallError::Refused(Refusal::new(
+                "service_validation_error",
+                "The porch light is not for you"
+            )))
         );
 
         let mut fields = call_service("weather", "get_forecasts");
@@ -886,7 +886,7 @@ async fn a_handler_lets_a_call_change_states_with_the_context_of_the_call() {
             .call("call_service", call_service("light", "dance"))
             .await;
         assert!(
-            matches!(refused, Err(CallError::Refused { code, .. }) if code == "service_not_found")
+            matches!(refused, Err(CallError::Refused(refusal)) if refusal.code == "service_not_found")
         );
         assert_eq!(fake.calls().len(), 3);
     })
@@ -929,18 +929,18 @@ async fn an_unknown_command_gets_an_error_and_so_does_a_refused_one() {
         let unknown = client.call("porch/dance", Value::Null).await;
         assert_eq!(
             unknown,
-            Err(CallError::Refused {
-                code: "unknown_command".to_owned(),
-                message: "Unknown command.".to_owned(),
-            })
+            Err(CallError::Refused(Refusal::new(
+                "unknown_command",
+                "Unknown command."
+            )))
         );
         let subscription = client.subscribe("porch/subscribe", Value::Null).await;
-        assert!(matches!(subscription, Err(CallError::Refused { .. })));
+        assert!(matches!(subscription, Err(CallError::Refused(_))));
 
         fake.refuse_command("subscribe_entities", "unauthorized", "Unauthorized");
         match LiveStates::start(&client).await {
-            Err(crabode_runtime::Error::Subscribe(CallError::Refused { code, .. })) => {
-                assert_eq!(code, "unauthorized");
+            Err(crabode_runtime::Error::Subscribe(CallError::Refused(refusal))) => {
+                assert_eq!(refusal.code, "unauthorized");
             }
             other => panic!("expected a refusal, got {other:?}"),
         }

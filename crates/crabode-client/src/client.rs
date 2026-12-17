@@ -141,6 +141,23 @@ impl Client {
         Self::connect_with(url, token, ClientOptions::default()).await
     }
 
+    /// Connects from a program that runs as a Home Assistant app (add-on): to the Supervisor's
+    /// proxy at [`SUPERVISOR_URL`](crate::SUPERVISOR_URL), with the token in the environment
+    /// variable `SUPERVISOR_TOKEN`, which the Supervisor sets for an app whose `config.yaml` has
+    /// `homeassistant_api: true`.
+    ///
+    /// The proxy answers the authentication itself and then passes every command on to Home
+    /// Assistant, except `supervisor/*` and `hassio/*` commands, which it refuses.
+    ///
+    /// # Errors
+    ///
+    /// [`ConnectError::NoSupervisorToken`] if the variable is not set or empty, and otherwise as
+    /// for [`connect`](Self::connect).
+    pub async fn connect_to_supervisor() -> Result<Self, ConnectError> {
+        let token = crate::url::supervisor_token(|name| std::env::var(name).ok())?;
+        Self::connect(crate::SUPERVISOR_URL, &token).await
+    }
+
     /// [`connect`](Self::connect) with other settings than the default.
     pub async fn connect_with(
         url: &str,
@@ -252,12 +269,56 @@ impl Client {
     /// Dropping the returned future does not take the command back if it was already sent.
     pub async fn call(&self, command_type: &str, fields: Value) -> Result<Value, CallError> {
         let (reply, outcome) = oneshot::channel();
-        self.send(Command::Call {
+        self.queue(Command::Call {
             command_type: command_type.to_owned(),
             fields: object(fields)?,
             reply,
         })?;
         outcome.await.unwrap_or(Err(CallError::OutcomeUnknown))
+    }
+
+    /// Sends a [typed command](crate::command) and reads its result.
+    ///
+    /// Like [`call`](Self::call), with the fields and the result as types:
+    ///
+    /// ```no_run
+    /// use crabode_client::Client;
+    /// use crabode_client::command::{ExtractFromTarget, TargetSelector};
+    ///
+    /// # async fn example(client: Client) -> Result<(), crabode_client::CallError> {
+    /// let porch = client.send(&ExtractFromTarget::new(TargetSelector::new().area("porch"))).await?;
+    /// println!("the porch has {:?}", porch.referenced_entities);
+    /// # Ok(())
+    /// # }
+    /// ```
+    ///
+    /// # Errors
+    ///
+    /// As for [`call`](Self::call), and [`CallError::InvalidResult`] if the result does not
+    /// fit `C::Output` (the command was carried out), or [`CallError::InvalidFields`] if the
+    /// command does not serialise to a JSON object (nothing was sent).
+    pub async fn send<C: crate::command::Command + ?Sized>(
+        &self,
+        command: &C,
+    ) -> Result<C::Output, CallError> {
+        let fields = serde_json::to_value(command).map_err(|_| CallError::InvalidFields)?;
+        let result = self.call(C::TYPE, fields).await?;
+        crate::command::read_result::<C>(result)
+    }
+
+    /// Sends a [typed subscribing command](crate::command::SubscribeCommand) and returns the
+    /// stream of its events, each read as `C::Event`. Like [`subscribe`](Self::subscribe).
+    ///
+    /// # Errors
+    ///
+    /// As for [`subscribe`](Self::subscribe).
+    pub async fn subscribe_to<C: crate::command::SubscribeCommand + ?Sized>(
+        &self,
+        command: &C,
+    ) -> Result<crate::command::TypedSubscription<C::Event>, CallError> {
+        let fields = serde_json::to_value(command).map_err(|_| CallError::InvalidFields)?;
+        let events = self.subscribe(C::TYPE, fields).await?;
+        Ok(crate::command::TypedSubscription::new(events))
     }
 
     /// Sends a subscribing command (`subscribe_events`, `subscribe_entities`,
@@ -274,7 +335,7 @@ impl Client {
         fields: Value,
     ) -> Result<Subscription, CallError> {
         let (reply, outcome) = oneshot::channel();
-        self.send(Command::Subscribe {
+        self.queue(Command::Subscribe {
             command_type: command_type.to_owned(),
             fields: object(fields)?,
             reply,
@@ -313,7 +374,7 @@ impl Client {
         self.closed.borrow().clone()
     }
 
-    fn send(&self, command: Command) -> Result<(), CallError> {
+    fn queue(&self, command: Command) -> Result<(), CallError> {
         self.commands.send(command).map_err(|_| CallError::NotSent)
     }
 }

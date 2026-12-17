@@ -61,6 +61,20 @@ pub fn crabode_runtime::cache::StateCache::get<E: crabode_runtime::entity::Entit
 pub fn crabode_runtime::cache::StateCache::get_raw(&self, crabode_runtime::entity::EntityId) -> core::option::Option<&alloc::rcs::arc::Arc<crabode_runtime::state::RawState>>
 pub type crabode_runtime::cache::Transition<S> = (crabode_runtime::state::Reading<S>, crabode_runtime::state::Reading<S>)
 pub mod crabode_runtime::call
+#[non_exhaustive] pub enum crabode_runtime::call::CommandErrorKind
+pub crabode_runtime::call::CommandErrorKind::InvalidFields
+pub crabode_runtime::call::CommandErrorKind::InvalidResult(alloc::string::String)
+pub crabode_runtime::call::CommandErrorKind::NotSent
+pub crabode_runtime::call::CommandErrorKind::OutcomeUnknown
+pub crabode_runtime::call::CommandErrorKind::RateLimited
+pub crabode_runtime::call::CommandErrorKind::Refused(crabode_client::error::Refusal)
+#[non_exhaustive] pub enum crabode_runtime::call::CommandOutcome<T>
+pub crabode_runtime::call::CommandOutcome::DryRun
+pub crabode_runtime::call::CommandOutcome::Sent(T)
+impl<T> crabode_runtime::CommandOutcome<T>
+pub fn crabode_runtime::CommandOutcome<T>::into_result(self) -> core::option::Option<T>
+pub fn crabode_runtime::CommandOutcome<T>::result(&self) -> core::option::Option<&T>
+pub fn crabode_runtime::CommandOutcome<T>::was_sent(&self) -> bool
 pub enum crabode_runtime::call::Mode
 pub crabode_runtime::call::Mode::DryRun
 pub crabode_runtime::call::Mode::Live
@@ -81,18 +95,21 @@ pub crabode_runtime::call::ServiceErrorKind::NullFields
 pub crabode_runtime::call::ServiceErrorKind::NullFields::fields: alloc::vec::Vec<alloc::string::String>
 pub crabode_runtime::call::ServiceErrorKind::OutcomeUnknown
 pub crabode_runtime::call::ServiceErrorKind::RateLimited
-pub crabode_runtime::call::ServiceErrorKind::Refused
-pub crabode_runtime::call::ServiceErrorKind::Refused::code: alloc::string::String
-pub crabode_runtime::call::ServiceErrorKind::Refused::message: alloc::string::String
+pub crabode_runtime::call::ServiceErrorKind::Refused(crabode_client::error::Refusal)
 pub struct crabode_runtime::call::Caller
+impl crabode_runtime::call::Caller
+pub fn crabode_runtime::call::Caller::act<C: crabode_client::command::Acts + ?core::marker::Sized + 'static>(&self, &C) -> impl core::future::future::Future<Output = core::result::Result<crabode_runtime::CommandOutcome<<C as crabode_client::command::Command>::Output>, crabode_runtime::CommandError>> + core::marker::Send + use<C> where <C as crabode_client::command::Command>::Output: core::marker::Send + 'static
+pub fn crabode_runtime::call::Caller::command<C: crabode_client::command::ReadOnly + ?core::marker::Sized>(&self, &C) -> impl core::future::future::Future<Output = core::result::Result<<C as crabode_client::command::Command>::Output, crabode_runtime::CommandError>> + core::marker::Send + use<C> where <C as crabode_client::command::Command>::Output: core::marker::Send
+pub async fn crabode_runtime::call::Caller::render_template(&self, &crabode_client::command::subscribe::RenderTemplate) -> core::result::Result<serde_json::value::Value, crabode_runtime::CommandError>
+pub async fn crabode_runtime::call::Caller::subscribe_to<C: crabode_client::command::Observes + ?core::marker::Sized>(&self, &C) -> core::result::Result<crabode_client::command::TypedSubscription<<C as crabode_client::command::SubscribeCommand>::Event>, crabode_runtime::CommandError>
 impl crabode_runtime::call::Caller
 pub fn crabode_runtime::call::Caller::call<C: crabode_runtime::call::ToServiceCall + ?core::marker::Sized>(&self, &C) -> impl core::future::future::Future<Output = core::result::Result<crabode_runtime::call::Outcome, crabode_runtime::call::ServiceError>> + core::marker::Send + use<C>
 pub fn crabode_runtime::call::Caller::call_for_response<C: crabode_runtime::call::ToServiceCall + ?core::marker::Sized>(&self, &C) -> impl core::future::future::Future<Output = core::result::Result<serde_json::value::Value, crabode_runtime::call::ServiceError>> + core::marker::Send + use<C>
 pub fn crabode_runtime::call::Caller::client(&self) -> &crabode_client::client::Client
 pub fn crabode_runtime::call::Caller::is_dry_run(&self) -> bool
 pub fn crabode_runtime::call::Caller::is_own(&self, &crabode_runtime::cache::Change) -> bool
-pub fn crabode_runtime::call::Caller::is_own_context(&self, &crabode_runtime::state::Context) -> bool
-pub async fn crabode_runtime::call::Caller::is_own_context_settled(&self, &crabode_runtime::state::Context) -> bool
+pub fn crabode_runtime::call::Caller::is_own_context(&self, &crabode_client::command::Context) -> bool
+pub async fn crabode_runtime::call::Caller::is_own_context_settled(&self, &crabode_client::command::Context) -> bool
 pub async fn crabode_runtime::call::Caller::is_own_settled(&self, &crabode_runtime::cache::Change) -> bool
 pub fn crabode_runtime::call::Caller::mode(&self) -> crabode_runtime::call::Mode
 pub fn crabode_runtime::call::Caller::new(crabode_client::client::Client, crabode_runtime::call::Mode) -> Self
@@ -113,6 +130,13 @@ pub fn crabode_runtime::call::CallerOptions::with_own_context_lifetime(self, cor
 pub fn crabode_runtime::call::CallerOptions::with_own_contexts(self, usize) -> Self
 impl core::default::Default for crabode_runtime::call::CallerOptions
 pub fn crabode_runtime::call::CallerOptions::default() -> Self
+pub struct crabode_runtime::call::CommandError
+impl crabode_runtime::CommandError
+pub fn crabode_runtime::CommandError::command(&self) -> &'static str
+pub fn crabode_runtime::CommandError::kind(&self) -> &crabode_runtime::call::CommandErrorKind
+pub fn crabode_runtime::CommandError::not_sent(&self) -> bool
+pub fn crabode_runtime::CommandError::outcome_unknown(&self) -> bool
+pub fn crabode_runtime::CommandError::refusal(&self) -> core::option::Option<&crabode_client::error::Refusal>
 pub struct crabode_runtime::call::ServiceError
 impl crabode_runtime::call::ServiceError
 pub fn crabode_runtime::call::ServiceError::domain(&self) -> &str
@@ -1417,12 +1441,16 @@ pub fn crabode_runtime::entity::Sensor<T>::from_id(crabode_runtime::entity::Enti
 pub mod crabode_runtime::ha
 pub struct crabode_runtime::ha::Ha
 impl crabode_runtime::ha::Ha
+pub fn crabode_runtime::ha::Ha::act<C: crabode_client::command::Acts + ?core::marker::Sized + 'static>(&self, &C) -> impl core::future::future::Future<Output = core::result::Result<crabode_runtime::CommandOutcome<<C as crabode_client::command::Command>::Output>, crabode_runtime::CommandError>> + core::marker::Send + use<C> where <C as crabode_client::command::Command>::Output: core::marker::Send + 'static
 pub fn crabode_runtime::ha::Ha::call<C: crabode_runtime::call::ToServiceCall + ?core::marker::Sized>(&self, &C) -> impl core::future::future::Future<Output = core::result::Result<crabode_runtime::call::Outcome, crabode_runtime::call::ServiceError>> + core::marker::Send + use<C>
 pub fn crabode_runtime::ha::Ha::call_for_response<C: crabode_runtime::call::ToServiceCall + ?core::marker::Sized>(&self, &C) -> impl core::future::future::Future<Output = core::result::Result<serde_json::value::Value, crabode_runtime::call::ServiceError>> + core::marker::Send + use<C>
 pub fn crabode_runtime::ha::Ha::caller(&self) -> &crabode_runtime::call::Caller
 pub fn crabode_runtime::ha::Ha::changes(&self) -> crabode_runtime::live::Changes
 pub fn crabode_runtime::ha::Ha::client(&self) -> &crabode_client::client::Client
 pub fn crabode_runtime::ha::Ha::clock(&self) -> &crabode_runtime::clock::Clock
+pub fn crabode_runtime::ha::Ha::command<C: crabode_client::command::ReadOnly + ?core::marker::Sized>(&self, &C) -> impl core::future::future::Future<Output = core::result::Result<<C as crabode_client::command::Command>::Output, crabode_runtime::CommandError>> + core::marker::Send + use<C> where <C as crabode_client::command::Command>::Output: core::marker::Send
+pub async fn crabode_runtime::ha::Ha::execute_script(&self, impl serde_core::ser::Serialize) -> core::result::Result<crabode_runtime::CommandOutcome<crabode_client::command::basic::ScriptRun>, crabode_runtime::CommandError>
+pub async fn crabode_runtime::ha::Ha::fire_event(&self, &str, impl serde_core::ser::Serialize) -> core::result::Result<crabode_runtime::CommandOutcome<crabode_client::command::basic::EventFired>, crabode_runtime::CommandError>
 pub fn crabode_runtime::ha::Ha::generation(&self) -> u64
 pub fn crabode_runtime::ha::Ha::get<E: crabode_runtime::entity::Entity>(&self, E) -> crabode_runtime::state::Reading<<E as crabode_runtime::entity::Entity>::State>
 pub fn crabode_runtime::ha::Ha::get_raw(&self, crabode_runtime::entity::EntityId) -> core::option::Option<alloc::rcs::arc::Arc<crabode_runtime::state::RawState>>
@@ -1435,12 +1463,14 @@ pub fn crabode_runtime::ha::Ha::name(&self) -> &str
 pub fn crabode_runtime::ha::Ha::now(&self) -> jiff::zoned::ZonedDateTime
 pub fn crabode_runtime::ha::Ha::now_timestamp(&self) -> jiff::timestamp::Timestamp
 pub fn crabode_runtime::ha::Ha::query<C: crabode_runtime::call::ToServiceCall + ?core::marker::Sized>(&self, &C) -> impl core::future::future::Future<Output = core::result::Result<serde_json::value::Value, crabode_runtime::call::ServiceError>> + core::marker::Send + use<C>
+pub async fn crabode_runtime::ha::Ha::render_template(&self, impl core::convert::Into<crabode_client::command::subscribe::RenderTemplate>) -> core::result::Result<serde_json::value::Value, crabode_runtime::CommandError>
 pub fn crabode_runtime::ha::Ha::shared_store(&self) -> &crabode_runtime::store::Store
 pub async fn crabode_runtime::ha::Ha::sleep(&self, core::time::Duration)
 pub async fn crabode_runtime::ha::Ha::sleep_until(&self, impl crabode_runtime::clock::AsTimestamp)
 pub fn crabode_runtime::ha::Ha::spawn<F>(&self, F) -> crabode_runtime::ha::Task<<F as core::future::future::Future>::Output> where F: core::future::future::Future + core::marker::Send + 'static, <F as core::future::future::Future>::Output: core::marker::Send + 'static
 pub fn crabode_runtime::ha::Ha::states(&self) -> &crabode_runtime::live::LiveStates
 pub fn crabode_runtime::ha::Ha::store(&self) -> &crabode_runtime::store::Store
+pub async fn crabode_runtime::ha::Ha::subscribe_to<C: crabode_client::command::Observes + ?core::marker::Sized>(&self, &C) -> core::result::Result<crabode_client::command::TypedSubscription<<C as crabode_client::command::SubscribeCommand>::Event>, crabode_runtime::CommandError>
 pub fn crabode_runtime::ha::Ha::time_zone(&self) -> core::option::Option<&str>
 pub async fn crabode_runtime::ha::Ha::triggers(&self, impl serde_core::ser::Serialize + core::marker::Send) -> core::result::Result<crabode_runtime::trigger::Triggers, crabode_runtime::trigger::TriggerError>
 pub async fn crabode_runtime::ha::Ha::triggers_with_variables(&self, impl serde_core::ser::Serialize + core::marker::Send, serde_json::value::Value) -> core::result::Result<crabode_runtime::trigger::Triggers, crabode_runtime::trigger::TriggerError>
@@ -1534,6 +1564,7 @@ pub fn crabode_runtime::live::LiveStates::read<T>(&self, impl core::ops::functio
 pub fn crabode_runtime::live::LiveStates::skipped_changes(&self) -> u64
 pub fn crabode_runtime::live::LiveStates::skipped_entities(&self) -> alloc::vec::Vec<crabode_runtime::entity::EntityId>
 pub async fn crabode_runtime::live::LiveStates::start(&crabode_client::client::Client) -> core::result::Result<Self, crabode_runtime::Error>
+pub async fn crabode_runtime::live::LiveStates::start_with(&crabode_client::client::Client, &crabode_client::command::subscribe::SubscribeEntities) -> core::result::Result<Self, crabode_runtime::Error>
 pub fn crabode_runtime::live::LiveStates::watch(&self, impl core::iter::traits::collect::IntoIterator<Item = crabode_runtime::entity::EntityId>) -> crabode_runtime::live::Watch
 pub fn crabode_runtime::live::LiveStates::watch_all(&self) -> crabode_runtime::live::Watch
 impl crabode_runtime::live::LiveStates
@@ -1595,6 +1626,7 @@ pub fn crabode_runtime::runtime::RuntimeBuilder::connect_to(self, impl core::con
 pub fn crabode_runtime::runtime::RuntimeBuilder::connector(self, impl crabode_runtime::runtime::Connector) -> Self
 pub fn crabode_runtime::runtime::RuntimeBuilder::dry_run(self, bool) -> Self
 pub fn crabode_runtime::runtime::RuntimeBuilder::dry_run_for(self, impl core::convert::Into<alloc::string::String>, bool) -> Self
+pub fn crabode_runtime::runtime::RuntimeBuilder::entities(self, crabode_client::command::subscribe::SubscribeEntities) -> Self
 pub fn crabode_runtime::runtime::RuntimeBuilder::mqtt(self, crabode_mqtt::entities::EntitiesOwner) -> Self
 pub fn crabode_runtime::runtime::RuntimeBuilder::reconnect_backoff(self, crabode_runtime::runtime::Backoff) -> Self
 pub fn crabode_runtime::runtime::RuntimeBuilder::restart_backoff(self, crabode_runtime::runtime::Backoff) -> Self
@@ -1716,6 +1748,8 @@ pub fn crabode_runtime::service::Target::label(self, crabode_runtime::ids::Label
 pub fn crabode_runtime::service::Target::label_ids(&self) -> &[crabode_runtime::ids::LabelId]
 pub const fn crabode_runtime::service::Target::new() -> Self
 pub fn crabode_runtime::service::Target::to_json(&self) -> serde_json::map::Map<alloc::string::String, serde_json::value::Value>
+impl core::convert::From<crabode_runtime::service::Target> for crabode_client::command::target::TargetSelector
+pub fn crabode_client::command::target::TargetSelector::from(crabode_runtime::service::Target) -> Self
 impl crabode_runtime::service::IntoTarget for crabode_runtime::service::Target
 pub type crabode_runtime::service::Target::Kind = crabode_runtime::entity::EntityId
 pub fn crabode_runtime::service::Target::into_target(self) -> crabode_runtime::service::Target
@@ -1820,6 +1854,7 @@ pub fn crabode_runtime::service::Service::target(&self) -> core::option::Option<
 pub trait crabode_runtime::service::TargetFor<S: ?core::marker::Sized>: crabode_runtime::service::IntoTarget
 impl<S, T> crabode_runtime::service::TargetFor<S> for T where S: ?core::marker::Sized + crabode_runtime::service::Accepts<<T as crabode_runtime::service::IntoTarget>::Kind>, T: crabode_runtime::service::IntoTarget
 pub mod crabode_runtime::state
+pub use crabode_runtime::state::Context
 #[non_exhaustive] pub enum crabode_runtime::state::ColorMode
 pub crabode_runtime::state::ColorMode::Brightness
 pub crabode_runtime::state::ColorMode::ColorTemp
@@ -1969,10 +2004,6 @@ pub fn crabode_runtime::state::ClimateState::target_temperature(&self) -> core::
 impl crabode_runtime::state::TypedState for crabode_runtime::state::ClimateState
 pub fn crabode_runtime::state::ClimateState::decode(&alloc::rcs::arc::Arc<crabode_runtime::state::RawState>) -> core::option::Option<Self>
 pub fn crabode_runtime::state::ClimateState::raw(&self) -> &alloc::rcs::arc::Arc<crabode_runtime::state::RawState>
-#[non_exhaustive] pub struct crabode_runtime::state::Context
-pub crabode_runtime::state::Context::id: core::option::Option<alloc::string::String>
-pub crabode_runtime::state::Context::parent_id: core::option::Option<alloc::string::String>
-pub crabode_runtime::state::Context::user_id: core::option::Option<alloc::string::String>
 pub struct crabode_runtime::state::CoverState
 impl crabode_runtime::state::CoverState
 pub fn crabode_runtime::state::CoverState::attr<A: serde_core::de::DeserializeOwned>(&self, &str) -> core::option::Option<A>
@@ -2091,7 +2122,7 @@ pub fn crabode_runtime::state::PresenceState::decode(&alloc::rcs::arc::Arc<crabo
 pub fn crabode_runtime::state::PresenceState::raw(&self) -> &alloc::rcs::arc::Arc<crabode_runtime::state::RawState>
 #[non_exhaustive] pub struct crabode_runtime::state::RawState
 pub crabode_runtime::state::RawState::attributes: serde_json::map::Map<alloc::string::String, serde_json::value::Value>
-pub crabode_runtime::state::RawState::context: crabode_runtime::state::Context
+pub crabode_runtime::state::RawState::context: crabode_client::command::Context
 pub crabode_runtime::state::RawState::last_changed: jiff::timestamp::Timestamp
 pub crabode_runtime::state::RawState::last_updated: jiff::timestamp::Timestamp
 pub crabode_runtime::state::RawState::state: alloc::string::String
@@ -2300,9 +2331,7 @@ pub fn crabode_runtime::sun::SunWait<'a>::into_future(self) -> Self::IntoFuture
 pub mod crabode_runtime::testing
 pub enum crabode_runtime::testing::CallReply
 pub crabode_runtime::testing::CallReply::Done
-pub crabode_runtime::testing::CallReply::Refused
-pub crabode_runtime::testing::CallReply::Refused::code: alloc::string::String
-pub crabode_runtime::testing::CallReply::Refused::message: alloc::string::String
+pub crabode_runtime::testing::CallReply::Refused(crabode_client::error::Refusal)
 pub crabode_runtime::testing::CallReply::Response(serde_json::value::Value)
 impl crabode_runtime::testing::CallReply
 pub fn crabode_runtime::testing::CallReply::refused(impl core::convert::Into<alloc::string::String>, impl core::convert::Into<alloc::string::String>) -> Self
@@ -2343,7 +2372,7 @@ pub fn crabode_runtime::testing::FakeHa::finish_startup(&self)
 pub fn crabode_runtime::testing::FakeHa::fire_event(&self, &str, serde_json::value::Value)
 pub fn crabode_runtime::testing::FakeHa::fire_trigger(&self, &serde_json::value::Value, serde_json::value::Value) -> usize
 pub fn crabode_runtime::testing::FakeHa::fire_trigger_at_all(&self, serde_json::value::Value) -> usize
-pub fn crabode_runtime::testing::FakeHa::fire_trigger_with(&self, impl core::ops::function::Fn(&crabode_runtime::testing::TriggerSubscription) -> bool, serde_json::value::Value, core::option::Option<crabode_runtime::state::Context>) -> usize
+pub fn crabode_runtime::testing::FakeHa::fire_trigger_with(&self, impl core::ops::function::Fn(&crabode_runtime::testing::TriggerSubscription) -> bool, serde_json::value::Value, core::option::Option<crabode_client::command::Context>) -> usize
 pub fn crabode_runtime::testing::FakeHa::load(&self, impl crabode_runtime::entity::Entity)
 pub fn crabode_runtime::testing::FakeHa::mark_restored(&self, impl crabode_runtime::entity::Entity)
 pub fn crabode_runtime::testing::FakeHa::new() -> Self
@@ -2380,10 +2409,30 @@ pub fn crabode_runtime::testing::FakeHa::update_state(&self, impl crabode_runtim
 pub async fn crabode_runtime::testing::FakeHa::wait_until_subscribed(&self)
 pub async fn crabode_runtime::testing::FakeHa::wait_until_subscribed_to_triggers(&self)
 pub async fn crabode_runtime::testing::FakeHa::wait_until_trigger_subscriptions(&self, usize)
+impl crabode_runtime::testing::FakeHa
+pub fn crabode_runtime::testing::FakeHa::add_service(&self, &str, &str)
+pub async fn crabode_runtime::testing::FakeHa::expect_fired_event(&self, &str) -> crabode_runtime::testing::FiredEvent
+pub fn crabode_runtime::testing::FakeHa::exposure(&self, impl crabode_runtime::entity::Entity) -> alloc::collections::btree::map::BTreeMap<alloc::string::String, bool>
+pub fn crabode_runtime::testing::FakeHa::fail_template(&self, &str, &str)
+pub fn crabode_runtime::testing::FakeHa::fired_events(&self) -> alloc::vec::Vec<crabode_runtime::testing::FiredEvent>
+pub async fn crabode_runtime::testing::FakeHa::next_fired_event(&self) -> crabode_runtime::testing::FiredEvent
+pub fn crabode_runtime::testing::FakeHa::place_in_area(&self, impl crabode_runtime::entity::Entity, &str)
+pub fn crabode_runtime::testing::FakeHa::refuse_unknown_services(&self)
+pub fn crabode_runtime::testing::FakeHa::remove_service(&self, &str, &str)
+pub fn crabode_runtime::testing::FakeHa::render_template_as(&self, &str, serde_json::value::Value)
+pub fn crabode_runtime::testing::FakeHa::set_admin(&self, bool)
+pub fn crabode_runtime::testing::FakeHa::take_fired_events(&self) -> alloc::vec::Vec<crabode_runtime::testing::FiredEvent>
 impl core::default::Default for crabode_runtime::testing::FakeHa
 pub fn crabode_runtime::testing::FakeHa::default() -> Self
 impl core::fmt::Debug for crabode_runtime::testing::FakeHa
 pub fn crabode_runtime::testing::FakeHa::fmt(&self, &mut core::fmt::Formatter<'_>) -> core::fmt::Result
+#[non_exhaustive] pub struct crabode_runtime::testing::FiredEvent
+pub crabode_runtime::testing::FiredEvent::at: tokio::time::instant::Instant
+pub crabode_runtime::testing::FiredEvent::context_id: alloc::string::String
+pub crabode_runtime::testing::FiredEvent::data: serde_json::value::Value
+pub crabode_runtime::testing::FiredEvent::event_type: alloc::string::String
+impl crabode_runtime::testing::FiredEvent
+pub fn crabode_runtime::testing::FiredEvent::is(&self, &str) -> bool
 pub struct crabode_runtime::testing::HangGuard
 impl crabode_runtime::testing::HangGuard
 pub fn crabode_runtime::testing::HangGuard::arm(core::time::Duration) -> Self
@@ -2413,12 +2462,10 @@ pub crabode_runtime::trigger::TriggerError::Closed(crabode_client::error::CloseR
 pub crabode_runtime::trigger::TriggerError::InvalidConfig(alloc::string::String)
 pub crabode_runtime::trigger::TriggerError::NotAllowed
 pub crabode_runtime::trigger::TriggerError::NotAllowed::message: alloc::string::String
-pub crabode_runtime::trigger::TriggerError::Refused
-pub crabode_runtime::trigger::TriggerError::Refused::code: alloc::string::String
-pub crabode_runtime::trigger::TriggerError::Refused::message: alloc::string::String
+pub crabode_runtime::trigger::TriggerError::Refused(crabode_client::error::Refusal)
 pub struct crabode_runtime::trigger::Firing
 impl crabode_runtime::trigger::Firing
-pub fn crabode_runtime::trigger::Firing::context(&self) -> core::option::Option<&crabode_runtime::state::Context>
+pub fn crabode_runtime::trigger::Firing::context(&self) -> core::option::Option<&crabode_client::command::Context>
 pub fn crabode_runtime::trigger::Firing::description(&self) -> core::option::Option<&str>
 pub fn crabode_runtime::trigger::Firing::entity_id(&self) -> core::option::Option<&str>
 pub fn crabode_runtime::trigger::Firing::get(&self, &str) -> core::option::Option<&serde_json::value::Value>
@@ -2458,6 +2505,13 @@ pub type crabode_runtime::wait::OrError::Output = core::result::Result<(), crabo
 impl crabode_runtime::wait::AtFeedEnd for crabode_runtime::wait::OrNever
 pub type crabode_runtime::wait::OrNever::Output = ()
 pub macro crabode_runtime::define_handle!
+#[non_exhaustive] pub enum crabode_runtime::CommandOutcome<T>
+pub crabode_runtime::CommandOutcome::DryRun
+pub crabode_runtime::CommandOutcome::Sent(T)
+impl<T> crabode_runtime::CommandOutcome<T>
+pub fn crabode_runtime::CommandOutcome<T>::into_result(self) -> core::option::Option<T>
+pub fn crabode_runtime::CommandOutcome<T>::result(&self) -> core::option::Option<&T>
+pub fn crabode_runtime::CommandOutcome<T>::was_sent(&self) -> bool
 #[non_exhaustive] pub enum crabode_runtime::Error
 pub crabode_runtime::Error::Call(crabode_runtime::call::ServiceError)
 pub crabode_runtime::Error::Closed(crabode_client::error::CloseReason)
@@ -2519,9 +2573,7 @@ pub crabode_runtime::TriggerError::Closed(crabode_client::error::CloseReason)
 pub crabode_runtime::TriggerError::InvalidConfig(alloc::string::String)
 pub crabode_runtime::TriggerError::NotAllowed
 pub crabode_runtime::TriggerError::NotAllowed::message: alloc::string::String
-pub crabode_runtime::TriggerError::Refused
-pub crabode_runtime::TriggerError::Refused::code: alloc::string::String
-pub crabode_runtime::TriggerError::Refused::message: alloc::string::String
+pub crabode_runtime::TriggerError::Refused(crabode_client::error::Refusal)
 pub struct crabode_runtime::AreaId(_)
 impl crabode_runtime::ids::AreaId
 pub const fn crabode_runtime::ids::AreaId::as_str(&self) -> &'static str
@@ -2537,13 +2589,18 @@ impl serde_core::ser::Serialize for crabode_runtime::ids::AreaId
 pub fn crabode_runtime::ids::AreaId::serialize<S: serde_core::ser::Serializer>(&self, S) -> core::result::Result<<S as serde_core::ser::Serializer>::Ok, <S as serde_core::ser::Serializer>::Error>
 pub struct crabode_runtime::Caller
 impl crabode_runtime::call::Caller
+pub fn crabode_runtime::call::Caller::act<C: crabode_client::command::Acts + ?core::marker::Sized + 'static>(&self, &C) -> impl core::future::future::Future<Output = core::result::Result<crabode_runtime::CommandOutcome<<C as crabode_client::command::Command>::Output>, crabode_runtime::CommandError>> + core::marker::Send + use<C> where <C as crabode_client::command::Command>::Output: core::marker::Send + 'static
+pub fn crabode_runtime::call::Caller::command<C: crabode_client::command::ReadOnly + ?core::marker::Sized>(&self, &C) -> impl core::future::future::Future<Output = core::result::Result<<C as crabode_client::command::Command>::Output, crabode_runtime::CommandError>> + core::marker::Send + use<C> where <C as crabode_client::command::Command>::Output: core::marker::Send
+pub async fn crabode_runtime::call::Caller::render_template(&self, &crabode_client::command::subscribe::RenderTemplate) -> core::result::Result<serde_json::value::Value, crabode_runtime::CommandError>
+pub async fn crabode_runtime::call::Caller::subscribe_to<C: crabode_client::command::Observes + ?core::marker::Sized>(&self, &C) -> core::result::Result<crabode_client::command::TypedSubscription<<C as crabode_client::command::SubscribeCommand>::Event>, crabode_runtime::CommandError>
+impl crabode_runtime::call::Caller
 pub fn crabode_runtime::call::Caller::call<C: crabode_runtime::call::ToServiceCall + ?core::marker::Sized>(&self, &C) -> impl core::future::future::Future<Output = core::result::Result<crabode_runtime::call::Outcome, crabode_runtime::call::ServiceError>> + core::marker::Send + use<C>
 pub fn crabode_runtime::call::Caller::call_for_response<C: crabode_runtime::call::ToServiceCall + ?core::marker::Sized>(&self, &C) -> impl core::future::future::Future<Output = core::result::Result<serde_json::value::Value, crabode_runtime::call::ServiceError>> + core::marker::Send + use<C>
 pub fn crabode_runtime::call::Caller::client(&self) -> &crabode_client::client::Client
 pub fn crabode_runtime::call::Caller::is_dry_run(&self) -> bool
 pub fn crabode_runtime::call::Caller::is_own(&self, &crabode_runtime::cache::Change) -> bool
-pub fn crabode_runtime::call::Caller::is_own_context(&self, &crabode_runtime::state::Context) -> bool
-pub async fn crabode_runtime::call::Caller::is_own_context_settled(&self, &crabode_runtime::state::Context) -> bool
+pub fn crabode_runtime::call::Caller::is_own_context(&self, &crabode_client::command::Context) -> bool
+pub async fn crabode_runtime::call::Caller::is_own_context_settled(&self, &crabode_client::command::Context) -> bool
 pub async fn crabode_runtime::call::Caller::is_own_settled(&self, &crabode_runtime::cache::Change) -> bool
 pub fn crabode_runtime::call::Caller::mode(&self) -> crabode_runtime::call::Mode
 pub fn crabode_runtime::call::Caller::new(crabode_client::client::Client, crabode_runtime::call::Mode) -> Self
@@ -2576,6 +2633,13 @@ impl core::default::Default for crabode_runtime::clock::Clock
 pub fn crabode_runtime::clock::Clock::default() -> Self
 impl core::fmt::Debug for crabode_runtime::clock::Clock
 pub fn crabode_runtime::clock::Clock::fmt(&self, &mut core::fmt::Formatter<'_>) -> core::fmt::Result
+pub struct crabode_runtime::CommandError
+impl crabode_runtime::CommandError
+pub fn crabode_runtime::CommandError::command(&self) -> &'static str
+pub fn crabode_runtime::CommandError::kind(&self) -> &crabode_runtime::call::CommandErrorKind
+pub fn crabode_runtime::CommandError::not_sent(&self) -> bool
+pub fn crabode_runtime::CommandError::outcome_unknown(&self) -> bool
+pub fn crabode_runtime::CommandError::refusal(&self) -> core::option::Option<&crabode_client::error::Refusal>
 pub struct crabode_runtime::Condition
 impl crabode_runtime::condition::Condition
 pub fn crabode_runtime::condition::Condition::and(self, crabode_runtime::condition::Condition) -> crabode_runtime::condition::Condition
@@ -2697,7 +2761,7 @@ impl<T> core::convert::From<crabode_runtime::entity::Sensor<T>> for crabode_runt
 pub fn crabode_runtime::entity::EntityId::from(crabode_runtime::entity::Sensor<T>) -> crabode_runtime::entity::EntityId
 pub struct crabode_runtime::Firing
 impl crabode_runtime::trigger::Firing
-pub fn crabode_runtime::trigger::Firing::context(&self) -> core::option::Option<&crabode_runtime::state::Context>
+pub fn crabode_runtime::trigger::Firing::context(&self) -> core::option::Option<&crabode_client::command::Context>
 pub fn crabode_runtime::trigger::Firing::description(&self) -> core::option::Option<&str>
 pub fn crabode_runtime::trigger::Firing::entity_id(&self) -> core::option::Option<&str>
 pub fn crabode_runtime::trigger::Firing::get(&self, &str) -> core::option::Option<&serde_json::value::Value>
@@ -2745,12 +2809,16 @@ impl serde_core::ser::Serialize for crabode_runtime::entity::GenericEntity
 pub fn crabode_runtime::entity::GenericEntity::serialize<S: serde_core::ser::Serializer>(&self, S) -> core::result::Result<<S as serde_core::ser::Serializer>::Ok, <S as serde_core::ser::Serializer>::Error>
 pub struct crabode_runtime::Ha
 impl crabode_runtime::ha::Ha
+pub fn crabode_runtime::ha::Ha::act<C: crabode_client::command::Acts + ?core::marker::Sized + 'static>(&self, &C) -> impl core::future::future::Future<Output = core::result::Result<crabode_runtime::CommandOutcome<<C as crabode_client::command::Command>::Output>, crabode_runtime::CommandError>> + core::marker::Send + use<C> where <C as crabode_client::command::Command>::Output: core::marker::Send + 'static
 pub fn crabode_runtime::ha::Ha::call<C: crabode_runtime::call::ToServiceCall + ?core::marker::Sized>(&self, &C) -> impl core::future::future::Future<Output = core::result::Result<crabode_runtime::call::Outcome, crabode_runtime::call::ServiceError>> + core::marker::Send + use<C>
 pub fn crabode_runtime::ha::Ha::call_for_response<C: crabode_runtime::call::ToServiceCall + ?core::marker::Sized>(&self, &C) -> impl core::future::future::Future<Output = core::result::Result<serde_json::value::Value, crabode_runtime::call::ServiceError>> + core::marker::Send + use<C>
 pub fn crabode_runtime::ha::Ha::caller(&self) -> &crabode_runtime::call::Caller
 pub fn crabode_runtime::ha::Ha::changes(&self) -> crabode_runtime::live::Changes
 pub fn crabode_runtime::ha::Ha::client(&self) -> &crabode_client::client::Client
 pub fn crabode_runtime::ha::Ha::clock(&self) -> &crabode_runtime::clock::Clock
+pub fn crabode_runtime::ha::Ha::command<C: crabode_client::command::ReadOnly + ?core::marker::Sized>(&self, &C) -> impl core::future::future::Future<Output = core::result::Result<<C as crabode_client::command::Command>::Output, crabode_runtime::CommandError>> + core::marker::Send + use<C> where <C as crabode_client::command::Command>::Output: core::marker::Send
+pub async fn crabode_runtime::ha::Ha::execute_script(&self, impl serde_core::ser::Serialize) -> core::result::Result<crabode_runtime::CommandOutcome<crabode_client::command::basic::ScriptRun>, crabode_runtime::CommandError>
+pub async fn crabode_runtime::ha::Ha::fire_event(&self, &str, impl serde_core::ser::Serialize) -> core::result::Result<crabode_runtime::CommandOutcome<crabode_client::command::basic::EventFired>, crabode_runtime::CommandError>
 pub fn crabode_runtime::ha::Ha::generation(&self) -> u64
 pub fn crabode_runtime::ha::Ha::get<E: crabode_runtime::entity::Entity>(&self, E) -> crabode_runtime::state::Reading<<E as crabode_runtime::entity::Entity>::State>
 pub fn crabode_runtime::ha::Ha::get_raw(&self, crabode_runtime::entity::EntityId) -> core::option::Option<alloc::rcs::arc::Arc<crabode_runtime::state::RawState>>
@@ -2763,12 +2831,14 @@ pub fn crabode_runtime::ha::Ha::name(&self) -> &str
 pub fn crabode_runtime::ha::Ha::now(&self) -> jiff::zoned::ZonedDateTime
 pub fn crabode_runtime::ha::Ha::now_timestamp(&self) -> jiff::timestamp::Timestamp
 pub fn crabode_runtime::ha::Ha::query<C: crabode_runtime::call::ToServiceCall + ?core::marker::Sized>(&self, &C) -> impl core::future::future::Future<Output = core::result::Result<serde_json::value::Value, crabode_runtime::call::ServiceError>> + core::marker::Send + use<C>
+pub async fn crabode_runtime::ha::Ha::render_template(&self, impl core::convert::Into<crabode_client::command::subscribe::RenderTemplate>) -> core::result::Result<serde_json::value::Value, crabode_runtime::CommandError>
 pub fn crabode_runtime::ha::Ha::shared_store(&self) -> &crabode_runtime::store::Store
 pub async fn crabode_runtime::ha::Ha::sleep(&self, core::time::Duration)
 pub async fn crabode_runtime::ha::Ha::sleep_until(&self, impl crabode_runtime::clock::AsTimestamp)
 pub fn crabode_runtime::ha::Ha::spawn<F>(&self, F) -> crabode_runtime::ha::Task<<F as core::future::future::Future>::Output> where F: core::future::future::Future + core::marker::Send + 'static, <F as core::future::future::Future>::Output: core::marker::Send + 'static
 pub fn crabode_runtime::ha::Ha::states(&self) -> &crabode_runtime::live::LiveStates
 pub fn crabode_runtime::ha::Ha::store(&self) -> &crabode_runtime::store::Store
+pub async fn crabode_runtime::ha::Ha::subscribe_to<C: crabode_client::command::Observes + ?core::marker::Sized>(&self, &C) -> core::result::Result<crabode_client::command::TypedSubscription<<C as crabode_client::command::SubscribeCommand>::Event>, crabode_runtime::CommandError>
 pub fn crabode_runtime::ha::Ha::time_zone(&self) -> core::option::Option<&str>
 pub async fn crabode_runtime::ha::Ha::triggers(&self, impl serde_core::ser::Serialize + core::marker::Send) -> core::result::Result<crabode_runtime::trigger::Triggers, crabode_runtime::trigger::TriggerError>
 pub async fn crabode_runtime::ha::Ha::triggers_with_variables(&self, impl serde_core::ser::Serialize + core::marker::Send, serde_json::value::Value) -> core::result::Result<crabode_runtime::trigger::Triggers, crabode_runtime::trigger::TriggerError>
@@ -2806,6 +2876,7 @@ pub fn crabode_runtime::live::LiveStates::read<T>(&self, impl core::ops::functio
 pub fn crabode_runtime::live::LiveStates::skipped_changes(&self) -> u64
 pub fn crabode_runtime::live::LiveStates::skipped_entities(&self) -> alloc::vec::Vec<crabode_runtime::entity::EntityId>
 pub async fn crabode_runtime::live::LiveStates::start(&crabode_client::client::Client) -> core::result::Result<Self, crabode_runtime::Error>
+pub async fn crabode_runtime::live::LiveStates::start_with(&crabode_client::client::Client, &crabode_client::command::subscribe::SubscribeEntities) -> core::result::Result<Self, crabode_runtime::Error>
 pub fn crabode_runtime::live::LiveStates::watch(&self, impl core::iter::traits::collect::IntoIterator<Item = crabode_runtime::entity::EntityId>) -> crabode_runtime::live::Watch
 pub fn crabode_runtime::live::LiveStates::watch_all(&self) -> crabode_runtime::live::Watch
 impl crabode_runtime::live::LiveStates
@@ -2814,7 +2885,7 @@ pub fn crabode_runtime::live::LiveStates::wait_until(&self, crabode_runtime::con
 pub fn crabode_runtime::live::LiveStates::wait_until_next(&self, crabode_runtime::condition::Condition) -> crabode_runtime::wait::Wait
 #[non_exhaustive] pub struct crabode_runtime::RawState
 pub crabode_runtime::RawState::attributes: serde_json::map::Map<alloc::string::String, serde_json::value::Value>
-pub crabode_runtime::RawState::context: crabode_runtime::state::Context
+pub crabode_runtime::RawState::context: crabode_client::command::Context
 pub crabode_runtime::RawState::last_changed: jiff::timestamp::Timestamp
 pub crabode_runtime::RawState::last_updated: jiff::timestamp::Timestamp
 pub crabode_runtime::RawState::state: alloc::string::String

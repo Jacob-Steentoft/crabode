@@ -17,7 +17,7 @@ use crabode_runtime::runtime::{BoxError, RunError};
 use crabode_runtime::service::ServiceCall;
 use crabode_runtime::state::RawState;
 use crabode_runtime::testing::{
-    Batch, CallReply, FakeHa, HangGuard, REAL_TIME_LIMIT, RecordedCall,
+    Batch, CallReply, FakeHa, FiredEvent, HangGuard, REAL_TIME_LIMIT, RecordedCall,
 };
 use crabode_runtime::{Ha, Runtime, Store};
 use serde::Serialize;
@@ -314,6 +314,44 @@ impl Scenario {
         self
     }
 
+    /// What a Home Assistant template renders to, for the automations that render it
+    /// ([`Ha::render_template`]). The fake renders plain text as it is and `{{ name }}` as a
+    /// variable; any other template needs this, or it fails. See also
+    /// [`Run::render_template_as`].
+    #[must_use]
+    pub fn renders(self, template: &str, result: Value) -> Self {
+        self.fake.render_template_as(template, result);
+        self
+    }
+
+    /// The token is not an administrator's: Home Assistant refuses what it refuses such a user
+    /// (`fire_event`, `execute_script`, triggers, most event subscriptions). See
+    /// [`FakeHa::set_admin`].
+    #[must_use]
+    pub fn not_admin(self) -> Self {
+        self.fake.set_admin(false);
+        self
+    }
+
+    /// The home has these services (domain, service) and no others: a call of any other is
+    /// refused as Home Assistant refuses it (`not_found`, `service_not_found`), so a misspelt
+    /// service fails the test. Without this, every service is accepted. See
+    /// [`FakeHa::refuse_unknown_services`].
+    ///
+    /// ```
+    /// # use crabode_testkit::Scenario;
+    /// let scenario = Scenario::new().only_services([("light", "turn_on"), ("light", "turn_off")]);
+    /// # let _ = scenario;
+    /// ```
+    #[must_use]
+    pub fn only_services<'a>(self, services: impl IntoIterator<Item = (&'a str, &'a str)>) -> Self {
+        for (domain, service) in services {
+            self.fake.add_service(domain, service);
+        }
+        self.fake.refuse_unknown_services();
+        self
+    }
+
     /// Waits at the start until the automations have this many trigger subscriptions.
     #[must_use]
     pub fn waiting_for_triggers(mut self, count: usize) -> Self {
@@ -447,6 +485,7 @@ impl Scenario {
             lines,
             logged: Cell::new(0),
             inbox: RefCell::new(VecDeque::new()),
+            fired: RefCell::new(VecDeque::new()),
             journal,
             finished: Cell::new(false),
             _log_guard: log_guard,
@@ -571,6 +610,8 @@ pub struct Run {
     /// How many lines of the log have been looked at for the timeline.
     logged: Cell<usize>,
     inbox: RefCell<VecDeque<RecordedCall>>,
+    /// The events the program fired that the test has not checked.
+    fired: RefCell<VecDeque<FiredEvent>>,
     pub(crate) journal: Journal,
     finished: Cell<bool>,
     _log_guard: tracing::subscriber::DefaultGuard,
@@ -768,6 +809,26 @@ impl Run {
                 calls.len()
             ));
             report.extend(calls.into_iter().map(|c| format!("    {c}")));
+        }
+        let events: Vec<String> = self
+            .fired
+            .borrow()
+            .iter()
+            .map(|event| {
+                format!(
+                    "{}  {}   (at {})",
+                    event.event_type,
+                    event.data,
+                    elapsed(self.since_start(event.at))
+                )
+            })
+            .collect();
+        if !events.is_empty() {
+            report.push(format!(
+                "{} fired event(s) that no `expect_fired_event` mentioned:",
+                events.len()
+            ));
+            report.extend(events.into_iter().map(|e| format!("    {e}")));
         }
         let refusals = self.refusals.unused();
         if !refusals.is_empty() {
@@ -1124,6 +1185,16 @@ impl Run {
                 inbox.push_back(call);
             }
         }
+        {
+            let mut fired = self.fired.borrow_mut();
+            for event in self.fake.take_fired_events() {
+                self.journal.push(
+                    self.since_start(event.at),
+                    format!("event {}  {}", event.event_type, event.data),
+                );
+                fired.push_back(event);
+            }
+        }
         #[cfg(feature = "mqtt")]
         self.sync_published();
         let seen = self.logged.get();
@@ -1314,6 +1385,121 @@ impl Run {
                 ],
             ),
         }
+    }
+
+    // ---- events the program fired ----
+
+    /// The oldest event that the program fired (`Ha::fire_event`, or an `event` action of a
+    /// script it ran) and that the test has not checked is `event_type`, with `data`. Later
+    /// events stay unchecked. Returns when it was fired (time since the start).
+    ///
+    /// ```
+    /// # use crabode_runtime::{Ha, runtime::BoxError, entity::BinarySensor};
+    /// # use crabode_testkit::{Scenario, off, on};
+    /// # use serde_json::json;
+    /// # const BUTTON: BinarySensor = BinarySensor::new("binary_sensor.gate_button");
+    /// # tokio::runtime::Builder::new_current_thread().enable_time().start_paused(true).build().unwrap().block_on(async {
+    /// let run = Scenario::new()
+    ///     .state(BUTTON, off())
+    ///     .automation("gate", |ha: Ha| async move {
+    ///         ha.wait_until(BUTTON.on()).await;
+    ///         ha.fire_event("gate_opened", json!({"by": "button"})).await?;
+    ///         Ok::<(), BoxError>(())
+    ///     })
+    ///     .start()
+    ///     .await;
+    /// run.set(BUTTON, on()).await;
+    /// run.expect_fired_event("gate_opened", json!({"by": "button"}));
+    /// run.finish().await;
+    /// # });
+    /// ```
+    ///
+    /// # Panics
+    ///
+    /// When there is no unchecked event, or the oldest one is of another type or has other data.
+    #[track_caller]
+    #[expect(clippy::needless_pass_by_value)]
+    pub fn expect_fired_event(&self, event_type: &str, data: Value) -> Duration {
+        let event = self.take_next_fired_event();
+        if !event.is(event_type) || event.data != data {
+            self.fail(
+                "the fired event is not what the scenario expected",
+                vec![
+                    format!("expected: {event_type}  {data}"),
+                    format!(
+                        "happened: {}  {}   (at {})",
+                        event.event_type,
+                        event.data,
+                        elapsed(self.since_start(event.at))
+                    ),
+                ],
+            );
+        }
+        self.since_start(event.at)
+    }
+
+    /// The oldest event that the program fired and the test has not checked, whatever it is,
+    /// taken out of the inbox.
+    ///
+    /// # Panics
+    ///
+    /// If there is none.
+    #[track_caller]
+    pub fn take_next_fired_event(&self) -> FiredEvent {
+        self.sync();
+        let event = self.fired.borrow_mut().pop_front();
+        match event {
+            Some(event) => event,
+            None => self.fail(
+                "there is no fired event to take",
+                vec![
+                    "expected: an event that the program fired".to_owned(),
+                    "happened: none was fired".to_owned(),
+                ],
+            ),
+        }
+    }
+
+    /// The program has fired no event that the test has not checked.
+    ///
+    /// # Panics
+    ///
+    /// If it has.
+    #[track_caller]
+    pub fn expect_no_fired_events(&self) {
+        self.sync();
+        let events: Vec<String> = self
+            .fired
+            .borrow()
+            .iter()
+            .map(|event| format!("{}  {}", event.event_type, event.data))
+            .collect();
+        if !events.is_empty() {
+            let mut body = vec![
+                "expected: no fired event".to_owned(),
+                "happened:".to_owned(),
+            ];
+            body.extend(events.into_iter().map(|e| format!("    {e}")));
+            self.fail("the program fired events", body);
+        }
+    }
+
+    // ---- templates ----
+
+    /// What `template` renders to from now on; automations that follow it get the new result.
+    /// See [`Scenario::renders`].
+    pub async fn render_template_as(&self, template: &str, result: Value) {
+        self.record(format!("template {template} renders {result}"));
+        self.fake.render_template_as(template, result);
+        self.settle().await;
+    }
+
+    /// `template` fails to render with `error` from now on: [`Ha::render_template`] returns a
+    /// `template_error`.
+    pub async fn fail_template(&self, template: &str, error: &str) {
+        self.record(format!("template {template} fails: {error}"));
+        self.fake.fail_template(template, error);
+        self.settle().await;
     }
 
     // ---- the log ----

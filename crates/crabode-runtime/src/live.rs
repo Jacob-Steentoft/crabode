@@ -3,9 +3,10 @@
 
 use std::collections::BTreeSet;
 use std::pin::Pin;
-use std::sync::{Arc, PoisonError, RwLock, RwLockReadGuard, RwLockWriteGuard};
+use std::sync::{Arc, Mutex, PoisonError, RwLock, RwLockReadGuard, RwLockWriteGuard};
 use std::task::{Context, Poll};
 
+use crabode_client::command::SubscribeEntities;
 use crabode_client::{Client, CloseReason, Subscription};
 use futures_core::Stream;
 use serde_json::Value;
@@ -97,6 +98,15 @@ struct Shared {
 pub struct LiveStates {
     shared: Arc<RwLock<Shared>>,
     end: watch::Receiver<Option<FeedEnd>>,
+    selection: Option<Arc<Selection>>,
+}
+
+/// The entities a [`LiveStates`] was started for, when not all, and those outside it that were
+/// read or watched, each warned about once.
+#[derive(Debug)]
+struct Selection {
+    entities: SubscribeEntities,
+    warned: Mutex<BTreeSet<EntityId>>,
 }
 
 impl LiveStates {
@@ -113,10 +123,27 @@ impl LiveStates {
     /// If the subscription is refused or the connection ends before the snapshot, or if the
     /// snapshot is malformed.
     pub async fn start(client: &Client) -> Result<Self, Error> {
+        Self::start_with(client, &SubscribeEntities::all()).await
+    }
+
+    /// Like [`start`](Self::start), for only some entities: those of
+    /// [`SubscribeEntities::only`], or those a [filter](SubscribeEntities::filtered) lets
+    /// through. The cache holds only those; every other entity reads as missing, a wait for it
+    /// never ends, and the first read or watch of each such entity logs a warning (through
+    /// [`get`](Self::get), [`get_raw`](Self::get_raw), [`watch`](Self::watch) and the waits;
+    /// not through [`read`](Self::read)). Unlike
+    /// [`RuntimeBuilder::entities`](crate::runtime::RuntimeBuilder::entities), this does not add
+    /// `sun.sun`: the sun waits need it in the selection.
+    ///
+    /// # Errors
+    ///
+    /// As for [`start`](Self::start).
+    pub async fn start_with(client: &Client, entities: &SubscribeEntities) -> Result<Self, Error> {
         let mut events = client
-            .subscribe("subscribe_entities", Value::Null)
+            .subscribe_to(entities)
             .await
-            .map_err(Error::Subscribe)?;
+            .map_err(Error::Subscribe)?
+            .into_raw();
         let Some(snapshot) = events.next().await else {
             return Err(Error::Closed(client.closed().await));
         };
@@ -135,7 +162,17 @@ impl LiveStates {
             reason: None,
         };
         tokio::spawn(feed(events, client.clone(), guard));
-        Ok(Self { shared, end })
+        let selection = (*entities != SubscribeEntities::all()).then(|| {
+            Arc::new(Selection {
+                entities: entities.clone(),
+                warned: Mutex::new(BTreeSet::new()),
+            })
+        });
+        Ok(Self {
+            shared,
+            end,
+            selection,
+        })
     }
 
     /// Runs `f` on the cache and returns its result.
@@ -144,6 +181,9 @@ impl LiveStates {
     /// needed, return. It is a plain closure, so it cannot wait on anything. It must not
     /// call back into this `LiveStates` (or a clone of it): that would take the same lock
     /// again, and can block for good.
+    ///
+    /// Unlike the other reads, it does not warn about an entity outside the selection of
+    /// [`start_with`](Self::start_with): it cannot tell which entities `f` looks at.
     pub fn read<T>(&self, f: impl FnOnce(&StateCache) -> T) -> T {
         f(&read(&self.shared).cache)
     }
@@ -151,6 +191,7 @@ impl LiveStates {
     /// Reads one entity through its typed view, as it is right now. See
     /// [`StateCache::get`].
     pub fn get<E: Entity>(&self, entity: E) -> Reading<E::State> {
+        self.note_reads([entity.id()]);
         self.read(|cache| cache.get(entity))
     }
 
@@ -158,6 +199,7 @@ impl LiveStates {
     /// [`StateCache::get_raw`].
     #[must_use]
     pub fn get_raw(&self, entity: EntityId) -> Option<Arc<RawState>> {
+        self.note_reads([entity]);
         self.read(|cache| cache.get_raw(entity).cloned())
     }
 
@@ -173,7 +215,30 @@ impl LiveStates {
     /// does not have (yet) can be watched: it is missing from the view until it is added.
     #[must_use]
     pub fn watch(&self, entities: impl IntoIterator<Item = EntityId>) -> Watch {
-        self.register(Some(entities.into_iter().collect()))
+        let entities: BTreeSet<EntityId> = entities.into_iter().collect();
+        self.note_reads(entities.iter().copied());
+        self.register(Some(entities))
+    }
+
+    /// Warns, once per entity, about a read or a watch of an entity that the selection this
+    /// was started with leaves out: it always reads as missing.
+    pub(crate) fn note_reads(&self, entities: impl IntoIterator<Item = EntityId>) {
+        let Some(selection) = &self.selection else {
+            return;
+        };
+        let mut warned = selection
+            .warned
+            .lock()
+            .unwrap_or_else(PoisonError::into_inner);
+        for entity in entities {
+            if !selection.entities.includes(entity.as_str()) && warned.insert(entity) {
+                tracing::warn!(
+                    entity = entity.as_str(),
+                    "this entity is outside the entities the runtime follows: it reads as \
+                     missing and a wait for it never ends"
+                );
+            }
+        }
     }
 
     /// Follows every entity. Like [`watch`](Self::watch), with a view of everything.
@@ -489,5 +554,98 @@ impl Stream for Changes {
 
     fn poll_next(mut self: Pin<&mut Self>, cx: &mut Context<'_>) -> Poll<Option<Change>> {
         self.receiver.poll_recv(cx)
+    }
+}
+
+#[cfg(all(test, feature = "testing"))]
+mod tests {
+    use std::sync::Arc;
+    use std::sync::atomic::{AtomicUsize, Ordering};
+
+    use crabode_client::command::SubscribeEntities;
+    use serde_json::json;
+    use tracing::field::{Field, Visit};
+    use tracing::span::{Attributes, Id, Record};
+    use tracing::subscriber::Interest;
+    use tracing::{Event, Level, Metadata, Subscriber};
+
+    use super::LiveStates;
+    use crate::entity::Light;
+    use crate::testing::FakeHa;
+
+    const PORCH: Light = Light::new("light.porch");
+    const ATTIC: Light = Light::new("light.attic");
+    const CELLAR: Light = Light::new("light.cellar");
+
+    /// Counts the warnings about entities outside the selection.
+    struct Warnings(Arc<AtomicUsize>);
+
+    struct Message(bool);
+
+    impl Visit for Message {
+        fn record_debug(&mut self, field: &Field, value: &dyn std::fmt::Debug) {
+            if field.name() == "message" {
+                self.0 |= format!("{value:?}").contains("outside the entities the runtime follows");
+            }
+        }
+    }
+
+    impl Subscriber for Warnings {
+        fn register_callsite(&self, _: &'static Metadata<'static>) -> Interest {
+            Interest::sometimes()
+        }
+        fn enabled(&self, metadata: &Metadata<'_>) -> bool {
+            *metadata.level() == Level::WARN
+        }
+        fn new_span(&self, _: &Attributes<'_>) -> Id {
+            Id::from_u64(1)
+        }
+        fn record(&self, _: &Id, _: &Record<'_>) {}
+        fn record_follows_from(&self, _: &Id, _: &Id) {}
+        fn event(&self, event: &Event<'_>) {
+            let mut message = Message(false);
+            event.record(&mut message);
+            if message.0 {
+                self.0.fetch_add(1, Ordering::SeqCst);
+            }
+        }
+        fn enter(&self, _: &Id) {}
+        fn exit(&self, _: &Id) {}
+    }
+
+    #[tokio::test(start_paused = true)]
+    async fn an_entity_outside_the_selection_is_warned_about_once() {
+        let warnings = Arc::new(AtomicUsize::new(0));
+        let _guard = tracing::subscriber::set_default(Warnings(Arc::clone(&warnings)));
+        let count = || warnings.load(Ordering::SeqCst);
+        let fake = FakeHa::new();
+        for light in [PORCH, ATTIC, CELLAR] {
+            fake.set_state(light, "on", json!({}));
+        }
+        let client = fake.connect().await.expect("connecting");
+        let states = LiveStates::start_with(&client, &SubscribeEntities::only(["light.porch"]))
+            .await
+            .expect("the snapshot");
+
+        assert!(states.get_raw(PORCH.id()).is_some());
+        assert!(states.holds(&PORCH.on()));
+        let _porch = states.watch([PORCH.id()]);
+        assert_eq!(count(), 0);
+
+        assert!(states.get_raw(ATTIC.id()).is_none());
+        assert!(states.get_raw(ATTIC.id()).is_none());
+        assert_eq!(count(), 1);
+        let _attic = states.watch([PORCH.id(), ATTIC.id()]);
+        assert!(!states.holds(&ATTIC.on()));
+        assert_eq!(count(), 1);
+
+        assert!(!states.holds(&CELLAR.on()));
+        assert!(!states.holds(&CELLAR.on()));
+        assert_eq!(count(), 2);
+
+        states.read(|cache| assert!(cache.get_raw(CELLAR.id()).is_none()));
+        let all = LiveStates::start(&client).await.expect("the snapshot");
+        assert!(all.get_raw(ATTIC.id()).is_some());
+        assert_eq!(count(), 2);
     }
 }
