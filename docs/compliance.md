@@ -1,0 +1,302 @@
+# Compliance
+
+How the crates follow the specifications they implement, item by item. Audited at commit `1607036`.
+
+## Sources
+
+| Source | Version read |
+|---|---|
+| [HA WebSocket API](https://developers.home-assistant.io/docs/api/websocket) | `developers.home-assistant.io` commit `50b5188` (2026-10-16), `docs/api/websocket.md` |
+| HA Core, `websocket_api` and `mqtt` components (behaviour behind the docs) | tag `2026.12.2` |
+| [home-assistant-js-websocket](https://github.com/home-assistant/home-assistant-js-websocket) | commit `8c16f25` (2026-12-17), version 9.11.0, `lib/` |
+| [Entity docs](https://developers.home-assistant.io/docs/core/entity/) | `developers.home-assistant.io` commit `50b5188`, `docs/core/entity/*.md` |
+| [HA MQTT integration](https://www.home-assistant.io/integrations/mqtt/) and per-platform pages | `home-assistant.io` commit `55b37c5` (2026-12-16), `source/_integrations/*.mqtt.markdown` |
+| [OASIS MQTT 3.1.1](https://docs.oasis-open.org/mqtt/mqtt/v3.1.1/os/mqtt-v3.1.1-os.html) | OASIS Standard, 29 October 2014 (139 normative statements) |
+| [HA add-on ("app") docs](https://developers.home-assistant.io/docs/add-ons/) | `developers.home-assistant.io` commit `50b5188`, `docs/apps/*.md`, `docs/api/supervisor/endpoints.md` |
+| Supervisor WebSocket proxy | `home-assistant/supervisor` commit `6ebc26e` (2026-12-16), `supervisor/api/proxy.py`, `supervisor/api/__init__.py` |
+
+## Reading the tables
+
+- **tested**: implemented, and a test that `cargo test --workspace --all-features` runs checks it.
+  A test marked *(real)* is `#[ignore]`d: it needs a throwaway Home Assistant or broker and does
+  not run in CI (`crates/crabode-runtime/tests/real_home_assistant.rs`,
+  `crates/crabode-mqtt/tests/real_broker.rs`).
+- **untested**: implemented, no test checks it.
+- **partial**: some of the item is implemented.
+- **missing**: not implemented. For a WebSocket command, "raw only" means it can be sent through
+  `Client::call`/`Client::subscribe` without a typed API or a test of its own.
+- **not applicable**: with the reason.
+
+Tests are named `file::test`. Paths are relative to `crates/`.
+
+## 1. Home Assistant WebSocket API
+
+| Spec item | Status | Where | Note |
+|---|---|---|---|
+| [Endpoint `/api/websocket`](https://developers.home-assistant.io/docs/api/websocket) | tested | `crabode-client/src/url.rs`; `url::tests::http_urls_become_websocket_urls`, `websocket_urls_are_kept` | `http(s)://` becomes `ws(s)://`; `/api/websocket` is appended unless the path already ends in it. |
+| [Server states](https://developers.home-assistant.io/docs/api/websocket#server-states): `auth_required` → `auth` → `auth_ok` | tested | `crabode-client/src/connection.rs` `authenticate`; `client::connects_and_authenticates`; every *(real)* test | Long-lived access token only. |
+| `auth_invalid` | tested | `client::an_invalid_token_is_reported`; `runtime::a_rejected_token_ends_the_run_after_one_attempt` | `ConnectError::AuthInvalid` with the message; the runtime stops retrying. |
+| `api_password` in `auth` | not applicable | | Legacy; Core still accepts it, the client sends `access_token` only. |
+| `ha_version` in `auth_required` / `auth_ok` | tested | `client::connects_and_authenticates` | Taken from `auth_ok`, else from `auth_required`. |
+| Unexpected message or close during authentication | tested | `client::a_peer_that_is_not_home_assistant_is_a_protocol_error`, `a_connection_that_closes_during_authentication_is_reported` | |
+| [Message format](https://developers.home-assistant.io/docs/api/websocket#message-format): integer `id` on every command, increasing | tested | `connection.rs` `queue`; `client::concurrent_calls_are_matched_by_id` | Ids start at 1 and only increase within a connection. |
+| [Feature enablement](https://developers.home-assistant.io/docs/api/websocket#feature-enablement-phase): `supported_features` with `"id": 1`, `coalesce_messages` | tested | `connection.rs` `Connection::run`; `client.rs` test helper `FakeHa::authenticate` asserts the frame | Sent unconditionally; HA before 2022.9 answers `unknown_command`, which is ignored. |
+| Coalesced messages (a JSON array per frame) | tested | `connection.rs` `on_frame`; `client::a_coalesced_frame_can_mix_results_and_events`; `live::coalesced_frames_are_applied_in_order` | |
+| [Command phase](https://developers.home-assistant.io/docs/api/websocket#command-phase): `result` with `success: true` | tested | `client::call_returns_the_result` | |
+| [Error handling](https://developers.home-assistant.io/docs/api/websocket#error-handling): `success: false`, `error.code`, `error.message` | tested | `client::a_refused_call_carries_code_and_message`; `call::a_refusal_comes_back_with_its_code_and_message` | `CallError::Refused { code, message }`. |
+| [Error translation fields](https://developers.home-assistant.io/docs/api/websocket#error-handling-during-service-action-calls-and-translations): `translation_key`, `translation_domain`, `translation_placeholders` | missing | `connection.rs` `on_result` | Dropped. |
+| Error codes (Core `websocket_api/const.py`: `id_reuse`, `invalid_format`, `not_allowed`, `not_found`, `not_supported`, `home_assistant_error`, `service_validation_error`, `unknown_command`, `unknown_error`, `unauthorized`, `timeout`, `template_error`) | partial | `crabode-client/src/error.rs`; `fetch::only_an_unknown_command_makes_an_optional_command_empty` | The code is a free string; no enum. Only codegen tells `unknown_command` apart. |
+| A `result` without a boolean `success` | tested | `client::a_result_that_does_not_say_whether_it_succeeded_is_a_protocol_error` | Ends the connection: the outcome is unknown. |
+| Unknown message types and ids | tested | `client::unknown_messages_are_ignored` | Ignored, also inside a coalesced array. |
+| [`subscribe_events`](https://developers.home-assistant.io/docs/api/websocket#subscribe-to-events), with and without `event_type` | tested | `client.rs` `Client::subscribe`; `client::a_subscription_delivers_events_in_order`; `runtime::while_home_assistant_is_starting_no_automation_runs` | The runtime subscribes to `homeassistant_started`; a refusal (non-admin) falls back to polling `get_config`: `runtime::the_end_of_the_startup_is_noticed_by_asking_when_the_event_is_not_allowed`. |
+| `event` messages carry the subscription's id | tested | `client::a_subscription_delivers_events_in_order`, `a_slow_subscriber_does_not_hold_up_the_rest` | |
+| [`subscribe_trigger`](https://developers.home-assistant.io/docs/api/websocket#subscribe-to-trigger), one trigger or a list, `variables` | tested | `crabode-runtime/src/trigger.rs`; `trigger::a_list_of_triggers_is_one_subscription`, `variables_are_sent_along`, `a_token_that_is_not_an_admin_is_told_so`; `real_home_assistant::a_state_trigger_fires_for_a_real_change` *(real)* | The doc text says the message type is `trigger`; its example and Core send `event`, which is what is handled. |
+| [`unsubscribe_events`](https://developers.home-assistant.io/docs/api/websocket#unsubscribing-from-events) | tested | `connection.rs` `unsubscribe`; `client::dropping_a_subscription_unsubscribes`, `an_abandoned_subscribe_is_unsubscribed`, `a_subscribe_dropped_after_its_answer_is_unsubscribed` | Sent when a `Subscription` is dropped; the answer is not awaited. |
+| [`fire_event`](https://developers.home-assistant.io/docs/api/websocket#fire-an-event) | missing | | Raw only. |
+| [`call_service`](https://developers.home-assistant.io/docs/api/websocket#calling-a-service-action): `domain`, `service`, `service_data`, `target`, `return_response` | tested | `crabode-runtime/src/service.rs` `to_command`, `call.rs`; `call::a_typed_call_is_one_call_service_frame_and_returns_its_context`, `target_data_and_return_response_are_only_in_the_frame_when_there_is_something`, `the_answer_of_a_service_is_asked_for_and_returned` | `return_response` over WebSocket needs HA 2023.12 or later. |
+| `call_service` result: `context`, `response` | tested | `call.rs` `Reply::read`; `call::a_reply_without_a_context_or_without_the_answer` | The doc says `response` is always present; Core 2026.12.2 adds it only when `return_response` is true. Both are read. |
+| [`get_states`](https://developers.home-assistant.io/docs/api/websocket#fetching-states) | tested | `crabode-codegen/src/fetch.rs`; `fetch::a_fetch_gives_the_same_snapshot_as_the_fixture_on_disk` | Codegen only; the runtime uses `subscribe_entities`. |
+| [`get_config`](https://developers.home-assistant.io/docs/api/websocket#fetching-config) | tested | `crabode-runtime/src/runtime.rs` `running`; `fake_ha::get_config_says_how_far_home_assistant_is`; `runtime::while_home_assistant_is_starting_no_automation_runs`; `fetch::a_home_assistant_that_is_still_starting_is_refused_by_the_snapshot` | The runtime reads `state` and `time_zone`. |
+| [`get_services`](https://developers.home-assistant.io/docs/api/websocket#fetching-service-actions) | tested | `fetch.rs`; `fetch::a_fetch_gives_the_same_snapshot_as_the_fixture_on_disk` | Codegen only. |
+| [`get_panels`](https://developers.home-assistant.io/docs/api/websocket#fetching-panels) | missing | | Raw only. |
+| [`ping` / `pong`](https://developers.home-assistant.io/docs/api/websocket#pings-and-pongs) | tested | `connection.rs` `drive`; `client::an_unanswered_ping_closes_the_connection`, `answered_pings_keep_the_connection_open`, `any_frame_counts_as_a_sign_of_life`, `a_pong_for_another_id_does_not_answer_the_ping`, `without_a_ping_interval_there_is_no_heartbeat` | Every 30 s by default; 10 s of silence after a ping closes the connection. |
+| [`validate_config`](https://developers.home-assistant.io/docs/api/websocket#validate-config) | missing | | Raw only. |
+| [`extract_from_target`](https://developers.home-assistant.io/docs/api/websocket#extract-from-target) | missing | | Raw only. |
+| [`get_triggers_for_target`, `get_conditions_for_target`, `get_services_for_target`](https://developers.home-assistant.io/docs/api/websocket#get-triggersconditionsservices-for-target) | missing | | Raw only. |
+| [`config/entity_registry/list_for_display`](https://developers.home-assistant.io/docs/api/websocket#get-entity-registry-entries-for-display) | missing | | Raw only. Codegen uses `config/entity_registry/list` (section 2). |
+| [`homeassistant/expose_entity/list`, `homeassistant/expose_entity`](https://developers.home-assistant.io/docs/api/websocket#manage-exposed-entities) | missing | | Raw only. |
+| Command batching from the client (Core accepts a JSON array of commands) | not applicable | | Not in the docs; Core `http.py` and the Supervisor proxy accept it. The client sends one command per frame. |
+
+### `FakeHa` against Home Assistant Core 2026.12.2
+
+`crabode-runtime/src/testing.rs`. Each line is drift that conformance fixtures have to catch.
+
+| Behaviour | Core | `FakeHa` |
+|---|---|---|
+| `id` 0 as the first command | `invalid_format` (`not cur_id`) | `id_reuse` |
+| `supported_features` | Validates `features` as `{str: int}`; coalesces when the key `coalesce_messages` is present, whatever its value | No validation; coalesces only when the value is `1` |
+| `get_config` result | `hass.config.as_dict()`: `latitude`, `longitude`, `elevation`, `unit_system`, `components`, `config_dir`, `version`, `state`, `time_zone`, `location_name`, `currency`, `country`, `language`, `external_url`, `internal_url`, `recovery_mode`, `safe_mode`, … | Four keys: `state`, `time_zone`, `version`, `location_name` |
+| `subscribe_entities` filters | `entity_ids` (string or list) and the include/exclude filter keys; a non-admin sees only permitted entities | `entity_ids` as a list only |
+| `subscribe_entities` snapshot | Leaves out states that cannot be serialised | Never does |
+| `subscribe_events` for a non-admin | `unauthorized` unless the event type is in `SUBSCRIBE_ALLOWLIST` | Allowed unless the test scripts a refusal |
+| `state_changed` events | Sent for every state change | Never sent |
+| `subscribe_trigger` | Admin only (`unauthorized`); validates the trigger schema | Any user; checks only object-or-list; fires only when the test says so |
+| `call_service` for an unknown service | `not_found` ("Service x.y not found.") | Succeeds unless scripted |
+| `call_service` validation | `invalid_format`, `service_validation_error`, `home_assistant_error` from the service | Only `domain` and `service` presence |
+| Auth phase timeout | 10 s for the `auth` message | None |
+| Slow readers | Disconnected above `MAX_PENDING_MSG` (4096) queued messages | No limit |
+| Client JSON arrays (batched commands) | Each element handled as a command | `invalid_format` |
+| `auth` with `api_password` | Accepted | Refused |
+
+## 2. home-assistant-js-websocket
+
+| Spec item | Status | Where | Note |
+|---|---|---|---|
+| `subscribe_entities` (`lib/states.ts`), no fields | tested | `crabode-runtime/src/live.rs` `LiveStates::start`; `live::the_snapshot_is_there_when_start_returns`; every *(real)* runtime test | Not on the docs page. The JS client uses it from HA 2022.4; the client always uses it. |
+| First event is the full snapshot as `a` | tested | `live.rs`; `live::the_snapshot_is_there_when_start_returns`, `start_fails_on_a_malformed_snapshot` | |
+| Compressed state `s`, `a`, `c`, `lc`, `lu` (`toState`) | tested | `crabode-runtime/src/cache.rs` `added_state`; `cache::the_snapshot_adds_every_entity`, `times_are_seconds_since_the_epoch_and_lu_defaults_to_lc`, `optional_parts_of_an_addition_may_be_absent` | `lu` absent means `lc`, as in JS. |
+| Context as a bare id string or an object (`toState`, `applyDiff`) | tested | `cache.rs` `merge_context`; `cache::a_context_is_a_bare_id_or_an_object`, `a_context_object_in_a_change_can_clear_a_part` | A bare string in a diff replaces only `id`, as in JS. |
+| `c` diffs: `+` with `s`, `a`, `c`, `lc`, `lu`; `-` with `a` (removed attribute keys) | tested | `cache.rs` `changed_state`; `cache::a_state_change_sets_both_times_and_keeps_the_attributes`, `an_attribute_change_merges_and_only_moves_last_updated`, `removed_attributes_are_removed`, `a_new_last_changed_without_a_new_state_moves_both_times` | `lc` sets both times; else `lu` sets last updated (JS `applyDiff`). |
+| `r`: removed entities | tested | `cache::removed_entities_are_removed` | |
+| Order within one event: `a`, then `r`, then `c` (`applyUpdates`) | tested | `cache::one_event_can_add_remove_and_change` | |
+| A `c` entry for an unknown entity is skipped (`console.warn` in JS) | tested | `cache::a_change_for_an_entity_the_cache_does_not_have_is_skipped`; `live::a_change_for_an_entity_that_is_not_in_the_cache_does_not_end_the_feed` | Counted and listed (`skipped_entities`). |
+| Malformed events | partial | `cache::malformed_events_are_refused_whole_and_quote_nothing`; `runtime::a_malformed_state_event_ends_the_generation_and_a_new_one_starts` | JS applies what it can; here the event is refused whole and the generation restarts. Stricter, by design of the cache. |
+| `subscribe_entities` with `entity_ids` | missing | | The runtime subscribes to all entities. |
+| `supported_features` sent right after `auth_ok` with `id: 1` (`socket.ts`) | tested | see section 1 | JS sends it only from HA 2022.9; the client always does. |
+| Reconnect (`connection.ts`): backoff `min(tries, 5)` s, stop on invalid auth, resubscribe | tested | `crabode-runtime/src/runtime.rs` (the client never reconnects); `runtime::a_dropped_connection_ends_the_generation_and_the_next_starts_fresh`, `refused_connections_are_retried_with_backoff_up_to_the_longest_wait`, `a_rejected_token_ends_the_run_after_one_attempt`, `trigger::a_reconnect_ends_the_old_stream_and_the_new_generation_subscribes_again` | Backoff 1 s doubling to 60 s. Instead of resubscribing, a reconnect starts a new generation with a fresh snapshot. |
+| Invalid JSON from the server → reconnect | tested | `client::invalid_json_is_a_protocol_error`; runtime reconnects on any close | |
+| `auth/current_user` (`messages.ts`) | missing | | Raw only. |
+| `config/entity_registry/list`, `config/device_registry/list`, `config/area_registry/list` | tested | `fetch.rs`; `fetch::a_fetch_gives_the_same_snapshot_as_the_fixture_on_disk` | Codegen only; not on the docs page. |
+| `config/floor_registry/list`, `config/label_registry/list`, `frontend/get_translations` | tested | `fetch.rs`; `fetch::commands_an_older_home_assistant_does_not_know_are_empty_with_a_warning` | Optional: `unknown_command` gives an empty result and a warning (floors from HA 2024.3). |
+| Registry updates (`*_registry_updated` events, used by the frontend's collections) | missing | | Registries are read once, by codegen. |
+| `render_template`, `execute_script`, `test_condition`, `subscribe_condition`, `entity/source`, `manifest/*`, `integration/*`, `slugify` (Core commands the frontend uses) | missing | | Raw only. |
+
+## 3. Entity docs per domain
+
+The runtime reads states (`crabode-runtime/src/state.rs`, handles in `entity.rs`); it does not write them. Tests are in `crabode-runtime/tests/typed.rs`.
+
+| Spec item | Status | Where | Note |
+|---|---|---|---|
+| `unavailable` / `unknown` for every domain | tested | `Reading::from_raw`; `typed::availability_is_the_same_for_every_handle` | `Reading::Unavailable`, `Reading::Unknown`. |
+| Restored entity (`restored: true` with `unavailable`) | tested | `RawState::is_not_loaded`; `typed::availability_is_the_same_for_every_handle`, `the_raw_state_is_always_at_hand` | `Reading::NotLoaded`. |
+| `supported_features` (every domain) | missing | | No accessor, no flag types; only `attr::<u64>("supported_features")`. Service calls are not checked against them; codegen notes feature-gated fields in the doc comment only. |
+| [light](https://developers.home-assistant.io/docs/core/entity/light): state `on`/`off` | tested | `LightState`; `typed::a_light_that_is_on`, `a_light_that_is_off_has_nulls` | |
+| light: [colour modes](https://developers.home-assistant.io/docs/core/entity/light#color-modes) `color_mode`, `supported_color_modes` (10 values) | tested | `ColorMode`; `typed::a_light_that_is_on` | Unknown values are `ColorMode::Other`. |
+| light: `brightness` (0–255), `color_temp_kelvin`, `rgb_color`, `hs_color`, `xy_color`, `effect`, group `entity_id` | tested | `typed::a_light_that_is_on`, `brightness_in_percent`, `a_light_with_attributes_of_the_wrong_type`, `a_light_group_lists_its_members` | |
+| light: `rgbw_color`, `rgbww_color`, `min_color_temp_kelvin`, `max_color_temp_kelvin`, `effect_list` | missing | | Raw `attr` only. |
+| switch, binary_sensor, input_boolean, script, automation, remote, update: `on`/`off` | tested | `OnOffState`; `typed::on_off_domains` | `device_class` read as text. |
+| [fan](https://developers.home-assistant.io/docs/core/entity/fan): `on`/`off`, `percentage` (0–100), `preset_mode` | tested | `FanState`; `typed::fan` | |
+| fan: `direction`, `oscillating`, `preset_modes` | missing | | Raw `attr` only. |
+| [climate](https://developers.home-assistant.io/docs/core/entity/climate): state is an [HVAC mode](https://developers.home-assistant.io/docs/core/entity/climate#hvac-modes) (7 values) | tested | `HvacMode`; `typed::climate` | |
+| climate: [`hvac_action`](https://developers.home-assistant.io/docs/core/entity/climate#hvac-action) (8 values), `current_temperature`, `temperature`, `preset_mode` | tested | `HvacAction`; `typed::climate` | |
+| climate: `target_temp_high`/`low`, `hvac_modes`, `fan_mode`, `swing_mode`, `humidity`, `min_temp`/`max_temp`, `temperature_unit` | missing | | Raw `attr` only. |
+| [media_player](https://developers.home-assistant.io/docs/core/entity/media-player#states): `off`, `on`, `idle`, `playing`, `paused`, `buffering` | tested | `MediaStatus`; `typed::media_player` | Also `standby`, which the docs no longer list. |
+| media_player: `volume_level`, `is_volume_muted`, `source`, `media_title` | tested | `typed::media_player` | |
+| [cover](https://developers.home-assistant.io/docs/core/entity/cover#states): `open`, `closed`, `opening`, `closing`; `current_position` | tested | `CoverState`; `typed::cover` | |
+| cover: `current_tilt_position` | missing | | Raw `attr` only. |
+| [lock](https://developers.home-assistant.io/docs/core/entity/lock#states): 7 states | tested | `LockStatus`; `typed::lock` | |
+| [vacuum](https://developers.home-assistant.io/docs/core/entity/vacuum#states): 6 states; `fan_speed` | tested | `VacuumStatus`; `typed::vacuum` | |
+| [sensor](https://developers.home-assistant.io/docs/core/entity/sensor): state as `f64`, `i64`, `bool`, `Timestamp`, `String`; `unit_of_measurement`, `device_class`, `state_class` | tested | `SensorState<T>`; `typed::a_sensor_reads_its_state_as_its_type`, `a_sensor_that_does_not_parse_is_malformed_not_unknown` | A state that does not parse is `Reading::Malformed`. No unit conversion; `date` and `enum` device classes read as text. |
+| number, input_number: numeric state, `min`, `max`, `step`, `unit_of_measurement` | tested | `NumberState`; `typed::number_and_input_number` | |
+| select, input_select: option, `options` | tested | `SelectState`; `typed::select_and_input_select` | An option outside `options` is not refused. |
+| button, input_button, scene, event: state is the last time (ISO 8601); event `event_type`, `event_types` | tested | `typed::button_and_input_button`, `scene`, `event` | |
+| person, device_tracker: `home`, `not_home`, zone name | tested | `PresenceState`; `typed::person_and_device_tracker` | |
+| sun, timer, weather, input_text | tested | `typed::sun`, `timer`, `domains_read_as_text` | Not entity platforms of the docs; integration/helper states. |
+| Domains without a typed state: valve, water_heater, humidifier, lawn_mower, alarm_control_panel, siren, text, date, datetime, time, image, camera, calendar, todo, notify, air_quality, geo_location, assist_satellite and the others under `docs/core/entity/` | partial | `GenericEntity`, `define_handle!` | Readable as text (`TextState`) only. |
+
+## 4. Home Assistant MQTT integration
+
+`crabode-mqtt/src/entities/`. Tests are in `crabode-mqtt/tests/entities.rs` unless named otherwise.
+
+| Spec item | Status | Where | Note |
+|---|---|---|---|
+| [Discovery topic](https://www.home-assistant.io/integrations/mqtt/#discovery-topic) `<prefix>/<component>/[<node_id>/]<object_id>/config`, ids `[a-zA-Z0-9_-]` | tested | `base.rs` `declare_spec`, `valid_name`; `the_config_of_a_sensor`, `every_topic_and_id_can_be_kept_from_an_existing_installation`, `nonsense_is_refused_before_anything_is_published` | Prefix `homeassistant` by default, settable. |
+| [Single component discovery payload](https://www.home-assistant.io/integrations/mqtt/#single-component-discovery-payload), retained | tested | `the_config_of_a_sensor` (retained, QoS 1); *(real)* `real_home_assistant::sensor` and the other kinds | |
+| [Device discovery payload](https://www.home-assistant.io/integrations/mqtt/#device-discovery-payload) (`device` component, `cmps`, `p`) | missing | | Possible through `declare_raw("device", …)`, untested. |
+| [Migration to device discovery](https://www.home-assistant.io/integrations/mqtt/#migration-from-single-component-to-device-discovery) (`migrate_discovery`) | missing | | |
+| [Removing](https://www.home-assistant.io/integrations/mqtt/#single-component-discovery-payload): empty retained config | tested | `remove_publishes_an_empty_retained_config`; `real_home_assistant::removing_deletes_the_entity_and_it_can_be_declared_again` *(real)* | Also clears the retained state and attributes. |
+| [Discovery payload](https://www.home-assistant.io/integrations/mqtt/#discovery-payload): JSON object, required keys present | tested | `kinds.rs`; `the_config_of_a_sensor`, `the_config_of_a_binary_sensor_and_a_switch`, `the_config_of_a_select_a_number_a_button_and_a_text`, `the_config_of_a_thermostat` | Full key names. |
+| [Abbreviations](https://www.home-assistant.io/integrations/mqtt/#supported-abbreviations-in-mqtt-discovery-messages) and base topic `~` | not applicable | | Optional for the sender; a raw config may use them (the program then does not find an abbreviated `uniq_id`). |
+| [Origin info](https://www.home-assistant.io/integrations/mqtt/#discovery-payload) `origin.name`, `sw_version`, `support_url` | partial | `mod.rs` `common_config`; `the_config_of_a_sensor` | `name` is the base topic; no `sw_version` or `support_url` (raw `.config("origin", …)` only). |
+| [Device mapping](https://www.home-assistant.io/integrations/mqtt/#device-configuration-options): `identifiers`, `name`, `manufacturer`, `model`, `sw_version`, `suggested_area`, `via_device` | tested | `base.rs` `Device::to_json`; `the_config_of_a_sensor`, `a_device_shared_by_two_entities_is_the_same_json` | |
+| Device mapping: `connections`, `hw_version`, `model_id`, `serial_number`, `configuration_url`, `child_device` | missing | | |
+| [Naming](https://www.home-assistant.io/integrations/mqtt/#naming-of-mqtt-entities): `name` (or `null`), `unique_id`, `default_entity_id` | tested | `the_config_of_a_sensor`, `the_config_of_a_binary_sensor_and_a_switch` | `default_entity_id` needs HA 2025.10; older versions ignore it. |
+| `icon`, `entity_category`, `enabled_by_default`, `json_attributes_topic` | tested | `the_config_of_a_sensor`, `attributes_are_json_on_their_own_topic` | |
+| [Availability](https://www.home-assistant.io/integrations/mqtt/#using-availability-topics): `availability_topic`, `payload_available`, `payload_not_available` | tested | `mod.rs` `common_config`; `online_is_published_first_and_the_will_says_offline`, `another_base_topic_availability_topic_and_payloads`; `real_home_assistant::availability_clean_shutdown_restart_and_crash` *(real)* | One topic per program; `online` retained, the will says `offline`. |
+| Availability: `availability` list, `availability_mode`, `availability_template` | missing | | Raw `.config` only. |
+| [Birth message](https://www.home-assistant.io/integrations/mqtt/#birth-and-last-will-messages) `homeassistant/status` `online` → republish configs and states | missing | | Not subscribed. Configs and states are retained instead (an alternative the docs list), and everything is republished on every broker reconnect: `everything_is_published_again_after_a_broker_restart`. |
+| [Retained state messages](https://www.home-assistant.io/integrations/mqtt/#using-retained-state-messages) | tested | `state_is_retained_qos_1_and_not_repeated`; `real_home_assistant::a_new_owner_gets_the_retained_state_and_unchanged_state_is_not_sent` *(real)* | |
+| Retained commands are ignored | tested | `base.rs` `forward`; `a_retained_command_is_a_leftover_and_is_ignored` | |
+| [sensor](https://www.home-assistant.io/integrations/sensor.mqtt/): `state_topic`, `device_class`, `unit_of_measurement`, `state_class`, `expire_after` | tested | `kinds.rs` `Sensor`; `the_config_of_a_sensor`, `nan_and_infinity_are_refused`; `real_home_assistant::sensor` *(real)* | `suggested_display_precision`, `force_update`, `last_reset_value_template`, `options` (enum) by raw `.config` only. |
+| [binary_sensor](https://www.home-assistant.io/integrations/binary_sensor.mqtt/): `payload_on`/`off` (default `ON`/`OFF`), `device_class` | tested | `the_config_of_a_binary_sensor_and_a_switch`; `real_home_assistant::binary_sensor` *(real)* | `off_delay`, `expire_after` by raw `.config` only. |
+| [switch](https://www.home-assistant.io/integrations/switch.mqtt/): `command_topic`, `state_topic`, `payload_on`/`off` | tested | `the_config_of_a_binary_sensor_and_a_switch`, `commands_of_a_switch_with_a_malformed_one_between`; `real_home_assistant::switch` *(real)* | `state_on`/`state_off` default to the payloads; not set. |
+| [select](https://www.home-assistant.io/integrations/select.mqtt/): `options`; commands checked against them | tested | `commands_of_a_select_are_checked_against_the_options`; `real_home_assistant::select` *(real)* | |
+| [number](https://www.home-assistant.io/integrations/number.mqtt/): `min`, `max`, `step`, `mode`, `unit_of_measurement`, `device_class` | tested | `the_config_of_a_select_a_number_a_button_and_a_text`, `commands_of_a_number_a_text_and_a_button`; `real_home_assistant::number` *(real)* | |
+| [button](https://www.home-assistant.io/integrations/button.mqtt/): `command_topic`, `payload_press` (`PRESS`) | tested | `commands_of_a_number_a_text_and_a_button`; `real_home_assistant::button` *(real)* | |
+| [text](https://www.home-assistant.io/integrations/text.mqtt/): `min`, `max` (≤ 255), `mode`, `pattern` | tested | `the_config_of_a_select_a_number_a_button_and_a_text`; `real_home_assistant::text` *(real)* | |
+| [climate](https://www.home-assistant.io/integrations/climate.mqtt/): temperature, mode, action, preset topics; `modes`, `preset_modes`, `min_temp`, `max_temp`, `temp_step`, `precision`, `temperature_unit` | tested | `the_config_of_a_thermostat`, `commands_of_a_thermostat`, `every_topic_of_a_thermostat_can_be_set`; `real_home_assistant::climate` *(real)* | Actions include `preheating` and `defrosting`, which the page does not list and Core accepts. No fan, swing, humidity, power or range topics. |
+| Other platforms (light, cover, fan, lock, valve, event, device_trigger, …) | partial | `Entities::declare_raw`; `raw_config_keys_and_a_raw_declaration`; `real_home_assistant::declare_raw` *(real)* | Raw config and raw topics only. |
+
+## 5. OASIS MQTT 3.1.1 (client)
+
+`crabode-mqtt/src/`. Statements that bind only a server are listed together at the end. Tests named
+`packet::…` and `topic::…` are unit tests in `packet.rs` and `topic.rs`; `session::…` is
+`tests/session.rs`; `real_broker::…` is `tests/real_broker.rs` *(real)*.
+
+| Statement | Status | Where | Note |
+|---|---|---|---|
+| MQTT-1.5.3-1 ill-formed UTF-8 → close | tested | `packet.rs` `Reader::str`; `packet::malformed_input_is_an_error`; `session::nonsense_from_the_broker_ends_the_connection_and_is_tried_again_later` | Outgoing strings are Rust `str`, always well formed. |
+| MQTT-1.5.3-2 no U+0000 | tested | `Reader::str`, `topic::is_valid_topic`, `Options::validate`; `packet::malformed_input_is_an_error`, `topic::valid_topics` | |
+| MQTT-1.5.3-3 U+FEFF not stripped | untested | `Reader::str` | Kept as is. |
+| MQTT-2.2.2-1 reserved flags set as specified | tested | `packet.rs` `encode_inner`; `packet::known_bytes`, `hand_computed_packets_from_the_specification` | |
+| MQTT-2.2.2-2 invalid flags → close | tested | `decode_body` `fixed`; `packet::the_other_reserved_flags_are_checked` | |
+| MQTT-2.3.1-1 non-zero packet id | tested | `session.rs` `Link::alloc_pkid`; `session::packet_ids_wrap_around_and_are_not_reused_while_in_flight` | Incoming id 0 is malformed: `packet::malformed_input_is_an_error`. |
+| MQTT-2.3.1-2 unused packet id | tested | `alloc_pkid`; `session::packet_ids_wrap_around_and_are_not_reused_while_in_flight` | |
+| MQTT-2.3.1-3 id free after its acknowledgement | tested | `session::packet_ids_wrap_around_and_are_not_reused_while_in_flight` | |
+| MQTT-2.3.1-5 no packet id at QoS 0 | tested | `encode_inner`; `packet::every_packet_round_trips`, `known_bytes` | |
+| MQTT-2.3.1-6 PUBACK carries the PUBLISH's id | tested | `Session::deliver`; `session::qos_1_messages_to_the_client_are_acknowledged_and_delivered` | |
+| MQTT-3.1.0-1 CONNECT first | tested | `handshake_inner`; `session::connects_with_what_the_options_say` | |
+| MQTT-3.1.2-1/2 protocol name `MQTT`, level 4 | tested | `connect_packet`; `packet::hand_computed_packets_from_the_specification`, `session::connects_with_what_the_options_say` | |
+| MQTT-3.1.2-3 reserved CONNECT flag 0 | tested | `encode_inner`; `packet::hand_computed_packets_from_the_specification` | |
+| MQTT-3.1.2-4/5 session with CleanSession 0 | not applicable | | CleanSession is always 1. |
+| MQTT-3.1.2-6 CleanSession 1: no state reused | tested | `handshake_inner` (new `Link`); `session::a_publish_in_flight_when_the_connection_ends_has_an_unknown_outcome` | Unacknowledged QoS 1 publishes fail with `OutcomeUnknown`; none is resent. |
+| MQTT-3.1.2-9 Will Topic and Message present when Will Flag is 1 | tested | `encode_inner`; `packet::every_packet_round_trips` | |
+| MQTT-3.1.2-11/13/15 Will QoS and Retain 0 without a will | tested | `encode_inner`; `packet::will_flags_without_a_will_are_malformed` | |
+| MQTT-3.1.2-14 Will QoS not 3 | tested | `QoS` has 0 and 1 only | Enforced by the type. |
+| MQTT-3.1.2-18…21 user name and password flags match the payload | tested | `encode_inner`; `session::connects_with_what_the_options_say`, `right_credentials_are_accepted` | |
+| MQTT-3.1.2-22 no password without a user name | tested | `Options::credentials` sets both | Enforced by the API. |
+| MQTT-3.1.2-23 PINGREQ when nothing else was sent within Keep Alive | tested | `Session::serve` (`ping_at`); `session::a_silent_broker_is_found_by_the_keep_alive`; `real_broker::an_idle_connection_with_a_short_keep_alive_stays_up` *(real)* | Keep Alive rounded up to whole seconds: `options::tests::keep_alive_rounds_up_to_seconds`. |
+| §3.1.2.10 (no id) close when no PINGRESP within a reasonable time | partial | `Session::serve` (`silent_at`) | Closes after 1.5 × Keep Alive without any packet from the broker, whether or not a PINGREQ was sent. A client that publishes at QoS 0 more often than Keep Alive and receives nothing sends no PINGREQ and is disconnected every 1.5 × Keep Alive (shown with a scratch test against `FakeBroker`, keep-alive 10 s: a reconnect about every 15 s). |
+| MQTT-3.1.3-1/3 payload order, Client Identifier first | tested | `encode_inner`; `packet::hand_computed_packets_from_the_specification` | |
+| MQTT-3.1.3-4/10/11 ClientId, Will Topic, User Name are UTF-8 strings | tested | `Options::validate`; `options::tests::nonsense_is_refused` | |
+| MQTT-3.1.3-7 zero-length ClientId needs CleanSession 1 | tested | always CleanSession 1 | An empty ClientId is allowed. |
+| CONNACK (§3.2.2.3) return codes 1–5; others | tested | `handshake_inner`, `Refusal::from_code`; `session::wrong_credentials_end_the_client_after_one_try`, `not_authorized_is_fatal_too`, `a_broker_that_is_starting_is_tried_again`; `real_broker::a_wrong_password_is_fatal_and_tried_once` *(real)* | Codes 4 and 5 end the client; 1–3 are retried; 6–255 are a protocol error. |
+| First packet from the broker must be CONNACK (MQTT-3.2.0-1, server side) | untested | `handshake_inner` | Anything else fails the attempt. |
+| MQTT-3.3.1-1 DUP 1 on redelivery | not applicable | | The client never redelivers. |
+| MQTT-3.3.1-2 DUP 0 at QoS 0 | untested | `Link::publish` (`dup: false`); `decode_publish` refuses an incoming QoS 0 DUP | Neither side is checked by a test. |
+| MQTT-3.3.1-4 both QoS bits set → close | tested | `decode_publish`; `packet::malformed_input_is_an_error` | |
+| MQTT-3.3.2-1 Topic Name first, UTF-8 | tested | `encode_inner`; `packet::known_bytes` | |
+| MQTT-3.3.2-2 no wildcards in a Topic Name | tested | `topic::is_valid_topic`; `topic::valid_topics`, `session::bad_messages_are_refused_before_sending` | |
+| MQTT-3.3.4-1 respond per QoS | partial | `Session::deliver` | QoS 1 → PUBACK (tested, `session::qos_1_messages_to_the_client_are_acknowledged_and_delivered`). An incoming QoS 2 PUBLISH ends the connection; subscriptions ask for QoS 1, so a conformant broker never sends one. |
+| MQTT-3.8.1-1 SUBSCRIBE flags `0010` | tested | `encode_inner`; `packet::known_bytes` | |
+| MQTT-3.8.3-1 filters are UTF-8 | tested | `topic::is_valid_filter`; `topic::valid_filters` | |
+| MQTT-3.8.3-3 at least one filter | tested | `send_subscribe` (one filter per SUBSCRIBE) | Enforced by construction. |
+| SUBACK handling (§3.9): one code per filter, `0x80` failure | tested | `Session::handle_packet`, `subscribed`; `session::the_broker_can_refuse_a_subscription` | A SUBACK for an unknown id or with the wrong number of codes ends the connection. |
+| MQTT-3.10.1-1 UNSUBSCRIBE flags `0010` | tested | `encode_inner`; `packet::known_bytes` | |
+| MQTT-3.10.3-1/2 UNSUBSCRIBE filters UTF-8, at least one | tested | `Session::remove_stream`; `session::dropping_the_last_stream_of_a_filter_unsubscribes` | |
+| MQTT-3.14.1-1 DISCONNECT reserved bits 0 | tested | `encode_inner`; `packet::known_bytes` | |
+| MQTT-3.14.4-1 close after DISCONNECT | tested | `Session::finish_shutdown`; `session::shutdown_publishes_the_farewell_and_the_will_is_discarded`, `shutdown_without_a_farewell_still_disconnects_cleanly` | |
+| MQTT-3.14.4-2 nothing sent after DISCONNECT | untested | `finish_shutdown` | |
+| MQTT-4.1.0-1/2 session state kept for the session | tested | `Link` (`acks`, `subacks`, `unsubacks`) | Session lasts as long as the connection. |
+| MQTT-4.3.1-1 QoS 0: QoS 0, DUP 0 | untested | `Link::publish` | The QoS is checked (`session::publishes_reach_the_broker_with_their_flags`); `FakeBroker` does not record DUP. |
+| MQTT-4.3.2-1 QoS 1 sender: new id, DUP 0, unacknowledged until PUBACK | tested | `Link::publish`; `session::a_qos_1_publish_waits_for_the_acknowledgement`, `many_publishes_at_once_are_all_acknowledged` | DUP 0 is not asserted. |
+| MQTT-4.3.2-2 QoS 1 receiver: PUBACK; same id later is a new message | tested | `Session::deliver`; `session::qos_1_messages_to_the_client_are_acknowledged_and_delivered` | No deduplication. |
+| MQTT-4.3.3-1/2 QoS 2 | not applicable | | QoS 2 is never requested or published. |
+| MQTT-4.4.0-1 resend on CleanSession 0 | not applicable | | CleanSession is always 1. |
+| MQTT-4.5.0-2 acknowledge every PUBLISH, processed or not | untested | `Session::deliver` | PUBACK is sent whether or not a stream matches. |
+| MQTT-4.6.0-1 resend order | not applicable | | No resend. |
+| MQTT-4.6.0-2 PUBACKs in the order the PUBLISHes arrived | untested | `Session::deliver` | Sent as each packet is handled. |
+| MQTT-4.6.0-3/4 PUBREC/PUBREL order | not applicable | | QoS 2. |
+| MQTT-4.7.1-1 no wildcards in Topic Names | tested | `topic::valid_topics` | |
+| MQTT-4.7.1-2/3 `#` last and alone in its level; `+` a whole level | tested | `topic::is_valid_filter`; `topic::valid_filters` | |
+| MQTT-4.7.2-1 (server) `$` topics and leading wildcards | tested | `topic::matches`; `topic::dollar_topics_need_an_explicit_filter` | Used for the client's own routing to streams. |
+| MQTT-4.7.3-1 at least one character | tested | `topic::valid_topics`, `valid_filters` | |
+| MQTT-4.7.3-2 no U+0000 | tested | `topic::valid_topics` | |
+| MQTT-4.7.3-3 at most 65535 bytes | tested | `topic::valid_topics` | |
+| MQTT-4.8.0-1 protocol violation → close | tested | `Session::process_input`; `session::nonsense_from_the_broker_ends_the_connection_and_is_tried_again_later` | Reconnects with backoff. |
+| MQTT-4.8.0-2 transient error → close | tested | `packet::decode` `TooLarge`; `packet::a_too_large_packet_is_refused_before_its_body_arrives` | |
+| MQTT-6.0.0-1…4 WebSocket transport | not applicable | | TCP only; other transports through `Connect`. |
+| MQTT-7.0.0-2 no extensions required | tested | | Plain 3.1.1; `real_broker::connects_with_good_credentials` *(real)*. |
+| MQTT-7.1.2-1 ordered lossless byte stream | tested | `transport.rs` `Tcp`; `real_broker::*` *(real)* | TLS is not built in. |
+| Server-only statements: 2.3.1-4, 2.3.1-7, 3.1.0-2, 3.1.2-8, 3.1.2-10, 3.1.2-12, 3.1.2-16, 3.1.2-17, 3.1.2-24, 3.1.3-2, 3.1.3-5, 3.1.3-6, 3.1.3-8, 3.1.3-9, 3.1.4-1…5, 3.2.0-1, 3.2.2-1…6, 3.3.1-3, 3.3.1-5…12, 3.3.2-3, 3.3.5-1, 3.3.5-2, 3.6.1-1, 3.8.3-2, 3.8.4-1…6, 3.9.3-1, 3.9.3-2, 3.10.4-1…6, 3.12.4-1, 3.14.4-3, 4.5.0-1, 4.6.0-5, 4.6.0-6, 4.7.3-4, 7.0.0-1, 7.1.1-1 | not applicable | | Server only. `FakeBroker` implements the ones its tests need (below). |
+
+### `FakeBroker` against the specification and Mosquitto
+
+`crabode-mqtt/src/testing.rs`.
+
+| Behaviour | Specification / Mosquitto | `FakeBroker` |
+|---|---|---|
+| Sessions with CleanSession 0, Session Present | Kept and resumed | None; Session Present always 0 |
+| QoS 2 | Supported | `Unsupported`; the connection is dropped |
+| Retransmission of unacknowledged QoS 1 deliveries | On resumed sessions | None; PUBACKs from the client are not tracked |
+| PINGRESP order relative to queued PUBLISHes | Not specified | Strictly in order; the client's end-of-retained mark (a PINGREQ after SUBACK) relies on it |
+| Retained message QoS on delivery | min(subscription, stored) | Same |
+| Overlapping subscriptions of one client | One copy per matching subscription allowed (Mosquitto sends one per subscription) | One per subscription |
+| Unauthorised PUBLISH or SUBSCRIBE (ACLs) | PUBACK without delivery, or SUBACK `0x80` | Only `refuse_subscriptions_to` |
+| Packet size limit | Broker setting (`message_size_limit`) | 16 MiB, fixed |
+| Protocol violation (MQTT-4.8.0-1) | Close | Close |
+| Will on keep-alive timeout, takeover by the same ClientId | Published | Published; older connection dropped |
+
+## 6. Home Assistant add-ons and the Supervisor API
+
+| Spec item | Status | Where | Note |
+|---|---|---|---|
+| [WebSocket proxy](https://developers.home-assistant.io/docs/add-ons/communication#home-assistant-core) `ws://supervisor/core/websocket` | partial | `crabode-client/src/url.rs` | That URL is rewritten to `ws://supervisor/core/websocket/api/websocket`, which the Supervisor does not serve. `http://supervisor/core` works: it becomes `ws://supervisor/core/api/websocket`, which the Supervisor also routes (`supervisor/api/__init__.py`). Neither is tested. |
+| `SUPERVISOR_TOKEN` as the access token | untested | `Client::connect` | The proxy reads `access_token` (or `api_password`) and answers `auth_required`/`auth_ok` itself, with Core's `ha_version`. Reading the variable is left to the program. |
+| Proxy refuses `supervisor/*` and `hassio/*` commands with `unauthorized` | not applicable | | No such command is sent. |
+| Proxy WebSocket heartbeat (WebSocket ping frames every 30 s) | untested | tungstenite answers pings | |
+| Proxy over a Unix socket (Supervisor `api/sockets.py`) | missing | | Not in the add-on docs; only TCP and `connect_over`. |
+| REST proxy `http://supervisor/core/api/` | not applicable | | The crates use the WebSocket API only. |
+| [Services API](https://developers.home-assistant.io/docs/add-ons/communication#services-api) `GET http://supervisor/services/mqtt` (`host`, `port`, `ssl`, `username`, `password`, `protocol`) | missing | | Broker settings are given by the program. |
+| MQTT with `ssl: true` from the Services API | missing | `crabode-mqtt/src/transport.rs` | No TLS transport is built in. |
+| [config.yaml](https://developers.home-assistant.io/docs/add-ons/configuration) `homeassistant_api: true`, `services: [mqtt:need]` | not applicable | | Packaging of a program, not of the crates. |
+| Stop: `SIGTERM`, then `timeout` (default 10 s) before kill | untested | `Runtime::run` (SIGTERM or SIGINT) | The signal itself is not tested; the shutdown it starts is (`runtime::shutdown_cancels_everything_and_closes_the_connection`, through `run_until`). The MQTT farewell waits up to 5 s (`session::a_farewell_the_broker_never_acknowledges_gives_up_after_five_seconds`), inside the default timeout. |
+
+## Gaps
+
+In priority order: compliance, then ease of use, then performance.
+
+1. **MQTT keep-alive** (§3.1.2.10): a client that only publishes QoS 0 and receives nothing is disconnected every 1.5 × Keep Alive.
+2. **Supervisor URL**: `ws://supervisor/core/websocket` is rewritten to a path the Supervisor does not serve.
+3. **MQTT birth message**: `homeassistant/status` is not followed; after an HA restart the entities rely on retained configs and states.
+4. **Error translation fields** of `result` errors are dropped; error codes are untyped strings.
+5. **Fake drift** (section 1 and 5 drift tables): `FakeHa` accepts unknown services, non-admin triggers and any `subscribe_events`; returns a four-key `get_config`; never sends `state_changed`; `FakeBroker` has no sessions, ACLs or QoS 2. No conformance fixtures pin either to real HA or a real broker; the real-HA and real-broker tests do not run in CI.
+6. **MQTT device-based discovery** and the migration to it.
+7. **TLS for MQTT** (needed for the Services API's `ssl: true`), and the Services API itself.
+8. **Typed WebSocket commands** for the documented commands without one: `fire_event`, `get_panels`, `validate_config`, `extract_from_target`, `get_*_for_target`, `config/entity_registry/list_for_display`, `homeassistant/expose_entity[/list]`, plus `auth/current_user`, `render_template`, `execute_script`.
+9. **MQTT origin** (`sw_version`, `support_url`), the rest of the device mapping (`connections`, `hw_version`, `model_id`, `serial_number`, `configuration_url`, child devices), the `availability` list and `availability_mode`.
+10. **`supported_features`**: no typed access, and service calls are not checked against features or colour modes.
+11. **Typed states** for the domains read as text only (valve, water_heater, humidifier, alarm_control_panel, lawn_mower, siren, text, date/time, …) and the missing attributes (light rgbw/rgbww and kelvin range, climate ranges and fan/swing/humidity, cover tilt, fan direction/oscillation).
+12. **MQTT platforms** beyond the eight typed ones (sensor, binary_sensor, switch, select, number, button, text, climate): light, cover, fan, lock, valve, event, device_trigger and the rest are raw only.
+13. **`subscribe_entities` with `entity_ids`**, and registry updates after start.
+14. Untested items: MQTT-1.5.3-3, MQTT-3.3.1-2, MQTT-3.14.4-2, MQTT-4.3.1-1 (DUP), MQTT-4.5.0-2, MQTT-4.6.0-2, CONNACK-first, the SIGTERM path, the Supervisor URL.
