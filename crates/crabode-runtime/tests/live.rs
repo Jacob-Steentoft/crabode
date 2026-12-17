@@ -2,6 +2,8 @@
 //! over an in-memory pipe. Every entity and value is made up.
 
 use std::future::Future;
+use std::sync::Arc;
+use std::sync::atomic::{AtomicBool, Ordering};
 use std::time::Duration;
 
 use crabode_client::{CallError, Client, CloseReason};
@@ -928,34 +930,34 @@ async fn a_watch_alone_keeps_the_feed_going() {
 #[tokio::test(flavor = "multi_thread", worker_threads = 4)]
 async fn a_watch_is_seeded_and_registered_without_a_gap() {
     within(async {
+        const WATCHES: u32 = 200;
         let (states, mut ha, _client, id) = start().await;
-        const EVENTS: u32 = 3000;
-        let server = tokio::spawn(async move {
-            for n in 1..=EVENTS {
-                ha.send(event(id, attic_reads(f64::from(n), n))).await;
-                if n % 16 == 0 {
-                    tokio::task::yield_now().await;
-                }
-            }
-            ha
-        });
-
         let attic = ATTIC_TEMPERATURE.id();
         let mut all = states.changes();
-        let mut watches = 0;
-        loop {
+
+        // The server sends until every watch is done.
+        let stop = Arc::new(AtomicBool::new(false));
+        let server = tokio::spawn({
+            let stop = Arc::clone(&stop);
+            async move {
+                let mut sent = 0;
+                while !stop.load(Ordering::Relaxed) {
+                    sent += 1;
+                    ha.send(event(id, attic_reads(f64::from(sent), sent))).await;
+                    if sent % 16 == 0 {
+                        tokio::task::yield_now().await;
+                    }
+                }
+                (ha, sent)
+            }
+        });
+
+        for watches in 0..WATCHES {
             let mut watch = if watches % 2 == 0 {
                 states.watch([attic])
             } else {
                 states.watch_all()
             };
-            // How far the feed had come when the watch was made. Stop while the three
-            // changes read below are still certain to come.
-            let seeded = &watch.view().get_raw(attic).expect("the attic").state;
-            if seeded.parse::<f64>().expect("a number") > f64::from(EVENTS - 4) {
-                break;
-            }
-            watches += 1;
             for _ in 0..3 {
                 let before = watch.view().get_raw(attic).cloned();
                 let change = step(&mut watch).await;
@@ -964,12 +966,12 @@ async fn a_watch_is_seeded_and_registered_without_a_gap() {
                 assert_eq!(watch.view().get_raw(attic), change.new.as_ref());
             }
         }
-        assert!(watches > 1, "only one watch was made");
+        stop.store(true, Ordering::Relaxed);
 
-        let _ha = server.await.expect("the server task");
+        let (_ha, sent) = server.await.expect("the server task");
         // The plain stream saw every change, in order.
-        let seen = temperatures(&mut all, EVENTS as usize).await;
-        let expected: Vec<f64> = (1..=EVENTS).map(f64::from).collect();
+        let seen = temperatures(&mut all, sent as usize).await;
+        let expected: Vec<f64> = (1..=sent).map(f64::from).collect();
         assert_eq!(seen, expected);
     })
     .await;
