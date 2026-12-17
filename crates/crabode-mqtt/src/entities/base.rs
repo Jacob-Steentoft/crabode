@@ -11,43 +11,130 @@ use super::{DeclareError, Entities, Shared, retained};
 use crate::topic;
 use crate::{Message, PublishError, SubscribeError, Subscription};
 
-/// A device that entities belong to. Entities that give the same identifiers are shown
-/// together in Home Assistant.
+/// A device that entities belong to. Entities that give the same identifiers (or connections)
+/// are shown together in Home Assistant.
+///
+/// A device is known by at least one identifier or one connection, which the two constructors
+/// ([`new`](Self::new), [`from_connection`](Self::from_connection)) require.
 ///
 /// ```
-/// use crabode_mqtt::entities::Device;
+/// use crabode_mqtt::entities::{ChildDevice, Device};
 ///
 /// let device = Device::new("porch-automations")
 ///     .name("Porch automations")
 ///     .manufacturer("Example")
 ///     .model("Controller")
+///     .model_id("PC-1")
+///     .serial_number("0001")
+///     .hw_version("rev B")
 ///     .sw_version("1.2.0")
+///     .configuration_url("https://example.com/porch")
+///     .connection("mac", "00:00:5e:00:53:01")
 ///     .suggested_area("Porch");
+///
+/// let outlet = Device::new("power-strip")
+///     .name("Power strip")
+///     .child_device(ChildDevice::new("power-strip-outlet-1").name("Outlet 1"));
 /// ```
 #[derive(Debug, Clone, PartialEq, Eq)]
 #[expect(clippy::struct_field_names)]
 pub struct Device {
     identifiers: Vec<String>,
+    connections: Vec<(String, String)>,
     name: Option<String>,
     manufacturer: Option<String>,
     model: Option<String>,
+    model_id: Option<String>,
+    serial_number: Option<String>,
+    hw_version: Option<String>,
     sw_version: Option<String>,
+    configuration_url: Option<String>,
     suggested_area: Option<String>,
     via_device: Option<String>,
+    child_device: Option<ChildDevice>,
 }
 
-impl Device {
-    /// A device with one identifier (any text, unique among your devices).
+/// A part of a device, such as one outlet of a power strip, with a name and entities of its
+/// own. It takes the area of its parent and goes with it. Set with [`Device::child_device`]; an
+/// entity that has a child device needs a unique id, which every typed entity has.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct ChildDevice {
+    identifiers: Vec<String>,
+    name: Option<String>,
+}
+
+impl ChildDevice {
+    /// A child device with one identifier (any text, unique among your devices).
     #[must_use]
     pub fn new(identifier: impl Into<String>) -> Self {
         Self {
             identifiers: vec![identifier.into()],
             name: None,
+        }
+    }
+
+    /// Another identifier of the same child device.
+    #[must_use]
+    pub fn identifier(mut self, identifier: impl Into<String>) -> Self {
+        self.identifiers.push(identifier.into());
+        self
+    }
+
+    /// The name of the child device.
+    #[must_use]
+    pub fn name(mut self, name: impl Into<String>) -> Self {
+        self.name = Some(name.into());
+        self
+    }
+
+    fn to_json(&self) -> Value {
+        let mut map = Map::new();
+        map.insert("identifiers".into(), strings(&self.identifiers));
+        if let Some(name) = &self.name {
+            map.insert("name".into(), Value::String(name.clone()));
+        }
+        Value::Object(map)
+    }
+}
+
+fn strings(list: &[String]) -> Value {
+    Value::Array(list.iter().cloned().map(Value::String).collect())
+}
+
+impl Device {
+    fn empty() -> Self {
+        Self {
+            identifiers: Vec::new(),
+            connections: Vec::new(),
+            name: None,
             manufacturer: None,
             model: None,
+            model_id: None,
+            serial_number: None,
+            hw_version: None,
             sw_version: None,
+            configuration_url: None,
             suggested_area: None,
             via_device: None,
+            child_device: None,
+        }
+    }
+
+    /// A device with one identifier (any text, unique among your devices).
+    #[must_use]
+    pub fn new(identifier: impl Into<String>) -> Self {
+        Self {
+            identifiers: vec![identifier.into()],
+            ..Self::empty()
+        }
+    }
+
+    /// A device known by a connection only, such as `("mac", "00:00:5e:00:53:01")`.
+    #[must_use]
+    pub fn from_connection(kind: impl Into<String>, value: impl Into<String>) -> Self {
+        Self {
+            connections: vec![(kind.into(), value.into())],
+            ..Self::empty()
         }
     }
 
@@ -55,6 +142,14 @@ impl Device {
     #[must_use]
     pub fn identifier(mut self, identifier: impl Into<String>) -> Self {
         self.identifiers.push(identifier.into());
+        self
+    }
+
+    /// A connection of the device to the outside world: a type (`mac`, `zigbee`, ...) and an
+    /// identifier. Entities that share a connection share the device.
+    #[must_use]
+    pub fn connection(mut self, kind: impl Into<String>, value: impl Into<String>) -> Self {
+        self.connections.push((kind.into(), value.into()));
         self
     }
 
@@ -79,10 +174,40 @@ impl Device {
         self
     }
 
-    /// The software version.
+    /// The model identifier.
+    #[must_use]
+    pub fn model_id(mut self, model_id: impl Into<String>) -> Self {
+        self.model_id = Some(model_id.into());
+        self
+    }
+
+    /// The serial number.
+    #[must_use]
+    pub fn serial_number(mut self, serial_number: impl Into<String>) -> Self {
+        self.serial_number = Some(serial_number.into());
+        self
+    }
+
+    /// The hardware version.
+    #[must_use]
+    pub fn hw_version(mut self, version: impl Into<String>) -> Self {
+        self.hw_version = Some(version.into());
+        self
+    }
+
+    /// The software (firmware) version.
     #[must_use]
     pub fn sw_version(mut self, version: impl Into<String>) -> Self {
         self.sw_version = Some(version.into());
+        self
+    }
+
+    /// A link to the web page that manages the device: an `http://`, `https://` or internal
+    /// `homeassistant://` URL with a host, as Home Assistant accepts it. Anything else is refused
+    /// when an entity is declared.
+    #[must_use]
+    pub fn configuration_url(mut self, url: impl Into<String>) -> Self {
+        self.configuration_url = Some(url.into());
         self
     }
 
@@ -93,30 +218,59 @@ impl Device {
         self
     }
 
-    /// An identifier of another device that this one is connected through.
+    /// An identifier of another device that routes messages between this one and Home
+    /// Assistant, like a hub or a bridge. For a part of a physical device use
+    /// [`child_device`](Self::child_device).
     #[must_use]
     pub fn via_device(mut self, identifier: impl Into<String>) -> Self {
         self.via_device = Some(identifier.into());
         self
     }
 
+    /// Links the entity to a part of this device; this device is then its parent.
+    #[must_use]
+    pub fn child_device(mut self, child: ChildDevice) -> Self {
+        self.child_device = Some(child);
+        self
+    }
+
+    pub(crate) fn validate(&self) -> Result<(), String> {
+        match &self.configuration_url {
+            Some(url) => configuration_url("the configuration URL", url),
+            None => Ok(()),
+        }
+    }
+
     pub(crate) fn to_json(&self) -> Value {
         let mut map = Map::new();
-        map.insert(
-            "identifiers".into(),
-            Value::Array(
-                self.identifiers
-                    .iter()
-                    .cloned()
-                    .map(Value::String)
-                    .collect(),
-            ),
-        );
+        if !self.identifiers.is_empty() {
+            map.insert("identifiers".into(), strings(&self.identifiers));
+        }
+        if !self.connections.is_empty() {
+            map.insert(
+                "connections".into(),
+                Value::Array(
+                    self.connections
+                        .iter()
+                        .map(|(kind, value)| {
+                            Value::Array(vec![
+                                Value::String(kind.clone()),
+                                Value::String(value.clone()),
+                            ])
+                        })
+                        .collect(),
+                ),
+            );
+        }
         for (key, value) in [
             ("name", &self.name),
             ("manufacturer", &self.manufacturer),
             ("model", &self.model),
+            ("model_id", &self.model_id),
+            ("serial_number", &self.serial_number),
+            ("hw_version", &self.hw_version),
             ("sw_version", &self.sw_version),
+            ("configuration_url", &self.configuration_url),
             ("suggested_area", &self.suggested_area),
             ("via_device", &self.via_device),
         ] {
@@ -124,7 +278,258 @@ impl Device {
                 map.insert(key.into(), Value::String(value.clone()));
             }
         }
+        if let Some(child) = &self.child_device {
+            map.insert("child_device".into(), child.to_json());
+        }
         Value::Object(map)
+    }
+}
+
+/// What the program tells Home Assistant about itself, shown in the log when an entity is
+/// discovered or changed (`origin` in the discovery config).
+///
+/// ```
+/// use crabode_mqtt::entities::Origin;
+///
+/// let origin = Origin::new("porch-automations")
+///     .sw_version("1.2.0")
+///     .support_url("https://example.com/porch/support");
+/// ```
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct Origin {
+    name: String,
+    sw_version: Option<String>,
+    support_url: Option<String>,
+}
+
+impl Origin {
+    /// An origin with the name of the program. Without an `Origin`, the name is the base
+    /// topic.
+    #[must_use]
+    pub fn new(name: impl Into<String>) -> Self {
+        Self {
+            name: name.into(),
+            sw_version: None,
+            support_url: None,
+        }
+    }
+
+    /// The version of the program.
+    #[must_use]
+    pub fn sw_version(mut self, version: impl Into<String>) -> Self {
+        self.sw_version = Some(version.into());
+        self
+    }
+
+    /// A web page where the program is supported: an `http://`, `https://` or `homeassistant://`
+    /// URL with a host, as Home Assistant accepts it. Anything else is refused when the origin
+    /// is given to [`EntitiesBuilder::origin`](crate::entities::EntitiesBuilder::origin).
+    #[must_use]
+    pub fn support_url(mut self, url: impl Into<String>) -> Self {
+        self.support_url = Some(url.into());
+        self
+    }
+
+    pub(crate) fn validate(&self) -> Result<(), String> {
+        if self.name.is_empty() {
+            return Err("the origin needs a name".into());
+        }
+        match &self.support_url {
+            Some(url) => configuration_url("the support URL", url),
+            None => Ok(()),
+        }
+    }
+
+    pub(crate) fn to_json(&self) -> Value {
+        let mut map = Map::new();
+        map.insert("name".into(), Value::String(self.name.clone()));
+        if let Some(version) = &self.sw_version {
+            map.insert("sw_version".into(), Value::String(version.clone()));
+        }
+        if let Some(url) = &self.support_url {
+            map.insert("support_url".into(), Value::String(url.clone()));
+        }
+        Value::Object(map)
+    }
+}
+
+/// A URL as Home Assistant's `cv.configuration_url` accepts it (Core 2026.12.2): after trimming,
+/// no control characters, the scheme `http`, `https` or `homeassistant` in any case, a host
+/// without white space, and a port that is a number up to 65535.
+pub(crate) fn configuration_url(what: &str, url: &str) -> Result<(), String> {
+    let bad = || {
+        format!("{what} {url:?} must be an http://, https:// or homeassistant:// URL with a host")
+    };
+    let url = url.trim();
+    if url.chars().any(char::is_control) {
+        return Err(bad());
+    }
+    let Some((scheme, rest)) = url.split_once("://") else {
+        return Err(bad());
+    };
+    if !["http", "https", "homeassistant"]
+        .iter()
+        .any(|allowed| scheme.eq_ignore_ascii_case(allowed))
+    {
+        return Err(bad());
+    }
+    let authority = rest.split(['/', '?', '#']).next().unwrap_or_default();
+    let host_and_port = authority
+        .rsplit_once('@')
+        .map_or(authority, |(_, host)| host);
+    let (host, port) = match host_and_port.strip_prefix('[') {
+        Some(inner) => match inner.split_once(']') {
+            Some((host, after)) => (host, after.strip_prefix(':')),
+            None => return Err(bad()),
+        },
+        None => match host_and_port.rsplit_once(':') {
+            Some((host, port)) => (host, Some(port)),
+            None => (host_and_port, None),
+        },
+    };
+    if host.is_empty() || host.chars().any(char::is_whitespace) {
+        return Err(bad());
+    }
+    if let Some(port) = port
+        && !port.is_empty()
+        && !(port.bytes().all(|b| b.is_ascii_digit()) && port.parse::<u16>().is_ok())
+    {
+        return Err(bad());
+    }
+    Ok(())
+}
+
+/// When an entity with several availability topics counts as available (`availability_mode`).
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+#[non_exhaustive]
+pub enum AvailabilityMode {
+    /// Every topic must have said available.
+    All,
+    /// At least one topic must have said available.
+    Any,
+    /// The last thing any topic said decides. Home Assistant's default.
+    Latest,
+}
+
+impl AvailabilityMode {
+    pub(crate) fn as_str(self) -> &'static str {
+        match self {
+            Self::All => "all",
+            Self::Any => "any",
+            Self::Latest => "latest",
+        }
+    }
+}
+
+/// A topic that says whether an entity is available, with its own payloads and template.
+/// Part of [`AvailabilitySource`]; see `availability_sources` on the entity builders.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct AvailabilityTopic {
+    topic: String,
+    payloads: Option<(String, String)>,
+    value_template: Option<String>,
+}
+
+impl AvailabilityTopic {
+    /// A topic with Home Assistant's payloads `online` and `offline`.
+    #[must_use]
+    pub fn new(topic: impl Into<String>) -> Self {
+        Self {
+            topic: topic.into(),
+            payloads: None,
+            value_template: None,
+        }
+    }
+
+    /// The payloads that mean available and not available.
+    #[must_use]
+    pub fn payloads(
+        mut self,
+        available: impl Into<String>,
+        not_available: impl Into<String>,
+    ) -> Self {
+        self.payloads = Some((available.into(), not_available.into()));
+        self
+    }
+
+    /// A template that extracts the availability from the payload.
+    #[must_use]
+    pub fn value_template(mut self, template: impl Into<String>) -> Self {
+        self.value_template = Some(template.into());
+        self
+    }
+}
+
+/// One entry of an entity's availability list: the availability topic of the program itself
+/// ([`program`](Self::program)), or a topic of your own ([`AvailabilityTopic`]).
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct AvailabilitySource(SourceKind);
+
+#[derive(Debug, Clone, PartialEq, Eq)]
+enum SourceKind {
+    Program,
+    Topic(AvailabilityTopic),
+}
+
+impl AvailabilitySource {
+    /// The availability of the program (`<base>/status` unless set otherwise, with the
+    /// payloads of the program).
+    #[must_use]
+    pub fn program() -> Self {
+        Self(SourceKind::Program)
+    }
+}
+
+impl From<AvailabilityTopic> for AvailabilitySource {
+    fn from(topic: AvailabilityTopic) -> Self {
+        Self(SourceKind::Topic(topic))
+    }
+}
+
+impl AvailabilitySource {
+    pub(crate) fn to_json(&self, shared: &Shared) -> Value {
+        let mut map = Map::new();
+        match &self.0 {
+            SourceKind::Program => {
+                map.insert(
+                    "topic".into(),
+                    Value::String(shared.availability_topic.clone()),
+                );
+                if shared.online != "online" {
+                    map.insert(
+                        "payload_available".into(),
+                        Value::String(shared.online.clone()),
+                    );
+                }
+                if shared.offline != "offline" {
+                    map.insert(
+                        "payload_not_available".into(),
+                        Value::String(shared.offline.clone()),
+                    );
+                }
+            }
+            SourceKind::Topic(source) => {
+                map.insert("topic".into(), Value::String(source.topic.clone()));
+                if let Some((available, not_available)) = &source.payloads {
+                    map.insert("payload_available".into(), Value::String(available.clone()));
+                    map.insert(
+                        "payload_not_available".into(),
+                        Value::String(not_available.clone()),
+                    );
+                }
+                if let Some(template) = &source.value_template {
+                    map.insert("value_template".into(), Value::String(template.clone()));
+                }
+            }
+        }
+        Value::Object(map)
+    }
+
+    pub(crate) fn topic<'a>(&'a self, shared: &'a Shared) -> &'a str {
+        match &self.0 {
+            SourceKind::Program => &shared.availability_topic,
+            SourceKind::Topic(source) => &source.topic,
+        }
     }
 }
 
@@ -170,6 +575,7 @@ pub(crate) enum Availability {
     #[default]
     Program,
     Topic(String),
+    Sources(AvailabilityMode, Vec<AvailabilitySource>),
     Never,
 }
 
@@ -318,6 +724,28 @@ macro_rules! common_settings {
         #[must_use]
         pub fn availability_topic(mut self, topic: impl Into<String>) -> Self {
             self.common.availability = $crate::entities::base::Availability::Topic(topic.into());
+            self
+        }
+
+        /// Several availability topics (`availability` and `availability_mode`) instead of one:
+        /// the availability of the program ([`crate::entities::AvailabilitySource::program`]) and/or topics of
+        /// your own ([`crate::entities::AvailabilityTopic`]), and when the entity counts as available. Replaces
+        /// [`availability_topic`](Self::availability_topic) and
+        /// [`no_availability`](Self::no_availability); the last of the three called wins.
+        #[must_use]
+        pub fn availability_sources<I, S>(
+            mut self,
+            mode: $crate::entities::AvailabilityMode,
+            sources: I,
+        ) -> Self
+        where
+            I: IntoIterator<Item = S>,
+            S: Into<$crate::entities::AvailabilitySource>,
+        {
+            self.common.availability = $crate::entities::base::Availability::Sources(
+                mode,
+                sources.into_iter().map(Into::into).collect(),
+            );
             self
         }
 
@@ -716,6 +1144,26 @@ impl Entities {
                 "the node id {node:?} may only have letters, digits, _ and -"
             ));
         }
+        if !common.raw {
+            if let Some(device) = &common.device
+                && let Err(reason) = device.validate()
+            {
+                return invalid(reason);
+            }
+            if let Availability::Sources(_, sources) = &common.availability {
+                if sources.is_empty() {
+                    return invalid("the list of availability topics is empty".into());
+                }
+                for source in sources {
+                    let topic = source.topic(shared);
+                    if !topic::is_valid_topic(topic) {
+                        return invalid(format!(
+                            "{topic:?} is not an availability topic to subscribe to"
+                        ));
+                    }
+                }
+            }
+        }
         for topic in spec.state_topics.iter().chain(spec.attributes_topic.iter()) {
             if !topic::is_valid_topic(topic) {
                 return invalid(format!("{topic:?} is not a topic to publish to"));
@@ -778,6 +1226,9 @@ impl Entities {
                 return Err(DeclareError::AlreadyDeclared { topic: key });
             }
             entry.claimed = true;
+        }
+        if !self.dry_run {
+            shared.follow_birth();
         }
         let claim = Arc::new(Claim {
             shared: Arc::clone(shared),

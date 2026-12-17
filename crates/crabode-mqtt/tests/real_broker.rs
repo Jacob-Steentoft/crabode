@@ -558,3 +558,103 @@ async fn two_clients_with_one_id_do_not_fight_in_a_tight_loop() {
     first.shutdown(None).await.ok();
     second.shutdown(None).await.ok();
 }
+
+#[tokio::test]
+#[ignore = "needs a throwaway broker: see the module documentation"]
+async fn a_connection_that_only_publishes_stays_up() {
+    let Some(env) = env() else { return };
+    let (client, wire) = start(
+        &env,
+        options(&env, &unique("crabode-mqtt-test-publish-only")).keep_alive(Duration::from_secs(2)),
+    );
+    client.wait_connected().await.unwrap();
+    // The broker says nothing back to QoS 0 publishes; more often than the keep-alive.
+    for _ in 0..16 {
+        sleep(Duration::from_millis(700)).await;
+        client
+            .publish(Publish::text("crabode-mqtt-test/publish-only", "x"))
+            .await
+            .unwrap();
+    }
+    assert_eq!(
+        client.state(),
+        ConnectionState::Connected { connections: 1 }
+    );
+    assert_eq!(wire.opened.load(Ordering::SeqCst), 1);
+    client.shutdown(None).await.unwrap();
+}
+
+#[tokio::test]
+#[ignore = "needs a throwaway broker: see the module documentation"]
+async fn the_birth_message_makes_the_entities_publish_their_configs_again() {
+    use crabode_mqtt::entities::Entities;
+
+    let Some(env) = env() else { return };
+    let prefix = unique("crabode-mqtt-test-discovery");
+    let base = unique("crabode-mqtt-test/birth");
+    let (tap_wire, config_topic) = (
+        Arc::new(Wire::default()),
+        format!("{prefix}/sensor/uptime/config"),
+    );
+    let owner = Entities::builder(base.as_str())
+        .discovery_prefix(prefix.as_str())
+        .start(
+            Tap {
+                address: env.address.clone(),
+                wire: tap_wire,
+            },
+            options(&env, &unique("crabode-mqtt-test-birth")),
+        )
+        .unwrap();
+    timeout(Duration::from_secs(10), owner.wait_connected())
+        .await
+        .unwrap()
+        .unwrap();
+    let sensor = owner.sensor("uptime").declare().await.unwrap();
+    sensor.set(1).await.unwrap();
+
+    let other = connect(&env, &unique("crabode-mqtt-test-other")).await;
+    other
+        .publish(qos1(&config_topic, Vec::new()).retain(true))
+        .await
+        .unwrap();
+    let mut gone = other.subscribe(config_topic.clone()).await.unwrap();
+    assert!(gone.retained().await.is_empty(), "the config is deleted");
+    drop(gone);
+
+    other
+        .publish(Publish::text(format!("{prefix}/status"), "offline"))
+        .await
+        .unwrap();
+    other
+        .publish(Publish::text(format!("{prefix}/status"), "online"))
+        .await
+        .unwrap();
+
+    let mut back = None;
+    for _ in 0..50 {
+        sleep(Duration::from_millis(100)).await;
+        let mut check = other.subscribe(config_topic.clone()).await.unwrap();
+        let retained = check.retained().await;
+        if let Some(message) = retained.into_iter().next() {
+            back = Some(message);
+            break;
+        }
+    }
+    let message = back.expect("the config was published again within 5 s");
+    assert!(
+        std::str::from_utf8(&message.payload)
+            .unwrap()
+            .contains("\"unique_id\"")
+    );
+
+    sensor.remove().await.unwrap();
+    other.shutdown(None).await.unwrap();
+    owner.shutdown().await.unwrap();
+    let cleaner = connect(&env, &unique("crabode-mqtt-test-clean")).await;
+    cleaner
+        .publish(qos1(&format!("{base}/status"), Vec::new()).retain(true))
+        .await
+        .unwrap();
+    cleaner.shutdown(None).await.unwrap();
+}

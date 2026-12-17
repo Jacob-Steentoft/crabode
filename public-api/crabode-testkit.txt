@@ -47,8 +47,10 @@ pub fn crabode_testkit::Mqtt<'_>::fake_broker(&self) -> &crabode_mqtt::testing::
 pub async fn crabode_testkit::Mqtt<'_>::publish(&self, &str, &str)
 pub async fn crabode_testkit::Mqtt<'_>::publish_retained(&self, &str, &str)
 pub async fn crabode_testkit::Mqtt<'_>::restart_broker(&self, crabode_testkit::Retained)
+pub async fn crabode_testkit::Mqtt<'_>::restart_home_assistant(&self)
 pub fn crabode_testkit::Mqtt<'_>::retained(&self, &str) -> core::option::Option<alloc::string::String>
 pub fn crabode_testkit::Mqtt<'_>::retained_json(&self, &str) -> core::option::Option<serde_json::value::Value>
+pub fn crabode_testkit::Mqtt<'_>::take_published_json(&self, &str) -> serde_json::value::Value
 pub struct crabode_testkit::Power
 impl crabode_testkit::Power
 pub fn crabode_testkit::Power::attr(self, &str, impl core::convert::Into<serde_json::value::Value>) -> Self

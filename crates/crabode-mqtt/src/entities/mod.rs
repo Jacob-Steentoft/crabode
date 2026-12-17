@@ -54,6 +54,14 @@
 //!   reconnect) it publishes `online`, then the discovery config of every declared entity and
 //!   the last state of each. A broker without persistence forgets its retained messages when
 //!   it restarts; this puts them back.
+//! - **Home Assistant restarting.** From its first entity that is not dry-run on, the program follows Home Assistant's birth message on
+//!   `<discovery prefix>/status` (`homeassistant/status` by default, with the payload `online`;
+//!   [`EntitiesBuilder::birth_message`] if the installation changed it). When that message
+//!   arrives (a new one, not a retained one left on the topic), the connection runs what it runs
+//!   on every connect again, in order: `online`, every config and every state, read from the
+//!   registry at that moment, so a state set or an entity removed meanwhile is not overwritten.
+//!   Messages that wait together make one run. Home Assistant's `offline` (its will) is ignored.
+//!   Dry-run entities are not published. There is no random delay between the messages.
 //! - **State is not repeated.** `set` with the value that was published last sends nothing
 //!   (a loop that sets the same state does not flood the broker); `set_forced` sends anyway.
 //!   State is published retained at QoS 1.
@@ -70,6 +78,18 @@
 //! - **Removing.** `remove().await` publishes the empty retained config (and clears the
 //!   retained state and attributes, so a later declaration does not bring back an old state), and Home Assistant
 //!   deletes the entity. Dropping a handle removes nothing.
+//!
+//! # Discovery keys
+//!
+//! The configs use the **full key names** of Home Assistant's documentation (`availability_topic`,
+//! `unique_id`, `sw_version`), not the abbreviations (`avty_t`, `uniq_id`, `sw`) that Home Assistant also
+//! accepts. [`Origin`] adds the version and support URL of the program, [`Device`] the whole device
+//! mapping (identifiers, connections, versions, serial number, configuration URL, a
+//! [`ChildDevice`]), and `availability_sources` several availability topics with an
+//! [`AvailabilityMode`]. A URL that Home Assistant would refuse or an empty list of availability topics
+//! makes `declare` fail with [`DeclareError::Invalid`], and a bad [`Origin`] is refused when it is
+//! given to [`EntitiesBuilder::origin`]. Configs written by
+//! hand (`.config`, [`Entities::declare_raw`]) may use abbreviations; the program then does not read them.
 //!
 //! # Declaring twice
 //!
@@ -117,14 +137,19 @@ mod base;
 mod kinds;
 
 use std::collections::BTreeMap;
+use std::sync::atomic::{AtomicBool, AtomicU64, Ordering};
 use std::sync::{Arc, Mutex, MutexGuard, PoisonError, Weak};
 
 use serde_json::{Map, Value};
 
+use crate::topic;
 use crate::{Client, Connect, Options, OptionsError, Publish, PublishError, QoS, SubscribeError};
 
 pub use self::base::RawEntity;
-pub use self::base::{Commands, Device, EntityCategory};
+pub use self::base::{
+    AvailabilityMode, AvailabilitySource, AvailabilityTopic, ChildDevice, Commands, Device,
+    EntityCategory, Origin,
+};
 pub use self::kinds::{
     BinarySensor, BinarySensorBuilder, Button, ButtonBuilder, Climate, ClimateBuilder,
     ClimateCommand, ClimateRestored, HvacAction, HvacMode, Number, NumberBuilder, NumberMode,
@@ -181,8 +206,23 @@ pub(crate) struct Shared {
     pub(crate) availability_topic: String,
     pub(crate) online: String,
     pub(crate) offline: String,
+    pub(crate) origin: Origin,
+    /// Home Assistant's birth message, followed from the first live entity on.
+    birth: Option<(String, Vec<u8>)>,
+    birth_followed: AtomicBool,
+    id: u64,
     /// `[live, dry run]`.
     registries: [Mutex<Registry>; 2],
+}
+
+static NEXT_ID: AtomicU64 = AtomicU64::new(0);
+
+impl Drop for Shared {
+    fn drop(&mut self) {
+        if self.birth_followed.load(Ordering::SeqCst) {
+            self.client.stop_rerunning_hooks(self.id);
+        }
+    }
 }
 
 impl Shared {
@@ -190,6 +230,17 @@ impl Shared {
         self.registries[usize::from(dry_run)]
             .lock()
             .unwrap_or_else(PoisonError::into_inner)
+    }
+
+    /// Starts following Home Assistant's birth message, once. Called when the first entity that
+    /// is not dry-run is declared: a program with nothing live has nothing to publish again.
+    pub(crate) fn follow_birth(&self) {
+        if let Some((topic, payload)) = &self.birth
+            && !self.birth_followed.swap(true, Ordering::SeqCst)
+        {
+            self.client
+                .rerun_hooks_on(self.id, topic.clone(), payload.clone());
+        }
     }
 
     fn availability(&self, payload: &str) -> Publish {
@@ -233,6 +284,8 @@ pub struct EntitiesBuilder {
     availability_topic: Option<String>,
     online: String,
     offline: String,
+    origin: Option<Origin>,
+    birth: Option<(String, String)>,
 }
 
 impl EntitiesBuilder {
@@ -261,6 +314,29 @@ impl EntitiesBuilder {
     ) -> Self {
         self.online = online.into();
         self.offline = offline.into();
+        self
+    }
+
+    /// What the program tells Home Assistant about itself, in the `origin` of every config.
+    /// Default: the base topic as the name, nothing else.
+    ///
+    /// # Errors
+    ///
+    /// [`DeclareError::Invalid`] when the name is empty or the support URL is not one that Home
+    /// Assistant accepts (`http://`, `https://` or `homeassistant://`, with a host).
+    pub fn origin(mut self, origin: Origin) -> Result<Self, DeclareError> {
+        origin.validate().map_err(DeclareError::Invalid)?;
+        self.origin = Some(origin);
+        Ok(self)
+    }
+
+    /// Home Assistant's birth message: the topic and the payload it publishes when it has
+    /// started. Default: `<discovery prefix>/status` and `online`, which is what Home
+    /// Assistant's MQTT integration sends unless the user changed its birth message; set this
+    /// when they did. The payload must match exactly.
+    #[must_use]
+    pub fn birth_message(mut self, topic: impl Into<String>, payload: impl Into<String>) -> Self {
+        self.birth = Some((topic.into(), payload.into()));
         self
     }
 
@@ -308,10 +384,25 @@ impl EntitiesBuilder {
     /// would stay *available* when the program is killed.
     #[must_use]
     pub fn attach(self, client: Client) -> EntitiesOwner {
+        let (birth_topic, birth_payload) = self
+            .birth
+            .clone()
+            .unwrap_or_else(|| (format!("{}/status", self.prefix), "online".to_owned()));
         let shared = Arc::new(Shared {
             availability_topic: self.availability_topic_value(),
             client,
             prefix: self.prefix,
+            birth: if topic::is_valid_topic(&birth_topic) {
+                Some((birth_topic, birth_payload.into_bytes()))
+            } else {
+                tracing::warn!(topic = %birth_topic, "not a topic to follow: Home Assistant's birth message is not followed");
+                None
+            },
+            birth_followed: AtomicBool::new(false),
+            id: NEXT_ID.fetch_add(1, Ordering::Relaxed),
+            origin: self
+                .origin
+                .unwrap_or_else(|| Origin::new(self.base.clone())),
             base: self.base,
             online: self.online,
             offline: self.offline,
@@ -320,7 +411,7 @@ impl EntitiesBuilder {
         let weak: Weak<Shared> = Arc::downgrade(&shared);
         // A weak reference: the hook lives as long as the client, and a strong one would make
         // the client keep itself alive.
-        shared.client.on_connect(move |_| {
+        shared.client.on_connect_and_rerun(move |_| {
             weak.upgrade()
                 .map(|shared| shared.on_connect())
                 .unwrap_or_default()
@@ -421,6 +512,8 @@ impl Entities {
             availability_topic: None,
             online: "online".to_string(),
             offline: "offline".to_string(),
+            origin: None,
+            birth: None,
         }
     }
 
@@ -602,13 +695,7 @@ impl Entities {
                 map.insert("default_entity_id".into(), Value::String(id.clone()));
             }
         }
-        map.insert(
-            "origin".into(),
-            Value::Object(Map::from_iter([(
-                "name".to_string(),
-                Value::String(shared.base.clone()),
-            )])),
-        );
+        map.insert("origin".into(), shared.origin.to_json());
         match &common.availability {
             base::Availability::Program => {
                 map.insert(
@@ -630,6 +717,23 @@ impl Entities {
             }
             base::Availability::Topic(topic) => {
                 map.insert("availability_topic".into(), Value::String(topic.clone()));
+            }
+            base::Availability::Sources(mode, sources) => {
+                map.insert(
+                    "availability".into(),
+                    Value::Array(
+                        sources
+                            .iter()
+                            .map(|source| source.to_json(shared))
+                            .collect(),
+                    ),
+                );
+                if *mode != AvailabilityMode::Latest {
+                    map.insert(
+                        "availability_mode".into(),
+                        Value::String(mode.as_str().into()),
+                    );
+                }
             }
             base::Availability::Never => {}
         }

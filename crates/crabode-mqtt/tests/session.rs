@@ -265,6 +265,95 @@ async fn a_silent_broker_is_found_by_the_keep_alive() {
     .await;
 }
 
+async fn publish_every(client: &Client, every: Duration, times: u32) {
+    for _ in 0..times {
+        sleep(every).await;
+        client
+            .publish(Publish::text("studio/temperature", "21.5"))
+            .await
+            .unwrap();
+    }
+}
+
+#[tokio::test(start_paused = true)]
+async fn a_client_that_only_publishes_stays_connected() {
+    let broker = FakeBroker::new();
+    let client = Client::start(
+        broker.connector(),
+        options().keep_alive(Duration::from_secs(30)),
+    )
+    .unwrap();
+    within(client.wait_connected()).await.unwrap();
+    // Every 10 s for 50 keep-alive periods; the broker has nothing to say back.
+    publish_every(&client, Duration::from_secs(10), 150).await;
+    assert_eq!(
+        client.state(),
+        ConnectionState::Connected { connections: 1 }
+    );
+    assert_eq!(broker.connection_attempts(), 1);
+}
+
+#[tokio::test(start_paused = true)]
+async fn a_client_that_only_publishes_notices_a_broker_that_stops_answering() {
+    let broker = FakeBroker::new();
+    let client = Client::start(
+        broker.connector(),
+        options().keep_alive(Duration::from_secs(30)),
+    )
+    .unwrap();
+    within(client.wait_connected()).await.unwrap();
+    publish_every(&client, Duration::from_secs(10), 10).await;
+
+    broker.stop_answering();
+    let silent_since = Instant::now();
+    let publishing = tokio::spawn({
+        let client = client.clone();
+        async move {
+            loop {
+                sleep(Duration::from_secs(10)).await;
+                drop(
+                    client
+                        .publish(Publish::text("studio/temperature", "21.5"))
+                        .await,
+                );
+            }
+        }
+    });
+    let state = state_where(&client, |state| {
+        matches!(state, ConnectionState::Reconnecting { .. })
+    })
+    .await;
+    publishing.abort();
+    let ConnectionState::Reconnecting { cause, .. } = state else {
+        unreachable!()
+    };
+    assert_eq!(cause, LinkError::KeepAliveTimeout);
+    let waited = silent_since.elapsed();
+    assert!(waited <= Duration::from_secs(45), "{waited:?}");
+}
+
+#[tokio::test(start_paused = true)]
+async fn a_ping_is_sent_when_nothing_was_sent_for_a_keep_alive() {
+    let broker = FakeBroker::new();
+    let client = Client::start(
+        broker.connector(),
+        options().keep_alive(Duration::from_secs(30)),
+    )
+    .unwrap();
+    within(client.wait_connected()).await.unwrap();
+    sleep(Duration::from_secs(95)).await;
+    assert_eq!(broker.pings(), 3);
+
+    // A publish is a control packet too, but the broker's silence is still checked: a ping
+    // goes out when nothing came back for a keep-alive.
+    publish_every(&client, Duration::from_secs(20), 5).await;
+    assert_eq!(broker.pings(), 6);
+    assert_eq!(
+        client.state(),
+        ConnectionState::Connected { connections: 1 }
+    );
+}
+
 #[tokio::test(start_paused = true)]
 async fn the_keep_alive_is_off_when_zero() {
     let broker = FakeBroker::new();
@@ -1187,4 +1276,381 @@ async fn a_live_message_that_beats_the_end_of_the_retained_ones_is_kept() {
         within(sub.next()).await.unwrap().payload_str(),
         Some("live")
     );
+}
+
+// ---- Wire level: the broker's side by hand ----
+
+mod wire {
+    use std::time::Duration;
+
+    use crabode_mqtt::entities::Entities;
+    use crabode_mqtt::{Client, ConnectionState, LinkError, Publish, PublishError, QoS};
+    use tokio::io::{AsyncReadExt, AsyncWriteExt, DuplexStream};
+    use tokio::sync::mpsc;
+
+    use super::{options, state_where, within};
+
+    /// Hands the server end of every connection to the test.
+    pub(super) struct Wires(mpsc::UnboundedSender<DuplexStream>);
+
+    impl Wires {
+        pub(super) fn new() -> (Self, mpsc::UnboundedReceiver<DuplexStream>) {
+            let (sender, receiver) = mpsc::unbounded_channel();
+            (Self(sender), receiver)
+        }
+    }
+
+    impl crabode_mqtt::Connect for Wires {
+        fn connect(&self) -> crabode_mqtt::ConnectFuture<'_> {
+            Box::pin(async move {
+                let (client_end, server_end) = tokio::io::duplex(1 << 16);
+                drop(self.0.send(server_end));
+                Ok(Box::new(client_end) as Box<dyn crabode_mqtt::Stream>)
+            })
+        }
+    }
+
+    /// One packet: its first byte and its body.
+    pub(super) async fn read_packet(server: &mut DuplexStream) -> (u8, Vec<u8>) {
+        let first = server.read_u8().await.unwrap();
+        let mut length = 0usize;
+        let mut shift = 0;
+        loop {
+            let byte = server.read_u8().await.unwrap();
+            length |= usize::from(byte & 0x7F) << shift;
+            shift += 7;
+            if byte & 0x80 == 0 {
+                break;
+            }
+        }
+        let mut body = vec![0; length];
+        server.read_exact(&mut body).await.unwrap();
+        (first, body)
+    }
+
+    pub(super) async fn accept(wires: &mut mpsc::UnboundedReceiver<DuplexStream>) -> DuplexStream {
+        let mut server = within(wires.recv()).await.unwrap();
+        let (first, _) = read_packet(&mut server).await;
+        assert_eq!(first, 0x10, "CONNECT first");
+        server.write_all(&[0x20, 0x02, 0x00, 0x00]).await.unwrap();
+        server
+    }
+
+    pub(super) fn publish_packet(first: u8, topic: &str, pkid: Option<u16>) -> Vec<u8> {
+        publish_packet_with(first, topic, pkid, b"payload")
+    }
+
+    pub(super) fn publish_packet_with(
+        first: u8,
+        topic: &str,
+        pkid: Option<u16>,
+        payload: &[u8],
+    ) -> Vec<u8> {
+        let mut body = Vec::new();
+        body.extend_from_slice(&u16::try_from(topic.len()).unwrap().to_be_bytes());
+        body.extend_from_slice(topic.as_bytes());
+        if let Some(pkid) = pkid {
+            body.extend_from_slice(&pkid.to_be_bytes());
+        }
+        body.extend_from_slice(payload);
+        let mut packet = vec![first, u8::try_from(body.len()).unwrap()];
+        packet.extend(body);
+        packet
+    }
+
+    #[tokio::test(start_paused = true)]
+    async fn the_first_packet_must_be_a_connack() {
+        let (wires, mut incoming) = Wires::new();
+        let client = Client::start(wires, options()).unwrap();
+        let mut server = within(incoming.recv()).await.unwrap();
+        read_packet(&mut server).await;
+        server.write_all(&[0xD0, 0x00]).await.unwrap();
+        let state = state_where(&client, |state| {
+            matches!(state, ConnectionState::Reconnecting { .. })
+        })
+        .await;
+        assert!(
+            matches!(
+                state,
+                ConnectionState::Reconnecting {
+                    cause: LinkError::Protocol(_),
+                    ..
+                }
+            ),
+            "{state:?}"
+        );
+    }
+
+    #[tokio::test(start_paused = true)]
+    async fn every_qos_1_publish_is_acknowledged_in_order_whether_or_not_anyone_listens() {
+        let (wires, mut incoming) = Wires::new();
+        let client = Client::start(wires, options()).unwrap();
+        let mut server = accept(&mut incoming).await;
+        within(client.wait_connected()).await.unwrap();
+        let mut packets = Vec::new();
+        for pkid in [7, 3, 9] {
+            packets.extend(publish_packet(0x32, "nobody/listens", Some(pkid)));
+        }
+        server.write_all(&packets).await.unwrap();
+        for pkid in [7u16, 3, 9] {
+            let (first, body) = within(read_packet(&mut server)).await;
+            assert_eq!((first, body), (0x40, pkid.to_be_bytes().to_vec()));
+        }
+    }
+
+    #[tokio::test(start_paused = true)]
+    async fn a_qos_0_publish_with_the_dup_flag_ends_the_connection() {
+        let (wires, mut incoming) = Wires::new();
+        let client = Client::start(wires, options()).unwrap();
+        let mut server = accept(&mut incoming).await;
+        within(client.wait_connected()).await.unwrap();
+        server
+            .write_all(&publish_packet(0x38, "a/b", None))
+            .await
+            .unwrap();
+        let state = state_where(&client, |state| {
+            matches!(state, ConnectionState::Reconnecting { .. })
+        })
+        .await;
+        assert!(
+            matches!(
+                state,
+                ConnectionState::Reconnecting {
+                    cause: LinkError::Protocol(_),
+                    ..
+                }
+            ),
+            "{state:?}"
+        );
+    }
+
+    /// A broker end that answers `SUBSCRIBE` and, while `acks` is set, `PUBLISH` at QoS 1, and
+    /// records every packet the client sends.
+    pub(super) struct Auto {
+        pub(super) seen: mpsc::UnboundedReceiver<(u8, Vec<u8>)>,
+        writer: std::sync::Arc<tokio::sync::Mutex<tokio::io::WriteHalf<DuplexStream>>>,
+        pub(super) acks: std::sync::Arc<std::sync::atomic::AtomicBool>,
+    }
+
+    impl Auto {
+        pub(super) fn new(server: DuplexStream) -> Self {
+            let (mut reader, writer) = tokio::io::split(server);
+            let writer = std::sync::Arc::new(tokio::sync::Mutex::new(writer));
+            let acks = std::sync::Arc::new(std::sync::atomic::AtomicBool::new(true));
+            let (sender, seen) = mpsc::unbounded_channel();
+            let (answering, answering_acks) = (writer.clone(), acks.clone());
+            tokio::spawn(async move {
+                loop {
+                    let first = reader.read_u8().await.unwrap();
+                    let mut length = 0usize;
+                    let mut shift = 0;
+                    loop {
+                        let byte = reader.read_u8().await.unwrap();
+                        length |= usize::from(byte & 0x7F) << shift;
+                        shift += 7;
+                        if byte & 0x80 == 0 {
+                            break;
+                        }
+                    }
+                    let mut body = vec![0; length];
+                    reader.read_exact(&mut body).await.unwrap();
+                    let reply = match first & 0xF0 {
+                        0x80 => Some(vec![0x90, 0x03, body[0], body[1], 0x01]),
+                        0x30 if first & 0x06 == 0x02
+                            && answering_acks.load(std::sync::atomic::Ordering::SeqCst) =>
+                        {
+                            let topic = usize::from(u16::from_be_bytes([body[0], body[1]]));
+                            Some(vec![0x40, 0x02, body[2 + topic], body[3 + topic]])
+                        }
+                        _ => None,
+                    };
+                    if let Some(reply) = reply {
+                        answering.lock().await.write_all(&reply).await.unwrap();
+                    }
+                    if sender.send((first, body)).is_err() {
+                        return;
+                    }
+                }
+            });
+            Self { seen, writer, acks }
+        }
+
+        pub(super) async fn send(&self, bytes: &[u8]) {
+            self.writer.lock().await.write_all(bytes).await.unwrap();
+        }
+
+        /// Everything the client sends until it has been quiet for a second, as
+        /// `(first byte, topic of a PUBLISH, payload of a PUBLISH)`.
+        pub(super) async fn drain(&mut self) -> Vec<(u8, String, Vec<u8>)> {
+            let mut out = Vec::new();
+            while let Ok(Some((first, body))) =
+                tokio::time::timeout(Duration::from_secs(1), self.seen.recv()).await
+            {
+                if first & 0xF0 == 0x30 {
+                    let topic_length = usize::from(u16::from_be_bytes([body[0], body[1]]));
+                    let topic = String::from_utf8(body[2..2 + topic_length].to_vec()).unwrap();
+                    let skip = if first & 0x06 == 0x02 { 2 } else { 0 };
+                    out.push((first, topic, body[2 + topic_length + skip..].to_vec()));
+                } else {
+                    out.push((first, String::new(), Vec::new()));
+                }
+            }
+            out
+        }
+    }
+
+    fn births(payloads: &[&[u8]]) -> Vec<u8> {
+        payloads
+            .iter()
+            .flat_map(|payload| publish_packet_with(0x30, "homeassistant/status", None, payload))
+            .collect()
+    }
+
+    fn publishes(seen: &[(u8, String, Vec<u8>)]) -> Vec<&str> {
+        seen.iter()
+            .filter(|(first, ..)| first & 0xF0 == 0x30)
+            .map(|(_, topic, _)| topic.as_str())
+            .collect()
+    }
+
+    /// An owner with one live entity, on an automatic broker end that has been drained.
+    async fn live_owner() -> (
+        Entities,
+        crabode_mqtt::entities::EntitiesOwner,
+        Auto,
+        mpsc::UnboundedReceiver<DuplexStream>,
+    ) {
+        let (wires, mut incoming) = Wires::new();
+        let owner = Entities::builder("porch-automations")
+            .start(wires, options())
+            .unwrap();
+        let server = accept(&mut incoming).await;
+        let mut auto = Auto::new(server);
+        within(owner.wait_connected()).await.unwrap();
+        owner
+            .declare_raw("sensor", "probe", serde_json::json!({}))
+            .await
+            .unwrap();
+        auto.drain().await;
+        ((*owner).clone(), owner, auto, incoming)
+    }
+
+    #[tokio::test(start_paused = true)]
+    async fn births_that_arrive_together_are_one_republish() {
+        let (_, _owner, mut auto, _) = live_owner().await;
+        auto.send(&births(&[
+            b"online", b"online", b"online", b"online", b"offline",
+        ]))
+        .await;
+        let seen = auto.drain().await;
+        assert_eq!(
+            publishes(&seen),
+            [
+                "porch-automations/status",
+                "homeassistant/sensor/probe/config"
+            ]
+        );
+    }
+
+    #[tokio::test(start_paused = true)]
+    async fn a_birth_while_the_program_says_goodbye_does_not_leave_it_online() {
+        let (_, owner, mut auto, _) = live_owner().await;
+        auto.acks.store(false, std::sync::atomic::Ordering::SeqCst);
+        let shutdown = tokio::spawn(async move { owner.shutdown().await });
+        tokio::time::sleep(Duration::from_millis(10)).await;
+        auto.send(&births(&[b"online"])).await;
+        tokio::time::sleep(Duration::from_secs(6)).await;
+        let seen = auto.drain().await;
+        drop(shutdown);
+        assert_eq!(publishes(&seen), ["porch-automations/status"]);
+        let farewell = seen
+            .iter()
+            .find(|(first, ..)| first & 0xF0 == 0x30)
+            .unwrap();
+        assert_eq!(farewell.2, b"offline");
+        assert_eq!(
+            seen.last().unwrap().0,
+            0xE0,
+            "the last packet is DISCONNECT"
+        );
+    }
+
+    #[tokio::test(start_paused = true)]
+    async fn a_birth_that_comes_with_nonsense_does_not_run_the_hooks_twice_later() {
+        let (_, _owner, mut auto, mut incoming) = live_owner().await;
+        let mut bytes = births(&[b"online"]);
+        bytes.extend([0xF0, 0x00]);
+        auto.send(&bytes).await;
+        auto.drain().await;
+
+        let server = accept(&mut incoming).await;
+        let mut second = Auto::new(server);
+        let seen = second.drain().await;
+        assert_eq!(
+            publishes(&seen),
+            [
+                "porch-automations/status",
+                "homeassistant/sensor/probe/config"
+            ]
+        );
+    }
+
+    #[tokio::test(start_paused = true)]
+    async fn nothing_is_sent_after_disconnect() {
+        let (wires, mut incoming) = Wires::new();
+        let client = Client::start(wires, options()).unwrap();
+        let mut server = accept(&mut incoming).await;
+        within(client.wait_connected()).await.unwrap();
+        let reader = tokio::spawn(async move {
+            let mut rest = Vec::new();
+            server.read_to_end(&mut rest).await.unwrap();
+            rest
+        });
+        client.shutdown(None).await.unwrap();
+        assert_eq!(
+            client
+                .publish(Publish::text("a/b", "late").qos(QoS::AtMostOnce))
+                .await,
+            Err(PublishError::Closed)
+        );
+        tokio::time::sleep(Duration::from_secs(120)).await;
+        let rest = within(reader).await.unwrap();
+        assert_eq!(rest, [0xE0, 0x00]);
+    }
+}
+
+#[tokio::test(start_paused = true)]
+async fn a_byte_order_mark_in_a_topic_is_kept() {
+    let broker = FakeBroker::new();
+    let client = connected(&broker).await;
+    let mut stream = client.subscribe("studio/#").await.unwrap();
+    let topic = "studio/\u{FEFF}lamp";
+    broker.publish(Publish::text(topic, "on"));
+    assert_eq!(within(stream.next()).await.unwrap().topic, topic);
+    client.publish(Publish::text(topic, "off")).await.unwrap();
+    assert_eq!(broker.next_published().await.topic, topic);
+}
+
+#[tokio::test(start_paused = true)]
+async fn the_client_never_sets_dup() {
+    let broker = FakeBroker::new();
+    let client = connected(&broker).await;
+    client
+        .publish(Publish::text("studio/a", "1"))
+        .await
+        .unwrap();
+    client
+        .publish(Publish::text("studio/b", "2").qos(QoS::AtLeastOnce))
+        .await
+        .unwrap();
+    client
+        .publish(
+            Publish::text("studio/c", "3")
+                .qos(QoS::AtLeastOnce)
+                .retain(true),
+        )
+        .await
+        .unwrap();
+    assert_eq!(broker.published().len(), 3);
+    assert_eq!(broker.publishes_with_dup(), 0);
 }

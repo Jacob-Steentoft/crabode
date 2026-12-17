@@ -3137,6 +3137,10 @@ pub fn crabode_runtime::cache::StateCache::get_raw(&self, crabode_runtime::entit
 
 pub mod crabode_mqtt
 pub mod crabode_mqtt::entities
+#[non_exhaustive] pub enum crabode_mqtt::entities::AvailabilityMode
+pub crabode_mqtt::entities::AvailabilityMode::All
+pub crabode_mqtt::entities::AvailabilityMode::Any
+pub crabode_mqtt::entities::AvailabilityMode::Latest
 #[non_exhaustive] pub enum crabode_mqtt::entities::ClimateCommand
 pub crabode_mqtt::entities::ClimateCommand::SetMode(crabode_mqtt::entities::HvacMode)
 pub crabode_mqtt::entities::ClimateCommand::SetPreset(alloc::string::String)
@@ -3186,6 +3190,18 @@ pub crabode_mqtt::entities::StateClass::TotalIncreasing
 pub enum crabode_mqtt::entities::TextMode
 pub crabode_mqtt::entities::TextMode::Password
 pub crabode_mqtt::entities::TextMode::Text
+pub struct crabode_mqtt::entities::AvailabilitySource(_)
+impl crabode_mqtt::entities::AvailabilitySource
+pub fn crabode_mqtt::entities::AvailabilitySource::program() -> Self
+impl core::convert::From<crabode_mqtt::entities::AvailabilityTopic> for crabode_mqtt::entities::AvailabilitySource
+pub fn crabode_mqtt::entities::AvailabilitySource::from(crabode_mqtt::entities::AvailabilityTopic) -> Self
+pub struct crabode_mqtt::entities::AvailabilityTopic
+impl crabode_mqtt::entities::AvailabilityTopic
+pub fn crabode_mqtt::entities::AvailabilityTopic::new(impl core::convert::Into<alloc::string::String>) -> Self
+pub fn crabode_mqtt::entities::AvailabilityTopic::payloads(self, impl core::convert::Into<alloc::string::String>, impl core::convert::Into<alloc::string::String>) -> Self
+pub fn crabode_mqtt::entities::AvailabilityTopic::value_template(self, impl core::convert::Into<alloc::string::String>) -> Self
+impl core::convert::From<crabode_mqtt::entities::AvailabilityTopic> for crabode_mqtt::entities::AvailabilitySource
+pub fn crabode_mqtt::entities::AvailabilitySource::from(crabode_mqtt::entities::AvailabilityTopic) -> Self
 pub struct crabode_mqtt::entities::BinarySensor
 impl crabode_mqtt::entities::BinarySensor
 pub fn crabode_mqtt::entities::BinarySensor::discovery_topic(&self) -> &str
@@ -3202,6 +3218,7 @@ pub struct crabode_mqtt::entities::BinarySensorBuilder
 impl crabode_mqtt::entities::BinarySensorBuilder
 pub fn crabode_mqtt::entities::BinarySensorBuilder::attributes(self) -> Self
 pub fn crabode_mqtt::entities::BinarySensorBuilder::attributes_topic(self, impl core::convert::Into<alloc::string::String>) -> Self
+pub fn crabode_mqtt::entities::BinarySensorBuilder::availability_sources<I, S>(self, crabode_mqtt::entities::AvailabilityMode, I) -> Self where I: core::iter::traits::collect::IntoIterator<Item = S>, S: core::convert::Into<crabode_mqtt::entities::AvailabilitySource>
 pub fn crabode_mqtt::entities::BinarySensorBuilder::availability_topic(self, impl core::convert::Into<alloc::string::String>) -> Self
 pub fn crabode_mqtt::entities::BinarySensorBuilder::config(self, impl core::convert::Into<alloc::string::String>, serde_json::value::Value) -> Self
 pub async fn crabode_mqtt::entities::BinarySensorBuilder::declare(self) -> core::result::Result<crabode_mqtt::entities::BinarySensor, crabode_mqtt::entities::DeclareError>
@@ -3233,6 +3250,7 @@ pub struct crabode_mqtt::entities::ButtonBuilder
 impl crabode_mqtt::entities::ButtonBuilder
 pub fn crabode_mqtt::entities::ButtonBuilder::attributes(self) -> Self
 pub fn crabode_mqtt::entities::ButtonBuilder::attributes_topic(self, impl core::convert::Into<alloc::string::String>) -> Self
+pub fn crabode_mqtt::entities::ButtonBuilder::availability_sources<I, S>(self, crabode_mqtt::entities::AvailabilityMode, I) -> Self where I: core::iter::traits::collect::IntoIterator<Item = S>, S: core::convert::Into<crabode_mqtt::entities::AvailabilitySource>
 pub fn crabode_mqtt::entities::ButtonBuilder::availability_topic(self, impl core::convert::Into<alloc::string::String>) -> Self
 pub fn crabode_mqtt::entities::ButtonBuilder::command_topic(self, impl core::convert::Into<alloc::string::String>) -> Self
 pub fn crabode_mqtt::entities::ButtonBuilder::config(self, impl core::convert::Into<alloc::string::String>, serde_json::value::Value) -> Self
@@ -3250,6 +3268,11 @@ pub fn crabode_mqtt::entities::ButtonBuilder::node_id(self, impl core::convert::
 pub fn crabode_mqtt::entities::ButtonBuilder::unique_id(self, impl core::convert::Into<alloc::string::String>) -> Self
 pub fn crabode_mqtt::entities::ButtonBuilder::unnamed(self) -> Self
 pub fn crabode_mqtt::entities::ButtonBuilder::without_config(self, impl core::convert::Into<alloc::string::String>) -> Self
+pub struct crabode_mqtt::entities::ChildDevice
+impl crabode_mqtt::entities::ChildDevice
+pub fn crabode_mqtt::entities::ChildDevice::identifier(self, impl core::convert::Into<alloc::string::String>) -> Self
+pub fn crabode_mqtt::entities::ChildDevice::name(self, impl core::convert::Into<alloc::string::String>) -> Self
+pub fn crabode_mqtt::entities::ChildDevice::new(impl core::convert::Into<alloc::string::String>) -> Self
 pub struct crabode_mqtt::entities::Climate
 impl crabode_mqtt::entities::Climate
 pub async fn crabode_mqtt::entities::Climate::accept_commands(&self)
@@ -3271,6 +3294,7 @@ impl crabode_mqtt::entities::ClimateBuilder
 pub fn crabode_mqtt::entities::ClimateBuilder::action_topic(self, impl core::convert::Into<alloc::string::String>) -> Self
 pub fn crabode_mqtt::entities::ClimateBuilder::attributes(self) -> Self
 pub fn crabode_mqtt::entities::ClimateBuilder::attributes_topic(self, impl core::convert::Into<alloc::string::String>) -> Self
+pub fn crabode_mqtt::entities::ClimateBuilder::availability_sources<I, S>(self, crabode_mqtt::entities::AvailabilityMode, I) -> Self where I: core::iter::traits::collect::IntoIterator<Item = S>, S: core::convert::Into<crabode_mqtt::entities::AvailabilitySource>
 pub fn crabode_mqtt::entities::ClimateBuilder::availability_topic(self, impl core::convert::Into<alloc::string::String>) -> Self
 pub fn crabode_mqtt::entities::ClimateBuilder::config(self, impl core::convert::Into<alloc::string::String>, serde_json::value::Value) -> Self
 pub fn crabode_mqtt::entities::ClimateBuilder::current_temperature_topic(self, impl core::convert::Into<alloc::string::String>) -> Self
@@ -3315,11 +3339,18 @@ impl<C> core::fmt::Debug for crabode_mqtt::entities::Commands<C>
 pub fn crabode_mqtt::entities::Commands<C>::fmt(&self, &mut core::fmt::Formatter<'_>) -> core::fmt::Result
 pub struct crabode_mqtt::entities::Device
 impl crabode_mqtt::entities::Device
+pub fn crabode_mqtt::entities::Device::child_device(self, crabode_mqtt::entities::ChildDevice) -> Self
+pub fn crabode_mqtt::entities::Device::configuration_url(self, impl core::convert::Into<alloc::string::String>) -> Self
+pub fn crabode_mqtt::entities::Device::connection(self, impl core::convert::Into<alloc::string::String>, impl core::convert::Into<alloc::string::String>) -> Self
+pub fn crabode_mqtt::entities::Device::from_connection(impl core::convert::Into<alloc::string::String>, impl core::convert::Into<alloc::string::String>) -> Self
+pub fn crabode_mqtt::entities::Device::hw_version(self, impl core::convert::Into<alloc::string::String>) -> Self
 pub fn crabode_mqtt::entities::Device::identifier(self, impl core::convert::Into<alloc::string::String>) -> Self
 pub fn crabode_mqtt::entities::Device::manufacturer(self, impl core::convert::Into<alloc::string::String>) -> Self
 pub fn crabode_mqtt::entities::Device::model(self, impl core::convert::Into<alloc::string::String>) -> Self
+pub fn crabode_mqtt::entities::Device::model_id(self, impl core::convert::Into<alloc::string::String>) -> Self
 pub fn crabode_mqtt::entities::Device::name(self, impl core::convert::Into<alloc::string::String>) -> Self
 pub fn crabode_mqtt::entities::Device::new(impl core::convert::Into<alloc::string::String>) -> Self
+pub fn crabode_mqtt::entities::Device::serial_number(self, impl core::convert::Into<alloc::string::String>) -> Self
 pub fn crabode_mqtt::entities::Device::suggested_area(self, impl core::convert::Into<alloc::string::String>) -> Self
 pub fn crabode_mqtt::entities::Device::sw_version(self, impl core::convert::Into<alloc::string::String>) -> Self
 pub fn crabode_mqtt::entities::Device::via_device(self, impl core::convert::Into<alloc::string::String>) -> Self
@@ -3349,8 +3380,10 @@ impl crabode_mqtt::entities::EntitiesBuilder
 pub fn crabode_mqtt::entities::EntitiesBuilder::attach(self, crabode_mqtt::Client) -> crabode_mqtt::entities::EntitiesOwner
 pub fn crabode_mqtt::entities::EntitiesBuilder::availability_payloads(self, impl core::convert::Into<alloc::string::String>, impl core::convert::Into<alloc::string::String>) -> Self
 pub fn crabode_mqtt::entities::EntitiesBuilder::availability_topic(self, impl core::convert::Into<alloc::string::String>) -> Self
+pub fn crabode_mqtt::entities::EntitiesBuilder::birth_message(self, impl core::convert::Into<alloc::string::String>, impl core::convert::Into<alloc::string::String>) -> Self
 pub fn crabode_mqtt::entities::EntitiesBuilder::discovery_prefix(self, impl core::convert::Into<alloc::string::String>) -> Self
 pub fn crabode_mqtt::entities::EntitiesBuilder::options(&self, crabode_mqtt::Options) -> crabode_mqtt::Options
+pub fn crabode_mqtt::entities::EntitiesBuilder::origin(self, crabode_mqtt::entities::Origin) -> core::result::Result<Self, crabode_mqtt::entities::DeclareError>
 pub fn crabode_mqtt::entities::EntitiesBuilder::start(self, impl crabode_mqtt::Connect, crabode_mqtt::Options) -> core::result::Result<crabode_mqtt::entities::EntitiesOwner, crabode_mqtt::OptionsError>
 pub fn crabode_mqtt::entities::EntitiesBuilder::will(&self) -> crabode_mqtt::Publish
 pub struct crabode_mqtt::entities::EntitiesOwner
@@ -3379,6 +3412,7 @@ pub struct crabode_mqtt::entities::NumberBuilder
 impl crabode_mqtt::entities::NumberBuilder
 pub fn crabode_mqtt::entities::NumberBuilder::attributes(self) -> Self
 pub fn crabode_mqtt::entities::NumberBuilder::attributes_topic(self, impl core::convert::Into<alloc::string::String>) -> Self
+pub fn crabode_mqtt::entities::NumberBuilder::availability_sources<I, S>(self, crabode_mqtt::entities::AvailabilityMode, I) -> Self where I: core::iter::traits::collect::IntoIterator<Item = S>, S: core::convert::Into<crabode_mqtt::entities::AvailabilitySource>
 pub fn crabode_mqtt::entities::NumberBuilder::availability_topic(self, impl core::convert::Into<alloc::string::String>) -> Self
 pub fn crabode_mqtt::entities::NumberBuilder::command_topic(self, impl core::convert::Into<alloc::string::String>) -> Self
 pub fn crabode_mqtt::entities::NumberBuilder::config(self, impl core::convert::Into<alloc::string::String>, serde_json::value::Value) -> Self
@@ -3402,6 +3436,11 @@ pub fn crabode_mqtt::entities::NumberBuilder::unique_id(self, impl core::convert
 pub fn crabode_mqtt::entities::NumberBuilder::unit_of_measurement(self, impl core::convert::Into<alloc::string::String>) -> Self
 pub fn crabode_mqtt::entities::NumberBuilder::unnamed(self) -> Self
 pub fn crabode_mqtt::entities::NumberBuilder::without_config(self, impl core::convert::Into<alloc::string::String>) -> Self
+pub struct crabode_mqtt::entities::Origin
+impl crabode_mqtt::entities::Origin
+pub fn crabode_mqtt::entities::Origin::new(impl core::convert::Into<alloc::string::String>) -> Self
+pub fn crabode_mqtt::entities::Origin::support_url(self, impl core::convert::Into<alloc::string::String>) -> Self
+pub fn crabode_mqtt::entities::Origin::sw_version(self, impl core::convert::Into<alloc::string::String>) -> Self
 pub struct crabode_mqtt::entities::RawEntity
 impl crabode_mqtt::entities::RawEntity
 pub fn crabode_mqtt::entities::RawEntity::discovery_topic(&self) -> &str
@@ -3430,6 +3469,7 @@ pub struct crabode_mqtt::entities::SelectBuilder
 impl crabode_mqtt::entities::SelectBuilder
 pub fn crabode_mqtt::entities::SelectBuilder::attributes(self) -> Self
 pub fn crabode_mqtt::entities::SelectBuilder::attributes_topic(self, impl core::convert::Into<alloc::string::String>) -> Self
+pub fn crabode_mqtt::entities::SelectBuilder::availability_sources<I, S>(self, crabode_mqtt::entities::AvailabilityMode, I) -> Self where I: core::iter::traits::collect::IntoIterator<Item = S>, S: core::convert::Into<crabode_mqtt::entities::AvailabilitySource>
 pub fn crabode_mqtt::entities::SelectBuilder::availability_topic(self, impl core::convert::Into<alloc::string::String>) -> Self
 pub fn crabode_mqtt::entities::SelectBuilder::command_topic(self, impl core::convert::Into<alloc::string::String>) -> Self
 pub fn crabode_mqtt::entities::SelectBuilder::config(self, impl core::convert::Into<alloc::string::String>, serde_json::value::Value) -> Self
@@ -3463,6 +3503,7 @@ pub struct crabode_mqtt::entities::SensorBuilder
 impl crabode_mqtt::entities::SensorBuilder
 pub fn crabode_mqtt::entities::SensorBuilder::attributes(self) -> Self
 pub fn crabode_mqtt::entities::SensorBuilder::attributes_topic(self, impl core::convert::Into<alloc::string::String>) -> Self
+pub fn crabode_mqtt::entities::SensorBuilder::availability_sources<I, S>(self, crabode_mqtt::entities::AvailabilityMode, I) -> Self where I: core::iter::traits::collect::IntoIterator<Item = S>, S: core::convert::Into<crabode_mqtt::entities::AvailabilitySource>
 pub fn crabode_mqtt::entities::SensorBuilder::availability_topic(self, impl core::convert::Into<alloc::string::String>) -> Self
 pub fn crabode_mqtt::entities::SensorBuilder::config(self, impl core::convert::Into<alloc::string::String>, serde_json::value::Value) -> Self
 pub async fn crabode_mqtt::entities::SensorBuilder::declare(self) -> core::result::Result<crabode_mqtt::entities::Sensor, crabode_mqtt::entities::DeclareError>
@@ -3501,6 +3542,7 @@ pub struct crabode_mqtt::entities::SwitchBuilder
 impl crabode_mqtt::entities::SwitchBuilder
 pub fn crabode_mqtt::entities::SwitchBuilder::attributes(self) -> Self
 pub fn crabode_mqtt::entities::SwitchBuilder::attributes_topic(self, impl core::convert::Into<alloc::string::String>) -> Self
+pub fn crabode_mqtt::entities::SwitchBuilder::availability_sources<I, S>(self, crabode_mqtt::entities::AvailabilityMode, I) -> Self where I: core::iter::traits::collect::IntoIterator<Item = S>, S: core::convert::Into<crabode_mqtt::entities::AvailabilitySource>
 pub fn crabode_mqtt::entities::SwitchBuilder::availability_topic(self, impl core::convert::Into<alloc::string::String>) -> Self
 pub fn crabode_mqtt::entities::SwitchBuilder::command_topic(self, impl core::convert::Into<alloc::string::String>) -> Self
 pub fn crabode_mqtt::entities::SwitchBuilder::config(self, impl core::convert::Into<alloc::string::String>, serde_json::value::Value) -> Self
@@ -3538,6 +3580,7 @@ pub struct crabode_mqtt::entities::TextBuilder
 impl crabode_mqtt::entities::TextBuilder
 pub fn crabode_mqtt::entities::TextBuilder::attributes(self) -> Self
 pub fn crabode_mqtt::entities::TextBuilder::attributes_topic(self, impl core::convert::Into<alloc::string::String>) -> Self
+pub fn crabode_mqtt::entities::TextBuilder::availability_sources<I, S>(self, crabode_mqtt::entities::AvailabilityMode, I) -> Self where I: core::iter::traits::collect::IntoIterator<Item = S>, S: core::convert::Into<crabode_mqtt::entities::AvailabilitySource>
 pub fn crabode_mqtt::entities::TextBuilder::availability_topic(self, impl core::convert::Into<alloc::string::String>) -> Self
 pub fn crabode_mqtt::entities::TextBuilder::command_topic(self, impl core::convert::Into<alloc::string::String>) -> Self
 pub fn crabode_mqtt::entities::TextBuilder::config(self, impl core::convert::Into<alloc::string::String>, serde_json::value::Value) -> Self
@@ -3579,11 +3622,16 @@ pub fn crabode_mqtt::testing::FakeBroker::connects(&self) -> alloc::vec::Vec<cra
 pub fn crabode_mqtt::testing::FakeBroker::delivered_wills(&self) -> alloc::vec::Vec<crabode_mqtt::Publish>
 pub fn crabode_mqtt::testing::FakeBroker::drop_connection(&self)
 pub fn crabode_mqtt::testing::FakeBroker::forget_retained(&self)
+pub fn crabode_mqtt::testing::FakeBroker::home_assistant_restarts(&self)
+pub fn crabode_mqtt::testing::FakeBroker::home_assistant_restarts_with_prefix(&self, &str)
+pub fn crabode_mqtt::testing::FakeBroker::home_assistant_status(&self, &str, &str)
 pub fn crabode_mqtt::testing::FakeBroker::new() -> Self
 pub async fn crabode_mqtt::testing::FakeBroker::next_published(&self) -> crabode_mqtt::Publish
 pub fn crabode_mqtt::testing::FakeBroker::open_stream(&self) -> tokio::io::util::mem::DuplexStream
+pub fn crabode_mqtt::testing::FakeBroker::pings(&self) -> u64
 pub fn crabode_mqtt::testing::FakeBroker::publish(&self, crabode_mqtt::Publish)
 pub fn crabode_mqtt::testing::FakeBroker::published(&self) -> alloc::vec::Vec<crabode_mqtt::Publish>
+pub fn crabode_mqtt::testing::FakeBroker::publishes_with_dup(&self) -> u64
 pub fn crabode_mqtt::testing::FakeBroker::refuse_connections(&self, bool)
 pub fn crabode_mqtt::testing::FakeBroker::refuse_logins_with(&self, core::option::Option<crabode_mqtt::Refusal>)
 pub fn crabode_mqtt::testing::FakeBroker::refuse_subscriptions_to(&self, &str)

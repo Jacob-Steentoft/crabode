@@ -147,10 +147,11 @@ impl Options {
         self
     }
 
-    /// The keep-alive: the client pings the broker when it has sent nothing for this long, and
-    /// gives up on a broker that has said nothing for one and a half times as long. Rounded
-    /// up to whole seconds; at most 65535 s; zero turns the keep-alive off (a connection that
-    /// dies silently is then not noticed). Default: 30 seconds.
+    /// The keep-alive: the client pings the broker when it has sent nothing, or has heard
+    /// nothing, for this long (so it also pings while it only publishes at QoS 0), and gives up
+    /// on a broker that has not answered a ping within half as long again. Rounded up to whole
+    /// seconds; at most 65535 s; zero turns the keep-alive off (a connection that dies silently
+    /// is then not noticed). Default: 30 seconds.
     #[must_use]
     pub fn keep_alive(mut self, keep_alive: Duration) -> Self {
         self.keep_alive = keep_alive;

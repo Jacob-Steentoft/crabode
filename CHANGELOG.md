@@ -33,6 +33,12 @@ Nothing is published yet.
   integration, and `CONTRIBUTING.md`.
 - Fuzzing: twelve `cargo-fuzz` targets in `fuzz/` for everything that parses bytes from a network or a file,
   built on every pull request and run weekly.
+- `crabode-mqtt`: the owner of entities follows Home Assistant's birth message and publishes its configs and
+  states again when Home Assistant starts (`EntitiesBuilder::birth_message` for a changed one).
+- `crabode-mqtt`: `Origin` (`sw_version`, `support_url`), the full `Device` with `ChildDevice`, and
+  `availability_sources` with `AvailabilityMode`.
+- `crabode-testkit`: `Mqtt::restart_home_assistant` and `take_published_json`; `FakeBroker::home_assistant_restarts`,
+  `pings` and `publishes_with_dup`.
 
 ### Changed
 
@@ -42,5 +48,10 @@ Nothing is published yet.
 - `crabode-codegen`: the generated code names `::crabode` by default (it was `::crabode_runtime`), so a
   program that depends on `crabode` alone compiles it. `--runtime-crate ::crabode_runtime` (or
   `Options::runtime_crate`) gives the old output for a program that depends on the runtime directly.
+
+### Fixed
+
+- `crabode-mqtt`: a client that only published was disconnected every 1.5 × keep-alive; it now pings after a
+  keep-alive of sending or hearing nothing (MQTT-3.1.2-23).
 
 [Unreleased]: https://github.com/Jacob-Steentoft/crabode/commits/main

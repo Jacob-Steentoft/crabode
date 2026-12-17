@@ -10,6 +10,9 @@
 //! published ([`next_published`](FakeBroker::next_published)), and breaks things
 //! ([`drop_connection`](FakeBroker::drop_connection), [`refuse_connections`](
 //! FakeBroker::refuse_connections), [`stop_answering`](FakeBroker::stop_answering)).
+//! It plays Home Assistant too: [`home_assistant_restarts`](FakeBroker::home_assistant_restarts) is
+//! its `offline` and `online` on the status topic, which a program that owns entities answers by
+//! publishing its configs again.
 //!
 //! ```
 //! use crabode_mqtt::testing::FakeBroker;
@@ -50,7 +53,7 @@
 //! copies, as Mosquitto does) at the lower of the two QoS, sends the retained messages
 //! right after the `SUBACK`, acknowledges QoS 1 publishes, publishes a client's last will when
 //! its connection ends without `DISCONNECT`, drops a client that is silent for one and a half
-//! keep-alive periods, and disconnects an older connection that has the same client id as a
+//! keep-alive periods (it answers `PINGREQ`s and [counts](FakeBroker::pings) them), and disconnects an older connection that has the same client id as a
 //! new one. It has no sessions that outlive a connection (the client always asks for a clean
 //! session), does not retransmit, and does not look at the `PUBACK`s of its own deliveries.
 
@@ -114,6 +117,8 @@ struct State {
     next_conn: u64,
     attempts: u64,
     clean_disconnects: u64,
+    pings: u64,
+    dup_publishes: u64,
     connects: Vec<ConnectRecord>,
     published: VecDeque<Publish>,
     wills: Vec<Publish>,
@@ -162,6 +167,8 @@ impl FakeBroker {
                     next_conn: 0,
                     attempts: 0,
                     clean_disconnects: 0,
+                    pings: 0,
+                    dup_publishes: 0,
                     connects: Vec::new(),
                     published: VecDeque::new(),
                     wills: Vec::new(),
@@ -295,6 +302,19 @@ impl FakeBroker {
         self.lock().clean_disconnects
     }
 
+    /// How many `PINGREQ`s the broker has read, from every connection.
+    #[must_use]
+    pub fn pings(&self) -> u64 {
+        self.lock().pings
+    }
+
+    /// How many `PUBLISH` packets with the DUP flag set the broker has read. A client that never
+    /// resends has none: DUP is 0 on every first delivery, and always at QoS 0.
+    #[must_use]
+    pub fn publishes_with_dup(&self) -> u64 {
+        self.lock().dup_publishes
+    }
+
     /// Every `CONNECT` the broker has received, in order, with what became of it.
     #[must_use]
     pub fn connects(&self) -> Vec<ConnectRecord> {
@@ -329,7 +349,7 @@ impl FakeBroker {
     /// The broker stops reading and writing, but keeps the connections open: what a broker
     /// that hangs does. Nothing is lost: what the clients send waits in the pipe (up to
     /// 64 KiB), and what the broker would send waits until it
-    /// [answers again](Self::resume_answering). A client that pings notices, after one and
+    /// [answers again](Self::resume_answering). A client notices within one and
     /// a half keep-alive periods.
     pub fn stop_answering(&self) {
         self.inner.silent.send_replace(true);
@@ -348,6 +368,28 @@ impl FakeBroker {
     #[expect(clippy::needless_pass_by_value)]
     pub fn publish(&self, message: Publish) {
         self.step(|state| route(state, &message));
+    }
+
+    /// Home Assistant's MQTT integration says something on its status topic
+    /// `<prefix>/status` (`homeassistant/status` unless it was changed): `online` is its birth
+    /// message, `offline` its last will. Not retained, QoS 0, as Home Assistant sends them.
+    pub fn home_assistant_status(&self, prefix: &str, payload: &str) {
+        self.publish(Publish::text(format!("{prefix}/status"), payload));
+    }
+
+    /// Home Assistant restarts, as the MQTT clients see it on `homeassistant/status`: `offline`
+    /// (its will), then `online` (its birth message). The retained messages stay, as they do
+    /// on a broker that was not restarted. A program that owns entities publishes its
+    /// configs and states again.
+    pub fn home_assistant_restarts(&self) {
+        self.home_assistant_restarts_with_prefix("homeassistant");
+    }
+
+    /// [`home_assistant_restarts`](Self::home_assistant_restarts) for a discovery prefix other
+    /// than `homeassistant`.
+    pub fn home_assistant_restarts_with_prefix(&self, prefix: &str) {
+        self.home_assistant_status(prefix, "offline");
+        self.home_assistant_status(prefix, "online");
     }
 
     /// The retained message of a topic, if there is one.
@@ -546,6 +588,9 @@ impl FakeBroker {
             };
             match packet {
                 Packet::Publish(publish) => {
+                    if publish.dup {
+                        state.dup_publishes += 1;
+                    }
                     let message = Publish {
                         topic: publish.topic,
                         payload: publish.payload,
@@ -597,7 +642,10 @@ impl FakeBroker {
                     }
                     send(state, Packet::UnsubAck(pkid));
                 }
-                Packet::PingReq => send(state, Packet::PingResp),
+                Packet::PingReq => {
+                    state.pings += 1;
+                    send(state, Packet::PingResp);
+                }
                 Packet::PubAck(_) => {}
                 Packet::Disconnect => {
                     if let Some(conn) = state.conns.get_mut(&id) {

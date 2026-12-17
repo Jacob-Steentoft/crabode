@@ -256,6 +256,57 @@ impl Mqtt<'_> {
         self.run.pub_inbox.borrow_mut().clear();
     }
 
+    /// Home Assistant restarts, as its MQTT integration shows it: `offline` (its will) and
+    /// then `online` (its birth message) on `homeassistant/status`. The retained messages
+    /// stay. A program that owns entities publishes its configs and states again; read them
+    /// with [`take_published_json`](Self::take_published_json) and
+    /// [`expect_published`](Self::expect_published). Returns when everything has settled.
+    pub async fn restart_home_assistant(&self) {
+        self.run
+            .record("Home Assistant restarts (MQTT status: offline, online)".to_owned());
+        self.broker.home_assistant_restarts();
+        self.run.settle().await;
+    }
+
+    /// The program published a JSON message to `topic` that the test has not checked, retained
+    /// or not (a discovery config, for one), and the test takes it: the oldest such message.
+    /// Returns the JSON.
+    ///
+    /// # Panics
+    ///
+    /// If there is no such message, or it is not JSON.
+    #[track_caller]
+    pub fn take_published_json(&self, topic: &str) -> Value {
+        self.run.sync();
+        let found = {
+            let mut inbox = self.run.pub_inbox.borrow_mut();
+            inbox
+                .iter_mut()
+                .find(|m| !m.claimed && m.message.topic == topic)
+                .map(|m| {
+                    m.claimed = true;
+                    m.message.payload.clone()
+                })
+        };
+        match found.map(|payload| serde_json::from_slice::<Value>(&payload)) {
+            Some(Ok(value)) => value,
+            Some(Err(error)) => self.run.fail(
+                "a message was not JSON",
+                vec![
+                    format!("expected: JSON on `{topic}`"),
+                    format!("happened: {error}"),
+                ],
+            ),
+            None => self.run.fail(
+                "a message was not published",
+                vec![
+                    format!("expected: a message on `{topic}`"),
+                    "happened: no message on that topic that was not checked".to_owned(),
+                ],
+            ),
+        }
+    }
+
     /// The broker restarts: every connection ends, and the program connects again. The
     /// messages that were not retained are gone, and the retained ones are kept or
     /// forgotten as chosen. Returns when the program is connected again and settled.

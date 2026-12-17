@@ -230,3 +230,36 @@ fn retained_messages_of_other_programs_before_and_during_the_run() {
         run.finish().await;
     });
 }
+
+#[test]
+fn home_assistant_restarts_and_the_program_publishes_its_configs_again() {
+    passes(async {
+        let run = with_select().start().await;
+        run.mqtt().discard_published();
+
+        run.mqtt().restart_home_assistant().await;
+
+        let config = run
+            .mqtt()
+            .take_published_json("homeassistant/select/hall_mode/config");
+        assert_eq!(config["options"][2], "Off");
+        run.mqtt().expect_published(STATE, "Auto");
+        assert!(run.timeline_text().contains("Home Assistant restarts"));
+        run.finish().await;
+    });
+}
+
+#[test]
+fn a_config_that_was_not_published_again_is_a_failure_with_the_topic() {
+    let message = failure_of(async {
+        let run = with_select().start().await;
+        run.mqtt().discard_published();
+        run.mqtt()
+            .take_published_json("homeassistant/select/hall_mode/config");
+    });
+    assert!(message.contains("a message was not published"), "{message}");
+    assert!(
+        message.contains("homeassistant/select/hall_mode/config"),
+        "{message}"
+    );
+}
