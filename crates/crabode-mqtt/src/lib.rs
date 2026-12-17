@@ -22,9 +22,10 @@
 //!   [`ConnectionState`]: connecting, connected (numbered), reconnecting (with the
 //!   [`LinkError`] that caused it, the number of failed tries and the wait), or closed (with
 //!   the [`CloseReason`]).
-//! - **The keep-alive.** The client pings when it has sent nothing for [`Options::keep_alive`],
-//!   and treats a broker that has said nothing for one and a half times that as gone
-//!   ([`LinkError::KeepAliveTimeout`]), which is what finds a connection that died silently.
+//! - **The keep-alive.** The client pings when it has sent nothing, or heard nothing, for
+//!   [`Options::keep_alive`], and treats a broker that has not answered a ping within half that
+//!   time again as gone ([`LinkError::KeepAliveTimeout`]), which is what finds a connection that
+//!   died silently, also one on which the program only publishes.
 //!
 //! # A publish while there is no connection
 //!

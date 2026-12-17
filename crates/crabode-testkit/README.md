@@ -264,8 +264,38 @@ program its own entities on it. `run.mqtt()` is the test's side of it: `publish(
 payload)` (a command from Home Assistant), `publish_retained(topic, payload)` (a status that
 another program leaves), `retained(topic)` and `retained_json(topic)` (what
 an entity shows, its discovery config), `expect_published(topic, payload)`,
-`expect_no_publish()`, `expect_no_publish_under(prefix)`, `discard_published()` and
+`expect_no_publish()`, `expect_no_publish_under(prefix)`, `discard_published()`,
+`restart_home_assistant()`, `take_published_json(topic)` and
 `restart_broker(Retained::Keep | Retained::Forget)`. See the documentation of `Mqtt`.
+
+Home Assistant itself restarts with `restart_home_assistant()`: its MQTT integration says
+`offline` and then `online` on `homeassistant/status`, and a program that owns entities has to
+publish its discovery configs and states again. `take_published_json(topic)` takes the config
+it published (retained or not) as JSON:
+
+```
+# use crabode_runtime::{Ha, runtime::BoxError};
+# use crabode_testkit::Scenario;
+# tokio::runtime::Builder::new_current_thread().enable_time().start_paused(true).build().unwrap().block_on(async {
+let run = Scenario::new()
+    .with_mqtt("hall-automations")
+    .automation("hall_mode", |ha: Ha| async move {
+        let select = ha.mqtt()?.select("hall_mode", ["Auto", "Off"]).declare().await?;
+        select.set("Auto").await?;
+        Ok::<(), BoxError>(())
+    })
+    .start()
+    .await;
+run.mqtt().discard_published();
+
+run.mqtt().restart_home_assistant().await;
+
+let config = run.mqtt().take_published_json("homeassistant/select/hall_mode/config");
+assert_eq!(config["options"][1], "Off");
+run.mqtt().expect_published("hall-automations/hall_mode/state", "Auto");
+run.finish().await;
+# });
+```
 
 ## More verbs (second round)
 

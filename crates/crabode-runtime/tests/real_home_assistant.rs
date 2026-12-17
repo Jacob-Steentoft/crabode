@@ -18,6 +18,10 @@
 //! cargo test -p crabode-runtime --all-features --test real_home_assistant -- --ignored --test-threads=1
 //! ```
 //!
+//! One test restarts Home Assistant itself: it needs `CRABODE_TEST_HA_CONTAINER` (the name of the
+//! throwaway Home Assistant container, which must contain `test`) and, when `podman` is not on the
+//! path, `CRABODE_TEST_PODMAN`. Without the container name it does nothing.
+//!
 //! The token is read from a file named in the environment, never from the command line, and
 //! never printed. As a guard, both addresses must be on `127.0.0.1` and must not be a usual
 //! port (8123 for Home Assistant, 1883 for a broker) of something that depends on them.
@@ -1511,6 +1515,117 @@ async fn a_state_trigger_fires_for_a_real_change() {
         .unwrap()
         .expect("clean");
     assert_eq!(rig.state(flag).await.unwrap()["state"], initial.as_str());
+}
+
+/// Home Assistant restarts: it says `online` on `homeassistant/status` when its MQTT integration
+/// is up again, and the program answers by publishing its configs and states again.
+///
+/// Restarts the container named by `CRABODE_TEST_HA_CONTAINER` (with `CRABODE_TEST_PODMAN` as the
+/// podman program, `podman` by default); does nothing when that variable is not set. Never
+/// restarts the broker.
+#[tokio::test]
+#[ignore = "needs a throwaway Home Assistant and broker, see the module documentation"]
+async fn a_home_assistant_restart_is_answered_with_the_configs_and_states_again() {
+    let Ok(container) = std::env::var("CRABODE_TEST_HA_CONTAINER") else {
+        return;
+    };
+    assert!(
+        container.contains("test"),
+        "refusing to restart {container}: only a throwaway Home Assistant"
+    );
+    let Some(mut rig) = Rig::new().await else {
+        return;
+    };
+    let (entities, _) = rig.owner("owner").await;
+    let sensor = entities
+        .sensor(rig.oid("restart_probe"))
+        .name("Restart probe")
+        .declare()
+        .await
+        .expect("declared");
+    sensor.set(7).await.expect("set");
+    let id = entity_id("sensor", &rig, "restart_probe");
+    rig.expect_state(&id, "7").await;
+
+    let status = rig.plain("status-watch").await;
+    let mut births = status
+        .subscribe("homeassistant/status")
+        .await
+        .expect("subscribe");
+    let _ = births.retained().await;
+    let mut spy = rig.spy().await;
+
+    let podman = std::env::var("CRABODE_TEST_PODMAN").unwrap_or_else(|_| "podman".into());
+    let output = std::process::Command::new(&podman)
+        .args(["restart", &container])
+        .output()
+        .expect("running podman");
+    assert!(
+        output.status.success(),
+        "podman restart {container}: {}",
+        String::from_utf8_lossy(&output.stderr)
+    );
+
+    let restart_wait = Duration::from_secs(240);
+    let mut seen = Vec::new();
+    timeout(restart_wait, async {
+        loop {
+            let message = births.next().await.expect("the status stream is open");
+            let payload = String::from_utf8_lossy(&message.payload).into_owned();
+            seen.push(payload.clone());
+            if payload == "online" && !message.retain {
+                return;
+            }
+        }
+    })
+    .await
+    .unwrap_or_else(|_| panic!("no birth message from Home Assistant; saw {seen:?}"));
+
+    let config_topic = format!("homeassistant/sensor/{}/config", rig.oid("restart_probe"));
+    let state_topic = format!("{}/{}/state", rig.base(), rig.oid("restart_probe"));
+    let mut republished = Vec::new();
+    for _ in 0..3 {
+        republished.extend(spy.drain(Duration::from_secs(2)).await);
+    }
+    let topics: Vec<&str> = republished
+        .iter()
+        .map(|(topic, _)| topic.as_str())
+        .collect();
+    assert!(topics.contains(&config_topic.as_str()), "{topics:?}");
+    assert!(topics.contains(&state_topic.as_str()), "{topics:?}");
+
+    rig.ha = timeout(restart_wait, async {
+        loop {
+            if let Ok(ha) = HaClient::connect(&rig.env.url, &rig.env.token).await {
+                return ha;
+            }
+            sleep(Duration::from_secs(2)).await;
+        }
+    })
+    .await
+    .expect("Home Assistant answers again");
+    timeout(restart_wait, async {
+        loop {
+            if let Some(state) = rig.state(&id).await
+                && state["state"] == "7"
+            {
+                return;
+            }
+            sleep(Duration::from_millis(500)).await;
+        }
+    })
+    .await
+    .expect("the entity is back in Home Assistant with its state");
+
+    sensor.set(8).await.expect("set");
+    rig.expect_state(&id, "8").await;
+
+    sensor.remove().await.expect("remove");
+    wait("the entity to be deleted", || async {
+        rig.state(&id).await.is_none().then_some(())
+    })
+    .await;
+    rig.finish(&entities).await;
 }
 
 /// Run last (the names sort it there): nothing of the runs is left in the entity registry, the

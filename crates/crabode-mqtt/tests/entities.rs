@@ -5,11 +5,12 @@ use std::future::Future;
 use std::time::Duration;
 
 use crabode_mqtt::entities::{
-    ClimateCommand, DeclareError, Device, Entities, EntitiesOwner, EntityCategory, HvacAction,
-    HvacMode, NumberMode, StateClass, TextMode,
+    AvailabilityMode, AvailabilitySource, AvailabilityTopic, ChildDevice, ClimateCommand,
+    DeclareError, Device, Entities, EntitiesOwner, EntityCategory, HvacAction, HvacMode,
+    NumberMode, Origin, StateClass, TextMode,
 };
 use crabode_mqtt::testing::FakeBroker;
-use crabode_mqtt::{Options, Publish, PublishError, QoS};
+use crabode_mqtt::{Client, Options, Publish, PublishError, QoS};
 use serde_json::json;
 
 /// Fails a test that waits for something that never happens (in virtual time).
@@ -25,7 +26,7 @@ async fn start() -> (FakeBroker, EntitiesOwner) {
         .start(broker.connector(), Options::new("porch-automations"))
         .expect("valid options");
     within(entities.wait_connected()).await.expect("connects");
-    broker.settle().await;
+    within(broker.settle()).await;
     broker.take_published();
     (broker, entities)
 }
@@ -270,7 +271,7 @@ async fn online_is_published_first_and_the_will_says_offline() {
         .start(broker.connector(), Options::new("porch-automations"))
         .unwrap();
     within(entities.wait_connected()).await.unwrap();
-    broker.settle().await;
+    within(broker.settle()).await;
     let online = broker.next_published().await;
     assert_eq!(online.topic, "porch-automations/status");
     assert_eq!(online.payload, b"online");
@@ -298,7 +299,7 @@ async fn online_is_published_first_and_the_will_says_offline() {
 async fn the_options_helper_and_attach_make_the_same_will() {
     let broker = FakeBroker::new();
     let builder = Entities::builder("porch-automations");
-    let client = crabode_mqtt::Client::start(
+    let client = Client::start(
         broker.connector(),
         builder.options(Options::new("porch-automations")),
     )
@@ -325,7 +326,7 @@ async fn shutdown_says_offline_and_disconnects_cleanly() {
 async fn a_crash_leaves_the_will() {
     let (broker, entities) = start().await;
     drop(entities);
-    broker.settle().await;
+    within(broker.settle()).await;
     assert_eq!(broker.delivered_wills().len(), 1);
 }
 
@@ -398,7 +399,7 @@ async fn nan_and_infinity_are_refused() {
         number.set(f64::NEG_INFINITY).await,
         Err(PublishError::Invalid(_))
     ));
-    broker.settle().await;
+    within(broker.settle()).await;
     assert_eq!(broker.take_published(), [] as [Publish; 0]);
 }
 
@@ -485,7 +486,7 @@ async fn commands_of_a_switch_with_a_malformed_one_between() {
     assert_eq!(within(commands.next()).await, Some(true));
     assert_eq!(within(commands.next()).await, Some(false));
     // Nothing was echoed.
-    broker.settle().await;
+    within(broker.settle()).await;
     assert_eq!(broker.take_published(), [] as [Publish; 0]);
 }
 
@@ -551,7 +552,7 @@ async fn commands_of_a_thermostat() {
         ("porch-automations/hall/preset/set", "eco"),
     ] {
         broker.publish(Publish::text(topic, payload));
-        broker.settle().await;
+        within(broker.settle()).await;
     }
     assert_eq!(
         within(commands.next()).await,
@@ -585,7 +586,7 @@ async fn accept_commands_sets_what_was_commanded() {
             if broker.retained("porch-automations/mode/state").is_some() {
                 break;
             }
-            broker.settle().await;
+            within(broker.settle()).await;
         }
     })
     .await;
@@ -691,10 +692,10 @@ async fn declare_tells_the_state_that_was_retained() {
     assert_eq!(restored.preset, None);
 
     // Setting what the broker has already sends nothing.
-    broker.settle().await;
+    within(broker.settle()).await;
     broker.take_published();
     select.set("on").await.unwrap();
-    broker.settle().await;
+    within(broker.settle()).await;
     assert_eq!(broker.take_published(), [] as [Publish; 0]);
 }
 
@@ -702,12 +703,8 @@ async fn declare_tells_the_state_that_was_retained() {
 async fn the_restore_does_not_leave_a_subscription_behind() {
     let (broker, entities) = start().await;
     entities.sensor("uptime").declare().await.unwrap();
-    broker.settle().await;
-    assert!(
-        broker.subscriptions().is_empty(),
-        "{:?}",
-        broker.subscriptions()
-    );
+    within(broker.settle()).await;
+    assert_eq!(broker.subscriptions(), ["homeassistant/status"]);
 }
 
 // ---- A broker that forgot ----
@@ -733,7 +730,7 @@ async fn everything_is_published_again_after_a_broker_restart() {
     broker
         .wait_until_subscribed("porch-automations/mode/set")
         .await;
-    broker.settle().await;
+    within(broker.settle()).await;
 
     let published = broker.take_published();
     assert_eq!(
@@ -775,12 +772,12 @@ async fn a_state_set_while_disconnected_is_sent_after_the_reconnect() {
     let sensor = entities.sensor("uptime").declare().await.unwrap();
     broker.refuse_connections(true);
     broker.drop_connection();
-    broker.settle().await;
+    within(broker.settle()).await;
     let waiting = tokio::spawn({
         let sensor = sensor.clone();
         async move { sensor.set(42).await }
     });
-    broker.settle().await;
+    within(broker.settle()).await;
     broker.take_published();
     broker.refuse_connections(false);
     within(async { waiting.await.unwrap() }).await.unwrap();
@@ -970,7 +967,7 @@ async fn nonsense_is_refused_before_anything_is_published() {
             "{result:?}"
         );
     }
-    broker.settle().await;
+    within(broker.settle()).await;
     assert_eq!(broker.take_published(), [] as [Publish; 0]);
 }
 
@@ -1000,7 +997,7 @@ async fn remove_publishes_an_empty_retained_config() {
     // A removed entity is not put back after a reconnect.
     broker.drop_connection();
     broker.wait_until_connected().await;
-    broker.settle().await;
+    within(broker.settle()).await;
     assert!(
         broker
             .retained("homeassistant/sensor/uptime/config")
@@ -1014,7 +1011,7 @@ async fn dropping_a_handle_removes_nothing() {
     let sensor = entities.sensor("uptime").declare().await.unwrap();
     sensor.set(1).await.unwrap();
     drop(sensor);
-    broker.settle().await;
+    within(broker.settle()).await;
     assert!(
         broker
             .retained("homeassistant/sensor/uptime/config")
@@ -1066,7 +1063,7 @@ async fn declaring_again_after_the_handle_was_dropped_works_and_keeps_the_comman
             .is_err()
     );
     drop(commands);
-    broker.settle().await;
+    within(broker.settle()).await;
     broker.take_published();
 
     let second = entities
@@ -1074,7 +1071,7 @@ async fn declaring_again_after_the_handle_was_dropped_works_and_keeps_the_comman
         .declare()
         .await
         .unwrap();
-    broker.settle().await;
+    within(broker.settle()).await;
     // Nothing changed, so the config is not sent again, and the state is remembered.
     assert_eq!(broker.take_published(), [] as [Publish; 0]);
     assert_eq!(second.restored().as_deref(), Some("on"));
@@ -1093,7 +1090,7 @@ async fn declaring_again_after_the_handle_was_dropped_works_and_keeps_the_comman
         .declare()
         .await
         .unwrap();
-    broker.settle().await;
+    within(broker.settle()).await;
     assert_eq!(
         topics(&broker.take_published()),
         ["homeassistant/select/mode/config"]
@@ -1126,7 +1123,7 @@ async fn dry_run_publishes_nothing_but_still_receives() {
     select.set("auto").await.unwrap();
     select.set_attributes(&json!({"a": 1})).await.unwrap();
     select.remove().await.unwrap();
-    broker.settle().await;
+    within(broker.settle()).await;
     assert_eq!(broker.take_published(), [] as [Publish; 0]);
     assert!(
         broker
@@ -1151,7 +1148,7 @@ async fn a_dry_run_view_cannot_make_itself_live() {
     assert!(again.is_dry_run());
     let sensor = again.sensor("ghost").declare().await.unwrap();
     sensor.set(1).await.unwrap();
-    broker.settle().await;
+    within(broker.settle()).await;
     assert_eq!(broker.take_published(), [] as [Publish; 0]);
     assert!(
         broker
@@ -1170,7 +1167,7 @@ async fn a_dry_run_view_cannot_make_itself_live() {
         .set(2)
         .await
         .unwrap();
-    broker.settle().await;
+    within(broker.settle()).await;
     assert_eq!(
         broker
             .retained("porch-automations/real/state")
@@ -1199,7 +1196,7 @@ async fn dry_run_entities_are_not_republished_and_live_ones_do_not_clash() {
     broker.forget_retained();
     broker.drop_connection();
     broker.wait_until_connected().await;
-    broker.settle().await;
+    within(broker.settle()).await;
     assert_eq!(
         broker
             .retained("porch-automations/uptime/state")
@@ -1217,7 +1214,7 @@ async fn availability_is_exempt_from_dry_run() {
         .unwrap();
     let entities = owner.with_dry_run(true);
     within(entities.wait_connected()).await.unwrap();
-    broker.settle().await;
+    within(broker.settle()).await;
     assert_eq!(broker.retained("twin/status").unwrap().payload, b"online");
     within(owner.shutdown()).await.unwrap();
     assert_eq!(broker.retained("twin/status").unwrap().payload, b"offline");
@@ -1250,4 +1247,744 @@ async fn a_device_shared_by_two_entities_is_the_same_json() {
         json!(["porch-automations", "second"])
     );
     assert_eq!(a["device"]["name"], b["device"]["name"]);
+}
+
+// ---- Home Assistant's birth message ----
+
+async fn with_two_entities() -> (FakeBroker, EntitiesOwner) {
+    let (broker, entities) = start().await;
+    let select = entities
+        .select("mode", ["auto", "on"])
+        .declare()
+        .await
+        .unwrap();
+    let sensor = entities.sensor("uptime").declare().await.unwrap();
+    select.set("on").await.unwrap();
+    sensor.set(7).await.unwrap();
+    within(broker.settle()).await;
+    broker.take_published();
+    (broker, entities)
+}
+
+#[tokio::test(start_paused = true)]
+async fn the_status_topic_is_followed_from_the_first_live_entity_on() {
+    let (broker, entities) = start().await;
+    within(broker.settle()).await;
+    assert_eq!(broker.subscriptions(), [] as [String; 0]);
+
+    entities.sensor("uptime").declare().await.unwrap();
+    within(broker.wait_until_subscribed("homeassistant/status")).await;
+
+    entities.sensor("other").declare().await.unwrap();
+    within(broker.settle()).await;
+    assert_eq!(broker.subscriptions(), ["homeassistant/status"]);
+}
+
+#[tokio::test(start_paused = true)]
+async fn an_owner_with_only_dry_run_entities_follows_nothing_also_after_a_reconnect() {
+    let (broker, entities) = start().await;
+    let shadow = entities.with_dry_run(true);
+    shadow.sensor("uptime").declare().await.unwrap();
+    within(broker.settle()).await;
+    assert_eq!(broker.subscriptions(), [] as [String; 0]);
+
+    broker.drop_connection();
+    within(broker.wait_until_connected()).await;
+    within(broker.settle()).await;
+    assert_eq!(broker.subscriptions(), [] as [String; 0]);
+    broker.take_published();
+    broker.home_assistant_restarts();
+    within(broker.settle()).await;
+    assert_eq!(broker.take_published(), [] as [Publish; 0]);
+}
+
+#[tokio::test(start_paused = true)]
+async fn the_first_live_entity_after_dry_run_ones_starts_the_subscription_and_births_republish() {
+    let (broker, entities) = start().await;
+    entities
+        .with_dry_run(true)
+        .sensor("rehearsal")
+        .declare()
+        .await
+        .unwrap();
+    within(broker.settle()).await;
+    assert_eq!(broker.subscriptions(), [] as [String; 0]);
+
+    let live = entities.sensor("live").declare().await.unwrap();
+    live.set(1).await.unwrap();
+    within(broker.wait_until_subscribed("homeassistant/status")).await;
+    within(broker.settle()).await;
+    broker.take_published();
+
+    broker.drop_connection();
+    within(broker.wait_until_connected()).await;
+    within(broker.wait_until_subscribed("homeassistant/status")).await;
+    within(broker.settle()).await;
+    broker.take_published();
+
+    broker.home_assistant_restarts();
+    within(broker.settle()).await;
+    assert_eq!(
+        topics(&broker.take_published()),
+        [
+            "porch-automations/status",
+            "homeassistant/sensor/live/config",
+            "porch-automations/live/state",
+        ]
+    );
+}
+
+#[tokio::test(start_paused = true)]
+async fn when_home_assistant_restarts_configs_and_states_are_published_again() {
+    let (broker, _entities) = with_two_entities().await;
+    broker.forget_retained();
+
+    broker.home_assistant_restarts();
+    within(broker.settle()).await;
+
+    let published = broker.take_published();
+    assert_eq!(
+        topics(&published),
+        [
+            "porch-automations/status",
+            "homeassistant/select/mode/config",
+            "homeassistant/sensor/uptime/config",
+            "porch-automations/mode/state",
+            "porch-automations/uptime/state",
+        ]
+    );
+    assert!(
+        published
+            .iter()
+            .all(|message| message.retain && message.qos == QoS::AtLeastOnce)
+    );
+    let config = broker
+        .retained_json("homeassistant/select/mode/config")
+        .unwrap();
+    assert_eq!(config["options"], json!(["auto", "on"]));
+    assert_eq!(
+        broker
+            .retained("porch-automations/uptime/state")
+            .unwrap()
+            .payload,
+        b"7"
+    );
+}
+
+#[tokio::test(start_paused = true)]
+async fn every_restart_of_home_assistant_is_answered() {
+    let (broker, _entities) = with_two_entities().await;
+    for _ in 0..3 {
+        broker.home_assistant_restarts();
+        within(broker.settle()).await;
+        assert_eq!(broker.take_published().len(), 5);
+    }
+}
+
+#[tokio::test(start_paused = true)]
+async fn offline_and_other_payloads_are_not_a_birth() {
+    let (broker, _entities) = with_two_entities().await;
+    broker.home_assistant_status("homeassistant", "offline");
+    broker.home_assistant_status("homeassistant", "ONLINE");
+    broker.home_assistant_status("homeassistant", "");
+    within(broker.settle()).await;
+    assert_eq!(broker.take_published(), [] as [Publish; 0]);
+}
+
+#[tokio::test(start_paused = true)]
+async fn a_retained_online_left_on_the_status_topic_is_not_news() {
+    let broker = FakeBroker::new();
+    broker.publish(Publish::text("homeassistant/status", "online").retain(true));
+    let entities = Entities::builder("porch-automations")
+        .start(broker.connector(), Options::new("porch-automations"))
+        .unwrap();
+    within(entities.wait_connected()).await.unwrap();
+    entities.sensor("uptime").declare().await.unwrap();
+    within(broker.settle()).await;
+    assert_eq!(
+        topics(&broker.take_published()),
+        [
+            "porch-automations/status",
+            "homeassistant/sensor/uptime/config"
+        ]
+    );
+    within(broker.settle()).await;
+    assert_eq!(broker.take_published(), [] as [Publish; 0]);
+}
+
+#[tokio::test(start_paused = true)]
+async fn a_state_set_or_an_entity_removed_while_the_configs_go_out_is_not_overwritten() {
+    for before in 0..400 {
+        let (broker, entities) = start().await;
+        let mut sensors = Vec::new();
+        for n in 0..20 {
+            let sensor = entities.sensor(format!("s{n}")).declare().await.unwrap();
+            sensor.set(0).await.unwrap();
+            sensors.push(sensor);
+        }
+        within(broker.settle()).await;
+        broker.take_published();
+
+        broker.home_assistant_restarts();
+        for _ in 0..before {
+            tokio::task::yield_now().await;
+        }
+        sensors[19].set(1).await.unwrap();
+        sensors[18].remove().await.unwrap();
+        sensors[19].set(2).await.unwrap();
+        within(broker.settle()).await;
+
+        let state = broker.retained("porch-automations/s19/state").unwrap();
+        assert_eq!(state.payload, b"2", "{before} yields before the changes");
+        assert_eq!(
+            broker.retained("homeassistant/sensor/s18/config"),
+            None,
+            "{before} yields before the changes"
+        );
+        assert_eq!(broker.retained("porch-automations/s18/state"), None);
+        assert!(broker.retained("homeassistant/sensor/s17/config").is_some());
+    }
+}
+
+#[tokio::test(start_paused = true)]
+async fn the_status_topic_follows_the_discovery_prefix() {
+    let broker = FakeBroker::new();
+    let entities = Entities::builder("porch-automations")
+        .discovery_prefix("ha")
+        .start(broker.connector(), Options::new("porch-automations"))
+        .unwrap();
+    within(entities.wait_connected()).await.unwrap();
+    entities.sensor("uptime").declare().await.unwrap();
+    within(broker.wait_until_subscribed("ha/status")).await;
+    assert!(
+        !broker
+            .subscriptions()
+            .contains(&"homeassistant/status".to_owned())
+    );
+    within(broker.settle()).await;
+    broker.take_published();
+
+    broker.home_assistant_restarts();
+    within(broker.settle()).await;
+    assert_eq!(broker.take_published(), [] as [Publish; 0]);
+
+    broker.home_assistant_restarts_with_prefix("ha");
+    within(broker.settle()).await;
+    assert_eq!(
+        topics(&broker.take_published()),
+        ["porch-automations/status", "ha/sensor/uptime/config",]
+    );
+}
+
+#[tokio::test(start_paused = true)]
+async fn the_birth_message_can_be_set_when_home_assistant_was_changed() {
+    let broker = FakeBroker::new();
+    let entities = Entities::builder("porch-automations")
+        .birth_message("house/ha", "up")
+        .start(broker.connector(), Options::new("porch-automations"))
+        .unwrap();
+    within(entities.wait_connected()).await.unwrap();
+    entities.sensor("uptime").declare().await.unwrap();
+    within(broker.wait_until_subscribed("house/ha")).await;
+    within(broker.settle()).await;
+    broker.take_published();
+
+    for payload in ["online", "UP", " up", "up "] {
+        broker.publish(Publish::text("house/ha", payload));
+    }
+    within(broker.settle()).await;
+    assert_eq!(broker.take_published(), [] as [Publish; 0]);
+
+    broker.publish(Publish::text("house/ha", "up"));
+    within(broker.settle()).await;
+    assert_eq!(
+        topics(&broker.take_published()),
+        [
+            "porch-automations/status",
+            "homeassistant/sensor/uptime/config"
+        ]
+    );
+}
+
+#[tokio::test(start_paused = true)]
+async fn a_dry_run_entity_and_a_removed_one_are_not_published_again() {
+    let (broker, entities) = start().await;
+    let live = entities.sensor("live").declare().await.unwrap();
+    let removed = entities.sensor("gone").declare().await.unwrap();
+    entities
+        .with_dry_run(true)
+        .sensor("rehearsal")
+        .declare()
+        .await
+        .unwrap();
+    live.set(1).await.unwrap();
+    removed.remove().await.unwrap();
+    within(broker.settle()).await;
+    broker.take_published();
+
+    broker.home_assistant_restarts();
+    within(broker.settle()).await;
+    assert_eq!(
+        topics(&broker.take_published()),
+        [
+            "porch-automations/status",
+            "homeassistant/sensor/live/config",
+            "porch-automations/live/state",
+        ]
+    );
+}
+
+#[tokio::test(start_paused = true)]
+async fn the_birth_message_is_followed_after_a_reconnect() {
+    let (broker, _entities) = with_two_entities().await;
+    broker.drop_connection();
+    within(broker.wait_until_connected()).await;
+    within(broker.wait_until_subscribed("homeassistant/status")).await;
+    within(broker.settle()).await;
+    broker.take_published();
+    broker.home_assistant_restarts();
+    within(broker.settle()).await;
+    assert_eq!(broker.take_published().len(), 5);
+}
+
+#[tokio::test(start_paused = true)]
+async fn dropping_the_entities_ends_the_connection_and_the_birth_task() {
+    let (broker, entities) = start().await;
+    drop(entities);
+    within(broker.wait_until_disconnected()).await;
+    assert_eq!(broker.delivered_wills().len(), 1);
+}
+
+// ---- Origin, device and availability ----
+
+#[tokio::test(start_paused = true)]
+async fn the_origin_says_who_and_which_version() {
+    let broker = FakeBroker::new();
+    let entities = Entities::builder("porch-automations")
+        .origin(
+            Origin::new("Porch automations")
+                .sw_version("1.2.0")
+                .support_url("https://example.com/porch/support"),
+        )
+        .unwrap()
+        .start(broker.connector(), Options::new("porch-automations"))
+        .unwrap();
+    within(entities.wait_connected()).await.unwrap();
+    entities.sensor("uptime").declare().await.unwrap();
+    entities
+        .switch("pump")
+        .config("origin", json!({"name": "by hand"}))
+        .declare()
+        .await
+        .unwrap();
+    let config = broker
+        .retained_json("homeassistant/sensor/uptime/config")
+        .unwrap();
+    assert_eq!(
+        config["origin"],
+        json!({
+            "name": "Porch automations",
+            "sw_version": "1.2.0",
+            "support_url": "https://example.com/porch/support",
+        })
+    );
+    assert_eq!(
+        broker
+            .retained_json("homeassistant/switch/pump/config")
+            .unwrap()["origin"],
+        json!({"name": "by hand"})
+    );
+}
+
+#[tokio::test(start_paused = true)]
+async fn a_bad_origin_is_refused_when_it_is_given_to_the_builder() {
+    for origin in [
+        Origin::new(""),
+        Origin::new("porch").support_url("example.com/support"),
+        Origin::new("porch").support_url("ftp://example.com"),
+        Origin::new("porch").support_url("http://"),
+    ] {
+        let result = Entities::builder("porch-automations").origin(origin);
+        assert!(matches!(result, Err(DeclareError::Invalid(_))));
+    }
+    for url in [
+        "https://example.com/support",
+        "HTTPS://Example.com",
+        "homeassistant://config/devices",
+    ] {
+        assert!(
+            Entities::builder("porch-automations")
+                .origin(Origin::new("porch").support_url(url))
+                .is_ok(),
+            "{url}"
+        );
+    }
+}
+
+#[tokio::test(start_paused = true)]
+async fn every_field_of_a_device() {
+    let (broker, entities) = start().await;
+    entities
+        .sensor("uptime")
+        .device(
+            Device::new("porch-automations")
+                .identifier("porch-2")
+                .connection("mac", "00:00:5e:00:53:01")
+                .connection("zigbee", "0x00124b0001")
+                .name("Porch automations")
+                .manufacturer("Example")
+                .model("Controller")
+                .model_id("PC-1")
+                .serial_number("0001")
+                .hw_version("rev B")
+                .sw_version("1.2.0")
+                .configuration_url("https://example.com/porch")
+                .suggested_area("Porch")
+                .via_device("hub"),
+        )
+        .declare()
+        .await
+        .unwrap();
+    let config = broker
+        .retained_json("homeassistant/sensor/uptime/config")
+        .unwrap();
+    assert_eq!(
+        config["device"],
+        json!({
+            "identifiers": ["porch-automations", "porch-2"],
+            "connections": [["mac", "00:00:5e:00:53:01"], ["zigbee", "0x00124b0001"]],
+            "name": "Porch automations",
+            "manufacturer": "Example",
+            "model": "Controller",
+            "model_id": "PC-1",
+            "serial_number": "0001",
+            "hw_version": "rev B",
+            "sw_version": "1.2.0",
+            "configuration_url": "https://example.com/porch",
+            "suggested_area": "Porch",
+            "via_device": "hub",
+        })
+    );
+}
+
+#[tokio::test(start_paused = true)]
+async fn a_device_can_be_known_by_a_connection_alone_and_have_a_child() {
+    let (broker, entities) = start().await;
+    entities
+        .switch("outlet_1")
+        .device(
+            Device::from_connection("mac", "00:00:5e:00:53:02")
+                .name("Power strip")
+                .child_device(ChildDevice::new("strip-outlet-1").name("Outlet 1")),
+        )
+        .declare()
+        .await
+        .unwrap();
+    let config = broker
+        .retained_json("homeassistant/switch/outlet_1/config")
+        .unwrap();
+    assert_eq!(
+        config["device"],
+        json!({
+            "connections": [["mac", "00:00:5e:00:53:02"]],
+            "name": "Power strip",
+            "child_device": {"identifiers": ["strip-outlet-1"], "name": "Outlet 1"},
+        })
+    );
+    assert!(config["unique_id"].is_string());
+}
+
+#[tokio::test(start_paused = true)]
+async fn a_configuration_url_must_be_a_url_home_assistant_accepts() {
+    let (broker, entities) = start().await;
+    for url in [
+        "https://example.com",
+        "http://192.0.2.1/",
+        "homeassistant://config",
+        "HTTPS://Example.com:8123/config?x=1",
+        "http://user@host.example:80",
+        "http://[::1]:8123",
+        " https://example.com ",
+    ] {
+        entities
+            .sensor("ok")
+            .device(Device::new("d").configuration_url(url))
+            .declare()
+            .await
+            .unwrap()
+            .remove()
+            .await
+            .unwrap();
+    }
+    for url in [
+        "example.com",
+        "file:///etc",
+        "",
+        "http://",
+        "https:///path",
+        "https://exa mple.com",
+        "https://example.com:99999",
+        "https://example.com:+80",
+        "https://example.com/a\tb",
+        "ftp://example.com",
+    ] {
+        let result = entities
+            .sensor("bad")
+            .device(Device::new("d").configuration_url(url))
+            .declare()
+            .await
+            .map(drop);
+        assert!(
+            matches!(result, Err(DeclareError::Invalid(_))),
+            "{url}: {result:?}"
+        );
+    }
+    assert_eq!(broker.retained("homeassistant/sensor/bad/config"), None);
+}
+
+#[tokio::test(start_paused = true)]
+async fn a_list_of_availability_topics_and_its_mode() {
+    let (broker, entities) = start().await;
+    entities
+        .sensor("pump_flow")
+        .availability_sources(
+            AvailabilityMode::All,
+            [
+                AvailabilitySource::program(),
+                AvailabilityTopic::new("pump/status")
+                    .payloads("up", "down")
+                    .value_template("{{ value_json.state }}")
+                    .into(),
+                AvailabilityTopic::new("pump/lwt").into(),
+            ],
+        )
+        .declare()
+        .await
+        .unwrap();
+    let config = broker
+        .retained_json("homeassistant/sensor/pump_flow/config")
+        .unwrap();
+    assert_eq!(
+        config["availability"],
+        json!([
+            {"topic": "porch-automations/status"},
+            {
+                "topic": "pump/status",
+                "payload_available": "up",
+                "payload_not_available": "down",
+                "value_template": "{{ value_json.state }}",
+            },
+            {"topic": "pump/lwt"},
+        ])
+    );
+    assert_eq!(config["availability_mode"], "all");
+    assert!(config.get("availability_topic").is_none());
+}
+
+#[tokio::test(start_paused = true)]
+async fn the_default_mode_is_not_written_and_the_program_payloads_are_used() {
+    let broker = FakeBroker::new();
+    let entities = Entities::builder("porch-automations")
+        .availability_payloads("up", "down")
+        .start(broker.connector(), Options::new("porch-automations"))
+        .unwrap();
+    within(entities.wait_connected()).await.unwrap();
+    entities
+        .binary_sensor("door")
+        .availability_sources(
+            AvailabilityMode::Latest,
+            [
+                AvailabilitySource::program(),
+                AvailabilityTopic::new("door/lwt").into(),
+            ],
+        )
+        .declare()
+        .await
+        .unwrap();
+    let config = broker
+        .retained_json("homeassistant/binary_sensor/door/config")
+        .unwrap();
+    assert!(config.get("availability_mode").is_none());
+    assert_eq!(
+        config["availability"][0],
+        json!({
+            "topic": "porch-automations/status",
+            "payload_available": "up",
+            "payload_not_available": "down",
+        })
+    );
+}
+
+#[tokio::test(start_paused = true)]
+async fn the_last_availability_setting_wins() {
+    let (broker, entities) = start().await;
+    entities
+        .sensor("a")
+        .availability_sources(AvailabilityMode::Any, [AvailabilitySource::program()])
+        .availability_topic("a/lwt")
+        .declare()
+        .await
+        .unwrap();
+    entities
+        .sensor("b")
+        .availability_topic("b/lwt")
+        .availability_sources(AvailabilityMode::Any, [AvailabilitySource::program()])
+        .declare()
+        .await
+        .unwrap();
+    entities
+        .sensor("c")
+        .availability_sources(AvailabilityMode::Any, [AvailabilitySource::program()])
+        .no_availability()
+        .declare()
+        .await
+        .unwrap();
+    let a = broker
+        .retained_json("homeassistant/sensor/a/config")
+        .unwrap();
+    assert_eq!(a["availability_topic"], "a/lwt");
+    assert!(a.get("availability").is_none() && a.get("availability_mode").is_none());
+    let b = broker
+        .retained_json("homeassistant/sensor/b/config")
+        .unwrap();
+    assert!(b.get("availability_topic").is_none());
+    assert_eq!(b["availability_mode"], "any");
+    let c = broker
+        .retained_json("homeassistant/sensor/c/config")
+        .unwrap();
+    assert!(
+        c.get("availability").is_none()
+            && c.get("availability_mode").is_none()
+            && c.get("availability_topic").is_none()
+    );
+}
+
+#[tokio::test(start_paused = true)]
+async fn an_empty_list_of_availability_topics_is_refused() {
+    let (broker, entities) = start().await;
+    let result = entities
+        .sensor("a")
+        .availability_sources(AvailabilityMode::All, Vec::<AvailabilitySource>::new())
+        .declare()
+        .await
+        .map(drop);
+    assert!(
+        matches!(result, Err(DeclareError::Invalid(_))),
+        "{result:?}"
+    );
+    let result = entities
+        .sensor("a")
+        .availability_sources(AvailabilityMode::All, [AvailabilityTopic::new("a/#")])
+        .declare()
+        .await
+        .map(drop);
+    assert!(
+        matches!(result, Err(DeclareError::Invalid(_))),
+        "{result:?}"
+    );
+    assert_eq!(broker.retained("homeassistant/sensor/a/config"), None);
+}
+
+// ---- A client of its own beside the entities ----
+
+async fn attached() -> (FakeBroker, Client, EntitiesOwner) {
+    let broker = FakeBroker::new();
+    let builder = Entities::builder("porch-automations");
+    let client = Client::start(
+        broker.connector(),
+        builder.options(Options::new("porch-automations")),
+    )
+    .unwrap();
+    let owner = builder.attach(client.clone());
+    within(owner.wait_connected()).await.unwrap();
+    within(broker.settle()).await;
+    broker.take_published();
+    (broker, client, owner)
+}
+
+#[tokio::test(start_paused = true)]
+async fn a_birth_does_not_run_the_hooks_of_the_user() {
+    let (broker, client, owner) = attached().await;
+    let runs = std::sync::Arc::new(std::sync::atomic::AtomicUsize::new(0));
+    let counted = runs.clone();
+    client.on_connect(move |_| {
+        counted.fetch_add(1, std::sync::atomic::Ordering::SeqCst);
+        Vec::new()
+    });
+    owner.sensor("uptime").declare().await.unwrap();
+    within(broker.settle()).await;
+    assert_eq!(runs.load(std::sync::atomic::Ordering::SeqCst), 1);
+    broker.take_published();
+
+    broker.home_assistant_restarts();
+    within(broker.settle()).await;
+    assert_eq!(broker.take_published().len(), 2);
+    assert_eq!(runs.load(std::sync::atomic::Ordering::SeqCst), 1);
+}
+
+#[tokio::test(start_paused = true)]
+async fn online_on_another_topic_is_not_a_birth() {
+    let (broker, client, owner) = attached().await;
+    owner.sensor("uptime").declare().await.unwrap();
+    let mut elsewhere = client.subscribe("elsewhere/status").await.unwrap();
+    within(broker.settle()).await;
+    broker.take_published();
+
+    broker.publish(Publish::text("elsewhere/status", "online"));
+    within(broker.settle()).await;
+    assert_eq!(
+        within(elsewhere.next()).await.unwrap().payload_str(),
+        Some("online")
+    );
+    assert_eq!(broker.take_published(), [] as [Publish; 0]);
+}
+
+#[tokio::test(start_paused = true)]
+async fn dropping_a_stream_of_the_user_on_the_birth_topic_does_not_end_the_following() {
+    let (broker, client, owner) = attached().await;
+    let own = client.subscribe("homeassistant/status").await.unwrap();
+    owner.sensor("uptime").declare().await.unwrap();
+    within(broker.settle()).await;
+    drop(own);
+    within(broker.settle()).await;
+    assert_eq!(broker.subscriptions(), ["homeassistant/status"]);
+    broker.take_published();
+
+    broker.home_assistant_restarts();
+    within(broker.settle()).await;
+    assert_eq!(broker.take_published().len(), 2);
+}
+
+#[tokio::test(start_paused = true)]
+async fn a_refused_birth_subscription_changes_nothing_else() {
+    let (broker, _client, owner) = attached().await;
+    broker.refuse_subscriptions_to("homeassistant/status");
+    let sensor = owner.sensor("uptime").declare().await.unwrap();
+    sensor.set(1).await.unwrap();
+    within(broker.settle()).await;
+    assert_eq!(broker.subscriptions(), [] as [String; 0]);
+    broker.take_published();
+    broker.home_assistant_restarts();
+    within(broker.settle()).await;
+    assert_eq!(broker.take_published(), [] as [Publish; 0]);
+    assert_eq!(
+        broker
+            .retained("porch-automations/uptime/state")
+            .unwrap()
+            .payload,
+        b"1"
+    );
+}
+
+#[tokio::test(start_paused = true)]
+async fn when_the_owner_is_gone_the_birth_topic_is_not_followed_any_more() {
+    let (broker, _client, owner) = attached().await;
+    owner.sensor("uptime").declare().await.unwrap();
+    within(broker.wait_until_subscribed("homeassistant/status")).await;
+    drop(owner);
+    within(broker.wait_until_unsubscribed("homeassistant/status")).await;
+    broker.take_published();
+    broker.home_assistant_restarts();
+    within(broker.settle()).await;
+    assert_eq!(broker.take_published(), [] as [Publish; 0]);
 }

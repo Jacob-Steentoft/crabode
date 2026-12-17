@@ -4,6 +4,7 @@
 use std::collections::{BTreeMap, HashMap, VecDeque};
 use std::future::Future;
 use std::sync::Arc;
+use std::task::{Context, Poll, Waker};
 use std::time::Duration;
 
 use tokio::io::{AsyncReadExt, AsyncWriteExt, ReadHalf, WriteHalf};
@@ -54,7 +55,16 @@ pub(crate) enum Command {
     Unsubscribe {
         id: u64,
     },
-    OnConnect(Hook),
+    /// A hook, and whether a birth message runs it again.
+    OnConnect(Hook, bool),
+    RerunHooksOn {
+        owner: u64,
+        topic: String,
+        payload: Vec<u8>,
+    },
+    StopRerunHooks {
+        owner: u64,
+    },
     Shutdown {
         farewell: Option<Publish>,
         reply: PublishReply,
@@ -67,7 +77,9 @@ impl std::fmt::Debug for Command {
             Self::Publish { .. } => "Publish",
             Self::Subscribe { .. } => "Subscribe",
             Self::Unsubscribe { .. } => "Unsubscribe",
-            Self::OnConnect(_) => "OnConnect",
+            Self::OnConnect(..) => "OnConnect",
+            Self::RerunHooksOn { .. } => "RerunHooksOn",
+            Self::StopRerunHooks { .. } => "StopRerunHooks",
             Self::Shutdown { .. } => "Shutdown",
         })
     }
@@ -108,6 +120,13 @@ struct StreamEntry {
     join: Option<SubscribeReply>,
 }
 
+/// The message that makes the session run its connect hooks again.
+struct Trigger {
+    owner: u64,
+    topic: String,
+    payload: Vec<u8>,
+}
+
 /// A retained QoS 1 publish that waits for a connection.
 struct Queued {
     message: Publish,
@@ -146,6 +165,9 @@ struct Link {
     unflushed: bool,
     last_sent: Instant,
     last_received: Instant,
+    /// `PINGREQ`s the broker has not answered, and since when the oldest is waited for.
+    unanswered_pings: u32,
+    waiting_since: Instant,
     next_pkid: u16,
     /// QoS 1 publishes that wait for `PUBACK`.
     acks: HashMap<u16, Pending>,
@@ -161,6 +183,22 @@ impl Link {
         self.queued_bytes = self.written_bytes + self.outbuf.len() as u64;
         self.last_sent = Instant::now();
         Ok(())
+    }
+
+    fn ping(&mut self) {
+        if self.send(&Packet::PingReq).is_ok() {
+            if self.unanswered_pings == 0 {
+                self.waiting_since = Instant::now();
+            }
+            self.unanswered_pings += 1;
+        }
+    }
+
+    fn answered_ping(&mut self) {
+        self.unanswered_pings = self.unanswered_pings.saturating_sub(1);
+        if self.unanswered_pings > 0 {
+            self.waiting_since = Instant::now();
+        }
     }
 
     /// A packet id that nothing in flight uses.
@@ -274,11 +312,13 @@ pub(crate) struct Session {
     options: Arc<Options>,
     commands: mpsc::UnboundedReceiver<Command>,
     state: watch::Sender<ConnectionState>,
-    hooks: Vec<Hook>,
+    hooks: Vec<(Hook, bool)>,
     streams: BTreeMap<u64, StreamEntry>,
     /// Retained QoS 1 publishes that wait for a connection, oldest first, one per topic.
     queued: VecDeque<Queued>,
     connections: u64,
+    trigger: Option<Trigger>,
+    rerun_hooks: bool,
 }
 
 impl Session {
@@ -297,6 +337,8 @@ impl Session {
             streams: BTreeMap::new(),
             queued: VecDeque::new(),
             connections: 0,
+            trigger: None,
+            rerun_hooks: false,
         }
     }
 
@@ -415,7 +457,7 @@ impl Session {
                 }
             }
             Command::Unsubscribe { id } => self.remove_stream(link, id),
-            Command::OnConnect(hook) => {
+            Command::OnConnect(hook, rerun) => {
                 if let Some(link) = link {
                     run_hook(
                         link,
@@ -425,7 +467,37 @@ impl Session {
                         },
                     );
                 }
-                self.hooks.push(hook);
+                self.hooks.push((hook, rerun));
+            }
+            Command::RerunHooksOn {
+                owner,
+                topic,
+                payload,
+            } => {
+                let old = self.trigger.take();
+                self.trigger = Some(Trigger {
+                    owner,
+                    topic: topic.clone(),
+                    payload,
+                });
+                if let Some(link) = link {
+                    send_subscribe(link, topic.clone(), Vec::new());
+                    if let Some(old) = old
+                        && old.topic != topic
+                    {
+                        self.release_filter(Some(link), old.topic);
+                    }
+                }
+            }
+            Command::StopRerunHooks { owner } => {
+                if self
+                    .trigger
+                    .as_ref()
+                    .is_some_and(|trigger| trigger.owner == owner)
+                    && let Some(old) = self.trigger.take()
+                {
+                    self.release_filter(link, old.topic);
+                }
             }
             Command::Shutdown { farewell, reply } => return Some((farewell, reply)),
         }
@@ -456,10 +528,17 @@ impl Session {
         let Some(removed) = self.streams.remove(&id) else {
             return;
         };
-        if self
-            .streams
-            .values()
-            .any(|other| other.filter == removed.filter)
+        self.release_filter(link, removed.filter);
+    }
+
+    /// Ends the broker's subscription to `filter` unless a stream or the birth trigger still
+    /// needs it.
+    fn release_filter(&mut self, link: Option<&mut Link>, filter: String) {
+        if self.streams.values().any(|other| other.filter == filter)
+            || self
+                .trigger
+                .as_ref()
+                .is_some_and(|trigger| trigger.topic == filter)
         {
             return;
         }
@@ -469,7 +548,7 @@ impl Session {
             link.unsubacks.push(pkid);
             drop(link.send(&Packet::Unsubscribe {
                 pkid,
-                filters: vec![removed.filter],
+                filters: vec![filter],
             }));
         }
     }
@@ -480,7 +559,8 @@ impl Session {
         let info = ConnectInfo {
             connections: self.connections,
         };
-        for hook in &self.hooks {
+        self.rerun_hooks = false;
+        for (hook, _) in &self.hooks {
             run_hook(link, hook, info);
         }
         let mut filters: BTreeMap<String, Vec<u64>> = BTreeMap::new();
@@ -490,6 +570,9 @@ impl Session {
         }
         for (filter, covered) in filters {
             send_subscribe(link, filter, covered);
+        }
+        if let Some(trigger) = &self.trigger {
+            send_subscribe(link, trigger.topic.clone(), Vec::new());
         }
         while let Some(queued) = self.queued.pop_front() {
             link.publish(&queued.message, Some(queued.reply));
@@ -505,9 +588,15 @@ impl Session {
         if let Err(error) = self.process_input(&mut link) {
             return self.lose(link, None, error).await;
         }
+        self.rerun(&mut link, false);
         let lost = loop {
-            let ping_at = link.last_sent + keep_alive;
-            let silent_at = link.last_received + keep_alive + keep_alive / 2;
+            let waiting = link.unanswered_pings > 0;
+            let ping_at = if waiting {
+                link.last_sent + keep_alive
+            } else {
+                link.last_sent.min(link.last_received) + keep_alive
+            };
+            let silent_at = link.waiting_since.max(link.last_received) + keep_alive / 2;
             let timers = !keep_alive.is_zero();
             let deadline = closing.as_ref().map(|closing| closing.deadline);
             tokio::select! {
@@ -515,8 +604,13 @@ impl Session {
                     Ok(0) => break LinkError::PeerClosed,
                     Ok(_) => {
                         link.last_received = Instant::now();
+                        let ended = read_ready(&mut link);
                         if let Err(error) = self.process_input(&mut link) {
                             return self.lose(link, closing, error).await;
+                        }
+                        self.rerun(&mut link, closing.is_some());
+                        if let Some(error) = ended {
+                            break error;
                         }
                     }
                     Err(error) => break error.into(),
@@ -561,10 +655,8 @@ impl Session {
                         });
                     }
                 }
-                () = sleep_until(ping_at), if timers => {
-                    drop(link.send(&Packet::PingReq));
-                }
-                () = sleep_until(silent_at), if timers => break LinkError::KeepAliveTimeout,
+                () = sleep_until(ping_at), if timers => link.ping(),
+                () = sleep_until(silent_at), if timers && waiting => break LinkError::KeepAliveTimeout,
                 result = async {
                     match closing.as_mut().and_then(|closing| closing.done.as_mut()) {
                         Some(done) => done.await.unwrap_or(Err(PublishError::Closed)),
@@ -579,6 +671,23 @@ impl Session {
             }
         };
         self.lose(link, closing, lost).await
+    }
+
+    /// Runs the hooks that a birth message repeats, if one arrived. Not while the session is
+    /// closing: the broker has been told "offline" and the clean disconnect would keep what a
+    /// rerun said.
+    fn rerun(&mut self, link: &mut Link, closing: bool) {
+        if !std::mem::take(&mut self.rerun_hooks) || closing {
+            return;
+        }
+        let info = ConnectInfo {
+            connections: self.connections,
+        };
+        for (hook, rerun) in &self.hooks {
+            if *rerun {
+                run_hook(link, hook, info);
+            }
+        }
     }
 
     /// Handles every whole packet in the input buffer.
@@ -658,6 +767,7 @@ impl Session {
             }
             Packet::UnsubAck(pkid) => link.unsubacks.retain(|id| *id != pkid),
             Packet::PingResp => {
+                link.answered_ping();
                 // Every retained message that the broker queued before this answer has been
                 // delivered: the streams that were waiting for them are complete.
                 for stream in self.streams.values_mut() {
@@ -684,6 +794,15 @@ impl Session {
 
     /// The broker answered a `SUBSCRIBE`.
     fn subscribed(&mut self, link: &mut Link, pending: SubscribePending, refused: bool) {
+        if refused
+            && pending.covered.is_empty()
+            && self
+                .trigger
+                .as_ref()
+                .is_some_and(|trigger| trigger.topic == pending.filter)
+        {
+            tracing::warn!(filter = %pending.filter, "the MQTT broker refused the subscription to Home Assistant's birth message");
+        }
         let mut fenced = false;
         for id in pending.covered {
             let Some(stream) = self.streams.get_mut(&id) else {
@@ -714,7 +833,7 @@ impl Session {
         if fenced {
             // The broker answers pings in order, so its answer marks the end of the retained
             // messages that this subscription brought.
-            drop(link.send(&Packet::PingReq));
+            link.ping();
         }
     }
 
@@ -725,6 +844,13 @@ impl Session {
             payload: publish.payload,
             retain: publish.retain,
         };
+        if let Some(trigger) = &self.trigger
+            && !message.retain
+            && message.topic == trigger.topic
+            && message.payload == trigger.payload
+        {
+            self.rerun_hooks = true;
+        }
         let mut closed = Vec::new();
         for (id, stream) in &self.streams {
             if !topic::matches(&stream.filter, &message.topic) {
@@ -755,8 +881,27 @@ fn refuse_while_closing(command: Command) {
             drop(reply.send(Err(PublishError::Closed)));
         }
         Command::Subscribe { reply, .. } => drop(reply.send(Err(SubscribeError::Closed))),
-        Command::Unsubscribe { .. } | Command::OnConnect(_) => {}
+        Command::Unsubscribe { .. }
+        | Command::OnConnect(..)
+        | Command::RerunHooksOn { .. }
+        | Command::StopRerunHooks { .. } => {}
     }
+}
+
+/// Reads what the socket has ready without waiting, so that what arrived together is handled
+/// together. `Some` when the connection ended meanwhile.
+fn read_ready(link: &mut Link) -> Option<LinkError> {
+    let mut cx = Context::from_waker(Waker::noop());
+    for _ in 0..64 {
+        let mut read = std::pin::pin!(link.reader.read_buf(&mut link.inbuf));
+        match read.as_mut().poll(&mut cx) {
+            Poll::Ready(Ok(0)) => return Some(LinkError::PeerClosed),
+            Poll::Ready(Ok(_)) => {}
+            Poll::Ready(Err(error)) => return Some(error.into()),
+            Poll::Pending => return None,
+        }
+    }
+    None
 }
 
 fn send_subscribe(link: &mut Link, filter: String, covered: Vec<u64>) {
@@ -864,6 +1009,8 @@ async fn handshake_inner(connector: &dyn Connect, options: &Options) -> Result<L
         unflushed: false,
         last_sent: now,
         last_received: now,
+        unanswered_pings: 0,
+        waiting_since: now,
         next_pkid: 0,
         acks: HashMap::new(),
         flushes: VecDeque::new(),

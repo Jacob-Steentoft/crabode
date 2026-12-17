@@ -95,8 +95,10 @@ options)`; the task that owns the socket starts at once, `wait_connected` waits 
   `wait_connected` returns the error, and nothing is tried again, because retrying a wrong password only
   fills the broker's log and can lock the account. Like a rejected token for `crabode-runtime`: the caller decides.
   `ServerUnavailable` (the broker is starting) is retried like any lost connection.
-- **Keep-alive.** A ping after `keep_alive` of sending nothing, and a connection with nothing received for 1.5
-  times that is lost (`KeepAliveTimeout`), which finds a connection that died without a sound.
+- **Keep-alive.** A ping after `keep_alive` of sending nothing (MQTT-3.1.2-23) or of hearing nothing (so a program
+  that only publishes still learns that the broker is gone), and a connection whose ping is not answered, with
+  nothing else heard, within `keep_alive`/2 is lost (`KeepAliveTimeout`): the broker itself waits 1.5 times the
+  keep-alive, and the client is as patient. This finds a connection that died without a sound.
 - **Queues have no limit,** like `crabode-client`: what bounds them is the callers (calls wait for their answer),
   and the queue of waiting state is one per topic.
 
@@ -110,7 +112,11 @@ bridge), and they must show as unavailable when the program is down.
   plus `.attach(client)` are the two halves for a client made elsewhere. Both return an `EntitiesOwner`: it derefs to `Entities` (everything that declares entities) and alone has `shutdown()`. It is not `Clone`; what automations get is an `Entities`, which has no way to end the connection. A hook (`on_connect`, holding only a
   weak reference, so that the client does not keep itself alive) publishes, on every connection, `online`, then
   the config of every declared entity, then the last state of each: a broker without persistence forgets its
-  retained messages when it restarts, and this puts them back. `shutdown()` publishes `offline` and disconnects
+  retained messages when it restarts, and this puts them back. From its first live (not dry-run) entity, the session also subscribes to Home Assistant's birth message
+  (`<discovery prefix>/status`, `online`, not a retained one) and runs the same hook again on the current
+  connection when it arrives, as its documentation recommends: in order with every other publish, reading the
+  registry when it runs, so a later `set` or `remove` cannot be overtaken. `birth_message(topic, payload)` is for
+  an installation that changed it. `shutdown()` publishes `offline` and disconnects
   cleanly (so the will is dropped).
 - *Kinds.* `sensor`, `binary_sensor`, `switch`, `select`, `number`, `button`, `text`, `climate`, each a builder
   with `declare().await` that returns a handle. All have name, unique id, icon, entity category, enabled by
@@ -141,6 +147,13 @@ bridge), and they must show as unavailable when the program is down.
   id and node id of the discovery topic and the unique id can be set, so that an existing installation keeps its
   history; `.config(key, json)` adds or replaces a raw key, `.without_config(key)` leaves one out, `no_availability()`
   and `no_entity_id()` write none, and `declare_raw(component, object_id, config)` publishes a config exactly as given.
+- *Discovery keys.* Always the full names, never the abbreviations (`availability_topic`, not `avty_t`): the
+  program writes what it means and the log of Home Assistant shows the same words. `Origin` (name, `sw_version`,
+  `support_url`), `Device` (identifiers, connections, name, manufacturer, model, `model_id`, `serial_number`,
+  `hw_version`, `sw_version`, `configuration_url`, `suggested_area`, `via_device`, `ChildDevice`) and
+  `availability_sources(AvailabilityMode, [..])` are typed: a device needs an identifier or a connection to be
+  made, one availability setting replaces another so that `availability` and `availability_topic` never meet, and
+  a URL Home Assistant would reject is refused when the entity is declared.
 - *Removing and declaring again.* `remove()` publishes the empty retained config and then clears the retained state and attributes (found with the real
   Home Assistant: without that, an entity declared again came back with its old state). Dropping a handle removes
   nothing. A second `declare` of an entity whose handle (or a clone, or its `Commands`) is alive is

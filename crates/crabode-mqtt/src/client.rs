@@ -253,7 +253,36 @@ impl Client {
     pub fn on_connect(&self, hook: impl Fn(&ConnectInfo) -> Vec<Publish> + Send + Sync + 'static) {
         let hook: Hook = Arc::new(hook);
         // A closed client has nobody to run it.
-        drop(self.commands.send(Command::OnConnect(hook)));
+        drop(self.commands.send(Command::OnConnect(hook, false)));
+    }
+
+    /// Like [`on_connect`](Self::on_connect), and the hook is also run again when the message
+    /// of [`rerun_hooks_on`](Self::rerun_hooks_on) arrives. Only for the hooks that mean to
+    /// repeat what they say.
+    pub(crate) fn on_connect_and_rerun(
+        &self,
+        hook: impl Fn(&ConnectInfo) -> Vec<Publish> + Send + Sync + 'static,
+    ) {
+        let hook: Hook = Arc::new(hook);
+        drop(self.commands.send(Command::OnConnect(hook, true)));
+    }
+
+    /// Stops what `rerun_hooks_on` started, if `owner` is the one that started it.
+    pub(crate) fn stop_rerunning_hooks(&self, owner: u64) {
+        drop(self.commands.send(Command::StopRerunHooks { owner }));
+    }
+
+    /// Makes the session run the connect hooks that asked for it again, on the current
+    /// connection, when a
+    /// message with exactly `payload` that is not retained arrives on `topic`: what a
+    /// reconnect does, without the reconnect. Several such messages that arrive together
+    /// make one run. The session subscribes to `topic` itself, on every connection.
+    pub(crate) fn rerun_hooks_on(&self, owner: u64, topic: String, payload: Vec<u8>) {
+        drop(self.commands.send(Command::RerunHooksOn {
+            owner,
+            topic,
+            payload,
+        }));
     }
 
     /// Ends the session cleanly: publishes `farewell` (waiting for the broker's
