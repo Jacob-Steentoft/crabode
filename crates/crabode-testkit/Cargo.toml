@@ -4,6 +4,14 @@ description = "A test kit for automations: write a scenario, advance time, say e
 edition.workspace = true
 version.workspace = true
 publish.workspace = true
+license.workspace = true
+repository.workspace = true
+rust-version.workspace = true
+keywords.workspace = true
+categories = ["development-tools::testing", "asynchronous"]
+
+[package.metadata.docs.rs]
+all-features = true
 
 [lints]
 workspace = true

@@ -5,7 +5,11 @@ members = ["crates/*"]
 [workspace.package]
 edition = "2024"
 version = "0.0.0"
-# No licence chosen yet: nothing is published until one is.
+license = "MIT OR Apache-2.0"
+repository = "https://github.com/Jacob-Steentoft/crabode"
+rust-version = "1.89"
+keywords = ["home-assistant", "home-automation", "automation", "async", "tokio"]
+categories = ["asynchronous", "network-programming"]
 publish = false
 
 [workspace.lints.rust]
