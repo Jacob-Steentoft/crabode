@@ -692,6 +692,9 @@ impl LightState {
     /// then has no value to ask at all), and brings it back with the group. Code that needs
     /// the members whatever the group's state should take them while the group is available
     /// and keep them.
+    ///
+    /// It is also `None` when a member is an id that [`EntityId::parse`] refuses (see
+    /// [`InvalidEntityId::TooMany`](crate::entity::InvalidEntityId::TooMany)).
     #[must_use]
     pub fn members(&self) -> Option<Vec<EntityId>> {
         let members = self.raw.attributes.get("entity_id")?.as_array()?;

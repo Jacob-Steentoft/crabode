@@ -245,6 +245,8 @@ pub crabode_runtime::entity::InvalidEntityId::EmptyObjectId
 pub crabode_runtime::entity::InvalidEntityId::InvalidCharacter
 pub crabode_runtime::entity::InvalidEntityId::NoDot
 pub crabode_runtime::entity::InvalidEntityId::SeveralDots
+pub crabode_runtime::entity::InvalidEntityId::TooLong
+pub crabode_runtime::entity::InvalidEntityId::TooMany
 pub struct crabode_runtime::entity::Automation
 impl crabode_runtime::entity::Automation
 pub const crabode_runtime::entity::Automation::DOMAIN: &'static str

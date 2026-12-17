@@ -1,0 +1,45 @@
+{
+  "schema_version": 1,
+  "ha_version": "2026.12.0",
+  "unit_system": {
+    "temperature": "°C"
+  },
+  "floors": {},
+  "areas": {
+    "porch": {
+      "name": "Porch"
+    }
+  },
+  "labels": {},
+  "entities": {
+    "light.porch": {
+      "name": "Porch",
+      "area_id": "porch",
+      "device_id": "d1",
+      "platform": "acme_light",
+      "state_kind": "text",
+      "capabilities": {
+        "supported_color_modes": [
+          "xy"
+        ]
+      }
+    }
+  },
+  "services": {
+    "light": {
+      "turn_on": {
+        "fields": {
+          "brightness_pct": {
+            "selector": {
+              "kind": "number",
+              "config": {
+                "max": 100,
+                "min": 0
+              }
+            }
+          }
+        }
+      }
+    }
+  }
+}

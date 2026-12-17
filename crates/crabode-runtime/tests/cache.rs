@@ -644,6 +644,13 @@ fn malformed_events_are_refused_whole_and_quote_nothing() {
             problem: InvalidEntityId::EmptyObjectId,
         },
     );
+    assert_refused(
+        json!({"a": {format!("sensor.{}", "x".repeat(300)): {"s": "on", "lc": 1.0}}}),
+        CacheError::EntityId {
+            part: "a",
+            problem: InvalidEntityId::TooLong,
+        },
+    );
 
     // Additions. A well-formed entry before the bad one must not be applied either.
     let added = |bad: Value| json!({"a": {"light.aaa_first": {"s": SECRET, "lc": 1.0}, "switch.cellar_pump": bad}});

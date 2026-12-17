@@ -1,0 +1,112 @@
+[package]
+name = "crabode-fuzz"
+description = "Fuzz targets for everything in crabode that parses bytes from a network or a file"
+edition = "2024"
+version = "0.0.0"
+publish = false
+license = "MIT OR Apache-2.0"
+
+[package.metadata]
+cargo-fuzz = true
+
+[dependencies]
+arbitrary = { version = "1", features = ["derive"] }
+crabode-client = { path = "../crates/crabode-client" }
+crabode-codegen = { path = "../crates/crabode-codegen", default-features = false }
+crabode-mqtt = { path = "../crates/crabode-mqtt", features = ["testing"] }
+crabode-runtime = { path = "../crates/crabode-runtime" }
+futures-util = { version = "0.3", default-features = false, features = ["sink", "std"] }
+libfuzzer-sys = "0.4"
+serde_json = "1"
+tokio = { version = "1", features = ["rt", "macros", "test-util", "io-util", "time", "sync"] }
+tokio-tungstenite = { version = "0.30", default-features = false, features = ["handshake"] }
+
+[workspace]
+
+[lints.rust]
+unexpected_cfgs = { level = "warn", check-cfg = ["cfg(fuzzing)"] }
+dropping_copy_types = "allow"
+
+[[bin]]
+name = "mqtt_packet_decode"
+path = "fuzz_targets/mqtt_packet_decode.rs"
+test = false
+doc = false
+bench = false
+
+[[bin]]
+name = "mqtt_packet_roundtrip"
+path = "fuzz_targets/mqtt_packet_roundtrip.rs"
+test = false
+doc = false
+bench = false
+
+[[bin]]
+name = "mqtt_topic"
+path = "fuzz_targets/mqtt_topic.rs"
+test = false
+doc = false
+bench = false
+
+[[bin]]
+name = "mqtt_session_input"
+path = "fuzz_targets/mqtt_session_input.rs"
+test = false
+doc = false
+bench = false
+
+[[bin]]
+name = "mqtt_entity_payloads"
+path = "fuzz_targets/mqtt_entity_payloads.rs"
+test = false
+doc = false
+bench = false
+
+[[bin]]
+name = "client_frames"
+path = "fuzz_targets/client_frames.rs"
+test = false
+doc = false
+bench = false
+
+[[bin]]
+name = "client_url"
+path = "fuzz_targets/client_url.rs"
+test = false
+doc = false
+bench = false
+
+[[bin]]
+name = "runtime_state"
+path = "fuzz_targets/runtime_state.rs"
+test = false
+doc = false
+bench = false
+
+[[bin]]
+name = "runtime_cache"
+path = "fuzz_targets/runtime_cache.rs"
+test = false
+doc = false
+bench = false
+
+[[bin]]
+name = "runtime_store"
+path = "fuzz_targets/runtime_store.rs"
+test = false
+doc = false
+bench = false
+
+[[bin]]
+name = "codegen_raw"
+path = "fuzz_targets/codegen_raw.rs"
+test = false
+doc = false
+bench = false
+
+[[bin]]
+name = "codegen_snapshot"
+path = "fuzz_targets/codegen_snapshot.rs"
+test = false
+doc = false
+bench = false

@@ -17,7 +17,7 @@ const MAX_REMAINING_LENGTH: usize = 268_435_455;
 
 /// Why bytes are not a packet.
 #[derive(Debug, Clone, PartialEq, Eq, thiserror::Error)]
-pub(crate) enum DecodeError {
+pub enum DecodeError {
     /// Not valid MQTT 3.1.1.
     #[error("malformed packet: {0}")]
     Malformed(&'static str),
@@ -31,7 +31,7 @@ pub(crate) enum DecodeError {
 
 /// Why a packet cannot be written.
 #[derive(Debug, Clone, PartialEq, Eq, thiserror::Error)]
-pub(crate) enum EncodeError {
+pub enum EncodeError {
     #[error("a string is longer than 65535 bytes")]
     StringTooLong,
     #[error("the packet is longer than the protocol allows")]
@@ -39,7 +39,7 @@ pub(crate) enum EncodeError {
 }
 
 #[derive(Debug, Clone, PartialEq, Eq)]
-pub(crate) struct Connect {
+pub struct Connect {
     pub protocol_level: u8,
     pub client_id: String,
     pub keep_alive: u16,
@@ -50,7 +50,7 @@ pub(crate) struct Connect {
 }
 
 #[derive(Debug, Clone, PartialEq, Eq)]
-pub(crate) struct Will {
+pub struct Will {
     pub topic: String,
     pub payload: Vec<u8>,
     pub qos: QoS,
@@ -58,7 +58,7 @@ pub(crate) struct Will {
 }
 
 #[derive(Debug, Clone, PartialEq, Eq)]
-pub(crate) struct PublishPacket {
+pub struct PublishPacket {
     pub dup: bool,
     pub qos: QoS,
     pub retain: bool,
@@ -69,7 +69,7 @@ pub(crate) struct PublishPacket {
 }
 
 #[derive(Debug, Clone, PartialEq, Eq)]
-pub(crate) enum Packet {
+pub enum Packet {
     Connect(Connect),
     ConnAck {
         session_present: bool,
@@ -140,7 +140,7 @@ fn qos_bits(qos: QoS) -> u8 {
 }
 
 /// Appends the bytes of `packet` to `out`. On an error `out` is left as it was.
-pub(crate) fn encode(packet: &Packet, out: &mut Vec<u8>) -> Result<(), EncodeError> {
+pub fn encode(packet: &Packet, out: &mut Vec<u8>) -> Result<(), EncodeError> {
     let start = out.len();
     let result = encode_inner(packet, out);
     if result.is_err() {
@@ -321,10 +321,7 @@ fn read_qos(bits: u8) -> Result<QoS, DecodeError> {
 /// Returns the packet and how many bytes it took, or `None` if `input` does not hold a whole
 /// packet yet (read more and call again). `max_size` limits the "remaining length" of a
 /// packet: a larger one is an error as soon as its length is known, before its body arrives.
-pub(crate) fn decode(
-    input: &[u8],
-    max_size: usize,
-) -> Result<Option<(Packet, usize)>, DecodeError> {
+pub fn decode(input: &[u8], max_size: usize) -> Result<Option<(Packet, usize)>, DecodeError> {
     let Some(&first) = input.first() else {
         return Ok(None);
     };

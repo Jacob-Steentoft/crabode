@@ -7,7 +7,7 @@ const API_PATH: &str = "/api/websocket";
 
 /// Normalises `http://host:8123`, `https://…`, `ws://…/api/websocket` or `wss://…` to the
 /// `ws://` or `wss://` URL of the WebSocket API.
-pub(crate) fn websocket_url(url: &str) -> Result<String, ConnectError> {
+pub fn websocket_url(url: &str) -> Result<String, ConnectError> {
     let invalid = |reason| ConnectError::InvalidUrl {
         url: url.to_owned(),
         reason,

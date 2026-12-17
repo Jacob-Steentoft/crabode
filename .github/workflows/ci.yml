@@ -26,6 +26,7 @@ jobs:
           persist-credentials: false
       - run: rustup toolchain install stable --profile minimal --component rustfmt
       - run: cargo fmt --check
+      - run: cargo fmt --check --manifest-path fuzz/Cargo.toml
 
   clippy:
     runs-on: ubuntu-latest
@@ -140,3 +141,19 @@ jobs:
         with:
           tool: cargo-public-api@0.53.0
       - run: bash scripts/public-api.sh check
+
+  fuzz-build:
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - run: rustup toolchain install nightly-2026-11-26 --profile minimal
+      - run: rustup default nightly-2026-11-26
+      - uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 # v2.9.3
+        with:
+          workspaces: fuzz
+          save-if: ${{ github.ref == 'refs/heads/main' }}
+      - run: cargo install cargo-fuzz --version =0.13.2 --locked
+      - run: cargo fuzz build --dev --fuzz-dir fuzz
