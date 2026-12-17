@@ -25,10 +25,10 @@ async fn porch_light(ha: Ha) -> Result<()> {
 
 | Crate | Contents |
 |---|---|
-| `ha-client` | The WebSocket protocol and nothing else: connect, authenticate, `call(type, json) -> Value`, `subscribe(type, json) -> stream`, coalesced frames, ping, typed errors. No reconnect policy. |
-| `ha-runtime` | Generations and supervisor, state cache, entity handles and per-domain state types, conditions and waits, timers, typed service calls, dry-run mode, a small persistent store. Feature `testing`: a fake Home Assistant with virtual time. Feature `mqtt`: `RuntimeBuilder::mqtt` and `Ha::mqtt`, the program's own entities (below). |
-| `ha-codegen` | Library and CLI. `fetch` writes a schema snapshot (JSON); `generate` turns a snapshot into Rust. |
-| `ha-mqtt` | An MQTT 3.1.1 connection that survives its own connections: publish, subscribe as streams, a last will, reconnect with backoff, a hook for every (re)connect, clean shutdown; and on top of it `entities`: discovery, typed sensor / binary sensor / switch / select / number / button / text / climate builders and handles, state, typed commands, restored state, availability, dry run. Feature `testing`: a fake broker that speaks the protocol over an in-memory stream. |
+| `crabode-client` | The WebSocket protocol and nothing else: connect, authenticate, `call(type, json) -> Value`, `subscribe(type, json) -> stream`, coalesced frames, ping, typed errors. No reconnect policy. |
+| `crabode-runtime` | Generations and supervisor, state cache, entity handles and per-domain state types, conditions and waits, timers, typed service calls, dry-run mode, a small persistent store. Feature `testing`: a fake Home Assistant with virtual time. Feature `mqtt`: `RuntimeBuilder::mqtt` and `Ha::mqtt`, the program's own entities (below). |
+| `crabode-codegen` | Library and CLI. `fetch` writes a schema snapshot (JSON); `generate` turns a snapshot into Rust. |
+| `crabode-mqtt` | An MQTT 3.1.1 connection that survives its own connections: publish, subscribe as streams, a last will, reconnect with backoff, a hook for every (re)connect, clean shutdown; and on top of it `entities`: discovery, typed sensor / binary sensor / switch / select / number / button / text / climate builders and handles, state, typed commands, restored state, availability, dry run. Feature `testing`: a fake broker that speaks the protocol over an in-memory stream. |
 
 ## Client
 
@@ -44,7 +44,7 @@ async fn porch_light(ha: Ha) -> Result<()> {
 ## MQTT
 
 Home Assistant lets an outside program own real entities only through MQTT discovery, and entities outlive
-any one connection, so `ha-mqtt` is a connection that outlives connections (`Client::start(connector,
+any one connection, so `crabode-mqtt` is a connection that outlives connections (`Client::start(connector,
 options)`; the task that owns the socket starts at once, `wait_connected` waits for it). The entities
 (below) are written on top of its API.
 
@@ -92,14 +92,14 @@ options)`; the task that owns the socket starts at once, `wait_connected` waits 
 - **A refused login ends the client.** `BadCredentials`, `NotAuthorized`, a rejected client id and an unsupported
   protocol version are `LinkError::Refused(..)` with `is_fatal()`: the state becomes `Closed(Fatal(..))`,
   `wait_connected` returns the error, and nothing is tried again, because retrying a wrong password only
-  fills the broker's log and can lock the account. Like a rejected token for `ha-runtime`: the caller decides.
+  fills the broker's log and can lock the account. Like a rejected token for `crabode-runtime`: the caller decides.
   `ServerUnavailable` (the broker is starting) is retried like any lost connection.
 - **Keep-alive.** A ping after `keep_alive` of sending nothing, and a connection with nothing received for 1.5
   times that is lost (`KeepAliveTimeout`), which finds a connection that died without a sound.
-- **Queues have no limit,** like `ha-client`: what bounds them is the callers (calls wait for their answer),
+- **Queues have no limit,** like `crabode-client`: what bounds them is the callers (calls wait for their answer),
   and the queue of waiting state is one per topic.
 
-**Entities of the program's own** (`ha_mqtt::entities`, implemented). Home Assistant has no other way to
+**Entities of the program's own** (`crabode_mqtt::entities`, implemented). Home Assistant has no other way to
 give an outside program real entities (a mode select per room, status sensors, the thermostats of a heating
 bridge), and they must show as unavailable when the program is down.
 
@@ -123,7 +123,7 @@ bridge), and they must show as unavailable when the program is down.
   (so a loop that sets the same state does not flood the broker); `set_forced` and `resend` send anyway. The last
   value is recorded before the publish (the reconnect hook republishes from the record) and rolled back if the
   message certainly did not go out. A state set while disconnected waits for the connection, the newest per
-  topic winning, which is the rule of `ha-mqtt` for retained QoS 1. NaN and infinities are refused.
+  topic winning, which is the rule of `crabode-mqtt` for retained QoS 1. NaN and infinities are refused.
 - *Commands.* `commands()` is a `Commands<C>` of the kind's type (`bool` for a switch, the option for a select,
   `f64`, text, `()` for a button press, `ClimateCommand` for a thermostat). A payload that cannot be read (not
   text, not one of the options or modes, not a number) is logged at warn level and skipped; the stream never
@@ -155,7 +155,7 @@ bridge), and they must show as unavailable when the program is down.
 - *No rate limit.* Unlike service calls, publishing has none. The protection is that an unchanged state is not
   sent again.
 
-`ha_mqtt::testing::FakeBroker` (feature `testing`) is a broker over `tokio::io::duplex`, so every test runs on
+`crabode_mqtt::testing::FakeBroker` (feature `testing`) is a broker over `tokio::io::duplex`, so every test runs on
 the paused clock: wrong password and "not authorized" (`require_credentials`, `refuse_logins_with`), refused
 subscriptions, retained messages (an empty one deletes), wildcards with the `$` rule, QoS 0/1 with
 acknowledgements, one copy per matching subscription at the lower QoS (so overlapping filters give two copies, as in Mosquitto), last wills (on a drop, not after `DISCONNECT`), the
@@ -165,13 +165,13 @@ example Home Assistant sending a command), `retained`, `published` / `take_publi
 `delivered_wills`, `subscriptions`, `connects`, `wait_until_connected`, `wait_until_subscribed`. Like
 `FakeHa`, `connector()` is what the client is built with. The broker itself is tested against a hand-written
 raw client, so what it says on the wire is checked independently of the client. Against a real broker:
-`crates/ha-mqtt/tests/real_broker.rs` (ignored tests, run only when `HA_MQTT_TEST_BROKER` names a throwaway
+`crates/crabode-mqtt/tests/real_broker.rs` (ignored tests, run only when `CRABODE_TEST_MQTT_BROKER` names a throwaway
 Mosquitto) found three places where the fake and the real broker differed: a wrong password is answered with
 "not authorized" (5), not "bad credentials" (4); a message is sent once per matching subscription, not once per
 client; and Mosquitto 2.1 closes the connection on a packet over 2 MiB. The first two are now what the fake does.
 
 The entities were also tried against a real Home Assistant 2026.12.2 with a real Mosquitto 2.1, both throwaway in
-containers (`crates/ha-runtime/tests/real_home_assistant.rs`, ignored tests, run only when `HA_TEST_URL` and the broker
+containers (`crates/crabode-runtime/tests/real_home_assistant.rs`, ignored tests, run only when `CRABODE_TEST_HA_URL` and the broker
 are named; both addresses are refused unless they are on `127.0.0.1` and not on port 8123 or 1883). It covers every kind
 (declare, name, device, state, attributes, the services, the typed command), availability (clean shutdown, last will after
 a cut connection, coming back with the state), restoring, removing, dry run (also through the runtime) and the order of what
@@ -197,7 +197,7 @@ written against the current state, so a new generation re-evaluates the world in
 Actions should be safe to repeat (turning off a light that is off). Actions that are not (a notification) need a
 persisted marker or a cooldown. This is the guarantee behind "no double-firing after a reconnect".
 
-A condition (`ha_runtime::condition`, implemented) is a value that names the entities it reads and can be
+A condition (`crabode_runtime::condition`, implemented) is a value that names the entities it reads and can be
 asked against any view of the states. Every handle makes its own, as methods of the handle type, so nothing
 is imported for them:
 
@@ -249,7 +249,7 @@ not look like devices dropping off.
 `sleep`, time-of-day waits in Home Assistant's time zone, sun times from `sun.sun`. Dropping a wait cancels it.
 A hold in progress does not survive a reconnect: it starts over in the next generation.
 
-Waiting for a condition is implemented (`ha_runtime::wait`), on the state feed of one connection
+Waiting for a condition is implemented (`crabode_runtime::wait`), on the state feed of one connection
 (`LiveStates::wait_until`, `wait_until_next`); sun waits are not yet. Waits on the wall clock are described
 below.
 
@@ -273,7 +273,7 @@ below.
 handle whose clones share the period, so one that is made outside an automation and cloned into each start
 keeps counting across a reconnect; it does not survive a restart of the program.
 
-**Service calls.** A call is data before it is sent. The runtime has the model (`ha_runtime::service`,
+**Service calls.** A call is data before it is sent. The runtime has the model (`crabode_runtime::service`,
 implemented): `Target` (entities, areas, floors, labels, devices) and `IntoTarget` for handles, lists of
 handles and ids; the `Service` trait (domain, name, whether it answers, target, the fields that were set),
 which the generated type of each service implements; `Accepts<K>`, by which a service says which handle
@@ -282,7 +282,7 @@ a floor, a label and a hand-built `Target` are always taken; and `ServiceCall`, 
 `call_service` message, built from any `Service` or by hand for a service without a generated type
 (`ServiceCall::new("notify", "mobile_app_x").data(json!({..}))`).
 
-**Sending** (`ha_runtime::call`, implemented). A `Caller` sends calls over one connection; it is cheap to
+**Sending** (`crabode_runtime::call`, implemented). A `Caller` sends calls over one connection; it is cheap to
 clone and shared by every automation of that connection. `call` takes a typed service or a `ServiceCall`
 and returns what became of it: *sent* (with the context id Home Assistant gave the call), *skipped* (its
 target was an empty list) or *only logged* (dry run). Errors are returned to the automation and never
@@ -329,7 +329,7 @@ implement the runtime's `Accepts` for its own types. A blanket implementation ad
 (`impl<S: Service> Accepts<…> for S`) would collide with the generated ones until the files are generated
 again.
 
-**The wall clock and the time of day** (`ha_runtime::clock`, implemented). `ha.now()` is the time in Home
+**The wall clock and the time of day** (`crabode_runtime::clock`, implemented). `ha.now()` is the time in Home
 Assistant's time zone (`jiff::ZonedDateTime`; `ha.now_timestamp()` is the plain `Timestamp`). The zone is the
 `time_zone` of `get_config` as of the start of the generation, looked up in the time zone database (jiff's
 `tz-system` and `tzdb-zoneinfo`, with a bundled copy on platforms that have none); if Home Assistant gave none or
@@ -352,11 +352,11 @@ the database does not have it, it is UTC with one warning per generation. Never 
   carries it to the runtime (`Connector::clock`), so a test needs no extra code for `ha.now()` to read the
   fake's time; `RuntimeBuilder::clock` overrides it. A test chooses the date with `fake.set_time(timestamp)` or
   `fake.set_local_time(datetime)` (in the fake's time zone, set with `set_time_zone`).
-- `jiff` is re-exported (`ha_runtime::jiff`), so an automation names `ha_runtime::jiff::civil::time(9, 0, 0, 0)`
+- `jiff` is re-exported (`crabode_runtime::jiff`), so an automation names `crabode_runtime::jiff::civil::time(9, 0, 0, 0)`
   and the durations of these functions without a `jiff` dependency of its own that has to match.
 - Counting a hold from an entity's `last_changed` is not part of this.
 
-**Sunrise and sunset** (`ha_runtime::sun`, implemented). `ha.wait_for_sunrise()` and `ha.wait_for_sunset()` return a
+**Sunrise and sunset** (`crabode_runtime::sun`, implemented). `ha.wait_for_sunrise()` and `ha.wait_for_sunset()` return a
 `SunWait`, a builder that is awaited (`IntoFuture`) and resolves to the moment waited for (a `Timestamp`);
 `.offset_before(Duration)` and `.offset_after(Duration)` set the offset (the last call counts). The times are
 the attributes `next_rising` and `next_setting` of `sun.sun` in the state cache (`SunState::next_rising`,
@@ -379,7 +379,7 @@ clock in a test).
 loop {
     ha.wait_for_sunset().offset_before(Duration::from_secs(30 * 60)).await;
     ha.call(&ServiceCall::new("light", "turn_on").target(GARDEN)).await?;
-    ha.wait_for_time(ha_runtime::jiff::civil::time(23, 0, 0, 0)).await;
+    ha.wait_for_time(crabode_runtime::jiff::civil::time(23, 0, 0, 0)).await;
     ha.call(&ServiceCall::new("light", "turn_off").target(GARDEN)).await?;
 }
 ```
@@ -401,7 +401,7 @@ automation's own mode. The runtime keeps one `Caller` as the base and makes one 
 reconnects. The log lines "generation started" (`dry_run`: all automations; `dry_run_automations`: the names that
 are) and "automation started" (`dry_run`) show each automation's mode.
 
-**Limit on calling services (implemented, `ha_runtime::limit`).** A safety net against an automation that goes
+**Limit on calling services (implemented, `crabode_runtime::limit`).** A safety net against an automation that goes
 round its loop without waiting (a real incident: a broken loop called services endlessly). A token bucket per
 automation, `CallLimit::new(burst, refill_every)`; the default is a burst of 100 calls and one more per second,
 `CallLimit::unlimited()` turns it off. `RuntimeBuilder::call_limit(..)` sets it for all, `call_limit_for(name,
@@ -421,7 +421,7 @@ automation, `CallLimit::new(burst, refill_every)`; the default is a burst of 100
   is given one (`CallerOptions::with_limit`, `Caller::with_limit`).
 
 **Persistent store.** A small file-backed, typed key-value store for the little state that must survive a
-restart of the program (`ha_runtime::store`, implemented): `Store::open(path)`, `get::<T>(key)`,
+restart of the program (`crabode_runtime::store`, implemented): `Store::open(path)`, `get::<T>(key)`,
 `set(key, &value).await`, `remove(key).await`, a view per automation with `scoped("porch_light")`, and
 `Store::in_memory()` for tests.
 
@@ -443,7 +443,7 @@ restart of the program (`ha_runtime::store`, implemented): `Store::open(path)`, 
 **Supervisor.** An automation that returns an error or panics is logged and restarted with backoff; the others
 keep running. Structured logs through `tracing`. Clean shutdown on SIGTERM / Ctrl-C.
 
-*As built (`ha_runtime::runtime`, `Ha`).* `Runtime::builder().connect_to(url, token).automation(name, f)
+*As built (`crabode_runtime::runtime`, `Ha`).* `Runtime::builder().connect_to(url, token).automation(name, f)
 .build()?.run().await` (or `run_until(future)`, or `.connector(..)` for another way of connecting, such as
 `FakeHa::connector`). When the state feed ends for any reason, every automation task and every task it spawned is
 cancelled, the runtime waits until each future has been dropped and the connection is closed, and only then
@@ -474,7 +474,7 @@ runtime, not to a generation: a reconnect to Home Assistant restarts the automat
 alone, and an automation that starts again (new generation, or restarted by the supervisor) declares its
 entities again, which sends nothing new and keeps delivering commands. When the runtime shuts down it
 publishes `offline` and disconnects cleanly. If the client ends while the runtime runs (the broker refused the
-credentials, which is fatal for `ha-mqtt`), `run` ends with `RunError::Mqtt`, like a rejected token; a broker
+credentials, which is fatal for `crabode-mqtt`), `run` ends with `RunError::Mqtt`, like a rejected token; a broker
 that is only away is waited for. Without `.mqtt(..)` the call `ha.mqtt()` is an `Err(MqttNotConfigured)`, not a
 panic: it is a mistake in the program's setup, and `?` puts it into the log like any failure of an automation. Without
 the feature the method does not exist. There is no call limit for MQTT.
@@ -487,7 +487,7 @@ device trigger such as `samsungtv.turn_on`, a `webhook`, an `event`, a `zone`, a
 trigger or a list, as in an automation; `ha.triggers_with_variables` adds `variables`) and returns a `Triggers`
 once Home Assistant has accepted the subscription. `triggers.next().await` is the next `Firing`: the `variables`
 Home Assistant sends (with `trigger`: `platform`, `entity_id`, `description`, `id` have accessors, `get` reads any
-other field) and the context if there is one. Tried against a real Home Assistant (2026.12, `crates/ha-runtime/tests/real_home_assistant.rs`):
+other field) and the context if there is one. Tried against a real Home Assistant (2026.12, `crates/crabode-runtime/tests/real_home_assistant.rs`):
 a `state` trigger gives `platform: "state"`, `entity_id`, `description: "state of input_boolean.test_flag"`, `from_state` and
 `to_state` (whole states), `for`, `attribute`, `alias` (null) and an `id` that is the position as text (`"0"`) when the
 configuration has none; the context is the one of the change of state. Like the waits, `next` never returns once the generation has ended;
@@ -512,7 +512,7 @@ refused: entities whose integration has not loaded yet have no states.
 features and the *keys* of attributes with the JSON type of their value. State values and attribute values
 (which can contain locations, network names and the like) are never written, with one exception: attributes
 that describe what an entity accepts, such as option lists, min/max/step and supported modes. These are a
-fixed table **by domain** (`CAPABILITY_ATTRIBUTES` in `ha-codegen`), because the same name means different
+fixed table **by domain** (`CAPABILITY_ATTRIBUTES` in `crabode-codegen`), because the same name means different
 things elsewhere: `mode` is how a `number` is entered and what a `humidifier` is doing right now. Further:
 
 - The state is not looked at. Whether an entity's state is a number, a time or text is derived from its
@@ -535,13 +535,13 @@ values keeps its order; an entity without a state keeps what its state said last
 exists is gone. The merge depends only on the two snapshots.
 
 **Output.** A folder of modules that belongs to the generator, mounted with `mod generated;` anywhere in a
-crate (paths inside it are relative, and the runtime is named `::ha_runtime` unless `--runtime-crate` says
+crate (paths inside it are relative, and the runtime is named `::crabode_runtime` unless `--runtime-crate` says
 otherwise). Entities, areas, floors, labels and services are implemented.
 
 ```rust
 // entities.rs
 pub mod light {
-    use ::ha_runtime::entity::Light;
+    use ::crabode_runtime::entity::Light;
 
     /// Porch · `light.porch` · area: Porch
     pub const PORCH: Light = Light::new("light.porch");
@@ -571,7 +571,7 @@ pub const STREET_LEVEL: FloorId = FloorId::new("street_level");
 
 // entities.rs, a domain the runtime has no handle type for: it gets its own, in one line
 pub mod camera {
-    ::ha_runtime::define_handle!(pub Camera, "camera");
+    ::crabode_runtime::define_handle!(pub Camera, "camera");
 
     /// Porch camera · `camera.porch` · area: Porch
     pub const PORCH: Camera = Camera::new("camera.porch");
@@ -711,15 +711,15 @@ camera::PORCH.snapshot("/config/www/porch.jpg");
 
 ## Testing
 
-- `ha-client` is tested against a real WebSocket server running inside the test.
-- `ha-mqtt`'s `testing` feature provides `FakeBroker` (see MQTT), the same idea for the broker. For entities it
+- `crabode-client` is tested against a real WebSocket server running inside the test.
+- `crabode-mqtt`'s `testing` feature provides `FakeBroker` (see MQTT), the same idea for the broker. For entities it
   also has `retained_json` (a retained config as JSON), `all_retained` and `forget_retained` (a restart of a broker
   without persistence: combine with `drop_connection`). The tests of the entities check the config of every kind
   byte for byte, availability, state that is not repeated, commands including malformed ones, restored state,
   republishing after a broker restart, custom topics, removal, declaring twice, and dry run. The runtime's tests
   (`tests/mqtt.rs`, feature `mqtt`) use `FakeHa` and `FakeBroker` together: one live and one dry-run automation,
   a new generation, an automation restarted by the supervisor, shutdown and a refused login.
-- `ha-runtime`'s `testing` feature provides `FakeHa`, which speaks the same protocol over an in-memory
+- `crabode-runtime`'s `testing` feature provides `FakeHa`, which speaks the same protocol over an in-memory
   connection, so an automation under test runs through the real code path: `set_state` / `remove` (several in
   one frame with `batch`), restored-only entities, recorded `call_service` calls with a scriptable answer or a
   handler that changes states, `drop_connection`, `refuse_connections`, `stop_answering`, `restart` and
@@ -739,7 +739,7 @@ camera::PORCH.snapshot("/config/www/porch.jpg");
   `std::thread` watches the real clock: after 20 real seconds (`within_real` sets another) it prints which `within`
   hung and ends the test process with exit code 101. The thread is disarmed when the future completes or is
   dropped. The tests of the call limit use it, and the `FakeHa` docs show it.
-- `ha-testkit` is the layer above `FakeHa` and `FakeBroker` for tests of automations (its README is the guide). A
+- `crabode-testkit` is the layer above `FakeHa` and `FakeBroker` for tests of automations (its README is the guide). A
   `Scenario` (typed starting states, `devices_obey`, faults, the store, dry-run, MQTT) is started into a `Run`.
   The rules: the clock must be paused and only `advance` moves it; every action ends with one settle (a
   millisecond on the paused clock, then the tasks that tick woke); service calls are recorded with their time and checked in order
@@ -748,9 +748,9 @@ camera::PORCH.snapshot("/config/www/porch.jpg");
   call, WARN/ERROR line, dry-run call or non-retained MQTT message that nobody expected, and a `Run` dropped
   without `finish` fails loudly. Retained MQTT messages (discovery, state) are never listed. A failure prints
   what was expected, what happened, a note for an automation that panicked, failed or returned, and the
-  timeline. A real-time watchdog (`HangGuard::arm_with_report` in `ha-runtime`) ends a test whose automation
+  timeline. A real-time watchdog (`HangGuard::arm_with_report` in `crabode-runtime`) ends a test whose automation
   never waits, with a report. Randomness inside an automation (`select!` without `biased;`) is outside what the
-  kit can control and is documented as a rule. `Toggles` (in `ha-runtime`, set by `define_handle!(.., toggles)`,
+  kit can control and is documented as a rule. `Toggles` (in `crabode-runtime`, set by `define_handle!(.., toggles)`,
   which the generator uses for on/off domains) decides which handles accept `on()` and `off()`.
 - The generator is tested with a fictional fixture home and snapshot tests; the generated fixture code must
   compile.

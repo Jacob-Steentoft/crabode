@@ -1,0 +1,27 @@
+[package]
+name = "crabode-mqtt"
+description = "An MQTT 3.1.1 connection that survives reconnects: the foundation for entities owned by the program"
+edition.workspace = true
+version.workspace = true
+publish.workspace = true
+
+[lints]
+workspace = true
+
+[dependencies]
+serde_json = "1.0.157"
+thiserror = "2.0.21"
+# `net`: the plain TCP connector. `io-util`: reading and writing the byte stream.
+tokio = { version = "1.54.2", default-features = false, features = ["rt", "sync", "macros", "time", "net", "io-util"] }
+tracing = { version = "0.1.45", default-features = false, features = ["std"] }
+
+[features]
+# `crabode_mqtt::testing`: `FakeBroker`, an MQTT broker that speaks the real protocol over an
+# in-memory connection, for tests on Tokio's paused clock.
+testing = []
+
+[dev-dependencies]
+# The crate's own tests and doctests use `FakeBroker`: this turns the `testing` feature on
+# for them, so that a plain `cargo test` runs them all.
+crabode-mqtt = { path = ".", features = ["testing"] }
+tokio = { version = "1.54.2", features = ["rt", "macros", "test-util", "io-util", "time", "net", "sync"] }

@@ -223,6 +223,80 @@ dependencies = [
 ]
 
 [[package]]
+name = "crabode-client"
+version = "0.0.0"
+dependencies = [
+ "futures-util",
+ "rustls",
+ "rustls-native-certs",
+ "serde_json",
+ "thiserror",
+ "tokio",
+ "tokio-tungstenite",
+]
+
+[[package]]
+name = "crabode-codegen"
+version = "0.0.0"
+dependencies = [
+ "clap",
+ "crabode-client",
+ "crabode-runtime",
+ "futures-util",
+ "insta",
+ "prettyplease",
+ "proc-macro2",
+ "quote",
+ "serde",
+ "serde_json",
+ "syn",
+ "thiserror",
+ "tokio",
+ "tokio-tungstenite",
+]
+
+[[package]]
+name = "crabode-mqtt"
+version = "0.0.0"
+dependencies = [
+ "crabode-mqtt",
+ "serde_json",
+ "thiserror",
+ "tokio",
+ "tracing",
+]
+
+[[package]]
+name = "crabode-runtime"
+version = "0.0.0"
+dependencies = [
+ "crabode-client",
+ "crabode-mqtt",
+ "crabode-runtime",
+ "futures-core",
+ "futures-util",
+ "jiff",
+ "serde",
+ "serde_json",
+ "thiserror",
+ "tokio",
+ "tokio-tungstenite",
+ "tracing",
+]
+
+[[package]]
+name = "crabode-testkit"
+version = "0.0.0"
+dependencies = [
+ "crabode-mqtt",
+ "crabode-runtime",
+ "serde",
+ "serde_json",
+ "tokio",
+ "tracing",
+]
+
+[[package]]
 name = "crypto-common"
 version = "0.2.2"
 source = "registry+https://github.com/rust-lang/crates.io-index"
@@ -340,80 +414,6 @@ dependencies = [
  "libc",
  "r-efi",
  "rand_core",
-]
-
-[[package]]
-name = "ha-client"
-version = "0.0.0"
-dependencies = [
- "futures-util",
- "rustls",
- "rustls-native-certs",
- "serde_json",
- "thiserror",
- "tokio",
- "tokio-tungstenite",
-]
-
-[[package]]
-name = "ha-codegen"
-version = "0.0.0"
-dependencies = [
- "clap",
- "futures-util",
- "ha-client",
- "ha-runtime",
- "insta",
- "prettyplease",
- "proc-macro2",
- "quote",
- "serde",
- "serde_json",
- "syn",
- "thiserror",
- "tokio",
- "tokio-tungstenite",
-]
-
-[[package]]
-name = "ha-mqtt"
-version = "0.0.0"
-dependencies = [
- "ha-mqtt",
- "serde_json",
- "thiserror",
- "tokio",
- "tracing",
-]
-
-[[package]]
-name = "ha-runtime"
-version = "0.0.0"
-dependencies = [
- "futures-core",
- "futures-util",
- "ha-client",
- "ha-mqtt",
- "ha-runtime",
- "jiff",
- "serde",
- "serde_json",
- "thiserror",
- "tokio",
- "tokio-tungstenite",
- "tracing",
-]
-
-[[package]]
-name = "ha-testkit"
-version = "0.0.0"
-dependencies = [
- "ha-mqtt",
- "ha-runtime",
- "serde",
- "serde_json",
- "tokio",
- "tracing",
 ]
 
 [[package]]

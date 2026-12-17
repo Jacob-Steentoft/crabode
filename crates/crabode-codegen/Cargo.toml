@@ -1,0 +1,56 @@
+[package]
+name = "crabode-codegen"
+description = "Generates typed Rust for the entities and services of a Home Assistant instance"
+edition.workspace = true
+version.workspace = true
+publish.workspace = true
+
+[lints]
+workspace = true
+
+[features]
+default = ["cli", "fetch"]
+# The `crabode-codegen` command line tool. Without it the crate is a library only and does not need clap.
+cli = ["dep:clap"]
+# The network step: `fetch::fetch_raw` and, with `cli`, the `fetch` subcommand. Without it the crate
+# is the snapshot model and the generator, and needs neither tokio nor the WebSocket client.
+fetch = ["dep:crabode-client", "dep:tokio"]
+# `https://` and `wss://` URLs for `fetch` (see the `rustls` feature of `crabode-client`).
+rustls = ["fetch", "crabode-client/rustls"]
+
+[[bin]]
+name = "crabode-codegen"
+path = "src/main.rs"
+required-features = ["cli"]
+
+[[test]]
+name = "cli"
+required-features = ["cli"]
+
+[[test]]
+name = "fetch"
+required-features = ["fetch"]
+
+[dependencies]
+clap = { version = "4.6.10", features = ["derive"], optional = true }
+crabode-client = { path = "../crabode-client", optional = true }
+# `generate` builds the code as tokens (proc-macro2, quote), checks that they are Rust (syn) and lays
+# them out (prettyplease). The layout is part of the output, byte for byte, so prettyplease is pinned
+# to one exact version: raise it on purpose, with the golden files, never through `cargo update`.
+prettyplease = "=0.3.0"
+proc-macro2 = "1.0.107"
+quote = "1.0.47"
+serde = { version = "1.0.230", features = ["derive"] }
+# `float_roundtrip`: a number read from a snapshot is written back with the same digits.
+serde_json = { version = "1.0.157", features = ["float_roundtrip"] }
+syn = { version = "3.0.10", default-features = false, features = ["full", "parsing"] }
+thiserror = "2.0.21"
+# `macros` for `join!` in the library; `rt` and `time` for the runtime and the timeout of the command.
+tokio = { version = "1.54.2", default-features = false, features = ["rt", "time", "macros"], optional = true }
+
+[dev-dependencies]
+futures-util = { version = "0.3.34", default-features = false, features = ["sink", "std"] }
+crabode-runtime = { path = "../crabode-runtime" }
+insta = "1.49.0"
+tokio = { version = "1.54.2", features = ["rt", "macros", "time", "io-util", "net"] }
+tokio-tungstenite = { version = "0.30.0", default-features = false, features = ["handshake"] }
