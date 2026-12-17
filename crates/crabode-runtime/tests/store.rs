@@ -462,10 +462,7 @@ async fn a_file_that_cannot_be_parsed_is_an_error_and_is_left_alone() {
             assert_ne!(reason, "");
             // The message names the file.
             let message = error.to_string();
-            assert!(
-                message.contains(&scratch.file().display().to_string()),
-                "{message}"
-            );
+            assert!(message.contains(&path.display().to_string()), "{message}");
             // The file is as it was, and nothing was put next to it but the lock.
             assert_eq!(
                 fs::read(scratch.file()).expect("the file"),
