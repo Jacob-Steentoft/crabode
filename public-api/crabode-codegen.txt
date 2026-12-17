@@ -1,0 +1,280 @@
+pub mod crabode_codegen
+pub mod crabode_codegen::error
+pub enum crabode_codegen::error::Error
+pub crabode_codegen::error::Error::Io
+pub crabode_codegen::error::Error::Io::path: std::path::PathBuf
+pub crabode_codegen::error::Error::Io::source: core::io::error::Error
+pub crabode_codegen::error::Error::Json
+pub crabode_codegen::error::Error::Json::path: std::path::PathBuf
+pub crabode_codegen::error::Error::Json::source: serde_json::error::Error
+pub crabode_codegen::error::Error::NotRunning
+pub crabode_codegen::error::Error::Previous
+pub crabode_codegen::error::Error::Previous::path: std::path::PathBuf
+pub crabode_codegen::error::Error::Previous::source: alloc::boxed::Box<crabode_codegen::error::Error>
+pub crabode_codegen::error::Error::Snapshot(serde_json::error::Error)
+pub crabode_codegen::error::Error::UnexpectedShape
+pub crabode_codegen::error::Error::UnexpectedShape::expected: &'static str
+pub crabode_codegen::error::Error::UnexpectedShape::found: &'static str
+pub crabode_codegen::error::Error::UnexpectedShape::what: &'static str
+pub crabode_codegen::error::Error::UnsupportedSchemaVersion
+pub crabode_codegen::error::Error::UnsupportedSchemaVersion::expected: u32
+pub crabode_codegen::error::Error::UnsupportedSchemaVersion::found: u64
+pub enum crabode_codegen::error::WarningKind
+pub crabode_codegen::error::WarningKind::AttributeKeysSkipped
+pub crabode_codegen::error::WarningKind::CommandNotSupported
+pub crabode_codegen::error::WarningKind::DanglingReference
+pub crabode_codegen::error::WarningKind::DisabledEntities
+pub crabode_codegen::error::WarningKind::DuplicateField
+pub crabode_codegen::error::WarningKind::DuplicateId
+pub crabode_codegen::error::WarningKind::FieldWithoutSelector
+pub crabode_codegen::error::WarningKind::MalformedEntry
+pub crabode_codegen::error::WarningKind::MalformedSelector
+pub crabode_codegen::error::WarningKind::NestedSection
+pub crabode_codegen::error::WarningKind::NoTranslations
+pub crabode_codegen::error::WarningKind::UnexpectedAttributeShape
+pub crabode_codegen::error::WarningKind::UnexpectedProperty
+pub crabode_codegen::error::WarningKind::UnexpectedValue
+pub crabode_codegen::error::WarningKind::UnknownResponseShape
+impl crabode_codegen::error::WarningKind
+pub fn crabode_codegen::error::WarningKind::summary(self) -> &'static str
+pub struct crabode_codegen::error::Warning
+pub crabode_codegen::error::Warning::kind: crabode_codegen::error::WarningKind
+pub crabode_codegen::error::Warning::subject: alloc::string::String
+impl core::fmt::Display for crabode_codegen::error::Warning
+pub fn crabode_codegen::error::Warning::fmt(&self, &mut core::fmt::Formatter<'_>) -> core::fmt::Result
+pub mod crabode_codegen::fetch
+#[non_exhaustive] pub enum crabode_codegen::fetch::FetchError
+pub crabode_codegen::fetch::FetchError::ConnectionLost
+pub crabode_codegen::fetch::FetchError::ConnectionLost::command: &'static str
+pub crabode_codegen::fetch::FetchError::Failed
+pub crabode_codegen::fetch::FetchError::Failed::command: &'static str
+pub crabode_codegen::fetch::FetchError::Refused
+pub crabode_codegen::fetch::FetchError::Refused::code: core::option::Option<alloc::string::String>
+pub crabode_codegen::fetch::FetchError::Refused::command: &'static str
+pub async fn crabode_codegen::fetch::fetch_raw(&crabode_client::client::Client) -> core::result::Result<(crabode_codegen::raw::RawDump, alloc::vec::Vec<crabode_codegen::error::Warning>), crabode_codegen::fetch::FetchError>
+pub mod crabode_codegen::generate
+pub enum crabode_codegen::generate::GenerateError
+pub crabode_codegen::generate::GenerateError::Internal
+pub crabode_codegen::generate::GenerateError::Internal::file: &'static str
+pub crabode_codegen::generate::GenerateError::Internal::message: alloc::string::String
+pub crabode_codegen::generate::GenerateError::RuntimeCrate
+pub crabode_codegen::generate::GenerateError::RuntimeCrate::path: alloc::string::String
+pub enum crabode_codegen::generate::NoteKind
+pub crabode_codegen::generate::NoteKind::Disambiguated
+pub crabode_codegen::generate::NoteKind::Renamed
+pub crabode_codegen::generate::NoteKind::UnknownArea
+pub crabode_codegen::generate::NoteKind::UntypedField
+impl crabode_codegen::generate::NoteKind
+pub fn crabode_codegen::generate::NoteKind::summary(self) -> &'static str
+pub struct crabode_codegen::generate::Generated
+pub crabode_codegen::generate::Generated::files: alloc::collections::btree::map::BTreeMap<alloc::string::String, alloc::string::String>
+pub crabode_codegen::generate::Generated::notes: alloc::vec::Vec<crabode_codegen::generate::Note>
+pub crabode_codegen::generate::Generated::services: crabode_codegen::generate::ServiceCounts
+pub struct crabode_codegen::generate::Note
+pub crabode_codegen::generate::Note::kind: crabode_codegen::generate::NoteKind
+pub crabode_codegen::generate::Note::text: alloc::string::String
+impl core::fmt::Display for crabode_codegen::generate::Note
+pub fn crabode_codegen::generate::Note::fmt(&self, &mut core::fmt::Formatter<'_>) -> core::fmt::Result
+pub struct crabode_codegen::generate::Options
+pub crabode_codegen::generate::Options::runtime_crate: alloc::string::String
+impl core::default::Default for crabode_codegen::generate::Options
+pub fn crabode_codegen::generate::Options::default() -> Self
+pub struct crabode_codegen::generate::ServiceCounts
+pub crabode_codegen::generate::ServiceCounts::enums: usize
+pub crabode_codegen::generate::ServiceCounts::extension_methods: usize
+pub crabode_codegen::generate::ServiceCounts::services: usize
+pub const crabode_codegen::generate::GENERATED_MARKER: &str
+pub const crabode_codegen::generate::TYPED_DOMAINS: &[(&str, &str)]
+pub fn crabode_codegen::generate::generate(&crabode_codegen::schema::Snapshot, &crabode_codegen::generate::Options) -> core::result::Result<crabode_codegen::generate::Generated, crabode_codegen::generate::GenerateError>
+pub mod crabode_codegen::raw
+pub struct crabode_codegen::raw::RawDump
+pub crabode_codegen::raw::RawDump::area_registry: serde_json::value::Value
+pub crabode_codegen::raw::RawDump::config: serde_json::value::Value
+pub crabode_codegen::raw::RawDump::device_registry: serde_json::value::Value
+pub crabode_codegen::raw::RawDump::entity_registry: serde_json::value::Value
+pub crabode_codegen::raw::RawDump::floor_registry: serde_json::value::Value
+pub crabode_codegen::raw::RawDump::label_registry: serde_json::value::Value
+pub crabode_codegen::raw::RawDump::service_translations: core::option::Option<serde_json::value::Value>
+pub crabode_codegen::raw::RawDump::services: serde_json::value::Value
+pub crabode_codegen::raw::RawDump::states: serde_json::value::Value
+impl crabode_codegen::raw::RawDump
+pub fn crabode_codegen::raw::RawDump::files(&self) -> [(&'static str, core::option::Option<&serde_json::value::Value>); 9]
+pub fn crabode_codegen::raw::RawDump::from_dir(impl core::convert::AsRef<std::path::Path>) -> core::result::Result<Self, crabode_codegen::error::Error>
+pub fn crabode_codegen::raw::RawDump::write_dir(&self, impl core::convert::AsRef<std::path::Path>) -> core::result::Result<(), crabode_codegen::error::Error>
+pub mod crabode_codegen::schema
+pub enum crabode_codegen::schema::Capability
+pub crabode_codegen::schema::Capability::List(alloc::vec::Vec<alloc::string::String>)
+pub crabode_codegen::schema::Capability::Number(serde_json::number::Number)
+pub crabode_codegen::schema::Capability::Text(alloc::string::String)
+impl crabode_codegen::schema::Capability
+pub fn crabode_codegen::schema::Capability::as_f64(&self) -> core::option::Option<f64>
+pub fn crabode_codegen::schema::Capability::as_list(&self) -> core::option::Option<&[alloc::string::String]>
+pub fn crabode_codegen::schema::Capability::as_text(&self) -> core::option::Option<&str>
+pub enum crabode_codegen::schema::CapabilityShape
+pub crabode_codegen::schema::CapabilityShape::Number
+pub crabode_codegen::schema::CapabilityShape::Text
+pub crabode_codegen::schema::CapabilityShape::TextList
+pub crabode_codegen::schema::CapabilityShape::TextSet
+impl crabode_codegen::schema::CapabilityShape
+pub fn crabode_codegen::schema::CapabilityShape::of(&str, &str) -> core::option::Option<Self>
+pub enum crabode_codegen::schema::JsonType
+pub crabode_codegen::schema::JsonType::Array
+pub crabode_codegen::schema::JsonType::Boolean
+pub crabode_codegen::schema::JsonType::Mixed
+pub crabode_codegen::schema::JsonType::Null
+pub crabode_codegen::schema::JsonType::Number
+pub crabode_codegen::schema::JsonType::Object
+pub crabode_codegen::schema::JsonType::String
+impl crabode_codegen::schema::JsonType
+pub fn crabode_codegen::schema::JsonType::name(self) -> &'static str
+pub fn crabode_codegen::schema::JsonType::of(&serde_json::value::Value) -> Self
+pub enum crabode_codegen::schema::ResponseKind
+pub crabode_codegen::schema::ResponseKind::None
+pub crabode_codegen::schema::ResponseKind::Optional
+pub crabode_codegen::schema::ResponseKind::Required
+pub enum crabode_codegen::schema::StateKind
+pub crabode_codegen::schema::StateKind::Numeric
+pub crabode_codegen::schema::StateKind::Text
+pub crabode_codegen::schema::StateKind::Timestamp
+pub struct crabode_codegen::schema::Area
+pub crabode_codegen::schema::Area::floor_id: core::option::Option<alloc::string::String>
+pub crabode_codegen::schema::Area::name: alloc::string::String
+pub struct crabode_codegen::schema::Entity
+pub crabode_codegen::schema::Entity::area_id: core::option::Option<alloc::string::String>
+pub crabode_codegen::schema::Entity::attributes: alloc::collections::btree::map::BTreeMap<alloc::string::String, crabode_codegen::schema::JsonType>
+pub crabode_codegen::schema::Entity::capabilities: alloc::collections::btree::map::BTreeMap<alloc::string::String, crabode_codegen::schema::Capability>
+pub crabode_codegen::schema::Entity::device_class: core::option::Option<alloc::string::String>
+pub crabode_codegen::schema::Entity::device_id: core::option::Option<alloc::string::String>
+pub crabode_codegen::schema::Entity::entity_category: core::option::Option<alloc::string::String>
+pub crabode_codegen::schema::Entity::hidden: bool
+pub crabode_codegen::schema::Entity::labels: alloc::vec::Vec<alloc::string::String>
+pub crabode_codegen::schema::Entity::name: core::option::Option<alloc::string::String>
+pub crabode_codegen::schema::Entity::platform: core::option::Option<alloc::string::String>
+pub crabode_codegen::schema::Entity::state_class: core::option::Option<alloc::string::String>
+pub crabode_codegen::schema::Entity::state_kind: core::option::Option<crabode_codegen::schema::StateKind>
+pub crabode_codegen::schema::Entity::supported_features: u64
+pub crabode_codegen::schema::Entity::unit_of_measurement: core::option::Option<alloc::string::String>
+pub struct crabode_codegen::schema::EntityId(_)
+impl crabode_codegen::schema::EntityId
+pub fn crabode_codegen::schema::EntityId::as_str(&self) -> &str
+pub fn crabode_codegen::schema::EntityId::domain(&self) -> &str
+pub fn crabode_codegen::schema::EntityId::new(&str) -> core::option::Option<Self>
+pub fn crabode_codegen::schema::EntityId::object_id(&self) -> &str
+impl core::borrow::Borrow<str> for crabode_codegen::schema::EntityId
+pub fn crabode_codegen::schema::EntityId::borrow(&self) -> &str
+impl core::convert::From<crabode_codegen::schema::EntityId> for alloc::string::String
+pub fn alloc::string::String::from(crabode_codegen::schema::EntityId) -> Self
+impl core::convert::TryFrom<alloc::string::String> for crabode_codegen::schema::EntityId
+pub type crabode_codegen::schema::EntityId::Error = &'static str
+pub fn crabode_codegen::schema::EntityId::try_from(alloc::string::String) -> core::result::Result<Self, Self::Error>
+impl core::fmt::Display for crabode_codegen::schema::EntityId
+pub fn crabode_codegen::schema::EntityId::fmt(&self, &mut core::fmt::Formatter<'_>) -> core::fmt::Result
+pub struct crabode_codegen::schema::Field
+pub crabode_codegen::schema::Field::advanced: bool
+pub crabode_codegen::schema::Field::default: core::option::Option<serde_json::value::Value>
+pub crabode_codegen::schema::Field::description: core::option::Option<alloc::string::String>
+pub crabode_codegen::schema::Field::filter: core::option::Option<serde_json::value::Value>
+pub crabode_codegen::schema::Field::name: core::option::Option<alloc::string::String>
+pub crabode_codegen::schema::Field::required: bool
+pub crabode_codegen::schema::Field::section: core::option::Option<alloc::string::String>
+pub crabode_codegen::schema::Field::selector: core::option::Option<crabode_codegen::schema::Selector>
+pub struct crabode_codegen::schema::Floor
+pub crabode_codegen::schema::Floor::level: core::option::Option<i64>
+pub crabode_codegen::schema::Floor::name: alloc::string::String
+pub struct crabode_codegen::schema::Label
+pub crabode_codegen::schema::Label::name: alloc::string::String
+pub struct crabode_codegen::schema::Selector
+pub crabode_codegen::schema::Selector::config: serde_json::value::Value
+pub crabode_codegen::schema::Selector::kind: alloc::string::String
+pub struct crabode_codegen::schema::Service
+pub crabode_codegen::schema::Service::description: core::option::Option<alloc::string::String>
+pub crabode_codegen::schema::Service::fields: alloc::collections::btree::map::BTreeMap<alloc::string::String, crabode_codegen::schema::Field>
+pub crabode_codegen::schema::Service::name: core::option::Option<alloc::string::String>
+pub crabode_codegen::schema::Service::response: crabode_codegen::schema::ResponseKind
+pub crabode_codegen::schema::Service::target: core::option::Option<serde_json::value::Value>
+pub struct crabode_codegen::schema::Snapshot
+pub crabode_codegen::schema::Snapshot::areas: alloc::collections::btree::map::BTreeMap<alloc::string::String, crabode_codegen::schema::Area>
+pub crabode_codegen::schema::Snapshot::entities: alloc::collections::btree::map::BTreeMap<crabode_codegen::schema::EntityId, crabode_codegen::schema::Entity>
+pub crabode_codegen::schema::Snapshot::floors: alloc::collections::btree::map::BTreeMap<alloc::string::String, crabode_codegen::schema::Floor>
+pub crabode_codegen::schema::Snapshot::ha_version: alloc::string::String
+pub crabode_codegen::schema::Snapshot::labels: alloc::collections::btree::map::BTreeMap<alloc::string::String, crabode_codegen::schema::Label>
+pub crabode_codegen::schema::Snapshot::schema_version: u32
+pub crabode_codegen::schema::Snapshot::services: alloc::collections::btree::map::BTreeMap<alloc::string::String, alloc::collections::btree::map::BTreeMap<alloc::string::String, crabode_codegen::schema::Service>>
+pub crabode_codegen::schema::Snapshot::unit_system: alloc::collections::btree::map::BTreeMap<alloc::string::String, alloc::string::String>
+impl crabode_codegen::schema::Snapshot
+pub fn crabode_codegen::schema::Snapshot::from_json_str(&str) -> core::result::Result<Self, crabode_codegen::error::Error>
+pub fn crabode_codegen::schema::Snapshot::from_raw(&crabode_codegen::raw::RawDump) -> core::result::Result<(Self, alloc::vec::Vec<crabode_codegen::error::Warning>), crabode_codegen::error::Error>
+pub fn crabode_codegen::schema::Snapshot::merge_previous(&mut self, &crabode_codegen::schema::Snapshot)
+pub fn crabode_codegen::schema::Snapshot::to_json_string(&self) -> alloc::string::String
+pub const crabode_codegen::schema::CAPABILITY_ATTRIBUTES: &[(&str, &[(&str, crabode_codegen::schema::CapabilityShape)])]
+pub const crabode_codegen::schema::SCHEMA_VERSION: u32
+pub enum crabode_codegen::Error
+pub crabode_codegen::Error::Io
+pub crabode_codegen::Error::Io::path: std::path::PathBuf
+pub crabode_codegen::Error::Io::source: core::io::error::Error
+pub crabode_codegen::Error::Json
+pub crabode_codegen::Error::Json::path: std::path::PathBuf
+pub crabode_codegen::Error::Json::source: serde_json::error::Error
+pub crabode_codegen::Error::NotRunning
+pub crabode_codegen::Error::Previous
+pub crabode_codegen::Error::Previous::path: std::path::PathBuf
+pub crabode_codegen::Error::Previous::source: alloc::boxed::Box<crabode_codegen::error::Error>
+pub crabode_codegen::Error::Snapshot(serde_json::error::Error)
+pub crabode_codegen::Error::UnexpectedShape
+pub crabode_codegen::Error::UnexpectedShape::expected: &'static str
+pub crabode_codegen::Error::UnexpectedShape::found: &'static str
+pub crabode_codegen::Error::UnexpectedShape::what: &'static str
+pub crabode_codegen::Error::UnsupportedSchemaVersion
+pub crabode_codegen::Error::UnsupportedSchemaVersion::expected: u32
+pub crabode_codegen::Error::UnsupportedSchemaVersion::found: u64
+pub enum crabode_codegen::WarningKind
+pub crabode_codegen::WarningKind::AttributeKeysSkipped
+pub crabode_codegen::WarningKind::CommandNotSupported
+pub crabode_codegen::WarningKind::DanglingReference
+pub crabode_codegen::WarningKind::DisabledEntities
+pub crabode_codegen::WarningKind::DuplicateField
+pub crabode_codegen::WarningKind::DuplicateId
+pub crabode_codegen::WarningKind::FieldWithoutSelector
+pub crabode_codegen::WarningKind::MalformedEntry
+pub crabode_codegen::WarningKind::MalformedSelector
+pub crabode_codegen::WarningKind::NestedSection
+pub crabode_codegen::WarningKind::NoTranslations
+pub crabode_codegen::WarningKind::UnexpectedAttributeShape
+pub crabode_codegen::WarningKind::UnexpectedProperty
+pub crabode_codegen::WarningKind::UnexpectedValue
+pub crabode_codegen::WarningKind::UnknownResponseShape
+impl crabode_codegen::error::WarningKind
+pub fn crabode_codegen::error::WarningKind::summary(self) -> &'static str
+pub struct crabode_codegen::RawDump
+pub crabode_codegen::RawDump::area_registry: serde_json::value::Value
+pub crabode_codegen::RawDump::config: serde_json::value::Value
+pub crabode_codegen::RawDump::device_registry: serde_json::value::Value
+pub crabode_codegen::RawDump::entity_registry: serde_json::value::Value
+pub crabode_codegen::RawDump::floor_registry: serde_json::value::Value
+pub crabode_codegen::RawDump::label_registry: serde_json::value::Value
+pub crabode_codegen::RawDump::service_translations: core::option::Option<serde_json::value::Value>
+pub crabode_codegen::RawDump::services: serde_json::value::Value
+pub crabode_codegen::RawDump::states: serde_json::value::Value
+impl crabode_codegen::raw::RawDump
+pub fn crabode_codegen::raw::RawDump::files(&self) -> [(&'static str, core::option::Option<&serde_json::value::Value>); 9]
+pub fn crabode_codegen::raw::RawDump::from_dir(impl core::convert::AsRef<std::path::Path>) -> core::result::Result<Self, crabode_codegen::error::Error>
+pub fn crabode_codegen::raw::RawDump::write_dir(&self, impl core::convert::AsRef<std::path::Path>) -> core::result::Result<(), crabode_codegen::error::Error>
+pub struct crabode_codegen::Snapshot
+pub crabode_codegen::Snapshot::areas: alloc::collections::btree::map::BTreeMap<alloc::string::String, crabode_codegen::schema::Area>
+pub crabode_codegen::Snapshot::entities: alloc::collections::btree::map::BTreeMap<crabode_codegen::schema::EntityId, crabode_codegen::schema::Entity>
+pub crabode_codegen::Snapshot::floors: alloc::collections::btree::map::BTreeMap<alloc::string::String, crabode_codegen::schema::Floor>
+pub crabode_codegen::Snapshot::ha_version: alloc::string::String
+pub crabode_codegen::Snapshot::labels: alloc::collections::btree::map::BTreeMap<alloc::string::String, crabode_codegen::schema::Label>
+pub crabode_codegen::Snapshot::schema_version: u32
+pub crabode_codegen::Snapshot::services: alloc::collections::btree::map::BTreeMap<alloc::string::String, alloc::collections::btree::map::BTreeMap<alloc::string::String, crabode_codegen::schema::Service>>
+pub crabode_codegen::Snapshot::unit_system: alloc::collections::btree::map::BTreeMap<alloc::string::String, alloc::string::String>
+impl crabode_codegen::schema::Snapshot
+pub fn crabode_codegen::schema::Snapshot::from_json_str(&str) -> core::result::Result<Self, crabode_codegen::error::Error>
+pub fn crabode_codegen::schema::Snapshot::from_raw(&crabode_codegen::raw::RawDump) -> core::result::Result<(Self, alloc::vec::Vec<crabode_codegen::error::Warning>), crabode_codegen::error::Error>
+pub fn crabode_codegen::schema::Snapshot::merge_previous(&mut self, &crabode_codegen::schema::Snapshot)
+pub fn crabode_codegen::schema::Snapshot::to_json_string(&self) -> alloc::string::String
+pub struct crabode_codegen::Warning
+pub crabode_codegen::Warning::kind: crabode_codegen::error::WarningKind
+pub crabode_codegen::Warning::subject: alloc::string::String
+impl core::fmt::Display for crabode_codegen::error::Warning
+pub fn crabode_codegen::error::Warning::fmt(&self, &mut core::fmt::Formatter<'_>) -> core::fmt::Result

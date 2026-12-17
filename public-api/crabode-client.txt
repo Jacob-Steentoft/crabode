@@ -1,0 +1,64 @@
+pub mod crabode_client
+#[non_exhaustive] pub enum crabode_client::CallError
+pub crabode_client::CallError::InvalidFields
+pub crabode_client::CallError::NotSent
+pub crabode_client::CallError::OutcomeUnknown
+pub crabode_client::CallError::Refused
+pub crabode_client::CallError::Refused::code: alloc::string::String
+pub crabode_client::CallError::Refused::message: alloc::string::String
+#[non_exhaustive] pub enum crabode_client::CloseReason
+pub crabode_client::CloseReason::HeartbeatTimeout
+pub crabode_client::CloseReason::Io(alloc::string::String)
+pub crabode_client::CloseReason::PeerClosed
+pub crabode_client::CloseReason::Protocol(alloc::string::String)
+pub crabode_client::CloseReason::Requested
+impl core::convert::From<tungstenite::error::Error> for crabode_client::CloseReason
+pub fn crabode_client::CloseReason::from(tungstenite::error::Error) -> Self
+#[non_exhaustive] pub enum crabode_client::ConnectError
+pub crabode_client::ConnectError::AuthInvalid
+pub crabode_client::ConnectError::AuthInvalid::message: alloc::string::String
+pub crabode_client::ConnectError::Closed
+pub crabode_client::ConnectError::InvalidOptions
+pub crabode_client::ConnectError::InvalidOptions::reason: &'static str
+pub crabode_client::ConnectError::InvalidUrl
+pub crabode_client::ConnectError::InvalidUrl::reason: &'static str
+pub crabode_client::ConnectError::InvalidUrl::url: alloc::string::String
+pub crabode_client::ConnectError::Protocol(alloc::string::String)
+pub crabode_client::ConnectError::TlsNotEnabled
+pub crabode_client::ConnectError::TlsNotEnabled::url: alloc::string::String
+pub crabode_client::ConnectError::Transport(crabode_client::TransportError)
+impl core::convert::From<tungstenite::error::Error> for crabode_client::ConnectError
+pub fn crabode_client::ConnectError::from(tungstenite::error::Error) -> Self
+pub struct crabode_client::Client
+impl crabode_client::Client
+pub async fn crabode_client::Client::call(&self, &str, serde_json::value::Value) -> core::result::Result<serde_json::value::Value, crabode_client::CallError>
+pub fn crabode_client::Client::close(&self)
+pub fn crabode_client::Client::close_reason(&self) -> core::option::Option<crabode_client::CloseReason>
+pub async fn crabode_client::Client::closed(&self) -> crabode_client::CloseReason
+pub async fn crabode_client::Client::connect(&str, &str) -> core::result::Result<Self, crabode_client::ConnectError>
+pub async fn crabode_client::Client::connect_over<S>(S, &str) -> core::result::Result<Self, crabode_client::ConnectError> where S: tokio::io::async_read::AsyncRead + tokio::io::async_write::AsyncWrite + core::marker::Unpin + core::marker::Send + 'static
+pub async fn crabode_client::Client::connect_over_with<S>(S, &str, crabode_client::ClientOptions) -> core::result::Result<Self, crabode_client::ConnectError> where S: tokio::io::async_read::AsyncRead + tokio::io::async_write::AsyncWrite + core::marker::Unpin + core::marker::Send + 'static
+pub async fn crabode_client::Client::connect_with(&str, &str, crabode_client::ClientOptions) -> core::result::Result<Self, crabode_client::ConnectError>
+pub fn crabode_client::Client::ha_version(&self) -> &str
+pub async fn crabode_client::Client::subscribe(&self, &str, serde_json::value::Value) -> core::result::Result<crabode_client::Subscription, crabode_client::CallError>
+#[non_exhaustive] pub struct crabode_client::ClientOptions
+pub crabode_client::ClientOptions::max_message_size: usize
+pub crabode_client::ClientOptions::ping_interval: core::option::Option<core::time::Duration>
+pub crabode_client::ClientOptions::pong_timeout: core::time::Duration
+impl crabode_client::ClientOptions
+pub fn crabode_client::ClientOptions::with_max_message_size(self, usize) -> Self
+pub fn crabode_client::ClientOptions::with_ping_interval(self, impl core::convert::Into<core::option::Option<core::time::Duration>>) -> Self
+pub fn crabode_client::ClientOptions::with_pong_timeout(self, core::time::Duration) -> Self
+impl core::default::Default for crabode_client::ClientOptions
+pub fn crabode_client::ClientOptions::default() -> Self
+pub struct crabode_client::Subscription
+impl crabode_client::Subscription
+pub async fn crabode_client::Subscription::next(&mut self) -> core::option::Option<serde_json::value::Value>
+impl core::ops::drop::Drop for crabode_client::Subscription
+pub fn crabode_client::Subscription::drop(&mut self)
+impl futures_core::stream::Stream for crabode_client::Subscription
+pub type crabode_client::Subscription::Item = serde_json::value::Value
+pub fn crabode_client::Subscription::poll_next(core::pin::Pin<&mut Self>, &mut core::task::wake::Context<'_>) -> core::task::poll::Poll<core::option::Option<serde_json::value::Value>>
+pub struct crabode_client::TransportError(_)
+impl core::convert::From<tungstenite::error::Error> for crabode_client::TransportError
+pub fn crabode_client::TransportError::from(tungstenite::error::Error) -> Self

@@ -23,6 +23,25 @@ cargo +<msrv> clippy --workspace --all-targets --all-features --locked -- -D war
 Each crate directory holds plain copies of `LICENSE-MIT` and `LICENSE-APACHE` so that the published
 packages carry them; CI fails when a copy differs from the file at the root.
 
+## Public API snapshots
+
+`public-api/<crate>.txt` lists the public API of each crate with all features on, one item per line, as
+`cargo-public-api` prints it. `public-api/crabode.txt` also lists the full API of `crabode-client`,
+`crabode-runtime` and `crabode-mqtt` under it, so a change in one of them shows in the umbrella crate's
+file too. CI fails when a snapshot differs from the code, so an API change is always a visible diff in
+its pull request.
+
+Any intended API change updates the snapshots in the same commit:
+
+```sh
+bash scripts/public-api.sh update   # rewrite public-api/
+bash scripts/public-api.sh check    # what CI runs; prints the diff and fails on a difference
+```
+
+The script needs `cargo install cargo-public-api --version =0.53.0 --locked` and
+`rustup toolchain install nightly-2026-11-26 --profile minimal`. Both versions are pinned in the script
+and in the `public-api` job of `.github/workflows/ci.yml`; change them together, then run `update`.
+
 Features must stay additive: turning one on never removes or changes something that works without it.
 That is what the `cargo hack` line checks.
 
