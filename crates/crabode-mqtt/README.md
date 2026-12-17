@@ -2,7 +2,7 @@
 
 An MQTT 3.1.1 connection that survives its own connections, and on top of it the entities that a
 program owns in Home Assistant: typed sensors, switches, selects, numbers, buttons, texts and
-thermostats, announced by MQTT discovery.
+thermostats, announced by MQTT discovery: each on its own, or a whole device in one config.
 
 Most programs want [`crabode`](https://github.com/Jacob-Steentoft/crabode) instead: with its feature `mqtt` it
 re-exports this crate as `crabode::mqtt`, and `Ha::mqtt()` gives each automation its entities.

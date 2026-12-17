@@ -50,6 +50,9 @@ Nothing is published yet.
 - `crabode-queue`: the queue behind every stream that comes in, with `Lagged` for what a slow reader missed.
 - `ClientOptions::queue_limit` (`crabode-client`), `Options::queue_limit` (`crabode-mqtt`) and
   `Scenario::queue_limit` (`crabode-testkit`); `Client::queue_limit`; `FeedEnd::Lagged`.
+- `crabode-mqtt`: devices whose entities are announced together in one config (Home Assistant's device
+  discovery): `Entities::device` and `DeviceEntities`, with the same builders. Removing a component, the whole
+  device, and moving an entity that was announced on its own into its device, keeping its entity id and history.
 
 ### Changed
 

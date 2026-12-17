@@ -218,6 +218,20 @@ pub fn crabode_mqtt::entities::Device::serial_number(self, impl core::convert::I
 pub fn crabode_mqtt::entities::Device::suggested_area(self, impl core::convert::Into<alloc::string::String>) -> Self
 pub fn crabode_mqtt::entities::Device::sw_version(self, impl core::convert::Into<alloc::string::String>) -> Self
 pub fn crabode_mqtt::entities::Device::via_device(self, impl core::convert::Into<alloc::string::String>) -> Self
+pub struct crabode_mqtt::entities::DeviceEntities
+impl crabode_mqtt::entities::DeviceEntities
+pub fn crabode_mqtt::entities::DeviceEntities::binary_sensor(&self, impl core::convert::Into<alloc::string::String>) -> crabode_mqtt::entities::BinarySensorBuilder
+pub fn crabode_mqtt::entities::DeviceEntities::button(&self, impl core::convert::Into<alloc::string::String>) -> crabode_mqtt::entities::ButtonBuilder
+pub fn crabode_mqtt::entities::DeviceEntities::climate(&self, impl core::convert::Into<alloc::string::String>) -> crabode_mqtt::entities::ClimateBuilder
+pub async fn crabode_mqtt::entities::DeviceEntities::declare_raw(&self, &str, &str, serde_json::value::Value) -> core::result::Result<crabode_mqtt::entities::RawEntity, crabode_mqtt::entities::DeclareError>
+pub fn crabode_mqtt::entities::DeviceEntities::discovery_topic(&self) -> &str
+pub fn crabode_mqtt::entities::DeviceEntities::is_dry_run(&self) -> bool
+pub fn crabode_mqtt::entities::DeviceEntities::number(&self, impl core::convert::Into<alloc::string::String>) -> crabode_mqtt::entities::NumberBuilder
+pub async fn crabode_mqtt::entities::DeviceEntities::remove(&self) -> core::result::Result<(), crabode_mqtt::PublishError>
+pub fn crabode_mqtt::entities::DeviceEntities::select<I, S>(&self, impl core::convert::Into<alloc::string::String>, I) -> crabode_mqtt::entities::SelectBuilder where I: core::iter::traits::collect::IntoIterator<Item = S>, S: core::convert::Into<alloc::string::String>
+pub fn crabode_mqtt::entities::DeviceEntities::sensor(&self, impl core::convert::Into<alloc::string::String>) -> crabode_mqtt::entities::SensorBuilder
+pub fn crabode_mqtt::entities::DeviceEntities::switch(&self, impl core::convert::Into<alloc::string::String>) -> crabode_mqtt::entities::SwitchBuilder
+pub fn crabode_mqtt::entities::DeviceEntities::text(&self, impl core::convert::Into<alloc::string::String>) -> crabode_mqtt::entities::TextBuilder
 pub struct crabode_mqtt::entities::Entities
 impl crabode_mqtt::entities::Entities
 pub fn crabode_mqtt::entities::Entities::availability_topic(&self) -> &str
@@ -227,6 +241,7 @@ pub fn crabode_mqtt::entities::Entities::builder(impl core::convert::Into<alloc:
 pub fn crabode_mqtt::entities::Entities::button(&self, impl core::convert::Into<alloc::string::String>) -> crabode_mqtt::entities::ButtonBuilder
 pub fn crabode_mqtt::entities::Entities::climate(&self, impl core::convert::Into<alloc::string::String>) -> crabode_mqtt::entities::ClimateBuilder
 pub async fn crabode_mqtt::entities::Entities::declare_raw(&self, &str, &str, serde_json::value::Value) -> core::result::Result<crabode_mqtt::entities::RawEntity, crabode_mqtt::entities::DeclareError>
+pub fn crabode_mqtt::entities::Entities::device(&self, impl core::convert::Into<alloc::string::String>, crabode_mqtt::entities::Device) -> core::result::Result<crabode_mqtt::entities::DeviceEntities, crabode_mqtt::entities::DeclareError>
 pub fn crabode_mqtt::entities::Entities::is_dry_run(&self) -> bool
 pub fn crabode_mqtt::entities::Entities::number(&self, impl core::convert::Into<alloc::string::String>) -> crabode_mqtt::entities::NumberBuilder
 pub fn crabode_mqtt::entities::Entities::select<I, S>(&self, impl core::convert::Into<alloc::string::String>, I) -> crabode_mqtt::entities::SelectBuilder where I: core::iter::traits::collect::IntoIterator<Item = S>, S: core::convert::Into<alloc::string::String>

@@ -1633,6 +1633,234 @@ async fn a_home_assistant_restart_is_answered_with_the_configs_and_states_again(
     rig.finish(&entities).await;
 }
 
+// ---------------------------------------------------------------------------------------
+// Devices whose entities are announced together.
+
+fn porch(rig: &Rig) -> Device {
+    Device::new(format!("{}-device-porch", rig.run))
+        .name(format!("Porch {}", rig.run))
+        .manufacturer("Example")
+}
+
+/// What Home Assistant logged at warning level or above about this run.
+async fn complaints(rig: &Rig) -> Vec<String> {
+    rig.ws("system_log/list", Value::Null)
+        .await
+        .as_array()
+        .expect("a list")
+        .iter()
+        .filter(|entry| entry.to_string().contains(&rig.run))
+        .map(ToString::to_string)
+        .collect()
+}
+
+#[tokio::test]
+#[ignore = "needs a throwaway Home Assistant and broker, see the module documentation"]
+async fn device_discovery() {
+    let Some(rig) = Rig::new().await else { return };
+    let (entities, _) = rig.owner("owner").await;
+    let porch = entities
+        .device(rig.oid("porch"), porch(&rig))
+        .expect("a device");
+    let pump = porch
+        .switch("pump")
+        .name("Pump")
+        .declare()
+        .await
+        .expect("declared");
+    let probe = porch
+        .sensor("probe")
+        .name("Probe")
+        .device_class("temperature")
+        .unit_of_measurement("°C")
+        .declare()
+        .await
+        .expect("declared");
+
+    let pump_entry = rig.find(pump.unique_id()).await;
+    let probe_entry = rig.find(probe.unique_id()).await;
+    let pump_id = format!("switch.{}_porch_pump", rig.run);
+    let probe_id = format!("sensor.{}_porch_probe", rig.run);
+    assert_eq!(pump_entry["entity_id"], pump_id);
+    assert_eq!(probe_entry["entity_id"], probe_id);
+    assert_eq!(pump_entry["device_id"], probe_entry["device_id"]);
+    let device = device_of(&rig, &pump_entry).await;
+    assert_eq!(device["name"], format!("Porch {}", rig.run));
+    assert_eq!(
+        device["identifiers"],
+        json!([["mqtt", format!("{}-device-porch", rig.run)]])
+    );
+
+    probe.set(21.5).await.expect("set");
+    let state = rig.expect_state(&probe_id, "21.5").await;
+    assert_eq!(
+        state["attributes"]["friendly_name"],
+        format!("Porch {} Probe", rig.run)
+    );
+    pump.set(false).await.expect("set");
+    rig.expect_state(&pump_id, "off").await;
+    let commands = pump.commands();
+    rig.service("switch", "turn_on", &pump_id, json!({})).await;
+    assert!(next(&commands).await);
+    drop(commands);
+
+    // One declared later joins the device, and the others are not disturbed.
+    let door = porch
+        .binary_sensor("door")
+        .declare()
+        .await
+        .expect("declared");
+    let door_entry = rig.find(door.unique_id()).await;
+    assert_eq!(door_entry["device_id"], pump_entry["device_id"]);
+    probe.set(22).await.expect("set");
+    rig.expect_state(&probe_id, "22").await;
+
+    // Removing one component removes its entity only.
+    probe.remove().await.expect("remove");
+    wait("the probe to be deleted", || async {
+        (rig.state(&probe_id).await.is_none() && rig.registered(probe.unique_id()).await.is_none())
+            .then_some(())
+    })
+    .await;
+    assert!(rig.registered(pump.unique_id()).await.is_some());
+    pump.set(true).await.expect("set");
+    rig.expect_state(&pump_id, "on").await;
+
+    // Removing the device removes the rest, and the device.
+    porch.remove().await.expect("remove");
+    wait("the rest to be deleted", || async {
+        (rig.registered(pump.unique_id()).await.is_none()
+            && rig.registered(door.unique_id()).await.is_none())
+        .then_some(())
+    })
+    .await;
+    let device_id = pump_entry["device_id"].clone();
+    wait("the device to be deleted", || async {
+        rig.devices()
+            .await
+            .iter()
+            .all(|device| device["id"] != device_id)
+            .then_some(())
+    })
+    .await;
+    assert_eq!(complaints(&rig).await, [] as [String; 0]);
+    rig.finish(&entities).await;
+}
+
+#[tokio::test]
+#[ignore = "needs a throwaway Home Assistant and broker, see the module documentation"]
+async fn entities_announced_alone_move_into_a_device_and_stay_the_same_entities() {
+    let Some(rig) = Rig::new().await else { return };
+    // An earlier version of the program: entities on topics of their own.
+    let (before, _) = rig.owner("before").await;
+    let pump = before
+        .switch(rig.oid("pump"))
+        .name("Pump")
+        .device(porch(&rig))
+        .declare()
+        .await
+        .expect("declared");
+    let probe = before
+        .sensor(rig.oid("probe"))
+        .name("Probe")
+        .device(porch(&rig))
+        .declare()
+        .await
+        .expect("declared");
+    let pump_entry = rig.find(pump.unique_id()).await;
+    let probe_entry = rig.find(probe.unique_id()).await;
+    let pump_id = entity_id("switch", &rig, "pump");
+    let probe_id = entity_id("sensor", &rig, "probe");
+    probe.set(20).await.expect("set");
+    rig.expect_state(&probe_id, "20").await;
+    // Settings made in Home Assistant, which must survive the move.
+    rig.ws(
+        "config/entity_registry/update",
+        json!({"entity_id": probe_id, "name": "Kept name"}),
+    )
+    .await;
+    let (pump_unique, probe_unique) = (pump.unique_id().to_owned(), probe.unique_id().to_owned());
+    drop((pump, probe));
+    let _ = before.shutdown().await;
+
+    // The new version: the same entities as components of the device.
+    let (after, _) = rig.owner("after").await;
+    let device = after
+        .device(rig.oid("porch"), porch(&rig))
+        .expect("a device");
+    let pump = device
+        .switch(rig.oid("pump"))
+        .name("Pump")
+        .unique_id(&pump_unique)
+        .declare()
+        .await
+        .expect("declared");
+    let probe = device
+        .sensor(rig.oid("probe"))
+        .name("Probe")
+        .unique_id(&probe_unique)
+        .declare()
+        .await
+        .expect("declared");
+
+    probe.set(21).await.expect("set");
+    rig.expect_state(&probe_id, "21").await;
+    pump.set(true).await.expect("set");
+    rig.expect_state(&pump_id, "on").await;
+    let commands = pump.commands();
+    rig.service("switch", "turn_off", &pump_id, json!({})).await;
+    assert!(!next(&commands).await);
+    drop(commands);
+    for (unique_id, before) in [(&pump_unique, &pump_entry), (&probe_unique, &probe_entry)] {
+        let entry = rig.registered(unique_id).await.expect("still registered");
+        assert_eq!(entry["id"], before["id"], "the same registry entry");
+        assert_eq!(entry["entity_id"], before["entity_id"]);
+        assert_eq!(entry["device_id"], before["device_id"]);
+    }
+    assert_eq!(
+        rig.registered(&probe_unique).await.unwrap()["name"],
+        "Kept name"
+    );
+    let entries: Vec<_> = rig
+        .registry()
+        .await
+        .into_iter()
+        .filter(|entry| {
+            entry["entity_id"]
+                .as_str()
+                .is_some_and(|id| id.contains(&rig.run))
+        })
+        .collect();
+    assert_eq!(entries.len(), 2, "no second entity: {entries:?}");
+
+    // The old topics are cleared.
+    let client = rig.plain("check").await;
+    let mut sub = client
+        .subscribe("homeassistant/#")
+        .await
+        .expect("subscribe");
+    let left: Vec<String> = sub
+        .retained()
+        .await
+        .into_iter()
+        .map(|message| message.topic)
+        .filter(|topic| topic.contains(&rig.run) && !topic.contains("/device/"))
+        .collect();
+    drop(sub);
+    let _ = client.shutdown(None).await;
+    assert_eq!(left, [] as [String; 0]);
+    assert_eq!(complaints(&rig).await, [] as [String; 0]);
+
+    device.remove().await.expect("remove");
+    wait("the entities to be deleted", || async {
+        (rig.registered(&pump_unique).await.is_none()
+            && rig.registered(&probe_unique).await.is_none())
+        .then_some(())
+    })
+    .await;
+    rig.finish(&after).await;
+}
+
 /// Run last (the names sort it there): nothing of the runs is left in the entity registry, the
 /// device registry or on the broker.
 #[tokio::test]

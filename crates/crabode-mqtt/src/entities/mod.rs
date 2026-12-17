@@ -79,6 +79,40 @@
 //!   retained state and attributes, so a later declaration does not bring back an old state), and Home Assistant
 //!   deletes the entity. Dropping a handle removes nothing.
 //!
+//! # Devices
+//!
+//! Each entity above has a config of its own, with the [`Device`] it belongs to in it. Home
+//! Assistant also takes one config for a whole device, with its entities as *components*
+//! ([device discovery](https://www.home-assistant.io/integrations/mqtt/#device-discovery-payload)):
+//! [`Entities::device`] gives a [`DeviceEntities`] with the same builders, and what is declared
+//! through it goes into the config on `<prefix>/device/<object_id>/config`. The device mapping
+//! and the origin are in it once.
+//!
+//! - The device's config is published again whenever a component is declared, changed or
+//!   removed, and after every reconnect and restart of Home Assistant, like the configs of
+//!   entities of their own.
+//! - The defaults of a component have the device's object id in them, so that two devices can
+//!   both have a `mode`: unique id `<base>_<device>_<object_id>`, entity id
+//!   `<platform>.<device>_<object_id>`, topics `<base>/<device>/<object_id>/...`. Each can be
+//!   set, as for any entity.
+//! - **Removing** a component publishes the device's config with only the component's platform
+//!   (which is what makes Home Assistant remove an entity of a device), then the config without
+//!   it. Leaving it out alone would not remove it. Removing the last component, or
+//!   [`DeviceEntities::remove`], publishes the empty config, and Home Assistant removes the
+//!   device and all its entities.
+//! - **Moving into a device.** An entity that an earlier version of the program announced on
+//!   its own keeps its entity id, its settings and its history if it is declared on the device
+//!   with the same unique id. On declaring a component, the program looks at the component's
+//!   old topic (`<prefix>/<platform>/[<node_id>/]<object_id>/config`; on a device, `node_id`
+//!   only says where to look); if the config there has the same unique id, it publishes
+//!   Home Assistant's `{"migrate_discovery": true}` there, then the device's config, then the
+//!   empty config on the old topic. Without that, Home Assistant would keep the old entity and
+//!   refuse the new one.
+//! - A component that is no longer declared stays in Home Assistant until it is removed, as an
+//!   entity of its own does: declare it and `remove()` it, or remove the device.
+//! - Not supported: child devices in a device's config (`child_devices`), and options that the
+//!   components share at the top of the config (each component has its own).
+//!
 //! # Discovery keys
 //!
 //! The configs use the **full key names** of Home Assistant's documentation (`availability_topic`,
@@ -134,6 +168,7 @@
 //! broker is that an unchanged state is not sent again.
 
 mod base;
+mod device;
 mod kinds;
 
 use std::collections::BTreeMap;
@@ -150,6 +185,7 @@ pub use self::base::{
     AvailabilityMode, AvailabilitySource, AvailabilityTopic, ChildDevice, Commands, Device,
     EntityCategory, Origin,
 };
+pub use self::device::DeviceEntities;
 pub use self::kinds::{
     BinarySensor, BinarySensorBuilder, Button, ButtonBuilder, Climate, ClimateBuilder,
     ClimateCommand, ClimateRestored, HvacAction, HvacMode, Number, NumberBuilder, NumberMode,
@@ -167,7 +203,8 @@ pub enum DeclareError {
     /// first, or share it (handles can be cloned).
     #[error("the entity {topic} is already declared and its handle is still in use")]
     AlreadyDeclared {
-        /// The discovery config topic of the entity.
+        /// The discovery config topic of the entity. For a component of a device: the device's
+        /// topic, a space and the component's object id.
         topic: String,
     },
     /// A setting is wrong (an object id with a space, an empty list of options, a topic with
@@ -188,15 +225,18 @@ pub(crate) struct Registry {
     pub(crate) entries: BTreeMap<String, Entry>,
 }
 
-/// What is known about one entity, kept for as long as the program runs.
+/// What is known about one entity (or one device), kept for as long as the program runs.
 #[derive(Default)]
 pub(crate) struct Entry {
-    /// The config payload last declared. `None`: not declared yet, or removed.
+    /// The config payload last declared. `None`: not declared yet, or removed. For a component
+    /// of a device: its part of the device's config, which is published under the device.
     pub(crate) config: Option<Vec<u8>>,
     /// Whether a live handle has this entity.
     pub(crate) claimed: bool,
     /// The last payload per state topic (and attributes topic).
     pub(crate) states: BTreeMap<String, Vec<u8>>,
+    /// For a component of a device: the device's discovery topic.
+    pub(crate) device: Option<String>,
 }
 
 pub(crate) struct Shared {
@@ -213,6 +253,8 @@ pub(crate) struct Shared {
     id: u64,
     /// `[live, dry run]`.
     registries: [Mutex<Registry>; 2],
+    /// Held from making a device's config to publishing it.
+    pub(crate) device_lock: tokio::sync::Mutex<()>,
 }
 
 static NEXT_ID: AtomicU64 = AtomicU64::new(0);
@@ -254,7 +296,9 @@ impl Shared {
         let mut out = vec![self.availability(&self.online)];
         let registry = self.registry(false);
         for (topic, entry) in &registry.entries {
-            if let Some(config) = &entry.config {
+            if let Some(config) = &entry.config
+                && entry.device.is_none()
+            {
                 out.push(retained(topic, config.clone()));
             }
         }
@@ -407,6 +451,7 @@ impl EntitiesBuilder {
             online: self.online,
             offline: self.offline,
             registries: [Mutex::default(), Mutex::default()],
+            device_lock: tokio::sync::Mutex::new(()),
         });
         let weak: Weak<Shared> = Arc::downgrade(&shared);
         // A weak reference: the hook lives as long as the client, and a strong one would make
@@ -420,6 +465,7 @@ impl EntitiesBuilder {
             entities: Entities {
                 shared,
                 dry_run: false,
+                device: None,
             },
         }
     }
@@ -488,15 +534,21 @@ impl EntitiesOwner {
 pub struct Entities {
     pub(crate) shared: Arc<Shared>,
     pub(crate) dry_run: bool,
+    /// Set in the view of a [`DeviceEntities`]: what is declared through it is a component.
+    pub(crate) device: Option<Arc<device::Target>>,
 }
 
 impl std::fmt::Debug for Entities {
     fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
-        f.debug_struct("Entities")
+        let mut debug = f.debug_struct("Entities");
+        debug
             .field("base", &self.shared.base)
             .field("discovery_prefix", &self.shared.prefix)
-            .field("dry_run", &self.dry_run)
-            .finish_non_exhaustive()
+            .field("dry_run", &self.dry_run);
+        if let Some(device) = &self.device {
+            debug.field("device", &device.topic);
+        }
+        debug.finish_non_exhaustive()
     }
 }
 
@@ -530,6 +582,7 @@ impl Entities {
         Self {
             shared: Arc::clone(&self.shared),
             dry_run: self.dry_run || dry_run,
+            device: self.device.clone(),
         }
     }
 
@@ -571,6 +624,26 @@ impl Entities {
     #[must_use]
     pub fn base_topic(&self) -> &str {
         &self.shared.base
+    }
+
+    /// A device whose entities are announced together, in one config: see [Devices](self#devices).
+    /// `object_id` names the device's discovery topic, `<prefix>/device/<object_id>/config`.
+    /// The device mapping goes into that config once; the entities declared through the
+    /// returned [`DeviceEntities`] are its components.
+    ///
+    /// # Errors
+    ///
+    /// [`DeclareError::Invalid`] when the object id has a character other than letters, digits,
+    /// `_` and `-`, or the device has a bad configuration URL or a [`ChildDevice`] (Home
+    /// Assistant does not take one in a device's config). Nothing is published until an entity
+    /// is declared.
+    #[expect(clippy::needless_pass_by_value)]
+    pub fn device(
+        &self,
+        object_id: impl Into<String>,
+        device: Device,
+    ) -> Result<DeviceEntities, DeclareError> {
+        DeviceEntities::new(self, object_id.into(), &device)
     }
 
     /// A sensor: a text or a number that the program reports.
@@ -658,9 +731,25 @@ impl Entities {
         Ok(RawEntity::new(declared.core))
     }
 
-    /// The default topic `<base>/<object_id>/<suffix>`.
+    /// The default topic `<base>/<object_id>/<suffix>`, or `<base>/<device>/<object_id>/<suffix>`
+    /// for a component of a device.
     pub(crate) fn default_topic(&self, object_id: &str, suffix: &str) -> String {
-        format!("{}/{object_id}/{suffix}", self.shared.base)
+        match &self.device {
+            Some(device) => format!(
+                "{}/{}/{object_id}/{suffix}",
+                self.shared.base, device.object_id
+            ),
+            None => format!("{}/{object_id}/{suffix}", self.shared.base),
+        }
+    }
+
+    /// The object id, after the device's for a component of a device (`<device>_<object_id>`):
+    /// components of two devices may have the same object id.
+    fn scoped_id(&self, object_id: &str) -> String {
+        match &self.device {
+            Some(device) => format!("{}_{object_id}", device.object_id),
+            None => object_id.to_owned(),
+        }
     }
 
     /// An object that nobody has to hold: the config with the settings every kind has.
@@ -678,16 +767,17 @@ impl Entities {
                 map.insert("name".into(), Value::String(name.clone()));
             }
         }
+        let scoped = self.scoped_id(&common.object_id);
         let unique_id = common
             .unique_id
             .clone()
-            .unwrap_or_else(|| format!("{}_{}", shared.base.replace('/', "_"), common.object_id));
+            .unwrap_or_else(|| format!("{}_{scoped}", shared.base.replace('/', "_")));
         map.insert("unique_id".into(), Value::String(unique_id));
         match &common.entity_id {
             base::EntityId::Default => {
                 map.insert(
                     "default_entity_id".into(),
-                    Value::String(format!("{component}.{}", common.object_id)),
+                    Value::String(format!("{component}.{scoped}")),
                 );
             }
             base::EntityId::None => {}
@@ -695,7 +785,10 @@ impl Entities {
                 map.insert("default_entity_id".into(), Value::String(id.clone()));
             }
         }
-        map.insert("origin".into(), shared.origin.to_json());
+        // A device's config has the origin once, for all its components.
+        if self.device.is_none() {
+            map.insert("origin".into(), shared.origin.to_json());
+        }
         match &common.availability {
             base::Availability::Program => {
                 map.insert(
