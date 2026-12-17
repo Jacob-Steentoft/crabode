@@ -2,8 +2,10 @@
 //!
 //! Besides what is tested here, the fixture is full of planted strings and numbers that stand for private
 //! data (see `NEEDLES`). `tests/privacy.rs` is the thorough check; the one here is the plain one.
+#![allow(clippy::unwrap_used, clippy::expect_used, clippy::panic)]
 
 use std::collections::{BTreeMap, BTreeSet};
+use std::fmt::Write as _;
 use std::fs;
 use std::path::{Path, PathBuf};
 
@@ -49,10 +51,11 @@ fn subjects(warnings: &[Warning], kind: WarningKind) -> Vec<&str> {
 }
 
 fn warning_lines(warnings: &[Warning]) -> String {
-    warnings
-        .iter()
-        .map(|warning| format!("{:?}: {warning}\n", warning.kind))
-        .collect()
+    let mut text = String::new();
+    for warning in warnings {
+        let _ = writeln!(text, "{:?}: {warning}", warning.kind);
+    }
+    text
 }
 
 // ---------------------------------------------------------------------------------------------------
@@ -533,7 +536,10 @@ fn names_and_descriptions_come_with_the_service_or_from_the_translations() {
             .as_deref(),
         Some("Returns the weekly heating schedule.")
     );
-    assert!(subjects(&warnings, WarningKind::NoTranslations).is_empty());
+    assert_eq!(
+        subjects(&warnings, WarningKind::NoTranslations),
+        [] as [&str; 0]
+    );
 }
 
 #[test]
@@ -689,7 +695,7 @@ fn nothing_planted_in_the_fixture_reaches_the_snapshot_or_the_warnings() {
     }
 
     let (snapshot, warnings) = fixture();
-    assert!(!warnings.is_empty());
+    assert_ne!(warnings, [] as [Warning; 0]);
     assert_clean("the snapshot", &snapshot.to_json_string());
     assert_clean("the snapshot (debug)", &format!("{snapshot:?}"));
     for warning in &warnings {
@@ -1014,7 +1020,7 @@ fn odd_entries_are_reported_and_the_rest_still_converts() {
         (lamp.device_id.as_ref(), lamp.area_id.as_ref()),
         (None, None)
     );
-    assert!(lamp.labels.is_empty());
+    assert_eq!(lamp.labels, [] as [String; 0]);
     assert_eq!(
         lamp.platform.as_deref(),
         Some("acme_light"),

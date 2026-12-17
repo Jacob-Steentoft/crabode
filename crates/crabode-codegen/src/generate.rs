@@ -151,14 +151,16 @@
 //! `dead_code`, `unreachable_pub`, `non_snake_case`, `clippy::module_inception`,
 //! `clippy::used_underscore_items`, `clippy::doc_markdown` and `rustdoc::bare_urls`, and for the
 //! services `clippy::too_many_arguments`, `clippy::wrong_self_convention`,
-//! `clippy::should_implement_trait`, `clippy::self_named_constructors` and
-//! `clippy::enum_variant_names`. An `allow` cannot
+//! `clippy::should_implement_trait`, `clippy::self_named_constructors`,
+//! `clippy::enum_variant_names`, `clippy::redundant_closure_for_method_calls`,
+//! `clippy::used_underscore_binding`, `clippy::struct_excessive_bools`,
+//! `clippy::struct_field_names` and `clippy::too_many_lines`. An `allow` cannot
 //! override a `forbid`, so a crate that forbids one of these does not compile with the generated
 //! module in it: use `deny` for that lint instead. Lints from clippy's `restriction` group are not
 //! covered; put an `allow` on the `mod generated;` line for those.
 
 use std::collections::{BTreeMap, BTreeSet};
-use std::fmt;
+use std::fmt::{self, Write as _};
 
 use proc_macro2::{Ident, Literal, Span, TokenStream};
 use quote::quote;
@@ -418,6 +420,7 @@ struct Constant<'a> {
 }
 
 /// The entities of one domain: a module of `entities.rs`.
+#[expect(clippy::struct_field_names)]
 struct Domain<'a> {
     domain: &'a str,
     module: Name,
@@ -710,7 +713,7 @@ slice of entity ids, because sensors of different types do not fit in one slice 
             }
         }
     });
-    separated(docs, modules)
+    separated(&docs, modules)
 }
 
 /// `pub const ALL: &[…] = &[…];` for some entities of one domain.
@@ -719,12 +722,11 @@ fn all_constant<'a>(
     constants: impl Iterator<Item = &'a Constant<'a>>,
 ) -> TokenStream {
     let names = constants.map(|constant| constant.name.ident());
-    match domain.handle {
-        Handle::Sensor => quote! { pub const ALL: &[EntityId] = &[#(#names.id()),*]; },
-        _ => {
-            let type_name = domain.type_name.ident();
-            quote! { pub const ALL: &[#type_name] = &[#(#names),*]; }
-        }
+    if domain.handle == Handle::Sensor {
+        quote! { pub const ALL: &[EntityId] = &[#(#names.id()),*]; }
+    } else {
+        let type_name = domain.type_name.ident();
+        quote! { pub const ALL: &[#type_name] = &[#(#names),*]; }
     }
 }
 
@@ -786,7 +788,7 @@ area or else to the area of its device. Entities without an area are only in `en
             Some(doc_text_or_id(&floor.name, floor_id))
         });
         if let Some(floor) = floor {
-            doc.push_str(&format!(" · floor: {floor}"));
+            let _ = write!(doc, " · floor: {floor}");
         }
         let doc = outer_doc(&doc);
         let module = name.ident();
@@ -856,7 +858,7 @@ area or else to the area of its device. Entities without an area are only in `en
             }
         });
     }
-    separated(docs, modules.into_iter())
+    separated(&docs, modules.into_iter())
 }
 
 fn floors_file(snapshot: &Snapshot, runtime: &TokenStream, notes: &mut Vec<Note>) -> TokenStream {
@@ -881,7 +883,7 @@ fn floors_file(snapshot: &Snapshot, runtime: &TokenStream, notes: &mut Vec<Note>
                 doc_code(id)
             );
             if let Some(level) = floor.level {
-                doc.push_str(&format!(" · level {level}"));
+                let _ = write!(doc, " · level {level}");
             }
             let doc = outer_doc(&doc);
             let name = name.ident();
@@ -962,7 +964,7 @@ fn mod_file(ha_version: &str, modules: &[&str]) -> String {
     );
     for (module, what) in [("floors", "floor"), ("labels", "label")] {
         if modules.contains(&module) {
-            text.push_str(&format!("//! - [`{module}`]: the id of every {what}.\n"));
+            let _ = writeln!(text, "//! - [`{module}`]: the id of every {what}.");
         }
     }
     if modules.contains(&"services") {
@@ -986,10 +988,10 @@ fn mod_file(ha_version: &str, modules: &[&str]) -> String {
          \n",
     );
     for lint in ALLOWED_LINTS {
-        text.push_str(&format!("#![allow({lint})]\n"));
+        let _ = writeln!(text, "#![allow({lint})]");
     }
     for module in modules {
-        text.push_str(&format!("\n#[rustfmt::skip]\npub mod {module};\n"));
+        let _ = writeln!(text, "\n#[rustfmt::skip]\npub mod {module};");
     }
     text
 }
@@ -1020,6 +1022,16 @@ const ALLOWED_LINTS: &[&str] = &[
     "clippy::self_named_constructors",
     // The choices of a field are Home Assistant's: `low_fan`, `high_fan`, `auto_fan`.
     "clippy::enum_variant_names",
+    // A list field converts every value with `|value| value.into()`.
+    "clippy::redundant_closure_for_method_calls",
+    // A field called `_3d` has a setter and a member of that name.
+    "clippy::used_underscore_binding",
+    // A service with four yes-or-no fields.
+    "clippy::struct_excessive_bools",
+    // A field named after its service: `SetLevel` with a `set_level` field.
+    "clippy::struct_field_names",
+    // `Service::data` writes every field of one service, and `as_str` every choice of one enum.
+    "clippy::too_many_lines",
 ];
 
 // ---------------------------------------------------------------------------------------------
@@ -1027,7 +1039,7 @@ const ALLOWED_LINTS: &[&str] = &[
 // ---------------------------------------------------------------------------------------------
 
 /// A file: its inner docs, then the modules with an empty line between them.
-fn separated(docs: TokenStream, modules: impl Iterator<Item = TokenStream>) -> TokenStream {
+fn separated(docs: &TokenStream, modules: impl Iterator<Item = TokenStream>) -> TokenStream {
     let blank = blank_line();
     let modules = modules.map(|module| quote! { #blank #module });
     quote! { #docs #(#modules)* }
@@ -1051,9 +1063,7 @@ fn render(file: &'static str, tokens: TokenStream) -> Result<String, GenerateErr
 }
 
 fn blank_line() -> TokenStream {
-    BLANK_LINE
-        .parse()
-        .expect("the marker is a macro call, which is Rust")
+    quote! { __crabode_codegen_blank_line__!(); }
 }
 
 fn ident(name: &str) -> Ident {

@@ -21,6 +21,13 @@
 //! The token is read from a file named in the environment, never from the command line, and
 //! never printed. As a guard, both addresses must be on `127.0.0.1` and must not be a usual
 //! port (8123 for Home Assistant, 1883 for a broker) of something that depends on them.
+#![allow(
+    clippy::unwrap_used,
+    clippy::expect_used,
+    clippy::panic,
+    clippy::print_stderr,
+    clippy::float_cmp
+)]
 
 use std::future::Future;
 use std::io;

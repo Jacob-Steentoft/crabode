@@ -1,7 +1,7 @@
 //! What the kit's own tests share: a tiny home with one automation, and a way to see what a
 //! failing test says.
-
 #![allow(dead_code)]
+#![allow(clippy::unwrap_used, clippy::expect_used, clippy::panic)]
 
 use std::future::Future;
 use std::panic::{AssertUnwindSafe, catch_unwind};
@@ -13,22 +13,22 @@ use crabode_runtime::runtime::BoxError;
 use crabode_runtime::service::ServiceCall;
 use crabode_testkit::{Scenario, off, reading};
 
-pub const MOTION: BinarySensor = BinarySensor::new("binary_sensor.hall_motion");
-pub const HALL: Light = Light::new("light.hall");
-pub const HALL_2: Light = Light::new("light.hall_2");
-pub const TEMPERATURE: Sensor<f64> = Sensor::new("sensor.hall_temperature");
-pub const PLUG: Switch = Switch::new("switch.hall_plug");
+pub(crate) const MOTION: BinarySensor = BinarySensor::new("binary_sensor.hall_motion");
+pub(crate) const HALL: Light = Light::new("light.hall");
+pub(crate) const HALL_2: Light = Light::new("light.hall_2");
+pub(crate) const TEMPERATURE: Sensor<f64> = Sensor::new("sensor.hall_temperature");
+pub(crate) const PLUG: Switch = Switch::new("switch.hall_plug");
 
-pub fn secs(n: u64) -> Duration {
+pub(crate) fn secs(n: u64) -> Duration {
     Duration::from_secs(n)
 }
 
-pub fn turn(on: bool, lamp: Light) -> ServiceCall {
+pub(crate) fn turn(on: bool, lamp: Light) -> ServiceCall {
     ServiceCall::new("light", if on { "turn_on" } else { "turn_off" }).target(lamp)
 }
 
 /// Motion: both lamps on. Two minutes without motion: both off.
-pub async fn hall(ha: Ha) -> Result<(), BoxError> {
+pub(crate) async fn hall(ha: Ha) -> Result<(), BoxError> {
     loop {
         ha.wait_until(MOTION.on()).await;
         ha.call(&turn(true, HALL)).await?;
@@ -39,7 +39,7 @@ pub async fn hall(ha: Ha) -> Result<(), BoxError> {
     }
 }
 
-pub fn scenario() -> Scenario {
+pub(crate) fn scenario() -> Scenario {
     Scenario::new()
         .state(MOTION, off())
         .state(HALL, off())
@@ -58,14 +58,14 @@ fn paused_runtime() -> tokio::runtime::Runtime {
 }
 
 /// What a test that fails says, as text. Runs the body on a paused clock of its own.
-pub fn failure_of(body: impl Future<Output = ()>) -> String {
+pub(crate) fn failure_of(body: impl Future<Output = ()>) -> String {
     text_of(catch_unwind(AssertUnwindSafe(|| {
-        paused_runtime().block_on(body)
+        paused_runtime().block_on(body);
     })))
 }
 
 /// Like `failure_of`, on a clock that is not paused.
-pub fn failure_of_unpaused(body: impl Future<Output = ()>) -> String {
+pub(crate) fn failure_of_unpaused(body: impl Future<Output = ()>) -> String {
     let runtime = tokio::runtime::Builder::new_current_thread()
         .enable_time()
         .build()
@@ -83,6 +83,6 @@ fn text_of(outcome: std::thread::Result<()>) -> String {
 }
 
 /// Runs a body that must pass, on a paused clock of its own.
-pub fn passes(body: impl Future<Output = ()>) {
+pub(crate) fn passes(body: impl Future<Output = ()>) {
     paused_runtime().block_on(body);
 }

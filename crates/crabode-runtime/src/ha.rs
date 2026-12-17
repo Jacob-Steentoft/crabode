@@ -34,6 +34,7 @@
 //! then reads the states as they are and goes on from there. That is why a wait here has
 //! no error to return, and why what an automation does should be safe to do twice.
 
+#[cfg(feature = "mqtt")]
 use std::collections::HashMap;
 use std::fmt;
 use std::future::Future;
@@ -79,11 +80,6 @@ pub(crate) struct Generation {
     pub(crate) zone: TimeZone,
     /// What the date and time is: the system's, or the simulated one of a test.
     pub(crate) clock: Clock,
-    /// What sends the service calls of each automation of this generation, by its name:
-    /// in the automation's own mode, taking from the bucket that belongs to its name.
-    /// Every one of them shares its memory of the program's own calls with all the others
-    /// and with the callers of the generations before it.
-    pub(crate) callers: HashMap<Arc<str>, Caller>,
     /// The store of the runtime. It outlives the generations.
     pub(crate) store: Store,
     /// The entities of each automation, in its own mode. The connection underneath is the
@@ -134,14 +130,10 @@ impl Ha {
         name: Arc<str>,
         run: Run,
         generation: Arc<Generation>,
+        caller: Caller,
         span: tracing::Span,
     ) -> Self {
         let store = generation.store.scoped(&name);
-        let caller = generation
-            .callers
-            .get(&name)
-            .expect("the runtime made a caller for every automation")
-            .clone();
         Self {
             inner: Arc::new(Inner {
                 name,

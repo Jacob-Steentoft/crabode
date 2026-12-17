@@ -5,6 +5,12 @@
 //! On the paused clock no time passes while anything can still run, so every instant in
 //! these tests is exact: a wait that sees a change at second 60 and holds for 120 s ends at
 //! second 180, not a millisecond later.
+#![allow(
+    clippy::unwrap_used,
+    clippy::expect_used,
+    clippy::panic,
+    clippy::needless_pass_by_value
+)]
 
 use std::future::Future;
 use std::time::Duration;
@@ -36,7 +42,7 @@ mod support {
 
     /// The server side of one connection. The test says what it sends and checks what
     /// arrives.
-    pub struct FakeHa {
+    pub(crate) struct FakeHa {
         ws: WebSocketStream<DuplexStream>,
     }
 
@@ -44,7 +50,7 @@ mod support {
         /// A client and its server, authenticated, over an in-memory pipe. The client has
         /// no heartbeat: on the paused clock these tests jump hours ahead, and nobody
         /// answers a ping here.
-        pub async fn connect() -> (Client, FakeHa) {
+        pub(crate) async fn connect() -> (Client, FakeHa) {
             let (client_end, server_end) = tokio::io::duplex(64 * 1024);
             let server = async {
                 let ws = tokio_tungstenite::accept_async(server_end)
@@ -61,7 +67,7 @@ mod support {
         }
 
         /// Sends one frame: an object, or an array of coalesced messages.
-        pub async fn send(&mut self, frame: Value) {
+        pub(crate) async fn send(&mut self, frame: Value) {
             self.ws
                 .send(Message::text(frame.to_string()))
                 .await
@@ -69,7 +75,7 @@ mod support {
         }
 
         /// The next command from the client.
-        pub async fn receive(&mut self) -> Value {
+        pub(crate) async fn receive(&mut self) -> Value {
             loop {
                 let frame = self.ws.next().await.expect("the client hung up");
                 if let Message::Text(text) = frame.expect("reading from the client") {
@@ -79,7 +85,7 @@ mod support {
         }
 
         /// Closes the connection with a closing handshake.
-        pub async fn close(mut self) {
+        pub(crate) async fn close(mut self) {
             self.ws.close(None).await.expect("closing");
             // Read until the client has answered, so that it sees a clean close.
             while let Some(Ok(_)) = self.ws.next().await {}
@@ -101,11 +107,11 @@ mod support {
         }
     }
 
-    pub fn success(id: u64, result: Value) -> Value {
+    pub(crate) fn success(id: u64, result: Value) -> Value {
         json!({"id": id, "type": "result", "success": true, "result": result})
     }
 
-    pub fn event(id: u64, payload: Value) -> Value {
+    pub(crate) fn event(id: u64, payload: Value) -> Value {
         json!({"id": id, "type": "event", "event": payload})
     }
 }
@@ -137,8 +143,7 @@ async fn within<T>(test: impl Future<Output = T>) -> T {
 }
 
 fn snapshot() -> Value {
-    let state =
-        |state: &str, attributes: Value| json!({"s": state, "a": attributes, "lc": 1797500000.0});
+    let state = |state: &str, attributes: Value| json!({"s": state, "a": attributes, "lc": 1_797_500_000.0});
     json!({"a": {
         "light.porch": state("off", json!({"friendly_name": "Porch"})),
         "binary_sensor.porch_motion": state("off", json!({"device_class": "motion"})),
@@ -152,7 +157,7 @@ fn snapshot() -> Value {
 
 /// One entity gets a new state string.
 fn turns(entity: &str, state: &str) -> Value {
-    json!({"c": {entity: {"+": {"s": state, "lc": 1797500100.0}}}})
+    json!({"c": {entity: {"+": {"s": state, "lc": 1_797_500_100.0}}}})
 }
 
 /// A `LiveStates` and the server that feeds it.
@@ -301,7 +306,7 @@ async fn a_wait_is_met_when_the_condition_becomes_true() {
         // Something else changes, and an attribute of the entity: still not on.
         home.turn("light.porch", "on").await;
         home.frame(&[json!({"c": {"binary_sensor.porch_motion": {
-            "+": {"a": {"battery": 80}, "lu": 1797500050.0},
+            "+": {"a": {"battery": 80}, "lu": 1_797_500_050.0},
         }}})])
         .await;
         assert_eq!(poll_once(&mut wait), None);
@@ -324,7 +329,7 @@ async fn wait_until_next_ignores_that_the_condition_holds_now() {
 
         // A change that leaves it true is not "becoming true".
         home.frame(&[json!({"c": {"light.porch": {
-            "+": {"a": {"friendly_name": "Porch light"}, "lu": 1797500050.0},
+            "+": {"a": {"friendly_name": "Porch light"}, "lu": 1_797_500_050.0},
         }}})])
         .await;
         assert_eq!(poll_once(&mut edge), None);
@@ -469,16 +474,16 @@ async fn all_is_met_by_entities_that_change_in_one_event_and_across_frames() {
         assert_eq!(poll_once(&mut wait), Some(Ok(())));
 
         home.frame(&[json!({"c": {
-            "light.studio_spot_a": {"+": {"s": "on", "lc": 1797500200.0}},
-            "light.studio_spot_b": {"+": {"s": "on", "lc": 1797500200.0}},
+            "light.studio_spot_a": {"+": {"s": "on", "lc": 1_797_500_200.0}},
+            "light.studio_spot_b": {"+": {"s": "on", "lc": 1_797_500_200.0}},
         }})])
         .await;
         // In one event: both entries are steps of their own, and the second makes it true.
         let mut wait = home.states.wait_until(both_lost);
         assert_eq!(poll_once(&mut wait), None);
         home.frame(&[json!({"c": {
-            "light.studio_spot_a": {"+": {"s": "unavailable", "lc": 1797500300.0}},
-            "light.studio_spot_b": {"+": {"s": "unavailable", "lc": 1797500300.0}},
+            "light.studio_spot_a": {"+": {"s": "unavailable", "lc": 1_797_500_300.0}},
+            "light.studio_spot_b": {"+": {"s": "unavailable", "lc": 1_797_500_300.0}},
         }})])
         .await;
         assert_eq!(poll_once(&mut wait), Some(Ok(())));
@@ -521,20 +526,22 @@ async fn a_closure_over_two_entities_is_asked_after_a_change_to_either() {
     within(async {
         let mut home = Home::start().await;
         let brighter = when((SPOT_A, SPOT_B), |(a, b)| {
-            let brightness = |spot: &crabode_runtime::Reading<
-                crabode_runtime::state::LightState,
-            >| { spot.value().and_then(|spot| spot.brightness()) };
+            let brightness =
+                |spot: &crabode_runtime::Reading<crabode_runtime::state::LightState>| {
+                    spot.value()
+                        .and_then(crabode_runtime::state::LightState::brightness)
+                };
             matches!((brightness(&a), brightness(&b)), (Some(a), Some(b)) if a > b)
         });
         let mut wait = home.states.wait_until(brighter);
         assert_eq!(poll_once(&mut wait), None);
         home.frame(&[json!({"c": {"light.studio_spot_b": {
-            "+": {"a": {"brightness": 200}, "lu": 1797500050.0},
+            "+": {"a": {"brightness": 200}, "lu": 1_797_500_050.0},
         }}})])
         .await;
         assert_eq!(poll_once(&mut wait), None);
         home.frame(&[json!({"c": {"light.studio_spot_a": {
-            "+": {"a": {"brightness": 201}, "lu": 1797500060.0},
+            "+": {"a": {"brightness": 201}, "lu": 1_797_500_060.0},
         }}})])
         .await;
         assert_eq!(poll_once(&mut wait), Some(Ok(())));
@@ -605,7 +612,7 @@ async fn not_loaded_is_not_waited_for_as_unavailable() {
 
         // The integration loads, and the device cannot be reached: now it is unavailable.
         home.frame(&[json!({"c": {"light.cellar_pump": {
-            "+": {"lu": 1797500050.0}, "-": {"a": ["restored"]},
+            "+": {"lu": 1_797_500_050.0}, "-": {"a": ["restored"]},
         }}})])
         .await;
         assert_eq!(poll_once(&mut unavailable), Some(Ok(())));
@@ -646,7 +653,7 @@ async fn an_entity_that_appears_later_is_picked_up() {
         assert_eq!(poll_once(&mut unavailable), None);
 
         home.frame(&[json!({"a": {"binary_sensor.garden_gate": {
-            "s": "off", "a": {"device_class": "door"}, "lc": 1797500400.0,
+            "s": "off", "a": {"device_class": "door"}, "lc": 1_797_500_400.0,
         }}})])
         .await;
         assert_eq!(poll_once(&mut on), None);
@@ -698,7 +705,7 @@ async fn a_hold_is_not_met_a_moment_before_the_duration_is_over() {
         let home = Home::start().await;
         let mut wait = home.states.wait_until(PORCH.off()).for_at_least(2 * MINUTE);
         assert_eq!(poll_once(&mut wait), None);
-        tokio::time::sleep(2 * MINUTE - Duration::from_millis(1)).await;
+        tokio::time::sleep((2 * MINUTE).checked_sub(Duration::from_millis(1)).unwrap()).await;
         assert_eq!(poll_once(&mut wait), None);
         tokio::time::sleep(Duration::from_millis(1)).await;
         assert_eq!(poll_once(&mut wait), Some(Ok(())));
@@ -753,7 +760,7 @@ async fn a_change_that_is_there_when_the_duration_is_over_is_looked_at_first() {
         // Off again: the two minutes start over.
         home.turn("light.porch", "off").await;
         assert_eq!(poll_once(&mut wait), None);
-        tokio::time::sleep(2 * MINUTE - SECOND).await;
+        tokio::time::sleep((2 * MINUTE).checked_sub(SECOND).unwrap()).await;
         assert_eq!(poll_once(&mut wait), None);
         tokio::time::sleep(SECOND).await;
         assert_eq!(poll_once(&mut wait), Some(Ok(())));
@@ -789,7 +796,7 @@ async fn flapping_starts_the_hold_over() {
         // A change that leaves the condition true does not start it over.
         tokio::time::sleep(MINUTE).await;
         home.frame(&[json!({"c": {"light.porch": {
-            "+": {"a": {"friendly_name": "Porch light"}, "lu": 1797500900.0},
+            "+": {"a": {"friendly_name": "Porch light"}, "lu": 1_797_500_900.0},
         }}})])
         .await;
 
@@ -1262,7 +1269,7 @@ async fn an_entity_removed_during_a_hold_breaks_it_and_the_edge_wait_ends_with_t
 async fn a_condition_that_panics_does_not_leave_a_listener_behind() {
     within(async {
         let home = Home::start().await;
-        let boom = crate::when(PORCH, |_| -> bool { panic!("a bug in the closure") });
+        let boom = when(PORCH, |_| -> bool { panic!("a bug in the closure") });
         let states = home.states.clone();
         let result = tokio::spawn(async move { states.wait_until(boom).await }).await;
         assert!(result.expect_err("the closure panicked").is_panic());

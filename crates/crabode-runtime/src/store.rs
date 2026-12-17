@@ -606,6 +606,7 @@ fn keep_permissions(old: &Path, new: &File) -> io::Result<()> {
 
 /// On Windows a new file gets its permissions from the directory, as the old one did.
 #[cfg(not(unix))]
+#[expect(clippy::unnecessary_wraps)]
 fn keep_permissions(_old: &Path, _new: &File) -> io::Result<()> {
     Ok(())
 }
@@ -633,6 +634,7 @@ fn flush_directory(path: &Path) -> io::Result<()> {
 
 /// Windows has no way to flush a directory that the standard library offers.
 #[cfg(not(unix))]
+#[expect(clippy::unnecessary_wraps)]
 fn flush_directory(_path: &Path) -> io::Result<()> {
     Ok(())
 }
@@ -691,6 +693,7 @@ mod tests {
         }
     }
 
+    #[expect(clippy::unnecessary_wraps)]
     fn never(_: Step) -> io::Result<()> {
         Ok(())
     }
@@ -727,7 +730,7 @@ mod tests {
             parse(Path::new("x"), content.as_bytes()).expect("parsed"),
             values
         );
-        assert_eq!(encode(&Default::default()), "{}\n");
+        assert_eq!(encode(&std::collections::BTreeMap::default()), "{}\n");
         // With a byte order mark in front.
         let marked = [b"\xEF\xBB\xBF".as_slice(), content.as_bytes()].concat();
         assert_eq!(parse(Path::new("x"), &marked).expect("parsed"), values);
@@ -787,7 +790,7 @@ mod tests {
             _ => Ok(()),
         };
         replace(&path, b"new\n", &fail).expect_err("it fails");
-        assert!(scratch.names().is_empty());
+        assert_eq!(scratch.names(), [] as [String; 0]);
     }
 
     #[test]

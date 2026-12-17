@@ -1,5 +1,6 @@
 //! Triggers of Home Assistant as a stream (`Ha::triggers`), end to end through the runtime
 //! and a `FakeHa`, on the paused clock. Every entity and value is made up.
+#![allow(clippy::unwrap_used, clippy::expect_used, clippy::panic)]
 
 use std::future::Future;
 use std::sync::Arc;
@@ -367,7 +368,7 @@ async fn the_stream_is_a_futures_stream() {
 }
 
 /// What an automation that tried to subscribe once found out.
-async fn try_subscribe(
+fn try_subscribe(
     fake: &FakeHa,
     config: Value,
 ) -> (Running, mpsc::UnboundedReceiver<Result<(), TriggerError>>) {
@@ -392,7 +393,7 @@ async fn a_token_that_is_not_an_admin_is_told_so() {
     within(async {
         let fake = home();
         fake.refuse_next_trigger_subscription("unauthorized", "Unauthorized");
-        let (running, mut outcomes) = try_subscribe(&fake, tv_on()).await;
+        let (running, mut outcomes) = try_subscribe(&fake, tv_on());
 
         let error = within(outcomes.recv())
             .await
@@ -423,7 +424,7 @@ async fn a_trigger_that_is_invalid_is_refused_with_the_reason() {
             "invalid_format",
             "Unknown trigger platform 'nonsense' @ data['trigger'][0]",
         );
-        let (running, mut outcomes) = try_subscribe(&fake, json!({"trigger": "nonsense"})).await;
+        let (running, mut outcomes) = try_subscribe(&fake, json!({"trigger": "nonsense"}));
 
         let error = within(outcomes.recv())
             .await
@@ -478,7 +479,7 @@ async fn only_the_next_subscription_is_refused() {
 async fn something_that_is_not_a_trigger_is_not_sent() {
     within(async {
         let fake = home();
-        let (running, mut outcomes) = try_subscribe(&fake, json!("samsungtv.turn_on")).await;
+        let (running, mut outcomes) = try_subscribe(&fake, json!("samsungtv.turn_on"));
 
         let error = within(outcomes.recv())
             .await

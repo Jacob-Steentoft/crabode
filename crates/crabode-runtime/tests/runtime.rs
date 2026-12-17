@@ -1,5 +1,11 @@
 //! The runtime against `FakeHa`: generations, the supervisor, `Ha`, on the paused clock.
 //! Every entity and value is made up.
+#![allow(
+    clippy::unwrap_used,
+    clippy::expect_used,
+    clippy::panic,
+    clippy::manual_assert
+)]
 
 use std::collections::BTreeMap;
 use std::future::{Future, pending};
@@ -264,8 +270,10 @@ async fn automations_start_after_the_snapshot_and_read_the_states() {
                         ha.generation(),
                         ha.ha_version().to_owned(),
                         ha.time_zone().map(str::to_owned),
-                        ha.states().read(|cache| cache.len()),
-                        ha.get(PORCH).value().and_then(|porch| porch.brightness()),
+                        ha.states().read(crabode_runtime::StateCache::len),
+                        ha.get(PORCH)
+                            .value()
+                            .and_then(crabode_runtime::state::LightState::brightness),
                         ha.get(ATTIC_TEMPERATURE)
                             .value()
                             .map(|attic| *attic.value()),
@@ -324,11 +332,11 @@ async fn a_dropped_connection_ends_the_generation_and_the_next_starts_fresh() {
                 let census = Arc::clone(&census);
                 let porch_was = porch_was.clone();
                 move |ha: Ha| {
-                    let _presence = census.enter(ha.generation());
+                    let presence = census.enter(ha.generation());
                     let porch_was = porch_was.clone();
                     let leak = leak.clone();
                     async move {
-                        let _presence = _presence;
+                        let _presence = presence;
                         let porch = ha.get_raw(PORCH.id()).expect("the porch light");
                         porch_was.push((ha.generation(), porch.state.clone()));
                         leak.send(ha.clone()).expect("the test is listening");
@@ -381,7 +389,10 @@ async fn a_dropped_connection_ends_the_generation_and_the_next_starts_fresh() {
         // knew, says that they are stale, sends nothing and spawns nothing.
         assert_eq!(old.generation(), 1);
         assert!(old.states().is_stale());
-        assert!(old.get(PORCH).is_and(|porch| porch.is_on()));
+        assert!(
+            old.get(PORCH)
+                .is_and(crabode_runtime::state::LightState::is_on)
+        );
         let sent = old
             .client()
             .call(
@@ -399,13 +410,19 @@ async fn a_dropped_connection_ends_the_generation_and_the_next_starts_fresh() {
         assert_eq!(task.join().await, None);
         fake.settle().await;
         assert!(!ran.load(Ordering::SeqCst));
-        assert!(fake.calls().is_empty());
+        assert_eq!(
+            fake.calls(),
+            [] as [crabode_runtime::testing::RecordedCall; 0]
+        );
 
         // The handle of generation 2 is another one.
         let new = leaked.recv().await.expect("the handle of generation 2");
         assert_eq!(new.generation(), 2);
         assert!(!new.states().is_stale());
-        assert!(new.get(PORCH).is_and(|porch| porch.is_off()));
+        assert!(
+            new.get(PORCH)
+                .is_and(crabode_runtime::state::LightState::is_off)
+        );
 
         running.shut_down().await.expect("a clean shutdown");
         assert_eq!(census.alive(2), 0);

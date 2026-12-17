@@ -139,9 +139,14 @@ impl RawState {
             .filter(|number| number.is_finite())
     }
 
-    /// A whole-number attribute from `min` to `max`. See [`whole`].
-    fn attr_whole(&self, key: &str, min: f64, max: f64) -> Option<f64> {
-        whole(self.attributes.get(key)?, min, max)
+    /// A whole-number attribute from 0 to `max`. See [`whole_u8`].
+    fn attr_u8(&self, key: &str, max: u8) -> Option<u8> {
+        whole_u8(self.attributes.get(key)?, max)
+    }
+
+    /// A whole-number attribute from 0 to `max`. See [`whole_u32`].
+    fn attr_u32(&self, key: &str, max: u32) -> Option<u32> {
+        whole_u32(self.attributes.get(key)?, max)
     }
 
     /// A list-of-text attribute, borrowed. Empty unless every element is a string.
@@ -371,6 +376,22 @@ fn whole(value: &Value, min: f64, max: f64) -> Option<f64> {
     (min..=max).contains(&number).then_some(number)
 }
 
+/// [`whole`] from 0 to `max`, as a `u8`.
+fn whole_u8(value: &Value, max: u8) -> Option<u8> {
+    let number = whole(value, 0.0, f64::from(max))?;
+    #[expect(clippy::cast_possible_truncation, clippy::cast_sign_loss)]
+    let byte = number as u8;
+    Some(byte)
+}
+
+/// [`whole`] from 0 to `max`, as a `u32`.
+fn whole_u32(value: &Value, max: u32) -> Option<u32> {
+    let number = whole(value, 0.0, f64::from(max))?;
+    #[expect(clippy::cast_possible_truncation, clippy::cast_sign_loss)]
+    let integer = number as u32;
+    Some(integer)
+}
+
 /// `on` → `true`, `off` → `false`, anything else → `None`.
 fn on_off(state: &str) -> Option<bool> {
     match state {
@@ -545,8 +566,7 @@ impl FanState {
     /// The speed in percent, 0–100.
     #[must_use]
     pub fn percentage(&self) -> Option<u8> {
-        let percent = self.raw.attr_whole("percentage", 0.0, 100.0)?;
-        Some(percent as u8)
+        self.raw.attr_u8("percentage", 100)
     }
 
     /// The preset mode, if one is active.
@@ -604,8 +624,7 @@ impl LightState {
     /// The brightness, 0–255.
     #[must_use]
     pub fn brightness(&self) -> Option<u8> {
-        let brightness = self.raw.attr_whole("brightness", 0.0, 255.0)?;
-        Some(brightness as u8)
+        self.raw.attr_u8("brightness", 255)
     }
 
     /// The brightness in percent, rounded to a whole number. A brightness above zero is
@@ -614,16 +633,13 @@ impl LightState {
     pub fn brightness_percent(&self) -> Option<u8> {
         let brightness = u32::from(self.brightness()?);
         let percent = (brightness * 100 + 127) / 255;
-        Some(if brightness > 0 { percent.max(1) } else { 0 } as u8)
+        u8::try_from(if brightness > 0 { percent.max(1) } else { 0 }).ok()
     }
 
     /// The colour temperature in kelvin.
     #[must_use]
     pub fn color_temp_kelvin(&self) -> Option<u32> {
-        let kelvin = self
-            .raw
-            .attr_whole("color_temp_kelvin", 0.0, f64::from(u32::MAX))?;
-        Some(kelvin as u32)
+        self.raw.attr_u32("color_temp_kelvin", u32::MAX)
     }
 
     /// The colour mode the light is in.
@@ -647,7 +663,7 @@ impl LightState {
         let [red, green, blue] = channels.as_slice() else {
             return None;
         };
-        let channel = |value| Some(whole(value, 0.0, 255.0)? as u8);
+        let channel = |value| whole_u8(value, 255);
         Some((channel(red)?, channel(green)?, channel(blue)?))
     }
 
@@ -1104,8 +1120,7 @@ impl CoverState {
     /// How far open it is, 0 (closed) to 100 (open): the `current_position` attribute.
     #[must_use]
     pub fn position(&self) -> Option<u8> {
-        let position = self.raw.attr_whole("current_position", 0.0, 100.0)?;
-        Some(position as u8)
+        self.raw.attr_u8("current_position", 100)
     }
 }
 

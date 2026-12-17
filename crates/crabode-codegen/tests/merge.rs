@@ -1,5 +1,6 @@
 //! Merging a new snapshot with the previous one: the file must not change with what happens to be on,
 //! off or unavailable while it is taken.
+#![allow(clippy::unwrap_used, clippy::expect_used, clippy::panic)]
 
 use std::path::Path;
 

@@ -25,6 +25,7 @@ use crate::{Message, PublishError, SubscribeError, Subscription};
 ///     .suggested_area("Porch");
 /// ```
 #[derive(Debug, Clone, PartialEq, Eq)]
+#[expect(clippy::struct_field_names)]
 pub struct Device {
     identifiers: Vec<String>,
     name: Option<String>,
@@ -184,6 +185,7 @@ pub(crate) struct Common {
     pub(crate) category: Option<EntityCategory>,
     pub(crate) enabled_by_default: bool,
     pub(crate) device: Option<Device>,
+    #[expect(clippy::option_option)]
     pub(crate) attributes: Option<Option<String>>,
     pub(crate) state_topic: Option<String>,
     pub(crate) command_topic: Option<String>,
@@ -575,7 +577,7 @@ pub struct Commands<C> {
     receiver: CommandReceiver,
     parse: Parse<C>,
     entity: Arc<str>,
-    _claim: Arc<Claim>,
+    claim: Arc<Claim>,
 }
 
 impl<C> Clone for Commands<C> {
@@ -584,7 +586,7 @@ impl<C> Clone for Commands<C> {
             receiver: Arc::clone(&self.receiver),
             parse: Arc::clone(&self.parse),
             entity: Arc::clone(&self.entity),
-            _claim: Arc::clone(&self._claim),
+            claim: Arc::clone(&self.claim),
         }
     }
 }
@@ -607,7 +609,7 @@ impl<C> Commands<C> {
             receiver,
             parse: Arc::new(parse),
             entity: core.key.as_str().into(),
-            _claim: Arc::clone(&core.claim),
+            claim: Arc::clone(&core.claim),
         }
     }
 
@@ -638,7 +640,7 @@ impl<C> Commands<C> {
 pub(crate) async fn accept<C, F, Fut>(commands: &Commands<C>, apply: F)
 where
     F: Fn(C) -> Fut,
-    Fut: std::future::Future<Output = Result<(), PublishError>>,
+    Fut: Future<Output = Result<(), PublishError>>,
 {
     while let Some(command) = commands.next().await {
         match apply(command).await {

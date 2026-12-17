@@ -653,6 +653,7 @@ impl Entities {
 }
 
 /// "porch_mode" as "Porch mode".
+#[expect(clippy::doc_markdown)]
 fn title(object_id: &str) -> String {
     let text = object_id.replace(['_', '-'], " ");
     let mut chars = text.chars();

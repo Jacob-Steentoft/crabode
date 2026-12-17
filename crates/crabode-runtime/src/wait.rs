@@ -311,7 +311,6 @@ impl<End> Wait<End> {
     }
 
     /// The condition this wait is for.
-    #[must_use]
     pub fn condition(&self) -> &Condition {
         &self.condition
     }

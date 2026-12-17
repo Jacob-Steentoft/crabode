@@ -1,4 +1,5 @@
 //! Entities that the program owns, against `FakeBroker`, on Tokio's paused clock.
+#![allow(clippy::unwrap_used, clippy::expect_used, clippy::panic)]
 
 use std::future::Future;
 use std::time::Duration;
@@ -316,7 +317,7 @@ async fn shutdown_says_offline_and_disconnects_cleanly() {
         broker.retained("porch-automations/status").unwrap().payload,
         b"offline"
     );
-    assert!(broker.delivered_wills().is_empty());
+    assert_eq!(broker.delivered_wills(), [] as [Publish; 0]);
     assert_eq!(broker.clean_disconnects(), 1);
 }
 
@@ -398,7 +399,7 @@ async fn nan_and_infinity_are_refused() {
         Err(PublishError::Invalid(_))
     ));
     broker.settle().await;
-    assert!(broker.take_published().is_empty());
+    assert_eq!(broker.take_published(), [] as [Publish; 0]);
 }
 
 #[tokio::test(start_paused = true)]
@@ -465,7 +466,7 @@ async fn attributes_are_json_on_their_own_topic() {
     with.set_attributes(&json!({"since": "monday", "n": 3}))
         .await
         .unwrap();
-    assert!(broker.take_published().is_empty());
+    assert_eq!(broker.take_published(), [] as [Publish; 0]);
     assert!(without.set_attributes(&json!({})).await.is_err());
 }
 
@@ -485,7 +486,7 @@ async fn commands_of_a_switch_with_a_malformed_one_between() {
     assert_eq!(within(commands.next()).await, Some(false));
     // Nothing was echoed.
     broker.settle().await;
-    assert!(broker.take_published().is_empty());
+    assert_eq!(broker.take_published(), [] as [Publish; 0]);
 }
 
 #[tokio::test(start_paused = true)]
@@ -694,7 +695,7 @@ async fn declare_tells_the_state_that_was_retained() {
     broker.take_published();
     select.set("on").await.unwrap();
     broker.settle().await;
-    assert!(broker.take_published().is_empty());
+    assert_eq!(broker.take_published(), [] as [Publish; 0]);
 }
 
 #[tokio::test(start_paused = true)]
@@ -726,7 +727,7 @@ async fn everything_is_published_again_after_a_broker_restart() {
 
     // The broker restarts and has no memory.
     broker.forget_retained();
-    assert!(broker.all_retained().is_empty());
+    assert_eq!(broker.all_retained(), [] as [Publish; 0]);
     broker.drop_connection();
     broker.wait_until_connected().await;
     broker
@@ -970,7 +971,7 @@ async fn nonsense_is_refused_before_anything_is_published() {
         );
     }
     broker.settle().await;
-    assert!(broker.take_published().is_empty());
+    assert_eq!(broker.take_published(), [] as [Publish; 0]);
 }
 
 // ---- Removing ----
@@ -1075,10 +1076,10 @@ async fn declaring_again_after_the_handle_was_dropped_works_and_keeps_the_comman
         .unwrap();
     broker.settle().await;
     // Nothing changed, so the config is not sent again, and the state is remembered.
-    assert!(broker.take_published().is_empty());
+    assert_eq!(broker.take_published(), [] as [Publish; 0]);
     assert_eq!(second.restored().as_deref(), Some("on"));
     second.set("on").await.unwrap();
-    assert!(broker.take_published().is_empty());
+    assert_eq!(broker.take_published(), [] as [Publish; 0]);
     broker.publish(Publish::text("porch-automations/mode/set", "auto"));
     assert_eq!(
         within(second.commands().next()).await.as_deref(),
@@ -1126,7 +1127,7 @@ async fn dry_run_publishes_nothing_but_still_receives() {
     select.set_attributes(&json!({"a": 1})).await.unwrap();
     select.remove().await.unwrap();
     broker.settle().await;
-    assert!(broker.take_published().is_empty());
+    assert_eq!(broker.take_published(), [] as [Publish; 0]);
     assert!(
         broker
             .retained("homeassistant/select/mode/config")
@@ -1151,14 +1152,17 @@ async fn a_dry_run_view_cannot_make_itself_live() {
     let sensor = again.sensor("ghost").declare().await.unwrap();
     sensor.set(1).await.unwrap();
     broker.settle().await;
-    assert!(broker.take_published().is_empty());
+    assert_eq!(broker.take_published(), [] as [Publish; 0]);
     assert!(
         broker
             .retained("porch-automations/status")
             .is_none_or(|m| m.payload == b"online")
     );
     // The connection is still up, and the live owner still works.
-    assert!(live.state() == crabode_mqtt::ConnectionState::Connected { connections: 1 });
+    assert_eq!(
+        live.state(),
+        crabode_mqtt::ConnectionState::Connected { connections: 1 }
+    );
     live.sensor("real")
         .declare()
         .await

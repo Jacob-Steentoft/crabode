@@ -1,5 +1,11 @@
 //! `FakeHa` itself, through the real client and the real state cache, on the paused clock.
 //! Every entity and value is made up.
+#![allow(
+    clippy::unwrap_used,
+    clippy::expect_used,
+    clippy::panic,
+    clippy::float_cmp
+)]
 
 use std::collections::BTreeMap;
 use std::future::Future;
@@ -109,7 +115,7 @@ async fn a_client_connects_and_reads_the_states_that_were_set() {
             states
                 .get(PORCH)
                 .value()
-                .and_then(|porch| porch.brightness()),
+                .and_then(crabode_runtime::state::LightState::brightness),
             Some(128)
         );
         assert!(
@@ -124,13 +130,21 @@ async fn a_client_connects_and_reads_the_states_that_were_set() {
         fake.set_state(ATTIC, "on", Value::Null);
         fake.remove(STUDIO_TEMPERATURE);
         fake.settle().await;
-        assert!(states.get(PORCH).is_and(|porch| porch.is_off()));
+        assert!(
+            states
+                .get(PORCH)
+                .is_and(crabode_runtime::state::LightState::is_off)
+        );
         // `update_state` keeps the attributes.
         assert_eq!(
             fake.state(PORCH).expect("the porch light").attributes["brightness"],
             128
         );
-        assert!(states.get(ATTIC).is_and(|attic| attic.is_on()));
+        assert!(
+            states
+                .get(ATTIC)
+                .is_and(crabode_runtime::state::LightState::is_on)
+        );
         assert!(states.get(STUDIO_TEMPERATURE).is_missing());
         assert_eq!(cached(&states), fake.states());
         assert!(!states.is_stale());
@@ -309,7 +323,7 @@ async fn the_cache_follows(seed: u64) {
     assert_eq!(early.skipped_changes(), 0);
     assert_eq!(early.end_reason(), None);
     // Something happened at all.
-    assert!(!fake.take_calls().is_empty());
+    assert_ne!(fake.take_calls(), [] as [RecordedCall; 0]);
 }
 
 #[tokio::test(start_paused = true)]
@@ -375,8 +389,16 @@ async fn a_batch_is_one_frame_and_a_pulse_is_two_changes() {
         // already at the end.
         let on = watch.next().await.expect("the first change");
         assert_eq!(on.new.as_ref().expect("a state").state, "on");
-        assert!(watch.get(GARDEN_GATE).is_and(|gate| gate.is_on()));
-        assert!(states.get(GARDEN_GATE).is_and(|gate| gate.is_off()));
+        assert!(
+            watch
+                .get(GARDEN_GATE)
+                .is_and(crabode_runtime::state::OnOffState::is_on)
+        );
+        assert!(
+            states
+                .get(GARDEN_GATE)
+                .is_and(crabode_runtime::state::OnOffState::is_off)
+        );
         let off = watch.next().await.expect("the second change");
         assert_eq!(off.new.expect("a state").state, "off");
 
@@ -675,7 +697,7 @@ async fn service_calls_are_recorded_as_they_were_sent() {
     within(async {
         let fake = FakeHa::new();
         let client = fake.connect().await.expect("connecting");
-        assert!(fake.calls().is_empty());
+        assert_eq!(fake.calls(), [] as [RecordedCall; 0]);
 
         let fields = json!({
             "domain": "light",
@@ -733,10 +755,10 @@ async fn service_calls_are_recorded_as_they_were_sent() {
         assert!(taken[1].is("script", "water_the_garden"));
         assert_eq!(taken[1].service_data, Value::Null);
         assert_eq!(taken[1].target, Value::Null);
-        assert!(taken[1].entity_ids().is_empty());
+        assert_eq!(taken[1].entity_ids(), [] as [EntityId; 0]);
         assert!(taken[2].return_response);
         assert_eq!(taken[2].entity_ids(), [EntityId::new("weather.garden")]);
-        assert!(fake.calls().is_empty());
+        assert_eq!(fake.calls(), [] as [RecordedCall; 0]);
         // Every call has a context of its own.
         assert_ne!(taken[0].context_id, taken[1].context_id);
 
@@ -747,7 +769,7 @@ async fn service_calls_are_recorded_as_they_were_sent() {
         assert!(
             matches!(nameless, Err(CallError::Refused { code, .. }) if code == "invalid_format")
         );
-        assert!(fake.calls().is_empty());
+        assert_eq!(fake.calls(), [] as [RecordedCall; 0]);
     })
     .await;
 }
@@ -855,7 +877,11 @@ async fn a_handler_lets_a_call_change_states_with_the_context_of_the_call() {
         fields["return_response"] = json!(true);
         let result = client.call("call_service", fields).await.expect("the call");
         assert_eq!(result["response"], json!({"toggled": true}));
-        assert!(states.get(PORCH).is_and(|porch| porch.is_on()));
+        assert!(
+            states
+                .get(PORCH)
+                .is_and(crabode_runtime::state::LightState::is_on)
+        );
         let refused = client
             .call("call_service", call_service("light", "dance"))
             .await;
@@ -888,7 +914,7 @@ async fn waiting_for_a_call_skips_ahead_to_it() {
         fake.expect_call("light", "turn_off").await;
         assert_eq!(started.elapsed(), Duration::from_secs(120));
         // Each call is handed out once.
-        assert!(fake.calls().is_empty());
+        assert_eq!(fake.calls(), [] as [RecordedCall; 0]);
         let nothing = tokio::time::timeout(Duration::from_secs(600), fake.next_call()).await;
         assert!(nothing.is_err());
     })
@@ -988,7 +1014,11 @@ async fn the_connection_can_be_dropped_and_refused() {
         // The states are still there for the next connection.
         let client = fake.connect().await.expect("connecting again");
         let states = LiveStates::start(&client).await.expect("the snapshot");
-        assert!(states.get(PORCH).is_and(|porch| porch.is_on()));
+        assert!(
+            states
+                .get(PORCH)
+                .is_and(crabode_runtime::state::LightState::is_on)
+        );
 
         // A client that closes is told apart from one that was dropped.
         client.close();
@@ -1052,7 +1082,11 @@ async fn a_restart_leaves_entities_restored_until_the_startup_has_finished() {
             json!({"friendly_name": "Porch", "supported_features": 4, "restored": true})
         );
         assert!(states.get(ATTIC).is_not_loaded());
-        assert!(states.get(CELLAR_PUMP).is_and(|pump| pump.is_off()));
+        assert!(
+            states
+                .get(CELLAR_PUMP)
+                .is_and(crabode_runtime::state::OnOffState::is_off)
+        );
 
         fake.finish_startup();
         assert!(started.next().await.is_some());
@@ -1066,7 +1100,7 @@ async fn a_restart_leaves_entities_restored_until_the_startup_has_finished() {
             states
                 .get(PORCH)
                 .value()
-                .and_then(|porch| porch.brightness()),
+                .and_then(crabode_runtime::state::LightState::brightness),
             Some(200)
         );
         assert!(states.get(ATTIC).is_not_loaded());
@@ -1075,7 +1109,11 @@ async fn a_restart_leaves_entities_restored_until_the_startup_has_finished() {
         // Until its integration loads, here by setting a state.
         fake.set_state(ATTIC, "off", json!({}));
         fake.settle().await;
-        assert!(states.get(ATTIC).is_and(|attic| attic.is_off()));
+        assert!(
+            states
+                .get(ATTIC)
+                .is_and(crabode_runtime::state::LightState::is_off)
+        );
 
         // One entity can be loaded by itself.
         fake.mark_restored(CELLAR_PUMP);
@@ -1084,7 +1122,11 @@ async fn a_restart_leaves_entities_restored_until_the_startup_has_finished() {
         fake.load(CELLAR_PUMP);
         fake.load(PORCH); // nothing to load: nothing happens
         fake.settle().await;
-        assert!(states.get(CELLAR_PUMP).is_and(|pump| pump.is_off()));
+        assert!(
+            states
+                .get(CELLAR_PUMP)
+                .is_and(crabode_runtime::state::OnOffState::is_off)
+        );
         assert_eq!(cached(&states), fake.states());
     })
     .await;

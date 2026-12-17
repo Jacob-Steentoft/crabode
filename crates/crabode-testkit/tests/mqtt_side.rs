@@ -1,5 +1,6 @@
 //! The MQTT side of the kit: what a test can say about the broker, what `finish` is strict
 //! about, and a broker that restarts.
+#![allow(clippy::unwrap_used, clippy::expect_used, clippy::panic)]
 
 mod common;
 

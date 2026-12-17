@@ -86,7 +86,7 @@ async fn advance_lets_timers_go_off_in_order_of_time() {
     run.advance(secs(10)).await;
     let first = run.expect_next_call(&turn_on(PORCH));
     let second = run.expect_next_call(&turn_on(GARDEN));
-    assert_eq!(second - first, Duration::from_millis(1));
+    assert_eq!(second.checked_sub(first).unwrap(), Duration::from_millis(1));
     run.finish().await;
 }
 

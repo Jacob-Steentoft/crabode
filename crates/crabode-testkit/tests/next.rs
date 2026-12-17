@@ -39,8 +39,7 @@ fn turn_on(lamp: Light) -> ServiceCall {
 /// Waits for a doorbell trigger and a doorbell event; each lights a lamp.
 fn doorbell(
     config: serde_json::Value,
-) -> impl Fn(Ha) -> std::pin::Pin<Box<dyn std::future::Future<Output = Result<(), BoxError>> + Send>>
-{
+) -> impl Fn(Ha) -> std::pin::Pin<Box<dyn Future<Output = Result<(), BoxError>> + Send>> {
     move |ha: Ha| {
         let config = config.clone();
         Box::pin(async move {
@@ -548,7 +547,9 @@ fn the_automation_reads_a_timestamp_sensor() {
 async fn peeker(ha: Ha) -> Result<(), BoxError> {
     ha.wait_until(HALL.off()).await;
     let kitchen = ha.get(KITCHEN);
-    let kitchen_on = kitchen.value().is_some_and(|k| k.is_on());
+    let kitchen_on = kitchen
+        .value()
+        .is_some_and(crabode_runtime::state::LightState::is_on);
     tracing::info!(kitchen_on, "hall went off");
     Ok(())
 }

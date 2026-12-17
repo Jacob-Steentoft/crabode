@@ -55,7 +55,9 @@
 //! run inside a span `automation` with the fields `name` and `generation`, so what they log
 //! themselves carries both. The access token is never logged.
 
-use std::collections::{BTreeSet, HashMap};
+use std::collections::BTreeSet;
+#[cfg(feature = "mqtt")]
+use std::collections::HashMap;
 use std::fmt;
 use std::future::Future;
 use std::panic::AssertUnwindSafe;
@@ -959,20 +961,17 @@ impl Runtime {
             tasks: Arc::clone(&tasks),
             client: client.clone(),
         };
-        let entities = states.read(|cache| cache.len());
+        let entities = states.read(crate::cache::StateCache::len);
         let base = self
             .caller
             .get_or_init(|| Caller::with_options(client.clone(), self.caller_options.clone()))
             .with_client(client.clone());
         // One caller per automation: its mode and its bucket, the program's memory.
-        let callers: HashMap<Arc<str>, Caller> = self
-            .automations
+        let callers: Vec<Caller> = self
+            .modes
             .iter()
-            .zip(self.modes.iter().zip(&self.limiters))
-            .map(|(automation, (mode, limiter))| {
-                let caller = base.with_mode(*mode).with_limiter(Arc::clone(limiter));
-                (Arc::clone(&automation.name), caller)
-            })
+            .zip(&self.limiters)
+            .map(|(mode, limiter)| base.with_mode(*mode).with_limiter(Arc::clone(limiter)))
             .collect();
         let dry_run: Vec<&str> = self
             .automations
@@ -989,7 +988,6 @@ impl Runtime {
             zone: resolve_time_zone(config.time_zone.as_deref()),
             time_zone: config.time_zone,
             clock: self.clock.clone(),
-            callers,
             store: self.store.clone(),
             #[cfg(feature = "mqtt")]
             mqtt: self.mqtt.as_ref().map_or_else(HashMap::new, |entities| {
@@ -1015,11 +1013,12 @@ impl Runtime {
             "generation started",
         );
         let started = Instant::now();
-        for index in 0..self.automations.len() {
+        for (index, caller) in callers.into_iter().enumerate() {
             let supervisor = supervise(
                 Arc::clone(&self.automations),
                 index,
                 Arc::clone(&generation),
+                caller,
                 self.settings.restart,
             );
             tasks.spawn(None, supervisor);
@@ -1040,19 +1039,16 @@ impl Runtime {
         client.close();
         gone(&tasks, number).await;
         client.closed().await;
-        match end {
-            Some(reason) => {
-                tracing::warn!(generation = number, %reason, ?lasted, "generation ended");
-                Outcome::Ended { lasted }
-            }
-            None => {
-                tracing::info!(
-                    generation = number,
-                    ?lasted,
-                    "generation ended: shutting down"
-                );
-                Outcome::Shutdown
-            }
+        if let Some(reason) = end {
+            tracing::warn!(generation = number, %reason, ?lasted, "generation ended");
+            Outcome::Ended { lasted }
+        } else {
+            tracing::info!(
+                generation = number,
+                ?lasted,
+                "generation ended: shutting down"
+            );
+            Outcome::Shutdown
         }
     }
 }
@@ -1104,6 +1100,7 @@ async fn supervise(
     automations: Arc<[Automation]>,
     index: usize,
     generation: Arc<Generation>,
+    caller: Caller,
     backoff: Backoff,
 ) {
     let automation = &automations[index];
@@ -1113,7 +1110,13 @@ async fn supervise(
     loop {
         let run = generation.tasks.begin_run(index);
         let span = tracing::info_span!("automation", name = %name, generation = number);
-        let ha = Ha::new(Arc::clone(name), run, Arc::clone(&generation), span.clone());
+        let ha = Ha::new(
+            Arc::clone(name),
+            run,
+            Arc::clone(&generation),
+            caller.clone(),
+            span.clone(),
+        );
         tracing::info!(
             automation = %name,
             generation = number,
@@ -1227,6 +1230,7 @@ mod signals {
 
     /// Returns the future that resolves at Ctrl-C.
     #[cfg(not(unix))]
+    #[expect(clippy::unnecessary_wraps)]
     pub(super) fn install() -> std::io::Result<impl Future<Output = ()>> {
         Ok(async {
             match tokio::signal::ctrl_c().await {

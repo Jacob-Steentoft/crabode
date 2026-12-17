@@ -2,6 +2,7 @@
 //! to end through the runtime and a `FakeHa`, on the paused clock. The times come from the
 //! attributes of `sun.sun`, which the tests move the way Home Assistant does: to the next
 //! day's value at the moment of the event.
+#![allow(clippy::unwrap_used, clippy::expect_used, clippy::panic)]
 
 use std::future::Future;
 use std::time::Duration;

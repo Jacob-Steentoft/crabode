@@ -540,7 +540,7 @@ fn service_model<'a>(
                 raw: false,
                 why: None,
             },
-            variants: variants(options),
+            variants: variants(&options),
         })
         .collect();
     ServiceModel {
@@ -556,7 +556,7 @@ fn service_model<'a>(
 }
 
 /// The variants of an enum, in the order of the options.
-fn variants(options: Vec<(String, Option<String>)>) -> Vec<(Name, String, Option<String>)> {
+fn variants(options: &[(String, Option<String>)]) -> Vec<(Name, String, Option<String>)> {
     let values: Vec<&str> = options.iter().map(|(value, _)| value.as_str()).collect();
     let names = names::assign(&values, Kind::Type { reserved: &[] });
     names
@@ -908,9 +908,10 @@ impl FieldModel<'_> {
             _ => None,
         };
         if self.multiple {
-            match one(quote! { value }) {
-                Some(convert) => quote! { #name.into_iter().map(|value| #convert).collect() },
-                None => quote! { #name.into_iter().collect() },
+            if let Some(convert) = one(quote! { value }) {
+                quote! { #name.into_iter().map(|value| #convert).collect() }
+            } else {
+                quote! { #name.into_iter().collect() }
             }
         } else {
             one(quote! { #name }).unwrap_or_else(|| quote! { #name })
@@ -1182,7 +1183,7 @@ either (`ServiceCall::has_empty_target`): there is nothing to do.",
             }
         }
     });
-    separated(docs, modules)
+    separated(&docs, modules)
 }
 
 /// The struct of one service with everything that belongs to it.
@@ -1317,9 +1318,10 @@ fn service_items(domain: &str, model: &ServiceModel<'_>, runtime: &TokenStream) 
         ResponseKind::Optional => "Optional",
         ResponseKind::Required => "Required",
     });
-    let target = match model.accepted {
-        Some(_) => quote! { Some(&self.target) },
-        None => quote! { None },
+    let target = if model.accepted.is_some() {
+        quote! { Some(&self.target) }
+    } else {
+        quote! { None }
     };
     let puts: Vec<TokenStream> = model
         .fields
@@ -1358,33 +1360,30 @@ fn service_items(domain: &str, model: &ServiceModel<'_>, runtime: &TokenStream) 
     };
 
     // What it can be aimed at. The type parameters have names that no service can have.
-    let accepts = model
-        .accepted
-        .as_ref()
-        .map(|accepted| match &accepted.domains {
-            None => quote! { impl<__E: entity::Entity> service::Accepts<__E> for #name {} },
-            Some(_) => {
-                // From `<here>::services::<domain>` up to `<here>`.
-                let entities = quote! { super::super::entities:: };
-                let typed = accepted.handles.iter().map(|handle| {
-                    let path = handle.path(&entities, &quote! { __T });
-                    let generics = matches!(handle, HandleRef::Sensor).then(|| quote! { <__T> });
-                    quote! { impl #generics service::Accepts<#path> for #name {} }
-                });
-                quote! {
-                    #(#typed)*
-                    impl service::Accepts<entity::EntityId> for #name {}
-                }
+    let accepts = model.accepted.as_ref().map(|accepted| {
+        if accepted.domains.is_none() {
+            quote! { impl<__E: entity::Entity> service::Accepts<__E> for #name {} }
+        } else {
+            // From `<here>::services::<domain>` up to `<here>`.
+            let entities = quote! { super::super::entities:: };
+            let typed = accepted.handles.iter().map(|handle| {
+                let path = handle.path(&entities, &quote! { __T });
+                let generics = matches!(handle, HandleRef::Sensor).then(|| quote! { <__T> });
+                quote! { impl #generics service::Accepts<#path> for #name {} }
+            });
+            quote! {
+                #(#typed)*
+                impl service::Accepts<entity::EntityId> for #name {}
             }
-        });
+        }
+    });
 
-    let enums = model.enums.iter().enumerate().map(|(index, choice)| {
-        let field = model
-            .fields
-            .iter()
-            .find(|field| field.kind == FieldKind::Choice(index))
-            .expect("every enum belongs to a field");
-        enum_items(domain, model, field, choice)
+    let enums = model.fields.iter().filter_map(|field| {
+        let FieldKind::Choice(index) = field.kind else {
+            return None;
+        };
+        let choice = model.enums.get(index)?;
+        Some(enum_items(domain, model, field, choice))
     });
     let domain = Literal::string(domain);
 
@@ -1662,7 +1661,7 @@ the list is only looked at, so `self.lights.turn_off()` works on a field.",
         }
     });
     let docs = quote! { #docs #import };
-    separated(docs, items.into_values())
+    separated(&docs, items.into_values())
 }
 
 #[cfg(test)]

@@ -1,6 +1,7 @@
 //! What every kind of failure says. One test per message; each pins the key lines (what was
 //! expected, what happened, the steps so far), not the whole text, so that a message cannot rot
 //! without a test noticing and a harmless wording change in one line costs one line to fix.
+#![allow(clippy::manual_assert)]
 
 mod common;
 

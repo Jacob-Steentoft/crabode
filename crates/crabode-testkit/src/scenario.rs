@@ -1,5 +1,6 @@
 //! [`Scenario`]: what a test sets up. [`Run`]: the program running it, and everything a test
 //! does and checks while it runs.
+#![expect(clippy::expect_used, clippy::panic)]
 
 use std::cell::{Cell, RefCell};
 use std::collections::VecDeque;
@@ -205,6 +206,7 @@ impl Scenario {
 
     /// Several entities show the same at the start: `.states(LAMPS, off())`.
     #[must_use]
+    #[expect(clippy::needless_pass_by_value)]
     pub fn states<E: Entity, S: Show<E> + Clone>(
         mut self,
         entities: impl IntoIterator<Item = E>,
@@ -488,9 +490,9 @@ const REAL_TIME_LIMIT_VARIABLE: &str = "CRABODE_TESTKIT_REAL_TIME_LIMIT";
 fn real_time_limit(scenario: Duration) -> Option<Duration> {
     match std::env::var(REAL_TIME_LIMIT_VARIABLE) {
         Ok(value) if value.trim().eq_ignore_ascii_case("off") => None,
-        Ok(value) => match value.trim().parse::<u64>() {
-            Ok(seconds) => Some(Duration::from_secs(seconds)),
-            Err(_) => panic!(
+        Ok(value) => match value.trim().parse::<u64>().ok() {
+            Some(seconds) => Some(Duration::from_secs(seconds)),
+            None => panic!(
                 "{REAL_TIME_LIMIT_VARIABLE} is `{value}`: give a number of seconds, or `off`"
             ),
         },
@@ -548,6 +550,7 @@ struct Program {
 /// failing already: a test that forgets `finish` has checked nothing at the end, and a silent
 /// pass would be the worst outcome. It is neither `Send` nor `Sync`.
 #[must_use = "end a run with `finish().await`"]
+#[expect(clippy::struct_field_names)]
 pub struct Run {
     pub(crate) fake: FakeHa,
     faults: Faults,
@@ -1099,10 +1102,11 @@ impl Run {
     /// or compares it with a snapshot.
     #[must_use]
     pub fn timeline_text(&self) -> String {
-        self.timeline()
-            .iter()
-            .map(|step| format!("{step}\n"))
-            .collect()
+        let mut text = String::new();
+        for step in self.timeline() {
+            let _ = writeln!(text, "{step}");
+        }
+        text
     }
 
     // ---- calls ----
@@ -1474,6 +1478,14 @@ pub struct Changes<'a, 'b> {
     start: Instant,
 }
 
+impl std::fmt::Debug for Changes<'_, '_> {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        f.debug_struct("Changes")
+            .field("start", &self.start)
+            .finish_non_exhaustive()
+    }
+}
+
 impl Changes<'_, '_> {
     /// Many of the changes, from an iterator of `(entity, state)`, applied in the order given.
     /// See [`Run::set_all`] for when the order matters.
@@ -1614,6 +1626,7 @@ impl Run {
     ///
     /// If nobody is subscribed to `config`.
     #[track_caller]
+    #[expect(clippy::needless_pass_by_value)]
     pub fn fire_trigger(&self, config: Value, trigger: Value) -> impl Future<Output = ()> + '_ {
         self.record(format!("fire trigger {config}: {trigger}"));
         let reached = self.fake.fire_trigger(&config, trigger);

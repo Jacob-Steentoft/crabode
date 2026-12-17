@@ -1,5 +1,11 @@
 //! The generation step: the committed output for the fixture home, names, hostile text and determinism.
 //! Every home here is made up.
+#![allow(
+    clippy::unwrap_used,
+    clippy::expect_used,
+    clippy::panic,
+    clippy::needless_pass_by_value
+)]
 
 use std::collections::{BTreeMap, BTreeSet};
 use std::fs;
@@ -125,6 +131,7 @@ fn add_service(snapshot: &mut Snapshot, domain: &str, id: &str, service: Service
 }
 
 /// The target of a service that is restricted to some domains.
+#[allow(clippy::unnecessary_wraps)]
 fn aimed_at(domains: &[&str]) -> Option<Value> {
     Some(json!({"entity": [{"domain": domains}]}))
 }
@@ -693,7 +700,7 @@ fn the_ids_of_the_fixture_that_look_alike_stay_apart() {
     ] {
         assert_eq!(entities.get(name).map(String::as_str), Some(id), "{name}");
     }
-    assert!(notes(&generated, NoteKind::Disambiguated).is_empty());
+    assert_eq!(notes(&generated, NoteKind::Disambiguated), [] as [&str; 0]);
 }
 
 #[test]
@@ -1078,7 +1085,7 @@ fn an_empty_home_is_two_empty_modules() {
         generated.files.keys().collect::<Vec<_>>(),
         ["areas.rs", "entities.rs", "mod.rs"]
     );
-    assert!(generated.notes.is_empty());
+    assert_eq!(generated.notes, [] as [crabode_codegen::generate::Note; 0]);
     for (file, text) in &generated.files {
         let parsed = syn::parse_file(text).unwrap_or_else(|error| panic!("{file}: {error}"));
         assert_eq!(
@@ -1230,7 +1237,7 @@ fn every_file_is_plain_text_that_says_it_is_generated() {
 /// `tests/fixtures/generated_hostile` and compiled by `tests/generated_hostile.rs`.
 fn hostile_home() -> Snapshot {
     let mut snapshot = empty();
-    snapshot.ha_version = "2026.1.0b3 */ \n#![no_std]".to_owned();
+    "2026.1.0b3 */ \n#![no_std]".clone_into(&mut snapshot.ha_version);
 
     let long = "a".repeat(300);
     for (id, name) in [

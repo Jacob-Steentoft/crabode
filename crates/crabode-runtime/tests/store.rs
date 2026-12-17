@@ -1,5 +1,11 @@
 //! The persistent store, on real files in a scratch directory under Cargo's `target`.
 //! Every name and value is made up.
+#![allow(
+    clippy::unwrap_used,
+    clippy::expect_used,
+    clippy::panic,
+    clippy::float_cmp
+)]
 
 use std::collections::BTreeMap;
 use std::fs;
@@ -214,7 +220,7 @@ async fn the_file_is_readable_json_with_sorted_keys() {
             .expect("set");
         store
             .scoped("garage")
-            .set("door", &json!({"open": false, "closed_at": 1797500000}))
+            .set("door", &json!({"open": false, "closed_at": 1_797_500_000}))
             .await
             .expect("set");
         store.set("answer", &42).await.expect("set");
@@ -416,7 +422,7 @@ async fn a_missing_directory_is_an_error_that_says_so() {
         assert!(message.contains("no_such_directory"), "{message}");
         assert!(message.contains("does not exist"), "{message}");
         // Nothing was made.
-        assert!(scratch.names().is_empty());
+        assert_eq!(scratch.names(), [] as [String; 0]);
 
         // A file where the directory should be.
         fs::write(scratch.0.join("a_file"), "x").expect("written");
@@ -453,7 +459,7 @@ async fn a_file_that_cannot_be_parsed_is_an_error_and_is_left_alone() {
                 panic!("{what}: {error:?}");
             };
             assert_eq!(path, &scratch.file());
-            assert!(!reason.is_empty());
+            assert_ne!(reason, "");
             // The message names the file.
             let message = error.to_string();
             assert!(
@@ -551,7 +557,7 @@ async fn a_value_that_is_not_json_is_refused_and_nothing_changes() {
             panic!("{error:?}");
         };
         assert_eq!(key, "attic/levels");
-        assert!(!reason.is_empty());
+        assert_ne!(reason, "");
         assert!(!store.scoped("attic").contains("levels"));
         assert_eq!(scratch.content(), before);
     })
@@ -816,7 +822,7 @@ async fn a_set_that_nobody_waits_for_is_stored_all_the_same() {
         }
         store.set("next", &3).await.expect("set");
         while !store.contains("dropped") {
-            tokio::time::sleep(std::time::Duration::from_millis(5)).await;
+            tokio::time::sleep(Duration::from_millis(5)).await;
         }
         assert_eq!(store.get::<i64>("dropped").expect("get"), Some(2));
         assert_eq!(scratch.json(), json!({"dropped": 2, "next": 3}));

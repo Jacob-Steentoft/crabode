@@ -1,4 +1,5 @@
 //! The `crabode-codegen` program, run as a program.
+#![allow(clippy::unwrap_used, clippy::expect_used, clippy::panic)]
 
 use std::fs;
 use std::path::{Path, PathBuf};
@@ -36,7 +37,7 @@ fn run_command(command: &str, args: &[&Path]) -> (Output, String) {
 fn snapshot_ok(args: &[&Path]) -> String {
     let (output, stderr) = run(args);
     assert!(output.status.success(), "{stderr}");
-    assert!(output.stdout.is_empty());
+    assert_eq!(output.stdout, [] as [u8; 0]);
     stderr
 }
 
@@ -257,7 +258,7 @@ fn snapshot_file(dir: &Path) -> PathBuf {
 
 fn generate(args: &[&Path]) -> (Output, String) {
     let (output, stderr) = run_command("generate", args);
-    assert!(output.stdout.is_empty());
+    assert_eq!(output.stdout, [] as [u8; 0]);
     (output, stderr)
 }
 
@@ -295,8 +296,11 @@ fn generate_writes_what_the_library_generates_and_a_summary() {
     let out = dir.join("generated");
     let stderr = generate_ok(&[p("--snapshot"), &snapshot, p("--out-dir"), &out]);
 
-    let generated =
-        crabode_codegen::generate::generate(&fixture_snapshot(), &Default::default()).unwrap();
+    let generated = crabode_codegen::generate::generate(
+        &fixture_snapshot(),
+        &crabode_codegen::generate::Options::default(),
+    )
+    .unwrap();
     assert_eq!(file_names(&out), GENERATED_FILES);
     for (name, text) in &generated.files {
         assert_eq!(fs::read_to_string(out.join(name)).unwrap(), *text, "{name}");
@@ -617,8 +621,11 @@ fn generate_replaces_a_file_whose_name_differs_only_in_case() {
         "{stderr}"
     );
     assert_eq!(file_names(&out), GENERATED_FILES);
-    let generated =
-        crabode_codegen::generate::generate(&fixture_snapshot(), &Default::default()).unwrap();
+    let generated = crabode_codegen::generate::generate(
+        &fixture_snapshot(),
+        &crabode_codegen::generate::Options::default(),
+    )
+    .unwrap();
     for (name, text) in &generated.files {
         assert_eq!(fs::read_to_string(out.join(name)).unwrap(), *text, "{name}");
     }

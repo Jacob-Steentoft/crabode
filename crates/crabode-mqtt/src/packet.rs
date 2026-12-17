@@ -119,7 +119,8 @@ fn put_remaining_length(out: &mut Vec<u8>, mut length: usize) -> Result<(), Enco
         return Err(EncodeError::TooLong);
     }
     loop {
-        let mut byte = (length % 128) as u8;
+        #[expect(clippy::cast_possible_truncation)]
+        let mut byte = (length & 0x7F) as u8;
         length /= 128;
         if length > 0 {
             byte |= 0x80;
@@ -840,7 +841,7 @@ mod tests {
             let bytes = encoded(&packet);
             assert_eq!(bytes.len(), 1 + length_bytes + remaining, "{remaining}");
             let (decoded, used) = decode(&bytes, 1 << 22).unwrap().unwrap();
-            assert!(decoded == packet);
+            assert_eq!(decoded, packet);
             assert_eq!(used, bytes.len());
             // One byte short is "more needed", never a packet.
             assert_eq!(decode(&bytes[..bytes.len() - 1], 1 << 22), Ok(None));
@@ -887,7 +888,12 @@ mod tests {
         assert!(matches!(packet, Packet::Publish(PublishPacket { topic, .. }) if topic == "é"));
         // A lone continuation byte, an overlong NUL and a UTF-16 surrogate are not UTF-8.
         for bad in [&[0x80][..], &[0xC0, 0x80], &[0xED, 0xA0, 0x80]] {
-            let mut bytes = vec![0x30, 2 + bad.len() as u8, 0x00, bad.len() as u8];
+            let mut bytes = vec![
+                0x30,
+                2 + u8::try_from(bad.len()).unwrap(),
+                0x00,
+                u8::try_from(bad.len()).unwrap(),
+            ];
             bytes.extend_from_slice(bad);
             assert!(matches!(
                 decode(&bytes, LIMIT),
@@ -1007,7 +1013,7 @@ mod tests {
             seen.push(packet);
             rest = &rest[used..];
         }
-        assert!(rest.is_empty());
+        assert_eq!(rest, <&[u8]>::default());
         assert_eq!(seen, packets);
     }
 

@@ -1,9 +1,17 @@
 //! The committed output for the fixture home, mounted as a module and used with the runtime: the
-//! generated code compiles (under the lints of this workspace, with warnings as errors in the clippy
-//! run), reads states through the typed API and describes service calls. The files are the ones
+//! generated code compiles (under the lints of this workspace and `clippy::pedantic`, with
+//! warnings as errors in the clippy run), reads states through the typed API and describes service
+//! calls. The files are the ones
 //! `tests/generate.rs` holds the generator to.
+#![allow(
+    clippy::unwrap_used,
+    clippy::expect_used,
+    clippy::panic,
+    clippy::needless_pass_by_value
+)]
 
 #[path = "fixtures/generated/mod.rs"]
+#[deny(clippy::pedantic)]
 mod generated;
 
 use std::collections::BTreeSet;
@@ -37,7 +45,7 @@ const _: FloorId = floors::STREET_LEVEL;
 const _: LabelId = labels::NIGHT_MODE;
 
 fn entry(state: &str, attributes: Value) -> Value {
-    json!({"s": state, "a": attributes, "c": "01JF0000000000000000000000", "lc": 1797500000.25})
+    json!({"s": state, "a": attributes, "c": "01JF0000000000000000000000", "lc": 1_797_500_000.25})
 }
 
 /// A cache after the first event of `subscribe_entities`, with a few of the fixture's entities.
@@ -73,13 +81,13 @@ fn a_generated_constant_reads_the_typed_state_of_its_domain() {
     assert!(
         cache
             .get(entities::light::STUDIO_CEILING)
-            .is_and(|light| light.is_off())
+            .is_and(crabode_runtime::state::LightState::is_off)
     );
     // The entity called `all` got another name; `ALL` is the list.
     assert!(
         cache
             .get(entities::light::ALL_)
-            .is_and(|light| light.is_on())
+            .is_and(crabode_runtime::state::LightState::is_on)
     );
 
     // A number, a text and a point in time, each read as its type.
@@ -122,7 +130,11 @@ fn all_lists_the_entities_of_a_module() {
     let on: Vec<Light> = entities::light::ALL
         .iter()
         .copied()
-        .filter(|light| cache.get(*light).is_and(|state| state.is_on()))
+        .filter(|light| {
+            cache
+                .get(*light)
+                .is_and(crabode_runtime::state::LightState::is_on)
+        })
         .collect();
     assert_eq!(on, [entities::light::ALL_, entities::light::PORCH]);
 
@@ -170,11 +182,11 @@ fn an_area_module_has_the_id_the_name_and_the_same_constants() {
     assert_eq!(areas::porch::NAME, "Porch");
     assert_eq!(areas::porch::light::PORCH, entities::light::PORCH);
     assert_eq!(areas::porch::light::ALL, [entities::light::PORCH]);
-    assert!(
-        areas::porch::light::ALL
-            .iter()
-            .all(|light| cache.get(*light).is_and(|state| state.is_on()))
-    );
+    assert!(areas::porch::light::ALL.iter().all(|light| {
+        cache
+            .get(*light)
+            .is_and(crabode_runtime::state::LightState::is_on)
+    }));
     assert_eq!(areas::porch::camera::PORCH, entities::camera::PORCH);
     assert_eq!(
         areas::attic::sensor::ALL,
@@ -195,7 +207,7 @@ fn an_area_module_has_the_id_the_name_and_the_same_constants() {
     assert!(
         cache
             .get(areas::r#box::switch::BOX_HEATER)
-            .is_and(|heater| heater.is_off())
+            .is_and(crabode_runtime::state::OnOffState::is_off)
     );
     assert_eq!(areas::garden::AREA.to_string(), "garden");
 
@@ -487,10 +499,9 @@ fn a_number_is_whole_or_a_fraction_and_whole_numbers_are_sent_as_integers() {
     // A number that is none is `null`, and the call says which field it is.
     let call = ServiceCall::of(&porch.turn_on().transition(f64::NAN).brightness_pct(50));
     assert_eq!(call.null_fields(), ["transition"]);
-    assert!(
-        ServiceCall::of(&porch.turn_on().transition(1))
-            .null_fields()
-            .is_empty()
+    assert_eq!(
+        ServiceCall::of(&porch.turn_on().transition(1)).null_fields(),
+        [] as [&str; 0]
     );
 }
 

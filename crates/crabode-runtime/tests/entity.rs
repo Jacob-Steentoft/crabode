@@ -1,4 +1,5 @@
 //! Entity ids and handles. Every entity is made up.
+#![allow(clippy::unwrap_used, clippy::expect_used, clippy::panic)]
 
 use std::any::type_name;
 use std::collections::{BTreeSet, HashSet};

@@ -471,6 +471,7 @@ pub enum ResponseKind {
 }
 
 impl ResponseKind {
+    #[expect(clippy::trivially_copy_pass_by_ref)]
     fn is_none(&self) -> bool {
         *self == Self::None
     }
@@ -548,6 +549,11 @@ impl Snapshot {
 
     /// Writes the snapshot as pretty-printed JSON with a trailing newline. The same snapshot always gives
     /// the same text.
+    ///
+    /// # Panics
+    ///
+    /// Never for a snapshot built by this crate: its maps have string keys and its numbers are finite.
+    #[expect(clippy::expect_used)]
     pub fn to_json_string(&self) -> String {
         let mut text = serde_json::to_string_pretty(self)
             .expect("a snapshot has only string keys and finite numbers, so it always serialises");
@@ -574,10 +580,12 @@ impl Snapshot {
 }
 
 // Serde passes the field by reference.
+#[expect(clippy::trivially_copy_pass_by_ref)]
 fn is_false(value: &bool) -> bool {
     !*value
 }
 
+#[expect(clippy::trivially_copy_pass_by_ref)]
 fn is_zero(value: &u64) -> bool {
     *value == 0
 }

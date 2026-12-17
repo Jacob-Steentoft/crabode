@@ -1,5 +1,6 @@
 //! The program's own entities over MQTT (cargo feature `mqtt`), end to end through the
 //! runtime, a `FakeHa` and a `FakeBroker`, on the paused clock. Every name is made up.
+#![allow(clippy::unwrap_used, clippy::expect_used, clippy::panic)]
 
 use std::sync::Arc;
 use std::sync::atomic::{AtomicUsize, Ordering};
@@ -51,7 +52,7 @@ fn entities(broker: &FakeBroker) -> EntitiesOwner {
 fn select_automation(
     object_id: &'static str,
     report: mpsc::UnboundedSender<(&'static str, bool)>,
-) -> impl Fn(Ha) -> std::pin::Pin<Box<dyn std::future::Future<Output = Result<(), BoxError>> + Send>>
+) -> impl Fn(Ha) -> std::pin::Pin<Box<dyn Future<Output = Result<(), BoxError>> + Send>>
 + Send
 + Sync
 + 'static {
@@ -90,7 +91,7 @@ async fn a_live_and_a_dry_run_automation_share_one_connection() {
         let running = start(runtime);
 
         let mut reports = [seen.recv().await.unwrap(), seen.recv().await.unwrap()];
-        reports.sort();
+        reports.sort_unstable();
         assert_eq!(reports, [("steady_mode", false), ("trial_mode", true)]);
         broker.settle().await;
 
@@ -315,7 +316,7 @@ async fn shutting_down_says_offline_and_disconnects_cleanly() {
         assert_eq!(status.payload, b"offline");
         assert!(status.retain && status.qos == QoS::AtLeastOnce);
         assert_eq!(broker.clean_disconnects(), 1);
-        assert!(broker.delivered_wills().is_empty());
+        assert_eq!(broker.delivered_wills(), [] as [Publish; 0]);
     })
     .await;
 }
@@ -381,7 +382,7 @@ async fn shutting_down_says_offline_also_when_home_assistant_is_down() {
             b"offline"
         );
         assert_eq!(broker.clean_disconnects(), 1);
-        assert!(broker.delivered_wills().is_empty());
+        assert_eq!(broker.delivered_wills(), [] as [Publish; 0]);
     })
     .await;
 }

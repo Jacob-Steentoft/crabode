@@ -8,8 +8,10 @@
 
 // The one call with a required field of every kind is a long list for `json!`.
 #![recursion_limit = "256"]
+#![allow(clippy::float_cmp, clippy::used_underscore_items)]
 
 #[path = "fixtures/generated_hostile/mod.rs"]
+#[deny(clippy::pedantic)]
 mod generated;
 
 use std::time::Duration;
@@ -162,8 +164,8 @@ fn hostile_names_are_the_exact_text_and_the_constants_still_read_states() {
     let mut cache = StateCache::new();
     cache
         .apply(&json!({"a": {
-            "sensor.hostile": {"s": "3.5", "a": {}, "c": "01JF0000000000000000000000", "lc": 1797500000.25},
-            "type.type": {"s": "odd", "a": {}, "c": "01JF0000000000000000000001", "lc": 1797500000.5},
+            "sensor.hostile": {"s": "3.5", "a": {}, "c": "01JF0000000000000000000000", "lc": 1_797_500_000.25},
+            "type.type": {"s": "odd", "a": {}, "c": "01JF0000000000000000000001", "lc": 1_797_500_000.5},
         }}))
         .expect("a well-formed first event");
     assert!(
@@ -523,7 +525,7 @@ fn fields_named_like_keywords_and_like_what_a_service_has_send_their_own_key() {
     .iterator(services::r#type::NewIterator::A);
     // The traits of the standard library are still what they were.
     let copy = call.clone();
-    assert!(copy == call);
+    assert_eq!(copy, call);
     assert_eq!(
         data(&call),
         json!({
@@ -738,7 +740,9 @@ fn services_are_methods_of_handles_under_names_that_were_free() {
     assert_eq!(id(&PORCH.on_()), "on");
     assert_eq!(id(&PORCH.open()), "open");
     assert_eq!(
-        PORCH.is(|light| light.is_on()).to_string(),
+        PORCH
+            .is(crabode_runtime::state::LightState::is_on)
+            .to_string(),
         "is(light.porch, ..)"
     );
     assert_eq!(PORCH.on().to_string(), "on(light.porch)");
@@ -750,7 +754,7 @@ fn services_are_methods_of_handles_under_names_that_were_free() {
     assert_eq!(lights.len(), 1);
     assert_eq!(id(&lights.clone().len_()), "len");
     lights.clear();
-    assert!(lights.is_empty());
+    assert_eq!(lights, [] as [Light; 0]);
 
     // Required fields are arguments, in a list of handles too.
     let call = [PORCH, PORCH]
@@ -801,7 +805,7 @@ fn every_domain_has_a_handle_type_of_its_own() {
     assert_eq!(camera.id().as_str(), "camera.porch");
     assert!(Camera::from_id(PORCH.id()).is_err());
     // A domain that only a service names has the type, and no entity yet.
-    assert!(entities::siren::ALL.is_empty());
+    assert_eq!(entities::siren::ALL, []);
     let siren = Siren::new("siren.attic");
     assert_eq!(Siren::DOMAIN, "siren");
 

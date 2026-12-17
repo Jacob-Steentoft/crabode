@@ -1291,7 +1291,7 @@ impl HvacMode {
     }
 }
 
-impl fmt::Display for HvacMode {
+impl Display for HvacMode {
     fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
         f.write_str(self.as_str())
     }
@@ -1350,7 +1350,7 @@ impl HvacAction {
     }
 }
 
-impl fmt::Display for HvacAction {
+impl Display for HvacAction {
     fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
         f.write_str(self.as_str())
     }
