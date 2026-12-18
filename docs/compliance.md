@@ -254,7 +254,8 @@ The runtime reads states (`crabode-runtime/src/state.rs`, handles in `entity.rs`
 | MQTT-4.8.0-2 transient error → close | tested | `packet::decode` `TooLarge`; `packet::a_too_large_packet_is_refused_before_its_body_arrives` | |
 | MQTT-6.0.0-1…4 WebSocket transport | not applicable | | TCP only; other transports through `Connect`. |
 | MQTT-7.0.0-2 no extensions required | tested | | Plain 3.1.1; `real_broker::connects_with_good_credentials` *(real)*. |
-| MQTT-7.1.2-1 ordered lossless byte stream | tested | `transport.rs` `Tcp`; `real_broker::*` *(real)* | TLS is not built in. |
+| MQTT-7.1.2-1 ordered lossless byte stream | tested | `transport.rs` `Tcp`, `tls.rs` `Tls`; `real_broker::*` *(real)*; `tls::a_session_runs_over_tls_with_an_authority_of_its_own` | |
+| TLS (MQTT 3.1.1 chapter 5, Security), the certificate checked against the host | tested | `tls.rs` `Tls` (feature `rustls`); `tls::*`, `real_broker::over_tls_a_session_works_and_a_wrong_name_is_refused` *(real, Mosquitto 2.1.4, TLS 1.3)* | The operating system's authorities, your own (`with_ca_pem`) or a rustls `ClientConfig` of your own (client certificates, ALPN). A certificate for another name, of another authority, or a broker without TLS fails the attempt, and the client tries again later. |
 | Server-only statements: 2.3.1-4, 2.3.1-7, 3.1.0-2, 3.1.2-8, 3.1.2-10, 3.1.2-12, 3.1.2-16, 3.1.2-17, 3.1.2-24, 3.1.3-2, 3.1.3-5, 3.1.3-6, 3.1.3-8, 3.1.3-9, 3.1.4-1…5, 3.2.0-1, 3.2.2-1…6, 3.3.1-3, 3.3.1-5…12, 3.3.2-3, 3.3.5-1, 3.3.5-2, 3.6.1-1, 3.8.3-2, 3.8.4-1…6, 3.9.3-1, 3.9.3-2, 3.10.4-1…6, 3.12.4-1, 3.14.4-3, 4.5.0-1, 4.6.0-5, 4.6.0-6, 4.7.3-4, 7.0.0-1, 7.1.1-1 | not applicable | | Server only. `FakeBroker` implements the ones its tests need (below). |
 
 ### `FakeBroker` against the specification and Mosquitto
@@ -284,8 +285,8 @@ The runtime reads states (`crabode-runtime/src/state.rs`, handles in `entity.rs`
 | Proxy WebSocket heartbeat (WebSocket ping frames every 30 s) | untested | tungstenite answers pings | |
 | Proxy over a Unix socket (Supervisor `api/sockets.py`) | missing | | Not in the add-on docs; only TCP and `connect_over`. |
 | REST proxy `http://supervisor/core/api/` | not applicable | | The crates use the WebSocket API only. |
-| [Services API](https://developers.home-assistant.io/docs/add-ons/communication#services-api) `GET http://supervisor/services/mqtt` (`host`, `port`, `ssl`, `username`, `password`, `protocol`) | missing | | Broker settings are given by the program. |
-| MQTT with `ssl: true` from the Services API | missing | `crabode-mqtt/src/transport.rs` | No TLS transport is built in. |
+| [Services API](https://developers.home-assistant.io/docs/add-ons/communication#services-api) `GET http://supervisor/services/mqtt` (`host`, `port`, `ssl`, `username`, `password`, `protocol`) | tested | `crabode-mqtt/src/supervisor.rs` `MqttService`; `supervisor::*` | The answer as Supervisor's `api/services.py` and `services/modules/mqtt.py` give it: `{"result": "ok", "data": {...}}`, `username`, `password` and `ssl` optional, `protocol` `3.1` or `3.1.1` (default), the providing app as `app` or the older `addon`. A refusal keeps its status and message (403 without `services: [mqtt:...]`, 400 when no app provides a broker). Read once; not tried against a real Supervisor. |
+| MQTT with `ssl: true` from the Services API | tested | `MqttService::connector` | `Tls` with the operating system's authorities, checked against `host`; without the `rustls` feature `ServiceError::TlsNotEnabled`. |
 | [config.yaml](https://developers.home-assistant.io/docs/add-ons/configuration) `homeassistant_api: true`, `services: [mqtt:need]` | not applicable | | Packaging of a program, not of the crates. |
 | Stop: `SIGTERM`, then `timeout` (default 10 s) before kill | untested | `Runtime::run` (SIGTERM or SIGINT) | The signal itself is not tested; the shutdown it starts is (`runtime::shutdown_cancels_everything_and_closes_the_connection`, through `run_until`). The MQTT farewell waits up to 5 s (`session::a_farewell_the_broker_never_acknowledges_gives_up_after_five_seconds`), inside the default timeout. |
 
@@ -299,7 +300,7 @@ In priority order: compliance, then ease of use, then performance.
 4. ~~**Error translation fields** and untyped error codes~~: fixed (`Refusal`, `ErrorCode`).
 5. **Fake drift** (section 1 and 5 drift tables): `FakeHa` accepts every service until the test gives it services; never sends `state_changed`; answers templates, conditions and scripts only in part; `FakeBroker` has no sessions, ACLs or QoS 2. No conformance fixtures pin either to real HA or a real broker; the real-HA and real-broker tests do not run in CI.
 6. ~~**MQTT device-based discovery**~~ and the migration to it: done (`Entities::device`, `DeviceEntities`). Left: child devices and shared options in a device's config.
-7. **TLS for MQTT** (needed for the Services API's `ssl: true`), and the Services API itself.
+7. ~~**TLS for MQTT**~~ and the Services API: done (`Tls`, `supervisor::MqttService`). Not tried against a real Supervisor.
 8. ~~**Typed WebSocket commands**~~: done for every documented command and the Core commands the frontend uses (`crabode_client::command`); the bootstrap, system-state and platform subscriptions stay raw only.
 9. **MQTT origin and device mapping**: done (origin `sw_version` and `support_url`, `connections`, `hw_version`, `model_id`, `serial_number`, `configuration_url`, child devices, the `availability` list and `availability_mode`). Left: a single `availability_template` beside `availability_topic`.
 10. **`supported_features`**: no typed access, and service calls are not checked against features or colour modes.

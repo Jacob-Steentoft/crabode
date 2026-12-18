@@ -76,9 +76,15 @@
 //! # Transports and TLS
 //!
 //! The client talks over anything that is `AsyncRead + AsyncWrite`: a [`Connect`] opens the
-//! stream. [`Tcp`] is a plain TCP connection. TLS is not built in, to keep the default build
-//! free of a TLS stack, but nothing prevents it: implement [`Connect`] around the library of
-//! your choice.
+//! stream. [`Tcp`] is a plain TCP connection. `Tls`, with the cargo feature `rustls`, is
+//! one through rustls, checked against the certificate authorities of the operating system or
+//! your own. Anything else: implement [`Connect`].
+//!
+//! # As an app (add-on)
+//!
+//! A program that runs as a Home Assistant app gets its broker from the Supervisor:
+//! [`supervisor::MqttService::fetch`] reads the address, the login and whether it wants TLS,
+//! and gives the connector and the [`Options`] for them.
 //!
 //! # The protocol
 //!
@@ -101,6 +107,9 @@
 //! # Cargo features
 //!
 //! - `testing`: [`testing::FakeBroker`], a broker that speaks the real protocol in memory.
+//! - `rustls`: `Tls`, MQTT over TLS through rustls with the `aws-lc-rs` crypto provider;
+//!   [`supervisor::MqttService::connector`] uses it for a broker that wants TLS. The crate
+//!   re-exports `rustls` for `Tls::with_config`.
 //!
 //! See `docs/design.md` in the repository root.
 
@@ -112,8 +121,11 @@ mod options;
 #[cfg_attr(fuzzing, allow(missing_docs))]
 mod packet;
 mod session;
+pub mod supervisor;
 #[cfg(feature = "testing")]
 pub mod testing;
+#[cfg(feature = "rustls")]
+mod tls;
 #[cfg_attr(not(fuzzing), allow(unreachable_pub))]
 #[cfg_attr(fuzzing, allow(missing_docs))]
 mod topic;
@@ -123,6 +135,10 @@ pub use client::{Client, ConnectInfo, ConnectionState, Subscription};
 pub use crabode_queue::Lagged;
 pub use error::{CloseReason, LinkError, OptionsError, PublishError, Refusal, SubscribeError};
 pub use options::{Message, Options, Publish, QoS};
+#[cfg(feature = "rustls")]
+pub use rustls;
+#[cfg(feature = "rustls")]
+pub use tls::{Tls, TlsError};
 pub use transport::{Connect, ConnectFuture, Stream, Tcp};
 
 #[cfg(fuzzing)]

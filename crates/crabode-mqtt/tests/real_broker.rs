@@ -18,6 +18,11 @@
 //!
 //! As a guard, the address must be on `127.0.0.1` and must not be port 1883, the usual port of
 //! a broker that something depends on.
+//!
+//! The TLS test (cargo feature `rustls`) also needs a TLS listener of the same broker, with the
+//! same user, and the certificate authority that signed its certificate (for `127.0.0.1`):
+//! `CRABODE_TEST_MQTT_TLS_BROKER=127.0.0.1:18884 CRABODE_TEST_MQTT_TLS_CA=/path/to/ca.crt`.
+//! Without them it does nothing. Its guard: not port 8883.
 #![allow(clippy::unwrap_used, clippy::expect_used, clippy::panic)]
 
 use std::io;
@@ -701,4 +706,69 @@ async fn the_birth_message_makes_the_entities_publish_their_configs_again() {
         .await
         .unwrap();
     cleaner.shutdown(None).await.unwrap();
+}
+
+#[cfg(feature = "rustls")]
+#[tokio::test]
+#[ignore = "needs a throwaway broker: see the module documentation"]
+async fn over_tls_a_session_works_and_a_wrong_name_is_refused() {
+    use crabode_mqtt::Tls;
+
+    let Some(env) = env() else { return };
+    let Ok(address) = std::env::var("CRABODE_TEST_MQTT_TLS_BROKER") else {
+        return;
+    };
+    assert!(
+        address.starts_with("127.0.0.1:") && address != "127.0.0.1:8883",
+        "refusing to use {address}: only a throwaway broker on 127.0.0.1, never port 8883"
+    );
+    let ca =
+        std::fs::read(std::env::var("CRABODE_TEST_MQTT_TLS_CA").expect("CRABODE_TEST_MQTT_TLS_CA"))
+            .expect("the authority's PEM file");
+    let connector = Tls::with_ca_pem(&address, &ca).unwrap();
+
+    let client = Client::start(
+        connector.clone(),
+        options(&env, &unique("crabode-mqtt-test-tls")),
+    )
+    .unwrap();
+    timeout(Duration::from_secs(10), client.wait_connected())
+        .await
+        .unwrap()
+        .unwrap();
+    let topic = format!("crabode-mqtt-test/{}", unique("tls"));
+    client
+        .publish(qos1(&topic, b"over tls".to_vec()).retain(true))
+        .await
+        .unwrap();
+    let mut check = client.subscribe(topic.clone()).await.unwrap();
+    let retained = check.retained().await;
+    assert_eq!(retained.len(), 1);
+    assert_eq!(retained[0].payload, b"over tls");
+    client
+        .publish(qos1(&topic, Vec::new()).retain(true))
+        .await
+        .unwrap();
+    client.shutdown(None).await.unwrap();
+
+    let wrong = Client::start(
+        connector.server_name("wrong.example").unwrap(),
+        options(&env, &unique("crabode-mqtt-test-tls")),
+    )
+    .unwrap();
+    let mut state = wrong.watch_state();
+    let cause = timeout(Duration::from_secs(10), async {
+        loop {
+            if let ConnectionState::Reconnecting { cause, .. } = &*state.borrow_and_update() {
+                return cause.clone();
+            }
+            state.changed().await.unwrap();
+        }
+    })
+    .await
+    .unwrap();
+    assert!(
+        matches!(&cause, LinkError::Io(text) if text.contains("certificate")),
+        "{cause}"
+    );
 }
