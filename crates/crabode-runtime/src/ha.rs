@@ -105,7 +105,15 @@ pub(crate) enum Mqtt {
     /// It was asked for and could not be started: why.
     Failed(Arc<str>),
     Entities(HashMap<Arc<str>, crabode_mqtt::entities::Entities>),
+    /// The setup is still waiting for the broker (under `MqttPolicy::Optional`): empty until it
+    /// has succeeded, then the entities, or why it failed for good.
+    Late(Arc<LateMqtt>),
 }
+
+/// What the setup of MQTT in the background has come to.
+#[cfg(feature = "mqtt")]
+pub(crate) type LateMqtt =
+    std::sync::OnceLock<Result<HashMap<Arc<str>, crabode_mqtt::entities::Entities>, Arc<str>>>;
 
 /// Why [`Ha::mqtt`] has no MQTT to give.
 ///
@@ -125,6 +133,12 @@ pub enum MqttUnavailable {
     /// [policy](crate::runtime::MqttPolicy) is to run on without it. The text says why.
     #[error("MQTT could not be started: {0}")]
     SetupFailed(String),
+    /// MQTT was asked for, the runtime does not wait for it ([`MqttPolicy::Optional`](crate::runtime::MqttPolicy::Optional)),
+    /// and the broker is not there yet: the setup keeps trying in the background. An automation
+    /// that returns this error is started again after its backoff, and gets the entities once
+    /// the setup has succeeded.
+    #[error("MQTT is not available yet: the setup is still waiting for the broker")]
+    Starting,
     /// The MQTT client has ended for good (the broker refused the login, say), and the
     /// [policy](crate::runtime::MqttPolicy) is to run on without it.
     #[error("the MQTT connection has ended: {0}")]
@@ -365,17 +379,14 @@ impl Ha {
     /// const PORCH_MOTION: BinarySensor = BinarySensor::new("binary_sensor.porch_motion");
     ///
     /// let fake = FakeHa::new();
-    /// fake.set_state(PORCH_MOTION, "on", json!({}));
+    /// fake.set_state(PORCH_MOTION, "off", json!({}));
     /// let waited = fake
     ///     .run_automation(|ha| async move {
-    ///         // Returns at once: there is motion already. Then: no motion for two minutes.
-    ///         ha.wait_until(PORCH_MOTION.on()).await;
+    ///         // No motion for two minutes: it is off now, so this takes exactly that.
     ///         let began = tokio::time::Instant::now();
-    ///         let ha_for_hold = ha.clone();
-    ///         let hold = ha_for_hold
-    ///             .wait_until(PORCH_MOTION.on())
-    ///             .for_at_least(Duration::from_secs(120));
-    ///         hold.await;
+    ///         ha.wait_until(PORCH_MOTION.off())
+    ///             .for_at_least(Duration::from_secs(120))
+    ///             .await;
     ///         began.elapsed()
     ///     })
     ///     .await;
@@ -875,7 +886,9 @@ impl Ha {
     /// ([`NotConfigured`](MqttUnavailable::NotConfigured): a mistake in the program's setup),
     /// MQTT from the environment could not be started or has ended for good, and the
     /// [policy](crate::runtime::MqttPolicy) is to run on without it
-    /// ([`SetupFailed`](MqttUnavailable::SetupFailed), [`Closed`](MqttUnavailable::Closed)).
+    /// ([`SetupFailed`](MqttUnavailable::SetupFailed), [`Closed`](MqttUnavailable::Closed)),
+    /// or the setup is still waiting for the broker and the policy is not to wait for it
+    /// ([`Starting`](MqttUnavailable::Starting)).
     /// `?` turns it into the automation's error: it is logged and the automation is restarted
     /// after its backoff, like any failure. [`mqtt_opt`](Self::mqtt_opt) is for an automation
     /// that can do without.
@@ -895,20 +908,22 @@ impl Ha {
     /// ```
     #[cfg(feature = "mqtt")]
     pub fn mqtt(&self) -> Result<&crabode_mqtt::entities::Entities, MqttUnavailable> {
-        match &self.inner.generation.mqtt {
-            Mqtt::NotConfigured => Err(MqttUnavailable::NotConfigured),
-            Mqtt::Failed(why) => Err(MqttUnavailable::SetupFailed(why.to_string())),
-            Mqtt::Entities(entities) => {
-                let entities = entities
-                    .get(&self.inner.name)
-                    .ok_or(MqttUnavailable::NotConfigured)?;
-                match entities.state() {
-                    crabode_mqtt::ConnectionState::Closed(reason) => {
-                        Err(MqttUnavailable::Closed(reason))
-                    }
-                    _ => Ok(entities),
-                }
-            }
+        let entities = match &self.inner.generation.mqtt {
+            Mqtt::NotConfigured => return Err(MqttUnavailable::NotConfigured),
+            Mqtt::Failed(why) => return Err(MqttUnavailable::SetupFailed(why.to_string())),
+            Mqtt::Entities(entities) => entities,
+            Mqtt::Late(late) => match late.get() {
+                None => return Err(MqttUnavailable::Starting),
+                Some(Err(why)) => return Err(MqttUnavailable::SetupFailed(why.to_string())),
+                Some(Ok(entities)) => entities,
+            },
+        };
+        let entities = entities
+            .get(&self.inner.name)
+            .ok_or(MqttUnavailable::NotConfigured)?;
+        match entities.state() {
+            crabode_mqtt::ConnectionState::Closed(reason) => Err(MqttUnavailable::Closed(reason)),
+            _ => Ok(entities),
         }
     }
 
@@ -1184,8 +1199,10 @@ impl Ha {
     ///
     /// Tasks are [`spawn`](Self::spawn)ed, so they are also cancelled with the generation and
     /// with a restart of the automation. The first error cancels every other task of this call
-    /// before it is returned, and so does dropping the future: a task of this call never
-    /// outlives it. An empty `items` starts nothing and returns `Ok(())` at once.
+    /// before it is returned, and so does dropping the future. Cancelling is aborting: a task
+    /// that is running on another thread of a multi-thread runtime at that moment stops at its
+    /// next `await`, so it may still run for a moment after this returns. An empty `items`
+    /// starts nothing and returns `Ok(())` at once.
     ///
     /// # Errors
     ///
@@ -1272,6 +1289,7 @@ impl Drop for CancelOnDrop {
         }
     }
 }
+
 /// A task started with [`Ha::spawn`].
 ///
 /// Dropping this does not cancel the task: it runs until it finishes or the runtime cancels

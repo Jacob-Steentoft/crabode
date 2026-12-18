@@ -229,7 +229,7 @@ async fn caller_options_leave_the_dry_run_choice_alone() {
         })
         .await;
         assert_eq!(sent, ["turn_on"]);
-        // Before it, and after `dry_run(true)`: nothing is sent.
+        // Before it: the same.
         let sent = services_that_were_sent(|builder| {
             builder
                 .caller_options(options.clone())
@@ -239,6 +239,41 @@ async fn caller_options_leave_the_dry_run_choice_alone() {
         assert_eq!(sent, ["turn_on"]);
         let sent = services_that_were_sent(|builder| {
             builder.dry_run(true).caller_options(options.clone())
+        })
+        .await;
+        // After `dry_run(true)`: nothing is sent.
+        assert_eq!(sent.len(), 0, "{sent:?}");
+    })
+    .await;
+}
+
+#[tokio::test(start_paused = true)]
+async fn a_dry_run_mode_in_the_caller_options_acts_like_dry_run_true() {
+    use crabode_runtime::call::{CallerOptions, Mode};
+    within(LIMIT, async {
+        let dry = CallerOptions::default().with_mode(Mode::DryRun);
+        let sent = services_that_were_sent(|builder| builder.caller_options(dry.clone())).await;
+        assert_eq!(sent.len(), 0, "{sent:?}");
+        // The automation that is named still decides for itself, in either order.
+        let sent = services_that_were_sent(|builder| {
+            builder
+                .caller_options(dry.clone())
+                .dry_run_except(["bright"])
+        })
+        .await;
+        assert_eq!(sent, ["turn_on"]);
+        let sent = services_that_were_sent(|builder| {
+            builder
+                .dry_run_except(["bright"])
+                .caller_options(dry.clone())
+        })
+        .await;
+        assert_eq!(sent, ["turn_on"]);
+        // `Live` in the options does not undo a choice made with the builder.
+        let sent = services_that_were_sent(|builder| {
+            builder
+                .dry_run(true)
+                .caller_options(CallerOptions::default().with_mode(Mode::Live))
         })
         .await;
         assert_eq!(sent.len(), 0, "{sent:?}");

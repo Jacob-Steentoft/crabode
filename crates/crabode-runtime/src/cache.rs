@@ -17,7 +17,8 @@
 //! A state is compressed: `s` state string, `a` attributes, `c` context (the id as a bare
 //! string, or an object with `id`, `parent_id`, `user_id`), `lc` last changed and `lu` last
 //! updated, as seconds since the Unix epoch. An added state leaves `lu` out when it equals
-//! `lc`. A change carries `s` and `lc` when the state string changed (last updated is then
+//! `lc`. A `lu` or `lc` of `0` in a change or an added `lu` of `0` counts as absent, as in the
+//! JavaScript client. A change carries `s` and `lc` when the state string changed (last updated is then
 //! the same instant), otherwise `lu`; its `a` holds only the attributes that were added or
 //! changed.
 //!
@@ -573,7 +574,7 @@ fn added_state(compressed: &Value) -> Result<RawState, EntryProblem> {
         Some(seconds) => time("lc", seconds)?,
         None => return Err(EntryProblem::Missing { field: "lc" }),
     };
-    let last_updated = match compressed.get("lu") {
+    let last_updated = match compressed.get("lu").filter(|seconds| !is_zero(seconds)) {
         Some(seconds) => time("lu", seconds)?,
         None => last_changed,
     };
@@ -615,10 +616,10 @@ fn changed_state(old: &RawState, diff: &Value) -> Result<RawState, EntryProblem>
         if let Some(context) = additions.get("c") {
             merge_context(&mut new.context, context, "+.c")?;
         }
-        if let Some(seconds) = additions.get("lc") {
+        if let Some(seconds) = additions.get("lc").filter(|seconds| !is_zero(seconds)) {
             new.last_changed = time("lc", seconds)?;
             new.last_updated = new.last_changed;
-        } else if let Some(seconds) = additions.get("lu") {
+        } else if let Some(seconds) = additions.get("lu").filter(|seconds| !is_zero(seconds)) {
             new.last_updated = time("lu", seconds)?;
         }
         if let Some(attributes) = additions.get("a") {
@@ -673,6 +674,12 @@ fn merge_context(
         _ => return Err(wrong_type(field, EXPECTED)),
     }
     Ok(())
+}
+
+/// Whether `seconds` is the number 0, which the JavaScript client reads as "not there"
+/// (`if (toAdd.lc)`, `lu && lu !== lc`).
+fn is_zero(seconds: &Value) -> bool {
+    seconds.as_f64() == Some(0.0)
 }
 
 /// Seconds since the Unix epoch, as a float, to a point in time with microsecond precision

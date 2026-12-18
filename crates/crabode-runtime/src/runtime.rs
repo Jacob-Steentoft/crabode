@@ -315,10 +315,22 @@ pub enum MqttPolicy {
     /// MQTT is part of what the program is for: [`Runtime::run`] ends with [`RunError::Mqtt`]
     /// (or [`RunError::MqttSetup`] when MQTT could not be started at all), like a rejected
     /// Home Assistant token. Trying again would only fail again.
+    ///
+    /// No automation starts before the setup has succeeded, and a broker that is not there yet
+    /// (the Supervisor says "Service not enabled") is waited for, for as long as it takes.
     #[default]
     Required,
-    /// The program is worth running without MQTT. The runtime logs an error and keeps running
-    /// every automation. [`Ha::mqtt`](crate::Ha::mqtt) then says why there is no MQTT
+    /// The program is worth running without MQTT. The runtime does not wait for it: when the
+    /// first try to set it up finds no broker yet (the Supervisor says "Service not enabled",
+    /// which is also what it says when no MQTT app is installed or it was stopped), the
+    /// automations start at once and the setup goes on beside them, with the same backoff, for
+    /// as long as the run lasts. Until it has succeeded, [`Ha::mqtt`](crate::Ha::mqtt) answers
+    /// [`MqttUnavailable::Starting`](crate::ha::MqttUnavailable::Starting); an automation that
+    /// returns that error is started again after its backoff, and gets the entities once the
+    /// setup has succeeded.
+    ///
+    /// When the setup ends in a way that waiting does not fix, or the client ends later, the
+    /// runtime logs an error and keeps running every automation. [`Ha::mqtt`](crate::Ha::mqtt) then says why there is no MQTT
     /// ([`MqttUnavailable`](crate::ha::MqttUnavailable)), so an automation that asks for it
     /// *after* that fails with that error, and is started again after its backoff.
     ///
@@ -570,8 +582,10 @@ impl RuntimeBuilder {
     /// the program runs as an app whose `config.yaml` has `services: ["mqtt:need"]` (or
     /// `"mqtt:want"`).
     ///
-    /// The Supervisor is asked when the run starts, and the automations start after it has
-    /// answered. An answer that waiting can change is asked for again, after the
+    /// The Supervisor is asked when the run starts. Under [`MqttPolicy::Required`] the
+    /// automations start after it has answered; under [`MqttPolicy::Optional`] they start at
+    /// once when the first answer is one that waiting can change, and the asking goes on in
+    /// the background. An answer that waiting can change is asked for again, after the
     /// [reconnect backoff](Self::reconnect_backoff), for as long as it takes: the Supervisor
     /// could not be reached or was slow, it failed (5xx), or no app provides a broker yet
     /// (400 "Service not enabled": the broker app has not started, which is usual at boot).
@@ -711,7 +725,11 @@ impl RuntimeBuilder {
                 );
             }
             crate::env::HomeAssistant::Url { url, .. } => {
-                tracing::info!(source = "HASS_SERVER", %url, "connecting to the server the environment names");
+                tracing::info!(
+                    source = "HASS_SERVER",
+                    server = %address_for_log(url),
+                    "connecting to the server the environment names"
+                );
             }
         }
         Ok(self.connect_from(home_assistant))
@@ -863,6 +881,7 @@ impl RuntimeBuilder {
     /// last of the two counts. [`build`](Self::build) fails with
     /// [`BuildError::UnknownAutomation`], which lists the names there are, if a name is not
     /// that of an automation. No automation named (an empty list) is [`dry_run(true)`](Self::dry_run).
+    ///
     /// # Examples
     ///
     /// ```
@@ -942,15 +961,23 @@ impl RuntimeBuilder {
     }
 
     /// How service calls are sent: how many of the program's own calls are remembered and for
-    /// how long. The [mode](CallerOptions::mode) in the options is not used, and the choice
-    /// made by [`dry_run`](Self::dry_run), [`dry_run_except`](Self::dry_run_except) and
-    /// [`dry_run_for`](Self::dry_run_for) stays, whichever comes first.
+    /// how long.
+    ///
+    /// The [mode](CallerOptions::mode) in the options can only make the runtime safer: `DryRun`
+    /// acts like [`dry_run(true)`](Self::dry_run), and `Live` changes nothing, so that the choice
+    /// made by [`dry_run`](Self::dry_run) stays, whichever comes first. An automation that
+    /// [`dry_run_except`](Self::dry_run_except) or [`dry_run_for`](Self::dry_run_for) names is
+    /// still decided by them.
     ///
     /// The [`limit`](CallerOptions::limit) in the options is not used by a runtime: each
     /// automation gets its limit from [`call_limit`](Self::call_limit) and
     /// [`call_limit_for`](Self::call_limit_for).
     pub fn caller_options(mut self, options: CallerOptions) -> Self {
-        let mode = self.caller_options.mode;
+        let mode = if options.mode == Mode::DryRun {
+            Mode::DryRun
+        } else {
+            self.caller_options.mode
+        };
         self.caller_options = options.with_mode(mode);
         self
     }
@@ -1128,6 +1155,8 @@ impl RuntimeBuilder {
             mqtt_owner: None,
             #[cfg(feature = "mqtt")]
             mqtt_failure: None,
+            #[cfg(feature = "mqtt")]
+            mqtt_late: None,
         })
     }
 }
@@ -1177,6 +1206,9 @@ pub struct Runtime {
     /// Why there is no MQTT connection, when it was asked for and could not be started.
     #[cfg(feature = "mqtt")]
     mqtt_failure: Option<Arc<str>>,
+    /// The result of the setup that goes on in the background, when it was not waited for.
+    #[cfg(feature = "mqtt")]
+    mqtt_late: Option<Arc<crate::ha::LateMqtt>>,
 }
 
 impl fmt::Debug for Runtime {
@@ -1312,38 +1344,111 @@ impl Runtime {
     /// # Ok(())
     /// # }
     /// ```
-    pub async fn run_until<S: Future>(
-        #[cfg_attr(not(feature = "mqtt"), expect(unused_mut))] mut self,
-        shutdown: S,
-    ) -> Result<(), RunError> {
+    pub async fn run_until<S: Future>(self, shutdown: S) -> Result<(), RunError> {
         #[cfg(feature = "mqtt")]
         {
-            let mut shutdown = pin!(shutdown);
-            if let Some(source) = self.mqtt.take() {
-                let started = tokio::select! {
-                    biased;
-                    _ = shutdown.as_mut() => return Ok(()),
-                    started = start_mqtt(source, &|name| std::env::var_os(name), self.settings.reconnect) => started,
-                };
-                match started {
-                    Ok(owner) => self.mqtt_owner = Some(owner),
-                    Err(error) if self.mqtt_policy == MqttPolicy::Optional => {
-                        tracing::error!(%error, "MQTT could not be started; running without it");
-                        self.mqtt_failure = Some(error.to_string().into());
-                    }
-                    Err(error) => {
-                        tracing::error!(%error, "MQTT could not be started; stopping");
-                        return Err(RunError::MqttSetup(error));
-                    }
-                }
-            }
-            if let Some(entities) = self.mqtt_owner.clone() {
-                return self.run_with_mqtt(entities, shutdown).await;
-            }
-            self.run_loop(shutdown).await
+            self.run_until_with(shutdown, supervisor_connection).await
         }
         #[cfg(not(feature = "mqtt"))]
         self.run_loop(shutdown).await
+    }
+
+    /// `run_until`, with the way to get the connection to the Supervisor's broker given.
+    #[cfg(feature = "mqtt")]
+    async fn run_until_with<S, F, Fut>(mut self, shutdown: S, connection: F) -> Result<(), RunError>
+    where
+        S: Future,
+        F: FnMut(String) -> Fut,
+        Fut: Future<Output = Result<MqttConnection, crabode_mqtt::supervisor::ServiceError>>,
+    {
+        let mut shutdown = pin!(shutdown);
+        if let Some(source) = self.mqtt.take() {
+            let optional = self.mqtt_policy == MqttPolicy::Optional;
+            let (waiting_sender, mut waiting) = tokio::sync::oneshot::channel::<()>();
+            let mut waiting_sender = Some(waiting_sender);
+            let lookup = |name: &str| std::env::var_os(name);
+            let mut setup = Box::pin(start_mqtt(
+                source,
+                &lookup,
+                self.settings.reconnect,
+                || {
+                    if let Some(sender) = waiting_sender.take() {
+                        sender.send(()).ok();
+                    }
+                },
+                connection,
+            ));
+            let started = tokio::select! {
+                biased;
+                _ = shutdown.as_mut() => return Ok(()),
+                started = setup.as_mut() => started,
+                Ok(()) = &mut waiting, if optional => {
+                    tracing::warn!("MQTT is not available yet; starting the automations without it");
+                    return Box::pin(self.run_with_late_mqtt(setup, shutdown)).await;
+                }
+            };
+            match started {
+                Ok(owner) => self.mqtt_owner = Some(owner),
+                Err(error) if optional => {
+                    tracing::error!(%error, "MQTT could not be started; running without it");
+                    self.mqtt_failure = Some(error.to_string().into());
+                }
+                Err(error) => {
+                    tracing::error!(%error, "MQTT could not be started; stopping");
+                    return Err(RunError::MqttSetup(error));
+                }
+            }
+        }
+        if let Some(entities) = self.mqtt_owner.clone() {
+            return self.run_with_mqtt(entities, shutdown).await;
+        }
+        self.run_loop(shutdown).await
+    }
+
+    /// `run_until` under [`MqttPolicy::Optional`] while the setup of MQTT is still waiting
+    /// for its broker: the automations run, and the setup goes on beside them.
+    #[cfg(feature = "mqtt")]
+    async fn run_with_late_mqtt<S, P>(mut self, setup: P, shutdown: S) -> Result<(), RunError>
+    where
+        S: Future,
+        P: Future<Output = Result<Arc<crabode_mqtt::entities::EntitiesOwner>, MqttSetupError>>,
+    {
+        let late = Arc::new(crate::ha::LateMqtt::new());
+        let owner = OnceLock::new();
+        self.mqtt_late = Some(Arc::clone(&late));
+        let targets: Vec<(Arc<str>, Mode)> = self
+            .automations
+            .iter()
+            .zip(&self.modes)
+            .map(|(automation, mode)| (Arc::clone(&automation.name), *mode))
+            .collect();
+        let background = async {
+            match setup.await {
+                Ok(started) => {
+                    tracing::info!("MQTT started");
+                    owner.set(Arc::clone(&started)).ok();
+                    late.set(Ok(entities_by_name(&started, targets.iter().cloned())))
+                        .ok();
+                    let reason = closed(&started).await;
+                    tracing::error!(%reason, "the MQTT connection ended; running on without it");
+                }
+                Err(error) => {
+                    tracing::error!(%error, "MQTT could not be started; running without it");
+                    late.set(Err(error.to_string().into())).ok();
+                }
+            }
+            std::future::pending::<std::convert::Infallible>().await
+        };
+        let result = tokio::select! {
+            result = self.run_loop(shutdown) => result,
+            never = background => match never {},
+        };
+        if let Some(started) = owner.get()
+            && let Err(error) = started.shutdown().await
+        {
+            tracing::warn!(%error, "could not say offline over MQTT");
+        }
+        result
     }
 
     /// `run_until` with an MQTT connection beside it: it ends the run if the client gives
@@ -1355,22 +1460,11 @@ impl Runtime {
         entities: Arc<crabode_mqtt::entities::EntitiesOwner>,
         shutdown: S,
     ) -> Result<(), RunError> {
-        let mut state = entities.watch_state();
-        let closed = async {
-            loop {
-                if let crabode_mqtt::ConnectionState::Closed(reason) = &*state.borrow_and_update() {
-                    return reason.clone();
-                }
-                if state.changed().await.is_err() {
-                    return crabode_mqtt::CloseReason::Abandoned;
-                }
-            }
-        };
         let policy = self.mqtt_policy;
         let mut run = pin!(self.run_loop(shutdown));
         let result = tokio::select! {
             result = run.as_mut() => result,
-            reason = closed => {
+            reason = closed(&entities) => {
                 if policy == MqttPolicy::Required {
                     tracing::error!(%reason, "the MQTT connection ended; stopping");
                     return Err(RunError::Mqtt(reason));
@@ -1589,21 +1683,17 @@ impl Runtime {
             clock: self.clock.clone(),
             store: self.store.clone(),
             #[cfg(feature = "mqtt")]
-            mqtt: match (&self.mqtt_owner, &self.mqtt_failure) {
-                (Some(entities), _) => Mqtt::Entities(
+            mqtt: match (&self.mqtt_late, &self.mqtt_owner, &self.mqtt_failure) {
+                (Some(late), _, _) => Mqtt::Late(Arc::clone(late)),
+                (None, Some(entities), _) => Mqtt::Entities(entities_by_name(
+                    entities,
                     self.automations
                         .iter()
                         .zip(&self.modes)
-                        .map(|(automation, mode)| {
-                            (
-                                Arc::clone(&automation.name),
-                                entities.with_dry_run(*mode == Mode::DryRun),
-                            )
-                        })
-                        .collect::<HashMap<_, _>>(),
-                ),
-                (None, Some(failure)) => Mqtt::Failed(Arc::clone(failure)),
-                (None, None) => Mqtt::NotConfigured,
+                        .map(|(automation, mode)| (Arc::clone(&automation.name), *mode)),
+                )),
+                (None, None, Some(failure)) => Mqtt::Failed(Arc::clone(failure)),
+                (None, None, None) => Mqtt::NotConfigured,
             },
         });
         tracing::info!(
@@ -1656,15 +1746,59 @@ impl Runtime {
     }
 }
 
-/// Starts the MQTT client a builder asked for. `lookup` reads the environment.
+/// What the Supervisor gave for MQTT: the connector and the options of the client.
 #[cfg(feature = "mqtt")]
-async fn start_mqtt(
+type MqttConnection = (Box<dyn crabode_mqtt::Connect>, crabode_mqtt::Options);
+
+/// Asks the Supervisor for its MQTT service.
+#[cfg(feature = "mqtt")]
+async fn supervisor_connection(
+    client_id: String,
+) -> Result<MqttConnection, crabode_mqtt::supervisor::ServiceError> {
+    let service = crabode_mqtt::supervisor::MqttService::fetch().await?;
+    Ok((service.connector()?, service.options(client_id)))
+}
+
+/// The entities of each automation, in its own mode; the connection underneath is shared.
+#[cfg(feature = "mqtt")]
+fn entities_by_name(
+    owner: &crabode_mqtt::entities::EntitiesOwner,
+    automations: impl IntoIterator<Item = (Arc<str>, Mode)>,
+) -> HashMap<Arc<str>, crabode_mqtt::entities::Entities> {
+    automations
+        .into_iter()
+        .map(|(name, mode)| (name, owner.with_dry_run(mode == Mode::DryRun)))
+        .collect()
+}
+
+/// Resolves when the client of `entities` has ended for good.
+#[cfg(feature = "mqtt")]
+async fn closed(entities: &crabode_mqtt::entities::EntitiesOwner) -> crabode_mqtt::CloseReason {
+    let mut state = entities.watch_state();
+    loop {
+        if let crabode_mqtt::ConnectionState::Closed(reason) = &*state.borrow_and_update() {
+            return reason.clone();
+        }
+        if state.changed().await.is_err() {
+            return crabode_mqtt::CloseReason::Abandoned;
+        }
+    }
+}
+
+/// Starts the MQTT client a builder asked for. `lookup` reads the environment, and
+/// `on_wait` is called whenever the setup waits for the broker to turn up.
+#[cfg(feature = "mqtt")]
+async fn start_mqtt<Fut>(
     source: MqttSource,
     lookup: &(dyn Fn(&str) -> Option<std::ffi::OsString> + Sync),
     backoff: Backoff,
-) -> Result<Arc<crabode_mqtt::entities::EntitiesOwner>, MqttSetupError> {
+    on_wait: impl FnMut(),
+    mut connection: impl FnMut(String) -> Fut,
+) -> Result<Arc<crabode_mqtt::entities::EntitiesOwner>, MqttSetupError>
+where
+    Fut: Future<Output = Result<MqttConnection, crabode_mqtt::supervisor::ServiceError>>,
+{
     use crabode_mqtt::env::Broker;
-    use crabode_mqtt::supervisor::MqttService;
 
     let (entities, client_id, from_supervisor) = match source {
         MqttSource::Owner(owner) => return Ok(owner),
@@ -1689,8 +1823,9 @@ async fn start_mqtt(
         "starting MQTT"
     );
     let owner = if from_supervisor {
-        let service = fetch_with_retry(backoff, MqttService::fetch).await?;
-        entities.start(service.connector()?, service.options(client_id))?
+        let (connector, options) =
+            fetch_with_retry(backoff, || connection(client_id.clone()), on_wait).await?;
+        entities.start(connector, options)?
     } else {
         let broker = Broker::from_lookup("MQTT", lookup)?;
         entities.start(broker.connector()?, broker.options(client_id))?
@@ -1725,6 +1860,7 @@ fn is_transient(error: &crabode_mqtt::supervisor::ServiceError) -> bool {
 async fn fetch_with_retry<T, F, Fut>(
     backoff: Backoff,
     mut fetch: F,
+    mut on_wait: impl FnMut(),
 ) -> Result<T, crabode_mqtt::supervisor::ServiceError>
 where
     F: FnMut() -> Fut,
@@ -1737,6 +1873,7 @@ where
             Err(error) if is_transient(&error) => {
                 let delay = failures.failed_after(began.elapsed());
                 tracing::warn!(%error, ?delay, "no MQTT broker from the Supervisor yet; trying again");
+                on_wait();
                 tokio::time::sleep(delay).await;
             }
             result => return result,
@@ -1752,6 +1889,20 @@ fn broker_is_the_supervisors(lookup: &dyn Fn(&str) -> Option<std::ffi::OsString>
         |name: &str| lookup(name).is_some_and(|value| !value.to_string_lossy().trim().is_empty());
     set(crabode_client::SUPERVISOR_TOKEN_VARIABLE) && !set("MQTT_HOST")
 }
+
+/// The scheme and the host (with the port) of `url`: nothing of a user name, a password, a
+/// path or a query.
+fn address_for_log(url: &str) -> String {
+    let (scheme, rest) = url.split_once("://").unwrap_or(("", url));
+    let authority = rest.split(['/', '?', '#']).next().unwrap_or_default();
+    let host = authority.rsplit('@').next().unwrap_or_default();
+    if scheme.is_empty() {
+        host.to_owned()
+    } else {
+        format!("{scheme}://{host}")
+    }
+}
+
 /// The token of the Supervisor from the value of `SUPERVISOR_TOKEN`: trimmed, and not empty.
 fn supervisor_token(value: Option<std::ffi::OsString>) -> Result<String, BuildError> {
     let value = value.ok_or(BuildError::NoSupervisorToken)?;
@@ -1961,6 +2112,27 @@ mod tests {
     use super::*;
 
     #[test]
+    fn only_the_scheme_and_the_host_of_an_address_are_logged() {
+        for (url, shown) in [
+            (
+                "http://homeassistant.local:8123",
+                "http://homeassistant.local:8123",
+            ),
+            (
+                "https://porch:secret@ha.example.org/api?token=abc#x",
+                "https://ha.example.org",
+            ),
+            (
+                "ws://user@10.0.0.2:8123/api/websocket",
+                "ws://10.0.0.2:8123",
+            ),
+            ("homeassistant.local:8123/path", "homeassistant.local:8123"),
+        ] {
+            assert_eq!(address_for_log(url), shown);
+        }
+    }
+
+    #[test]
     fn the_sun_is_always_followed() {
         let only = Runtime::builder().entities(SubscribeEntities::only(["light.porch"]));
         assert!(only.entities.includes("sun.sun"));
@@ -2112,6 +2284,7 @@ mod mqtt_setup_tests {
             Err(BuildError::SupervisorTokenNotUtf8)
         ));
     }
+
     #[test]
     fn only_what_waiting_can_fix_is_transient() {
         let io = std::io::Error::from(std::io::ErrorKind::ConnectionRefused);
@@ -2132,19 +2305,25 @@ mod mqtt_setup_tests {
     async fn a_transient_failure_is_tried_again_with_the_backoff_and_a_final_one_ends_it() {
         let backoff = Backoff::new(Duration::from_secs(1), Duration::from_secs(60));
         let tries = Cell::new(0_u32);
+        let waits = Cell::new(0_u32);
         let began = tokio::time::Instant::now();
-        let result: Result<(), ServiceError> = fetch_with_retry(backoff, || {
-            tries.set(tries.get() + 1);
-            let error = match tries.get() {
-                1 => ServiceError::Timeout,
-                2 => refused(400, Some("Service not enabled")),
-                _ => ServiceError::NoSupervisorToken,
-            };
-            std::future::ready(Err(error))
-        })
+        let result: Result<(), ServiceError> = fetch_with_retry(
+            backoff,
+            || {
+                tries.set(tries.get() + 1);
+                let error = match tries.get() {
+                    1 => ServiceError::Timeout,
+                    2 => refused(400, Some("Service not enabled")),
+                    _ => ServiceError::NoSupervisorToken,
+                };
+                std::future::ready(Err(error))
+            },
+            || waits.set(waits.get() + 1),
+        )
         .await;
         assert!(matches!(result, Err(ServiceError::NoSupervisorToken)));
         assert_eq!(tries.get(), 3);
+        assert_eq!(waits.get(), 2);
         // 1 s after the first failure, 2 s after the second.
         assert_eq!(began.elapsed(), Duration::from_secs(3));
     }
@@ -2153,15 +2332,225 @@ mod mqtt_setup_tests {
     async fn a_broker_that_comes_up_ends_the_retries() {
         let backoff = Backoff::new(Duration::from_secs(1), Duration::from_secs(60));
         let tries = Cell::new(0_u32);
-        let result: Result<u32, ServiceError> = fetch_with_retry(backoff, || {
-            tries.set(tries.get() + 1);
-            std::future::ready(if tries.get() < 4 {
-                Err(refused(400, Some("Service not enabled")))
-            } else {
-                Ok(tries.get())
-            })
-        })
+        let result: Result<u32, ServiceError> = fetch_with_retry(
+            backoff,
+            || {
+                tries.set(tries.get() + 1);
+                std::future::ready(if tries.get() < 4 {
+                    Err(refused(400, Some("Service not enabled")))
+                } else {
+                    Ok(tries.get())
+                })
+            },
+            || {},
+        )
         .await;
         assert_eq!(result.unwrap(), 4);
+    }
+}
+
+#[cfg(all(test, feature = "mqtt"))]
+#[allow(clippy::unwrap_used, clippy::expect_used, clippy::panic)]
+mod late_mqtt_tests {
+    use std::time::Duration;
+
+    use crabode_mqtt::Options;
+    use crabode_mqtt::entities::Entities;
+    use crabode_mqtt::supervisor::ServiceError;
+    use crabode_mqtt::testing::FakeBroker;
+    use tokio::sync::{mpsc, oneshot};
+
+    use super::{MqttConnection, MqttPolicy, Runtime};
+    use crate::ha::MqttUnavailable;
+    use crate::testing::{FakeHa, within};
+
+    /// What `ha.mqtt()` said, and when an automation without MQTT ran.
+    #[derive(Debug, PartialEq, Eq)]
+    enum Seen {
+        Mqtt(Result<(), MqttUnavailable>),
+        Plain,
+    }
+
+    fn runtime(fake: &FakeHa, policy: MqttPolicy, seen: &mpsc::UnboundedSender<Seen>) -> Runtime {
+        let ask = seen.clone();
+        let plain = seen.clone();
+        Runtime::builder()
+            .connector(fake.connector())
+            .mqtt_from_supervisor(Entities::builder("porch-automations"), "porch-automations")
+            .mqtt_policy(policy)
+            .automation("asks", move |ha| {
+                let ask = ask.clone();
+                async move {
+                    let answer = ha.mqtt().map(|_| ());
+                    ask.send(Seen::Mqtt(answer.clone())).ok();
+                    answer.map_err(crate::runtime::BoxError::from)
+                }
+            })
+            .automation("plain", move |_ha| {
+                let plain = plain.clone();
+                async move {
+                    plain.send(Seen::Plain).ok();
+                    Ok::<(), crate::runtime::BoxError>(())
+                }
+            })
+            .build()
+            .unwrap()
+    }
+
+    /// A Supervisor that answers `decide(attempt)` with a failure, or with `broker` when that
+    /// is `None`.
+    fn supervisor(
+        broker: &FakeBroker,
+        decide: fn(u32) -> Option<ServiceError>,
+    ) -> impl FnMut(String) -> std::future::Ready<Result<MqttConnection, ServiceError>> {
+        let connector = broker.connector();
+        let mut attempt = 0;
+        move |client_id| {
+            attempt += 1;
+            std::future::ready(match decide(attempt) {
+                Some(error) => Err(error),
+                None => Ok((
+                    Box::new(connector.clone()) as Box<dyn crabode_mqtt::Connect>,
+                    Options::new(client_id),
+                )),
+            })
+        }
+    }
+
+    fn not_enabled() -> ServiceError {
+        ServiceError::Refused {
+            status: 400,
+            message: Some("Service not enabled".to_owned()),
+        }
+    }
+
+    async fn run(
+        runtime: Runtime,
+        connection: impl FnMut(String) -> std::future::Ready<Result<MqttConnection, ServiceError>>,
+        drive: impl AsyncFnOnce(),
+    ) {
+        let (stop, stopped) = oneshot::channel::<()>();
+        let running = runtime.run_until_with(
+            async {
+                stopped.await.ok();
+            },
+            connection,
+        );
+        let driver = async {
+            drive().await;
+            stop.send(()).ok();
+        };
+        let (result, ()) = tokio::join!(running, driver);
+        result.unwrap();
+    }
+
+    async fn next(seen: &mut mpsc::UnboundedReceiver<Seen>) -> Seen {
+        tokio::time::timeout(Duration::from_secs(3600), seen.recv())
+            .await
+            .expect("something to be seen")
+            .expect("the runtime to be running")
+    }
+
+    #[tokio::test(start_paused = true)]
+    async fn an_optional_setup_that_keeps_waiting_does_not_hold_the_automations_back() {
+        within(Duration::from_secs(24 * 3600), async {
+            let fake = FakeHa::new();
+            let broker = FakeBroker::new();
+            let (seen, mut rx) = mpsc::unbounded_channel();
+            let runtime = runtime(&fake, MqttPolicy::Optional, &seen);
+            run(
+                runtime,
+                supervisor(&broker, |_| Some(not_enabled())),
+                async || {
+                    let mut got = Vec::new();
+                    while got.len() < 2 {
+                        got.push(next(&mut rx).await);
+                    }
+                    assert!(got.contains(&Seen::Plain));
+                    assert!(got.contains(&Seen::Mqtt(Err(MqttUnavailable::Starting))));
+                },
+            )
+            .await;
+        })
+        .await;
+    }
+
+    #[tokio::test(start_paused = true)]
+    async fn an_automation_that_asked_too_early_gets_the_entities_once_the_setup_has_succeeded() {
+        within(Duration::from_secs(24 * 3600), async {
+            let fake = FakeHa::new();
+            let broker = FakeBroker::new();
+            let (seen, mut rx) = mpsc::unbounded_channel();
+            let runtime = runtime(&fake, MqttPolicy::Optional, &seen);
+            let connection = supervisor(&broker, |attempt| (attempt < 4).then(not_enabled));
+            run(runtime, connection, async || {
+                let mut first = [next(&mut rx).await, next(&mut rx).await];
+                first.sort_by_key(|seen| matches!(seen, Seen::Plain));
+                assert_eq!(first[0], Seen::Mqtt(Err(MqttUnavailable::Starting)));
+                loop {
+                    match next(&mut rx).await {
+                        Seen::Mqtt(Ok(())) => break,
+                        Seen::Mqtt(Err(MqttUnavailable::Starting)) | Seen::Plain => {}
+                        other @ Seen::Mqtt(_) => panic!("unexpected {other:?}"),
+                    }
+                }
+            })
+            .await;
+        })
+        .await;
+    }
+
+    #[tokio::test(start_paused = true)]
+    async fn an_optional_setup_that_fails_for_good_says_why() {
+        within(Duration::from_secs(24 * 3600), async {
+            let fake = FakeHa::new();
+            let broker = FakeBroker::new();
+            let (seen, mut rx) = mpsc::unbounded_channel();
+            let runtime = runtime(&fake, MqttPolicy::Optional, &seen);
+            let connection = supervisor(&broker, |attempt| {
+                Some(if attempt < 2 {
+                    not_enabled()
+                } else {
+                    ServiceError::Refused {
+                        status: 403,
+                        message: None,
+                    }
+                })
+            });
+            run(runtime, connection, async || {
+                loop {
+                    match next(&mut rx).await {
+                        Seen::Mqtt(Err(MqttUnavailable::SetupFailed(_))) => break,
+                        Seen::Mqtt(Err(MqttUnavailable::Starting)) | Seen::Plain => {}
+                        other @ Seen::Mqtt(_) => panic!("unexpected {other:?}"),
+                    }
+                }
+            })
+            .await;
+        })
+        .await;
+    }
+
+    #[tokio::test(start_paused = true)]
+    async fn a_required_setup_holds_every_automation_back_until_it_has_succeeded() {
+        within(Duration::from_secs(24 * 3600), async {
+            let fake = FakeHa::new();
+            let broker = FakeBroker::new();
+            let (seen, mut rx) = mpsc::unbounded_channel();
+            let runtime = runtime(&fake, MqttPolicy::Required, &seen);
+            let connection = supervisor(&broker, |attempt| (attempt < 4).then(not_enabled));
+            run(runtime, connection, async || {
+                // The attempts fail at 0 s, 1 s and 3 s, and succeed at 7 s.
+                tokio::time::sleep(Duration::from_secs(6)).await;
+                assert!(rx.try_recv().is_err());
+                let mut got = Vec::new();
+                while got.len() < 2 {
+                    got.push(next(&mut rx).await);
+                }
+                assert!(got.contains(&Seen::Mqtt(Ok(()))));
+            })
+            .await;
+        })
+        .await;
     }
 }

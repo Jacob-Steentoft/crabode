@@ -856,3 +856,36 @@ fn an_attribute_that_is_added_and_removed_in_one_change_is_gone() {
     assert!(!porch.attributes.contains_key("brightness"));
     assert_eq!(porch.attributes["color_mode"], "hs");
 }
+
+#[test]
+fn a_last_updated_of_zero_in_an_added_state_is_absent_as_in_the_js_client() {
+    let mut cache = StateCache::new();
+    let _ = cache
+        .apply(&json!({"a": {"light.porch": {
+            "s": "on", "a": {}, "c": "01JFAAAAAAAAAAAAAAAAAAAAAA",
+            "lc": 1_797_500_000.0, "lu": 0,
+        }}}))
+        .expect("a snapshot");
+    let porch = raw(&cache, PORCH);
+    assert_eq!(porch.last_changed, at(1_797_500_000, 0));
+    assert_eq!(porch.last_updated, porch.last_changed);
+}
+
+#[test]
+fn a_time_of_zero_in_a_change_does_not_move_the_times_as_in_the_js_client() {
+    let mut cache = cache();
+    let before = raw(&cache, GARAGE).clone();
+    let _ = cache
+        .apply(&json!({"c": {"light.garage": {"+": {"lc": 0, "lu": 0}}}}))
+        .expect("a change");
+    let garage = raw(&cache, GARAGE);
+    assert_eq!(garage.last_changed, before.last_changed);
+    assert_eq!(garage.last_updated, before.last_updated);
+    // `lu` alone, with a `lc` of 0 beside it, is used.
+    let _ = cache
+        .apply(&json!({"c": {"light.garage": {"+": {"lc": 0, "lu": 1_797_600_000.0}}}}))
+        .expect("a change");
+    let garage = raw(&cache, GARAGE);
+    assert_eq!(garage.last_changed, before.last_changed);
+    assert_eq!(garage.last_updated, at(1_797_600_000, 0));
+}

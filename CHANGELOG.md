@@ -17,12 +17,16 @@ Nothing is published yet.
   over `SUPERVISOR_TOKEN`, and logs at info which source it chose. `mqtt_from_env` likewise prefers `MQTT_HOST`.
   A `SUPERVISOR_TOKEN` that is not UTF-8 is `BuildError::SupervisorTokenNotUtf8`.
 - `crabode-runtime`: transient failures while fetching the Supervisor's MQTT service (I/O, timeout, 5xx,
-  "Service not enabled") are retried with the reconnect backoff; the others are final.
-- `crabode-runtime`: `RuntimeBuilder::caller_options` leaves the choice made with `dry_run`/`dry_run_except` alone.
+  "Service not enabled") are retried with the reconnect backoff; the others are final. Under `MqttPolicy::Required`
+  the automations wait for the setup. Under `MqttPolicy::Optional` they start at once and the setup goes on in the
+  background; until it has succeeded `Ha::mqtt()` answers the new `MqttUnavailable::Starting`.
+- `crabode-runtime`: a last-updated time of `0` in an added state, and a `lc`/`lu` of `0` in a change, count as
+  absent, as in Home Assistant's JavaScript client.
+- `crabode-runtime`: `RuntimeBuilder::caller_options` keeps the choice made with `dry_run`/`dry_run_except`; a `DryRun` mode in the options acts like `dry_run(true)` (an automation named by `dry_run_except` or `dry_run_for` still decides for itself), `Live` changes nothing.
 - `crabode-runtime`: the documentation says a call is sent on its first poll; `# Panics` and `# Cancel safety`
   sections cover the public async items.
 - `crabode-runtime`: `FakeHa::run_automation` panics when the fake refuses connections instead of waiting forever.
-- `crabode-runtime`: `CRABODE_TESTKIT_REAL_TIME_LIMIT` accepts `off`; `0` and non-UTF-8 values panic naming the variable; a blank value is unset.
+- `crabode-runtime`: `CRABODE_TESTKIT_REAL_TIME_LIMIT`: `0` and non-UTF-8 values panic naming the variable; a blank value is unset.
 - `crabode-testkit`: `Scenario::starting_at` is `#[track_caller]`.
 
 ### Added

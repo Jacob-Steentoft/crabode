@@ -22,7 +22,8 @@
 //! A variable that is empty or only white space counts as not set. One of `HASS_TOKEN` and
 //! `HASS_TOKEN_FILE` is required next to `HASS_SERVER`. A value that is not UTF-8 (a token, an
 //! address or the path of the token file), both token variables, an empty token file, and a
-//! file that cannot be read are refused. Which of the two is used is logged at info level,
+//! file that cannot be read are refused. [`RuntimeBuilder::connect_from_env`](crate::runtime::RuntimeBuilder::connect_from_env)
+//! logs which of the two it uses at info level (for an address, only its scheme and host),
 //! without the token.
 
 use std::ffi::OsString;
