@@ -1,5 +1,6 @@
 //! The broker's address and login from environment variables: [`Broker`].
 
+use std::ffi::OsString;
 use std::fmt;
 use std::io;
 
@@ -23,15 +24,18 @@ use crate::transport::{Connect, Tcp};
 /// | `MQTT_PASSWORD` | The password. |
 /// | `MQTT_PASSWORD_FILE` | A file that holds the password (a Docker or Kubernetes secret). One trailing line break is removed. Not together with `MQTT_PASSWORD`. |
 ///
-/// An empty variable counts as not set. A password without a user name is refused.
+/// A variable that is empty or only white space counts as not set; the host, port and flag are
+/// trimmed, the user name and the password are used as they are. A value that is not UTF-8, a
+/// password without a user name, an empty password file, and a host with a `:` that is not an
+/// IPv6 address (a host and port written together) are refused.
 ///
 /// ```
 /// use crabode_mqtt::env::Broker;
 ///
 /// let broker = Broker::from_lookup("MQTT", |name| match name {
-///     "MQTT_HOST" => Some("broker.example".to_owned()),
-///     "MQTT_USER" => Some("automations".to_owned()),
-///     "MQTT_PASSWORD" => Some("secret".to_owned()),
+///     "MQTT_HOST" => Some("broker.example".into()),
+///     "MQTT_USER" => Some("automations".into()),
+///     "MQTT_PASSWORD" => Some("secret".into()),
 ///     _ => None,
 /// })?;
 /// assert_eq!(broker.address(), "broker.example:1883");
@@ -101,7 +105,7 @@ impl Broker {
     /// [`EnvError`]: no host, a port or flag that cannot be read, a password with no user
     /// name or with both of its variables, or a password file that cannot be read.
     pub fn from_env(prefix: &str) -> Result<Self, EnvError> {
-        Self::from_lookup(prefix, |name| std::env::var(name).ok())
+        Self::from_lookup(prefix, |name| std::env::var_os(name))
     }
 
     /// Like [`from_env`](Self::from_env) with `lookup` in place of the process's environment:
@@ -112,20 +116,36 @@ impl Broker {
     /// As for [`from_env`](Self::from_env).
     pub fn from_lookup(
         prefix: &str,
-        lookup: impl Fn(&str) -> Option<String>,
+        lookup: impl Fn(&str) -> Option<OsString>,
     ) -> Result<Self, EnvError> {
         let prefix = prefix.trim_end_matches('_');
         let name = |suffix: &str| format!("{prefix}_{suffix}");
-        let get = |suffix: &str| lookup(&name(suffix)).filter(|value| !value.trim().is_empty());
         let invalid = |suffix: &str, reason| EnvError::Invalid {
             name: name(suffix),
             reason,
         };
+        let get = |suffix: &str| -> Result<Option<String>, EnvError> {
+            match lookup(&name(suffix)) {
+                None => Ok(None),
+                Some(value) => {
+                    let value = value
+                        .into_string()
+                        .map_err(|_| invalid(suffix, "the value is not UTF-8"))?;
+                    Ok((!value.trim().is_empty()).then_some(value))
+                }
+            }
+        };
 
-        let host = get("HOST")
+        let host = get("HOST")?
             .map(|host| host.trim().to_owned())
             .ok_or_else(|| EnvError::Missing { name: name("HOST") })?;
-        let tls = match get("TLS") {
+        if host.contains(':') && host.parse::<std::net::Ipv6Addr>().is_err() {
+            return Err(invalid(
+                "HOST",
+                "expected a host name or an IP address without a port (the port is MQTT_PORT)",
+            ));
+        }
+        let tls = match get("TLS")? {
             None => false,
             Some(value) => match value.trim().to_ascii_lowercase().as_str() {
                 "true" | "1" | "yes" | "on" => true,
@@ -133,7 +153,7 @@ impl Broker {
                 _ => return Err(invalid("TLS", "expected true or false")),
             },
         };
-        let port = match get("PORT") {
+        let port = match get("PORT")? {
             None if tls => 8883,
             None => 1883,
             Some(value) => value
@@ -143,8 +163,8 @@ impl Broker {
                 .filter(|port| *port != 0)
                 .ok_or_else(|| invalid("PORT", "expected a port from 1 to 65535"))?,
         };
-        let username = get("USER");
-        let password = match (get("PASSWORD"), get("PASSWORD_FILE")) {
+        let username = get("USER")?;
+        let password = match (get("PASSWORD")?, get("PASSWORD_FILE")?) {
             (Some(_), Some(_)) => {
                 return Err(invalid(
                     "PASSWORD",
@@ -160,7 +180,11 @@ impl Broker {
                     }
                 })?;
                 let text = text.strip_suffix('\n').unwrap_or(&text);
-                Some(text.strip_suffix('\r').unwrap_or(text).to_owned())
+                let text = text.strip_suffix('\r').unwrap_or(text);
+                if text.trim().is_empty() {
+                    return Err(invalid("PASSWORD_FILE", "the password file is empty"));
+                }
+                Some(text.to_owned())
             }
             (None, None) => None,
         };
@@ -236,10 +260,10 @@ mod tests {
 
     use super::*;
 
-    fn lookup(pairs: &[(&str, &str)]) -> impl Fn(&str) -> Option<String> {
-        let map: HashMap<String, String> = pairs
+    fn lookup(pairs: &[(&str, &str)]) -> impl Fn(&str) -> Option<OsString> {
+        let map: HashMap<String, OsString> = pairs
             .iter()
-            .map(|(name, value)| ((*name).to_owned(), (*value).to_owned()))
+            .map(|(name, value)| ((*name).to_owned(), OsString::from(*value)))
             .collect();
         move |name| map.get(name).cloned()
     }
@@ -345,5 +369,56 @@ mod tests {
             Some(("u".into(), "p".into()))
         );
         assert!(broker.connector().is_ok());
+    }
+
+    #[test]
+    fn a_host_with_a_port_in_it_is_refused() {
+        let error = Broker::from_lookup("A", lookup(&[("A_HOST", "broker:1883")])).unwrap_err();
+        assert!(matches!(error, EnvError::Invalid { name, .. } if name == "A_HOST"));
+    }
+
+    #[test]
+    fn an_empty_password_file_is_refused() {
+        for (index, content) in ["", "\n", "  \r\n"].into_iter().enumerate() {
+            let path = std::env::temp_dir()
+                .join(format!("crabode-mqtt-empty-{}-{index}", std::process::id()));
+            std::fs::write(&path, content).unwrap();
+            let result = Broker::from_lookup(
+                "A",
+                lookup(&[
+                    ("A_HOST", "h"),
+                    ("A_USER", "u"),
+                    ("A_PASSWORD_FILE", path.to_str().unwrap()),
+                ]),
+            );
+            std::fs::remove_file(&path).unwrap();
+            assert!(
+                matches!(result, Err(EnvError::Invalid { ref name, .. }) if name == "A_PASSWORD_FILE"),
+                "{content:?}: {result:?}"
+            );
+        }
+    }
+
+    #[cfg(any(unix, windows))]
+    #[test]
+    fn a_value_that_is_not_utf8_is_refused() {
+        #[cfg(unix)]
+        let bad = {
+            use std::os::unix::ffi::OsStringExt;
+            OsString::from_vec(vec![0x70, 0xff, 0x71])
+        };
+        #[cfg(windows)]
+        let bad = {
+            use std::os::windows::ffi::OsStringExt;
+            OsString::from_wide(&[0x70, 0xd800, 0x71])
+        };
+        let error = Broker::from_lookup("A", |name| match name {
+            "A_HOST" => Some("h".into()),
+            "A_USER" => Some("u".into()),
+            "A_PASSWORD" => Some(bad.clone()),
+            _ => None,
+        })
+        .unwrap_err();
+        assert!(matches!(error, EnvError::Invalid { name, .. } if name == "A_PASSWORD"));
     }
 }

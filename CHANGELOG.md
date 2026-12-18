@@ -105,10 +105,17 @@ Nothing is published yet.
   `connect*` functions their `# Panics`, and the items a user reaches for first an `# Examples` that runs
   (against `FakeHa` for the client). Every promise the compiler keeps has a `compile_fail` doctest with a twin
   that compiles. The READMEs are the crate documentation, with a map and a feature table.
-- `crabode-mqtt`: `DeviceEntities::flat_ids()`: the components of a device get the unique ids, entity ids and
-  topics that the same entities have on their own, so an entity that moves onto a device keeps them.
+- `crabode-mqtt`: `Entities::device_flat()`: the components of a device get the unique ids, entity ids and
+  topics that the same entities have on their own, so an entity that moves onto a device keeps them. The choice
+  is made for the whole device. `declare` refuses a second live entity of a platform with the same unique id,
+  which Home Assistant would ignore.
 - `crabode-mqtt`: `env::Broker`, `Broker::from_env(prefix)` and `from_lookup`: the broker's host, port, TLS flag,
-  user and password (also `<prefix>_PASSWORD_FILE`) from environment variables, with `connector()` and `options()`.
+  user and password (also `<prefix>_PASSWORD_FILE`) from environment variables (a value that is not UTF-8, an
+  empty password file and a host with a port in it are refused), with `connector()` and `options()`.
+- `crabode-mqtt`: `Delivery { NotSent, Unknown, Refused, Done }` (`#[non_exhaustive]`; an unknown variant is to be
+  treated like `Unknown`) with `PublishError::delivery()`, `SubscribeError::delivery()` and
+  `DeclareError::delivery()`, the same names and meaning as `crabode_client::Delivery`.
+  `FakeBroker::withhold_acknowledgements(topic, bool)`.
 - `crabode-mqtt`: `FakeBroker::discovered(component, object_id)`: an entity's discovery config as Home Assistant
   reads it, for entities of their own and for components of a device. `PublishError::outcome_unknown()`.
 - `crabode-mqtt`: `# Cancel safety` on every public async function, `# Examples` on `Client::start`, `publish`,
@@ -149,12 +156,17 @@ Nothing is published yet.
 - `crabode-codegen`: the generated code names `::crabode` by default (it was `::crabode_runtime`), so a
   program that depends on `crabode` alone compiles it. `--runtime-crate ::crabode_runtime` (or
   `Options::runtime_crate`) gives the old output for a program that depends on the runtime directly.
-- `crabode-mqtt`: a thermostat with a single mode (a heating-only thermostat) has no `mode_state_topic` and no
-  `mode_command_topic`, which Home Assistant allows; `Climate::set_mode` with that mode sends nothing. Behaviour
-  change for a program that declared `modes([HvacMode::Heat])` and read the mode topics.
-- `crabode-mqtt`: `declare()` counts a config as declared when the connection ends before the broker acknowledges
-  it: the config is remembered and published again on the next connection. It used to return
-  `DeclareError::Publish(OutcomeUnknown)`, and a program had to retry. `declare()` was already waiting for the
+- `crabode-mqtt`: a thermostat with a single mode (a heating-only thermostat) has no default `mode_state_topic`
+  and `mode_command_topic`, which Home Assistant allows; mode topics that were set are kept. `Climate::set_mode`
+  with that mode sends nothing without a mode state topic, and `ClimateRestored::mode` is `None` then. Behaviour
+  change for a program that declared `modes([HvacMode::Heat])` and read the default mode topics. A program that
+  goes from `[Off, Heat]` (last state `off`) to `[Heat]` leaves Home Assistant showing `off` until Home Assistant
+  restarts, because the retained mode is no longer sent or read.
+- `crabode-mqtt`: `declare()` waits for the next connection when the connection ends before the broker
+  acknowledges the config (it is remembered and published again there), and fails with `PublishError::Closed` if
+  the client closes instead. It used to return `DeclareError::Publish(OutcomeUnknown)`, and a program had to
+  retry. A declare that is dropped, or that fails, during a move onto a device puts the program's memory back, and
+  the next `declare` finishes the move. `declare()` was already waiting for the
   connection, also before the first one.
 - `crabode-mqtt`: `FakeBroker::settle` also runs the tasks that the clock tick woke (eight turns of the scheduler),
   like the test kit's `settle`.

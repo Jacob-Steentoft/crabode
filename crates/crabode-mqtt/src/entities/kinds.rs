@@ -165,9 +165,11 @@ macro_rules! handle_common {
         ///
         /// # Cancel safety
         ///
-        /// Cancel safe. The value is remembered and handed to the connection when the future first
-        /// runs, so dropping it while it waits for the broker loses only the result: the message is
-        /// still sent.
+        /// Cancel safe, with one catch. The value is remembered and handed to the connection when
+        /// the future first runs, so dropping it while it waits for the broker loses only the
+        /// result: the message is still sent. If it then fails to go out (the client closes, say),
+        /// nobody takes the value back, so the program keeps a value that the broker never got, and
+        /// a later call with the same value sends nothing. The forced variant sends it anyway.
         pub async fn set_attributes(
             &self,
             attributes: &serde_json::Value,
@@ -353,9 +355,11 @@ impl Sensor {
     ///
     /// # Cancel safety
     ///
-    /// Cancel safe. The value is remembered and handed to the connection when the future first
-    /// runs, so dropping it while it waits for the broker loses only the result: the message is
-    /// still sent.
+    /// Cancel safe, with one catch. The value is remembered and handed to the connection when the
+    /// future first runs, so dropping it while it waits for the broker loses only the result: the
+    /// message is still sent. If it then fails to go out (the client closes, say), nobody takes the
+    /// value back, so the program keeps a value that the broker never got, and a later call with
+    /// the same value sends nothing. The forced variant sends it anyway.
     pub async fn set(&self, value: impl Display) -> Result<(), PublishError> {
         self.core
             .set(&self.state_topic, display_payload(value)?, false)
@@ -370,9 +374,11 @@ impl Sensor {
     ///
     /// # Cancel safety
     ///
-    /// Cancel safe. The value is remembered and handed to the connection when the future first
-    /// runs, so dropping it while it waits for the broker loses only the result: the message is
-    /// still sent.
+    /// Cancel safe, with one catch. The value is remembered and handed to the connection when the
+    /// future first runs, so dropping it while it waits for the broker loses only the result: the
+    /// message is still sent. If it then fails to go out (the client closes, say), nobody takes the
+    /// value back, so the program keeps a value that the broker never got, and a later call with
+    /// the same value sends nothing, unless it is forced too.
     pub async fn set_forced(&self, value: impl Display) -> Result<(), PublishError> {
         self.core
             .set(&self.state_topic, display_payload(value)?, true)
@@ -506,9 +512,11 @@ impl BinarySensor {
     ///
     /// # Cancel safety
     ///
-    /// Cancel safe. The value is remembered and handed to the connection when the future first
-    /// runs, so dropping it while it waits for the broker loses only the result: the message is
-    /// still sent.
+    /// Cancel safe, with one catch. The value is remembered and handed to the connection when the
+    /// future first runs, so dropping it while it waits for the broker loses only the result: the
+    /// message is still sent. If it then fails to go out (the client closes, say), nobody takes the
+    /// value back, so the program keeps a value that the broker never got, and a later call with
+    /// the same value sends nothing. The forced variant sends it anyway.
     pub async fn set(&self, on: bool) -> Result<(), PublishError> {
         self.send(on, false).await
     }
@@ -521,9 +529,11 @@ impl BinarySensor {
     ///
     /// # Cancel safety
     ///
-    /// Cancel safe. The value is remembered and handed to the connection when the future first
-    /// runs, so dropping it while it waits for the broker loses only the result: the message is
-    /// still sent.
+    /// Cancel safe, with one catch. The value is remembered and handed to the connection when the
+    /// future first runs, so dropping it while it waits for the broker loses only the result: the
+    /// message is still sent. If it then fails to go out (the client closes, say), nobody takes the
+    /// value back, so the program keeps a value that the broker never got, and a later call with
+    /// the same value sends nothing, unless it is forced too.
     pub async fn set_forced(&self, on: bool) -> Result<(), PublishError> {
         self.send(on, true).await
     }
@@ -706,9 +716,11 @@ impl Switch {
     ///
     /// # Cancel safety
     ///
-    /// Cancel safe. The value is remembered and handed to the connection when the future first
-    /// runs, so dropping it while it waits for the broker loses only the result: the message is
-    /// still sent.
+    /// Cancel safe, with one catch. The value is remembered and handed to the connection when the
+    /// future first runs, so dropping it while it waits for the broker loses only the result: the
+    /// message is still sent. If it then fails to go out (the client closes, say), nobody takes the
+    /// value back, so the program keeps a value that the broker never got, and a later call with
+    /// the same value sends nothing. The forced variant sends it anyway.
     pub async fn set(&self, on: bool) -> Result<(), PublishError> {
         self.send(on, false).await
     }
@@ -721,9 +733,11 @@ impl Switch {
     ///
     /// # Cancel safety
     ///
-    /// Cancel safe. The value is remembered and handed to the connection when the future first
-    /// runs, so dropping it while it waits for the broker loses only the result: the message is
-    /// still sent.
+    /// Cancel safe, with one catch. The value is remembered and handed to the connection when the
+    /// future first runs, so dropping it while it waits for the broker loses only the result: the
+    /// message is still sent. If it then fails to go out (the client closes, say), nobody takes the
+    /// value back, so the program keeps a value that the broker never got, and a later call with
+    /// the same value sends nothing, unless it is forced too.
     pub async fn set_forced(&self, on: bool) -> Result<(), PublishError> {
         self.send(on, true).await
     }
@@ -874,9 +888,11 @@ impl Select {
     ///
     /// # Cancel safety
     ///
-    /// Cancel safe. The value is remembered and handed to the connection when the future first
-    /// runs, so dropping it while it waits for the broker loses only the result: the message is
-    /// still sent.
+    /// Cancel safe, with one catch. The value is remembered and handed to the connection when the
+    /// future first runs, so dropping it while it waits for the broker loses only the result: the
+    /// message is still sent. If it then fails to go out (the client closes, say), nobody takes the
+    /// value back, so the program keeps a value that the broker never got, and a later call with
+    /// the same value sends nothing. The forced variant sends it anyway.
     pub async fn set(&self, option: &str) -> Result<(), PublishError> {
         self.send(option, false).await
     }
@@ -889,9 +905,11 @@ impl Select {
     ///
     /// # Cancel safety
     ///
-    /// Cancel safe. The value is remembered and handed to the connection when the future first
-    /// runs, so dropping it while it waits for the broker loses only the result: the message is
-    /// still sent.
+    /// Cancel safe, with one catch. The value is remembered and handed to the connection when the
+    /// future first runs, so dropping it while it waits for the broker loses only the result: the
+    /// message is still sent. If it then fails to go out (the client closes, say), nobody takes the
+    /// value back, so the program keeps a value that the broker never got, and a later call with
+    /// the same value sends nothing, unless it is forced too.
     pub async fn set_forced(&self, option: &str) -> Result<(), PublishError> {
         self.send(option, true).await
     }
@@ -1128,9 +1146,11 @@ impl Number {
     ///
     /// # Cancel safety
     ///
-    /// Cancel safe. The value is remembered and handed to the connection when the future first
-    /// runs, so dropping it while it waits for the broker loses only the result: the message is
-    /// still sent.
+    /// Cancel safe, with one catch. The value is remembered and handed to the connection when the
+    /// future first runs, so dropping it while it waits for the broker loses only the result: the
+    /// message is still sent. If it then fails to go out (the client closes, say), nobody takes the
+    /// value back, so the program keeps a value that the broker never got, and a later call with
+    /// the same value sends nothing. The forced variant sends it anyway.
     pub async fn set(&self, value: f64) -> Result<(), PublishError> {
         self.core
             .set(&self.state_topic, number_payload(value)?, false)
@@ -1145,9 +1165,11 @@ impl Number {
     ///
     /// # Cancel safety
     ///
-    /// Cancel safe. The value is remembered and handed to the connection when the future first
-    /// runs, so dropping it while it waits for the broker loses only the result: the message is
-    /// still sent.
+    /// Cancel safe, with one catch. The value is remembered and handed to the connection when the
+    /// future first runs, so dropping it while it waits for the broker loses only the result: the
+    /// message is still sent. If it then fails to go out (the client closes, say), nobody takes the
+    /// value back, so the program keeps a value that the broker never got, and a later call with
+    /// the same value sends nothing, unless it is forced too.
     pub async fn set_forced(&self, value: f64) -> Result<(), PublishError> {
         self.core
             .set(&self.state_topic, number_payload(value)?, true)
@@ -1422,9 +1444,11 @@ impl Text {
     ///
     /// # Cancel safety
     ///
-    /// Cancel safe. The value is remembered and handed to the connection when the future first
-    /// runs, so dropping it while it waits for the broker loses only the result: the message is
-    /// still sent.
+    /// Cancel safe, with one catch. The value is remembered and handed to the connection when the
+    /// future first runs, so dropping it while it waits for the broker loses only the result: the
+    /// message is still sent. If it then fails to go out (the client closes, say), nobody takes the
+    /// value back, so the program keeps a value that the broker never got, and a later call with
+    /// the same value sends nothing. The forced variant sends it anyway.
     pub async fn set(&self, value: &str) -> Result<(), PublishError> {
         self.core
             .set(&self.state_topic, value.as_bytes().to_vec(), false)
@@ -1439,9 +1463,11 @@ impl Text {
     ///
     /// # Cancel safety
     ///
-    /// Cancel safe. The value is remembered and handed to the connection when the future first
-    /// runs, so dropping it while it waits for the broker loses only the result: the message is
-    /// still sent.
+    /// Cancel safe, with one catch. The value is remembered and handed to the connection when the
+    /// future first runs, so dropping it while it waits for the broker loses only the result: the
+    /// message is still sent. If it then fails to go out (the client closes, say), nobody takes the
+    /// value back, so the program keeps a value that the broker never got, and a later call with
+    /// the same value sends nothing, unless it is forced too.
     pub async fn set_forced(&self, value: &str) -> Result<(), PublishError> {
         self.core
             .set(&self.state_topic, value.as_bytes().to_vec(), true)
@@ -1624,7 +1650,8 @@ pub struct ClimateRestored {
     pub current_temperature: Option<f64>,
     /// The target temperature.
     pub target_temperature: Option<f64>,
-    /// The mode.
+    /// The mode. `None` for a thermostat with one mode and no `mode_state_topic` of its own:
+    /// nothing is published there.
     pub mode: Option<HvacMode>,
     /// What it was doing.
     pub action: Option<HvacAction>,
@@ -1639,9 +1666,12 @@ pub struct ClimateRestored {
 /// (command), `mode` and `mode/set`, `action`, `preset` and `preset/set`; each can be set.
 ///
 /// A thermostat with a single mode ([`modes`](Self::modes) with one entry, a heating-only
-/// thermostat) has no mode topics: Home Assistant's `mode_state_topic` and `mode_command_topic`
-/// are optional, and without a state topic it takes the mode to be the first of `modes`
-/// (`off` if that is one of them). [`Climate::set_mode`] with that mode sends nothing then.
+/// thermostat) has no default mode topics: Home Assistant's `mode_state_topic` and
+/// `mode_command_topic` are optional, and without a state topic it takes the mode to be the
+/// first of `modes` (`off` if that is one of them). A mode topic that was set with
+/// [`mode_state_topic`](Self::mode_state_topic) or
+/// [`mode_command_topic`](Self::mode_command_topic) is kept. [`Climate::set_mode`] with the
+/// only mode sends nothing without a mode state topic.
 #[derive(Debug, Clone)]
 pub struct ClimateBuilder {
     entities: Entities,
@@ -1825,16 +1855,19 @@ impl ClimateBuilder {
                 .unwrap_or_else(|| self.entities.default_topic(&id, suffix))
         };
         let has_presets = !self.preset_modes.is_empty();
-        let has_mode_topics = self.modes.len() > 1;
+        // With one mode only the mode topics that were set are kept: the defaults are left out.
+        let several = self.modes.len() > 1;
+        let mode_state = (several || self.topics[MODE].is_some()).then(|| default(MODE, "mode"));
+        let mode_command =
+            (several || self.topics[MODE_SET].is_some()).then(|| default(MODE_SET, "mode/set"));
         let topics = ClimateTopics {
             current: default(CURRENT, "current_temperature"),
             target: default(TARGET, "target_temperature"),
-            mode: default(MODE, "mode"),
+            mode: mode_state.clone(),
             action: default(ACTION, "action"),
             preset: default(PRESET, "preset"),
         };
         let target_set = default(TARGET_SET, "target_temperature/set");
-        let mode_set = default(MODE_SET, "mode/set");
         let preset_set = default(PRESET_SET, "preset/set");
 
         let mut config = Map::new();
@@ -1867,11 +1900,13 @@ impl ClimateBuilder {
         ];
         let mut commands = vec![target_set];
         let mut slots = vec![Slot::Temperature];
-        if has_mode_topics {
-            insert(&mut config, "mode_state_topic", topics.mode.clone());
-            insert(&mut config, "mode_command_topic", mode_set.clone());
-            state_topics.push(topics.mode.clone());
-            commands.push(mode_set);
+        if let Some(topic) = mode_state {
+            insert(&mut config, "mode_state_topic", topic.clone());
+            state_topics.push(topic);
+        }
+        if let Some(topic) = mode_command {
+            insert(&mut config, "mode_command_topic", topic.clone());
+            commands.push(topic);
             slots.push(Slot::Mode);
         }
         if has_presets {
@@ -1945,7 +1980,7 @@ enum Slot {
 struct ClimateTopics {
     current: String,
     target: String,
-    mode: String,
+    mode: Option<String>,
     action: String,
     preset: String,
 }
@@ -2013,9 +2048,11 @@ impl Climate {
     ///
     /// # Cancel safety
     ///
-    /// Cancel safe. The value is remembered and handed to the connection when the future first
-    /// runs, so dropping it while it waits for the broker loses only the result: the message is
-    /// still sent.
+    /// Cancel safe, with one catch. The value is remembered and handed to the connection when the
+    /// future first runs, so dropping it while it waits for the broker loses only the result: the
+    /// message is still sent. If it then fails to go out (the client closes, say), nobody takes the
+    /// value back, so the program keeps a value that the broker never got, and a later call with
+    /// the same value sends nothing. The forced variant sends it anyway.
     pub async fn set_current_temperature(&self, value: f64) -> Result<(), PublishError> {
         self.core
             .set(&self.topics.current, number_payload(value)?, false)
@@ -2030,9 +2067,11 @@ impl Climate {
     ///
     /// # Cancel safety
     ///
-    /// Cancel safe. The value is remembered and handed to the connection when the future first
-    /// runs, so dropping it while it waits for the broker loses only the result: the message is
-    /// still sent.
+    /// Cancel safe, with one catch. The value is remembered and handed to the connection when the
+    /// future first runs, so dropping it while it waits for the broker loses only the result: the
+    /// message is still sent. If it then fails to go out (the client closes, say), nobody takes the
+    /// value back, so the program keeps a value that the broker never got, and a later call with
+    /// the same value sends nothing. The forced variant sends it anyway.
     pub async fn set_target_temperature(&self, value: f64) -> Result<(), PublishError> {
         self.core
             .set(&self.topics.target, number_payload(value)?, false)
@@ -2047,20 +2086,22 @@ impl Climate {
     ///
     /// # Cancel safety
     ///
-    /// Cancel safe. The value is remembered and handed to the connection when the future first
-    /// runs, so dropping it while it waits for the broker loses only the result: the message is
-    /// still sent.
+    /// Cancel safe, with one catch. The value is remembered and handed to the connection when the
+    /// future first runs, so dropping it while it waits for the broker loses only the result: the
+    /// message is still sent. If it then fails to go out (the client closes, say), nobody takes the
+    /// value back, so the program keeps a value that the broker never got, and a later call with
+    /// the same value sends nothing. The forced variant sends it anyway.
     pub async fn set_mode(&self, mode: HvacMode) -> Result<(), PublishError> {
         if !self.modes.contains(&mode) {
             return Err(PublishError::Invalid(
                 "not one of the modes of the thermostat",
             ));
         }
-        if self.modes.len() == 1 {
+        let Some(topic) = &self.topics.mode else {
             return Ok(());
-        }
+        };
         self.core
-            .set(&self.topics.mode, mode.as_str().as_bytes().to_vec(), false)
+            .set(topic, mode.as_str().as_bytes().to_vec(), false)
             .await
     }
 
@@ -2072,9 +2113,11 @@ impl Climate {
     ///
     /// # Cancel safety
     ///
-    /// Cancel safe. The value is remembered and handed to the connection when the future first
-    /// runs, so dropping it while it waits for the broker loses only the result: the message is
-    /// still sent.
+    /// Cancel safe, with one catch. The value is remembered and handed to the connection when the
+    /// future first runs, so dropping it while it waits for the broker loses only the result: the
+    /// message is still sent. If it then fails to go out (the client closes, say), nobody takes the
+    /// value back, so the program keeps a value that the broker never got, and a later call with
+    /// the same value sends nothing. The forced variant sends it anyway.
     pub async fn set_action(&self, action: HvacAction) -> Result<(), PublishError> {
         self.core
             .set(
@@ -2093,9 +2136,11 @@ impl Climate {
     ///
     /// # Cancel safety
     ///
-    /// Cancel safe. The value is remembered and handed to the connection when the future first
-    /// runs, so dropping it while it waits for the broker loses only the result: the message is
-    /// still sent.
+    /// Cancel safe, with one catch. The value is remembered and handed to the connection when the
+    /// future first runs, so dropping it while it waits for the broker loses only the result: the
+    /// message is still sent. If it then fails to go out (the client closes, say), nobody takes the
+    /// value back, so the program keeps a value that the broker never got, and a later call with
+    /// the same value sends nothing. The forced variant sends it anyway.
     pub async fn set_preset(&self, preset: &str) -> Result<(), PublishError> {
         if !is_preset(&self.presets, preset) {
             return Err(PublishError::Invalid(
@@ -2117,7 +2162,11 @@ impl Climate {
                 .and_then(|value| number(value.trim()).ok()),
             target_temperature: text(&self.topics.target)
                 .and_then(|value| number(value.trim()).ok()),
-            mode: text(&self.topics.mode)
+            mode: self
+                .topics
+                .mode
+                .as_deref()
+                .and_then(text)
                 .and_then(|value| HvacMode::parse(&value))
                 .filter(|mode| self.modes.contains(mode)),
             action: text(&self.topics.action).and_then(|value| HvacAction::parse(&value)),

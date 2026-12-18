@@ -660,14 +660,13 @@ async fn nonsense_is_refused_before_anything_is_published() {
 // ---- Ids and topics of entities that moved onto a device ----
 
 #[tokio::test(start_paused = true)]
-async fn the_default_ids_of_a_component_have_the_device_in_them_and_flat_ids_leaves_it_out() {
+async fn the_default_ids_of_a_component_have_the_device_in_them_and_a_flat_device_leaves_it_out() {
     let (broker, entities) = start().await;
     let scoped = porch(&entities).switch("fan").declare().await.unwrap();
     assert_eq!(scoped.unique_id(), "porch-automations_porch_fan");
     let flat = entities
-        .device("hall", Device::new("porch-automations-hall"))
+        .device_flat("hall", Device::new("porch-automations-hall"))
         .unwrap()
-        .flat_ids()
         .switch("lamp")
         .declare()
         .await
@@ -688,7 +687,7 @@ async fn the_default_ids_of_a_component_have_the_device_in_them_and_flat_ids_lea
 }
 
 #[tokio::test(start_paused = true)]
-async fn an_entity_that_moves_onto_a_device_with_flat_ids_keeps_its_ids_and_topics() {
+async fn an_entity_that_moves_onto_a_flat_device_keeps_its_ids_and_topics() {
     let broker = FakeBroker::new();
     broker.publish(retained_msg(
         "homeassistant/switch/fan/config",
@@ -696,8 +695,9 @@ async fn an_entity_that_moves_onto_a_device_with_flat_ids_keeps_its_ids_and_topi
     ));
     let entities = start_on(&broker).await;
 
-    let fan = porch(&entities)
-        .flat_ids()
+    let fan = entities
+        .device_flat("porch", Device::new("porch-automations-porch"))
+        .unwrap()
         .switch("fan")
         .declare()
         .await
@@ -718,7 +718,7 @@ async fn an_entity_that_moves_onto_a_device_with_flat_ids_keeps_its_ids_and_topi
 }
 
 #[tokio::test(start_paused = true)]
-async fn without_flat_ids_the_same_entity_is_not_found_on_its_old_topic() {
+async fn without_a_flat_device_the_same_entity_is_not_found_on_its_old_topic() {
     let broker = FakeBroker::new();
     broker.publish(retained_msg(
         "homeassistant/switch/fan/config",
@@ -752,4 +752,154 @@ async fn discovered_reads_both_kinds_of_discovery_the_same_way() {
     }
     assert!(broker.discovered("switch", "together").is_none());
     assert!(broker.discovered("sensor", "nothing").is_none());
+}
+
+#[tokio::test(start_paused = true)]
+async fn two_flat_devices_cannot_both_have_the_same_component() {
+    let (_broker, entities) = start().await;
+    let hall = entities.device_flat("hall", Device::new("hall")).unwrap();
+    let first = hall.select("mode", ["a"]).declare().await.unwrap();
+    let porch = entities.device_flat("porch", Device::new("porch")).unwrap();
+    let second = porch.select("mode", ["a"]).declare().await;
+    assert!(
+        matches!(second, Err(DeclareError::Invalid(_))),
+        "{second:?}"
+    );
+    // The same unique id on another platform is another entity for Home Assistant.
+    porch.switch("mode").declare().await.unwrap();
+    drop(first);
+    let attic = entities.device_flat("attic", Device::new("attic")).unwrap();
+    attic.select("mode", ["a"]).declare().await.unwrap();
+}
+
+#[tokio::test(start_paused = true)]
+async fn a_flat_component_and_a_standalone_entity_cannot_share_a_unique_id() {
+    let (broker, entities) = start().await;
+    let alone = entities.select("mode", ["a"]).declare().await.unwrap();
+    let flat = entities.device_flat("porch", Device::new("porch")).unwrap();
+    let refused = flat.select("mode", ["a"]).declare().await;
+    assert!(
+        matches!(refused, Err(DeclareError::Invalid(_))),
+        "{refused:?}"
+    );
+    assert!(
+        broker
+            .retained("homeassistant/device/porch/config")
+            .is_none(),
+        "nothing was published for the refused one"
+    );
+    assert!(
+        broker
+            .retained("homeassistant/select/mode/config")
+            .is_some()
+    );
+    drop(alone);
+    flat.select("mode", ["a"]).declare().await.unwrap();
+}
+
+#[tokio::test(start_paused = true)]
+async fn a_move_that_did_not_finish_is_finished_by_the_next_declare() {
+    let broker = FakeBroker::new();
+    broker.publish(retained_msg(
+        "homeassistant/switch/fan/config",
+        r#"{"name":"Fan","unique_id":"porch-automations_fan"}"#,
+    ));
+    let entities = start_on(&broker).await;
+    let flat = entities
+        .device_flat("porch", Device::new("porch-automations-porch"))
+        .unwrap();
+    broker.withhold_acknowledgements("homeassistant/switch/fan/config", true);
+    // The connection ends while the move is on its way, and the broker takes no new one.
+    let declaring = tokio::spawn({
+        let flat = flat.clone();
+        async move { flat.switch("fan").declare().await.map(|_| ()) }
+    });
+    within(broker.settle()).await;
+    broker.refuse_connections(true);
+    broker.drop_connection();
+    within(broker.settle()).await;
+    let result = within(async { declaring.await.unwrap() }).await;
+    assert!(result.is_err(), "the move did not finish: {result:?}");
+    broker.refuse_connections(false);
+    broker.withhold_acknowledgements("homeassistant/switch/fan/config", false);
+    within(entities.wait_connected()).await.unwrap();
+    within(broker.settle()).await;
+    broker.take_published();
+
+    flat.switch("fan").declare().await.unwrap();
+    let published = broker.take_published();
+    assert_eq!(
+        on(&published, "homeassistant/switch/fan/config")
+            .last()
+            .map(String::as_str),
+        Some(""),
+        "the old topic is cleared at the end"
+    );
+    assert!(
+        !on(&published, PORCH).is_empty(),
+        "the device config is published"
+    );
+    assert!(broker.retained("homeassistant/switch/fan/config").is_none());
+    assert!(broker.discovered("switch", "fan").is_some());
+}
+
+#[tokio::test(start_paused = true)]
+async fn a_declare_dropped_during_a_move_publishes_the_device_on_the_next_try() {
+    let broker = FakeBroker::new();
+    broker.publish(retained_msg(
+        "homeassistant/switch/fan/config",
+        r#"{"unique_id":"porch-automations_fan"}"#,
+    ));
+    let entities = start_on(&broker).await;
+    let flat = entities
+        .device_flat("porch", Device::new("porch-automations-porch"))
+        .unwrap();
+    broker.withhold_acknowledgements("homeassistant/switch/fan/config", true);
+    let declaring = tokio::spawn({
+        let flat = flat.clone();
+        async move { flat.switch("fan").declare().await.map(|_| ()) }
+    });
+    within(broker.settle()).await;
+    declaring.abort();
+    let _ = declaring.await;
+    broker.withhold_acknowledgements("homeassistant/switch/fan/config", false);
+    within(broker.settle()).await;
+    broker.take_published();
+    within(flat.switch("fan").declare()).await.unwrap();
+    let published = broker.take_published();
+    assert!(
+        !on(&published, PORCH).is_empty(),
+        "the device config goes out: {published:?}"
+    );
+}
+
+#[tokio::test(start_paused = true)]
+async fn discovered_finds_configs_under_a_prefix_of_several_levels() {
+    let broker = FakeBroker::new();
+    let entities = Entities::builder("porch-automations")
+        .discovery_prefix("ha/test")
+        .start(broker.connector(), Options::new("porch-automations"))
+        .unwrap();
+    within(entities.wait_connected()).await.unwrap();
+    entities
+        .sensor("alone")
+        .node_id("node")
+        .declare()
+        .await
+        .unwrap();
+    entities
+        .device("porch", Device::new("porch-automations-porch"))
+        .unwrap()
+        .sensor("together")
+        .declare()
+        .await
+        .unwrap();
+    assert!(
+        broker
+            .retained("ha/test/sensor/node/alone/config")
+            .is_some()
+    );
+    assert!(broker.discovered("sensor", "alone").is_some());
+    assert!(broker.discovered("sensor", "together").is_some());
+    assert!(broker.discovered("sensor", "other").is_none());
 }

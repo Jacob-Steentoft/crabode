@@ -96,7 +96,7 @@
 //! - The defaults of a component have the device's object id in them, so that two devices can
 //!   both have a `mode`: unique id `<base>_<device>_<object_id>`, entity id
 //!   `<platform>.<device>_<object_id>`, topics `<base>/<device>/<object_id>/...`. Each can be
-//!   set, as for any entity. [`DeviceEntities::flat_ids`] leaves the device's object id out of
+//!   set, as for any entity. [`Entities::device_flat`] leaves the device's object id out of
 //!   all three, for entities that move onto a device and keep what they had.
 //! - **Removing** a component publishes the device's config with only the component's platform
 //!   (which is what makes Home Assistant remove an entity of a device), then the config without
@@ -144,19 +144,24 @@
 //! # Cancel safety of declaring
 //!
 //! Dropping a `declare` future before it completes lets go of the entity, so that it can be
-//! declared again, and loses nothing that was sent: the config is handed to the connection
+//! declared again, and loses nothing that was sent. The config is handed to the connection
 //! when the future gets to publish it, and from then on it is sent even if the future is
-//! dropped, and published again after every reconnect. The one thing a drop can leave undone is
-//! a move onto a device that was under way (see [Devices](self#devices)): dropped between its
-//! steps, the migration of the old entity is not finished.
+//! dropped, and published again after every reconnect. Before that, a drop leaves the program's
+//! memory as it was (for a component of a device the registry is put back), so declaring again
+//! publishes what the dropped call did not. The messages of a move onto a device (see
+//! [Devices](self#devices)) that were sent before the drop stay on the broker: the retained
+//! `migrate_discovery` on the old topic is found by the next `declare` of the entity, which
+//! goes on from there and clears the old topic at the end.
 //!
 //! `declare` waits for what it needs: for the connection (before the first one, and while the
 //! program reconnects) and for the broker's answers. It does not fail because the broker is not
 //! there yet, so a program calls it once, with `?`, and needs no loop of its own around it. It
 //! fails for what waiting does not mend: a setting that is wrong ([`DeclareError::Invalid`]), a
-//! live handle that exists already, a subscription the broker refuses, and a client that is
+//! live handle that exists already (or a live entity of the platform with the same unique id,
+//! which Home Assistant would ignore), a subscription the broker refuses, and a client that is
 //! closed. A connection that ends while the config is on its way is not a failure either: the
-//! config is remembered and sent again on the next connection.
+//! config is remembered and sent again on the next connection, and `declare` returns when that
+//! connection is up; if the client closes instead, it fails with [`PublishError::Closed`].
 //!
 //! # Settings you can fix
 //!
@@ -485,10 +490,29 @@ pub enum DeclareError {
     Publish(#[from] PublishError),
 }
 
+impl DeclareError {
+    /// Whether the call can be repeated, as a [`Delivery`](crate::Delivery): that of the
+    /// subscription or the publish that failed, and [`Delivery::NotSent`](crate::Delivery::NotSent)
+    /// for the others, which fail before anything is published.
+    ///
+    /// A config that was published before the failure (a later step failed) is not undone, and
+    /// publishing it again is what a repeated `declare` does.
+    #[must_use]
+    pub fn delivery(&self) -> crate::Delivery {
+        match self {
+            Self::AlreadyDeclared { .. } | Self::Invalid(_) => crate::Delivery::NotSent,
+            Self::Subscribe(error) => error.delivery(),
+            Self::Publish(error) => error.delivery(),
+        }
+    }
+}
+
 /// What the program publishes for the entities of one mode (live or dry run).
 #[derive(Default)]
 pub(crate) struct Registry {
     pub(crate) entries: BTreeMap<String, Entry>,
+    /// The platform and unique id of every entity that has a live handle, and its key.
+    pub(crate) unique_ids: BTreeMap<(String, String), String>,
 }
 
 /// What is known about one entity (or one device), kept for as long as the program runs.
@@ -949,8 +973,6 @@ impl Entities {
     /// let porch = entities.device("porch", Device::new("porch-automations-porch").name("Porch"))?;
     /// porch.sensor("light").unit_of_measurement("lx").declare().await?;
     ///
-    /// // Entities that were announced on their own keep their ids and topics on a device:
-    /// let porch = porch.flat_ids();
     /// assert_eq!(porch.discovery_topic(), "homeassistant/device/porch/config");
     ///
     /// // A device with a bad object id is refused.
@@ -964,7 +986,63 @@ impl Entities {
         object_id: impl Into<String>,
         device: Device,
     ) -> Result<DeviceEntities, DeclareError> {
-        DeviceEntities::new(self, object_id.into(), &device)
+        DeviceEntities::new(self, object_id.into(), &device, false)
+    }
+
+    /// Like [`device`](Self::device), and the components get the unique ids, entity ids and
+    /// topics that the same entities have when they are declared on their own: without the
+    /// device's object id in them.
+    ///
+    /// By default a component `mode` of the device `porch` gets the unique id `<base>_porch_mode`,
+    /// the entity id `select.porch_mode` and the topics `<base>/porch/mode/...`, so that two
+    /// devices can both have a `mode`. Here it gets `<base>_mode`, `select.mode` and
+    /// `<base>/mode/...`: what an entity of its own had. Home Assistant keeps the history of an
+    /// entity that moves onto a device when it keeps its unique id, and the program keeps
+    /// listening to the topics it had. Settings made on a builder (`unique_id`, `state_topic`,
+    /// ...) still win.
+    ///
+    /// The choice is made for the whole device, so that the ids of its components cannot be
+    /// mixed. The object ids of the components must be different across the entities of the
+    /// program that have a flat id, and across the standalone entities of the same platform:
+    /// Home Assistant keeps only the first entity with a unique id and ignores the next, so
+    /// `declare` refuses a second live entity of a platform with the same unique id
+    /// ([`DeclareError::Invalid`]).
+    ///
+    /// # Errors
+    ///
+    /// As for [`device`](Self::device).
+    ///
+    /// # Examples
+    ///
+    /// ```
+    /// use crabode_mqtt::entities::{Device, Entities};
+    /// use crabode_mqtt::testing::FakeBroker;
+    /// use crabode_mqtt::Options;
+    ///
+    /// # tokio::runtime::Builder::new_current_thread().enable_time().start_paused(true).build().unwrap().block_on(async {
+    /// # let broker = FakeBroker::new();
+    /// # let entities = Entities::builder("porch-automations")
+    /// #     .start(broker.connector(), Options::new("porch-automations"))?;
+    /// let porch = entities.device_flat("porch", Device::new("porch-automations-porch"))?;
+    /// let mode = porch.select("mode", ["auto", "on"]).declare().await?;
+    /// assert_eq!(mode.unique_id(), "porch-automations_mode");
+    /// mode.set("auto").await?;
+    /// assert!(broker.retained("porch-automations/mode/state").is_some());
+    ///
+    /// // The same unique id twice is refused.
+    /// let hall = entities.device_flat("hall", Device::new("porch-automations-hall"))?;
+    /// assert!(hall.select("mode", ["auto"]).declare().await.is_err());
+    /// # Ok::<(), Box<dyn std::error::Error>>(())
+    /// # }).unwrap();
+    /// ```
+    ///
+    #[expect(clippy::needless_pass_by_value)]
+    pub fn device_flat(
+        &self,
+        object_id: impl Into<String>,
+        device: Device,
+    ) -> Result<DeviceEntities, DeclareError> {
+        DeviceEntities::new(self, object_id.into(), &device, true)
     }
 
     /// A sensor: a text or a number that the program reports.

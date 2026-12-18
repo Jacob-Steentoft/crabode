@@ -362,9 +362,11 @@ impl Fan {
     ///
     /// # Cancel safety
     ///
-    /// Cancel safe. The value is remembered and handed to the connection when the future first
-    /// runs, so dropping it while it waits for the broker loses only the result: the message is
-    /// still sent.
+    /// Cancel safe, with one catch. The value is remembered and handed to the connection when the
+    /// future first runs, so dropping it while it waits for the broker loses only the result: the
+    /// message is still sent. If it then fails to go out (the client closes, say), nobody takes the
+    /// value back, so the program keeps a value that the broker never got, and a later call with
+    /// the same value sends nothing. The forced variant sends it anyway.
     pub async fn set_on(&self, on: bool) -> Result<(), PublishError> {
         let payload = if on { "ON" } else { "OFF" };
         self.publish(STATE, payload.into(), "").await
@@ -378,9 +380,11 @@ impl Fan {
     ///
     /// # Cancel safety
     ///
-    /// Cancel safe. The value is remembered and handed to the connection when the future first
-    /// runs, so dropping it while it waits for the broker loses only the result: the message is
-    /// still sent.
+    /// Cancel safe, with one catch. The value is remembered and handed to the connection when the
+    /// future first runs, so dropping it while it waits for the broker loses only the result: the
+    /// message is still sent. If it then fails to go out (the client closes, say), nobody takes the
+    /// value back, so the program keeps a value that the broker never got, and a later call with
+    /// the same value sends nothing. The forced variant sends it anyway.
     pub async fn set_percentage(&self, percentage: Option<u8>) -> Result<(), PublishError> {
         let payload = match percentage {
             Some(value) => percent_payload(value)?,
@@ -398,9 +402,11 @@ impl Fan {
     ///
     /// # Cancel safety
     ///
-    /// Cancel safe. The value is remembered and handed to the connection when the future first
-    /// runs, so dropping it while it waits for the broker loses only the result: the message is
-    /// still sent.
+    /// Cancel safe, with one catch. The value is remembered and handed to the connection when the
+    /// future first runs, so dropping it while it waits for the broker loses only the result: the
+    /// message is still sent. If it then fails to go out (the client closes, say), nobody takes the
+    /// value back, so the program keeps a value that the broker never got, and a later call with
+    /// the same value sends nothing. The forced variant sends it anyway.
     pub async fn set_preset(&self, preset: Option<&str>) -> Result<(), PublishError> {
         let payload = match preset {
             Some(preset) if self.presets.iter().any(|known| known == preset) => preset,
@@ -425,9 +431,11 @@ impl Fan {
     ///
     /// # Cancel safety
     ///
-    /// Cancel safe. The value is remembered and handed to the connection when the future first
-    /// runs, so dropping it while it waits for the broker loses only the result: the message is
-    /// still sent.
+    /// Cancel safe, with one catch. The value is remembered and handed to the connection when the
+    /// future first runs, so dropping it while it waits for the broker loses only the result: the
+    /// message is still sent. If it then fails to go out (the client closes, say), nobody takes the
+    /// value back, so the program keeps a value that the broker never got, and a later call with
+    /// the same value sends nothing. The forced variant sends it anyway.
     pub async fn set_oscillating(&self, oscillating: bool) -> Result<(), PublishError> {
         let payload = if oscillating {
             "oscillate_on"
@@ -450,9 +458,11 @@ impl Fan {
     ///
     /// # Cancel safety
     ///
-    /// Cancel safe. The value is remembered and handed to the connection when the future first
-    /// runs, so dropping it while it waits for the broker loses only the result: the message is
-    /// still sent.
+    /// Cancel safe, with one catch. The value is remembered and handed to the connection when the
+    /// future first runs, so dropping it while it waits for the broker loses only the result: the
+    /// message is still sent. If it then fails to go out (the client closes, say), nobody takes the
+    /// value back, so the program keeps a value that the broker never got, and a later call with
+    /// the same value sends nothing. The forced variant sends it anyway.
     pub async fn set_direction(&self, direction: FanDirection) -> Result<(), PublishError> {
         self.publish(
             DIRECTION,

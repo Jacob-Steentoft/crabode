@@ -122,6 +122,7 @@ struct State {
     refusing: bool,
     refused_filters: BTreeSet<String>,
     swallowed_topics: BTreeSet<String>,
+    unacknowledged_topics: BTreeSet<String>,
     retained: BTreeMap<String, Publish>,
     conns: HashMap<u64, Conn>,
     next_conn: u64,
@@ -174,6 +175,7 @@ impl FakeBroker {
                     refusing: false,
                     refused_filters: BTreeSet::new(),
                     swallowed_topics: BTreeSet::new(),
+                    unacknowledged_topics: BTreeSet::new(),
                     retained: BTreeMap::new(),
                     conns: HashMap::new(),
                     next_conn: 0,
@@ -293,6 +295,21 @@ impl FakeBroker {
     pub fn swallow_publishes_to(&self, topic: &str) {
         self.step(|state| {
             state.swallowed_topics.insert(topic.to_owned());
+        });
+    }
+
+    /// Makes the broker keep and deliver publishes to exactly this topic as usual, and never
+    /// acknowledge them (`withhold` true), or acknowledge them again (false): a publish at QoS
+    /// 1 to it stays in flight, and ends with
+    /// [`PublishError::OutcomeUnknown`](crate::PublishError::OutcomeUnknown) when the
+    /// connection is [dropped](Self::drop_connection).
+    pub fn withhold_acknowledgements(&self, topic: &str, withhold: bool) {
+        self.step(|state| {
+            if withhold {
+                state.unacknowledged_topics.insert(topic.to_owned());
+            } else {
+                state.unacknowledged_topics.remove(topic);
+            }
         });
     }
 
@@ -463,44 +480,48 @@ impl FakeBroker {
     /// entity was declared with.
     ///
     /// It looks at the retained configs of the entities that are announced on their own
-    /// (`<prefix>/<component>/[<node_id>/]<object_id>/config`, whatever the prefix) and at the
-    /// components of devices (`<prefix>/device/<id>/config`). For a component of a device the
-    /// result is the component's own config with the `device` and `origin` of the device in it
-    /// and without the `platform`, so that both ways give the same shape. An empty or
-    /// unreadable config is `None`.
+    /// (`<prefix>/<component>/[<node_id>/]<object_id>/config`) and at the components of
+    /// devices (`<prefix>/device/<id>/config`). The prefix is whatever comes first, of any
+    /// number of levels (`homeassistant`, `ha/test`). For a component of a device the result is
+    /// the component's own config with the `device` and `origin` of the device in it and without
+    /// the `platform`, so that both ways give the same shape. An empty or unreadable config is
+    /// `None`.
     #[must_use]
     pub fn discovered(&self, component: &str, object_id: &str) -> Option<serde_json::Value> {
         use serde_json::Value;
         let state = self.lock();
         for (topic, message) in &state.retained {
             let parts: Vec<&str> = topic.split('/').collect();
-            let Some((&"config", head)) = parts.split_last() else {
+            let [.., last] = parts.as_slice() else {
                 continue;
             };
+            if *last != "config" {
+                continue;
+            }
             let Ok(Value::Object(mut config)) = serde_json::from_slice(&message.payload) else {
                 continue;
             };
-            match head {
-                [_, kind, id] | [_, kind, _, id] if *kind == component && *id == object_id => {
-                    return Some(Value::Object(config));
+            let n = parts.len();
+            let alone = (n >= 3 && parts[n - 3] == component && parts[n - 2] == object_id)
+                || (n >= 4 && parts[n - 4] == component && parts[n - 2] == object_id);
+            if alone {
+                return Some(Value::Object(config));
+            }
+            if n >= 3 && parts[n - 3] == "device" {
+                let Some(Value::Object(components)) = config.remove("components") else {
+                    continue;
+                };
+                let Some(Value::Object(mut found)) = components.get(object_id).cloned() else {
+                    continue;
+                };
+                if found.get("platform").and_then(Value::as_str) != Some(component) {
+                    continue;
                 }
-                [_, "device", _] => {
-                    let Some(Value::Object(components)) = config.remove("components") else {
-                        continue;
-                    };
-                    let Some(Value::Object(mut found)) = components.get(object_id).cloned() else {
-                        continue;
-                    };
-                    if found.get("platform").and_then(Value::as_str) != Some(component) {
-                        continue;
-                    }
-                    found.remove("platform");
-                    for (key, value) in config {
-                        found.entry(key).or_insert(value);
-                    }
-                    return Some(Value::Object(found));
+                found.remove("platform");
+                for (key, value) in config {
+                    found.entry(key).or_insert(value);
                 }
-                _ => {}
+                return Some(Value::Object(found));
             }
         }
         None
@@ -726,7 +747,9 @@ impl FakeBroker {
                         }
                         route(state, &message);
                     }
-                    if let Some(pkid) = publish.pkid {
+                    if let Some(pkid) = publish.pkid
+                        && !state.unacknowledged_topics.contains(&message.topic)
+                    {
                         send(state, Packet::PubAck(pkid));
                     }
                 }
