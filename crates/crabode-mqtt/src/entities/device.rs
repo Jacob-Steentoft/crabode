@@ -92,30 +92,39 @@ pub(crate) fn component_config(
     Ok(config)
 }
 
-/// Whether the retained config on the entity's old topic is this entity's: it was announced
-/// on its own before it became a component.
+/// The retained config on the entity's old topic, if it is this entity's: it was announced on
+/// its own before it became a component.
 async fn announced_alone(
     entities: &Entities,
     old_topic: &str,
     unique_id: &str,
-) -> Result<bool, DeclareError> {
+) -> Result<Option<Map<String, Value>>, DeclareError> {
     let mut subscription = entities.shared.client.subscribe(old_topic).await?;
     let found = subscription.retained().await.into_iter().next_back();
-    Ok(found.is_some_and(|message| {
-        serde_json::from_slice::<Value>(&message.payload)
-            .ok()
-            .and_then(|config| {
-                let id = config.get("unique_id").or_else(|| config.get("uniq_id"))?;
-                Some(id.as_str()? == unique_id)
-            })
-            .unwrap_or(false)
+    Ok(found.and_then(|message| {
+        let config = serde_json::from_slice::<Map<String, Value>>(&message.payload).ok()?;
+        let id = config.get("unique_id").or_else(|| config.get("uniq_id"))?;
+        (id.as_str()? == unique_id).then_some(config)
     }))
+}
+
+impl Target {
+    /// The old config with the device's mapping, for an entity that had none: Home Assistant
+    /// moves only an entity that belongs to a device.
+    fn with_device(&self, mut old: Map<String, Value>) -> Option<Vec<u8>> {
+        if old.contains_key("device") || old.contains_key("dev") {
+            return None;
+        }
+        old.insert("device".into(), self.root.get("device")?.clone());
+        serde_json::to_vec(&Value::Object(old)).ok()
+    }
 }
 
 /// Puts a component into its device's config and publishes the config, unless it is the one
 /// that is out there. An entity that was announced on its own before moves into the device:
-/// `migrate_discovery` on its old topic first, the device's config, then the old topic
-/// cleared. Home Assistant keeps the entity (its id, its settings and its history).
+/// its old config with the device's mapping if it had none, `migrate_discovery` on its old
+/// topic, the device's config, then the old topic cleared. Home Assistant keeps the entity (its
+/// id, its settings and its history).
 pub(crate) async fn declare_component(
     entities: &Entities,
     target: &Target,
@@ -131,7 +140,12 @@ pub(crate) async fn declare_component(
         .entries
         .get(key)
         .is_some_and(|entry| entry.config.is_some());
-    let migrate = !known && announced_alone(entities, old_topic, unique_id).await?;
+    let old = if known {
+        None
+    } else {
+        announced_alone(entities, old_topic, unique_id).await?
+    };
+    let migrate = old.is_some();
 
     let _order = shared.device_lock.lock().await;
     let (previous, device_config) = {
@@ -174,6 +188,9 @@ pub(crate) async fn declare_component(
 
     if migrate {
         tracing::info!(entity = unique_id, from = old_topic, to = %target.topic, "moving an entity into its device");
+        if let Some(with_device) = old.and_then(|old| target.with_device(old)) {
+            entities.send(old_topic, with_device).await?;
+        }
         entities.send(old_topic, MIGRATE.to_vec()).await?;
     }
     if let (Some((previous_component, previous_device)), Some(config)) = (previous, device_config)

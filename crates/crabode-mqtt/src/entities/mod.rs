@@ -105,7 +105,8 @@
 //!   with the same unique id. On declaring a component, the program looks at the component's
 //!   old topic (`<prefix>/<platform>/[<node_id>/]<object_id>/config`; on a device, `node_id`
 //!   only says where to look); if the config there has the same unique id, it publishes
-//!   Home Assistant's `{"migrate_discovery": true}` there, then the device's config, then the
+//!   that config again with the device's mapping if it had none (Home Assistant moves only an
+//!   entity that belongs to a device), Home Assistant's `{"migrate_discovery": true}` there, then the device's config, then the
 //!   empty config on the old topic. Without that, Home Assistant would keep the old entity and
 //!   refuse the new one. So a component keeps the object id it had as an entity of its own.
 //!   The old topic is also only found when the client can read retained messages to the end

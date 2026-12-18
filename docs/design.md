@@ -155,7 +155,8 @@ bridge), and they must show as unavailable when the program is down.
   published again on every change, under one lock, so two declarations at once cannot leave an older config retained.
   The defaults of a component have the device's object id in them (unique id, entity id, topics). Removing a component
   publishes the config with only its platform, then without it: Home Assistant removes an entity of a device only on the
-  first. An entity announced on its own before, with the same unique id, is moved: `migrate_discovery` on its old
+  first. An entity announced on its own before, with the same unique id, is moved: its old config again with the
+  device's mapping if it had none (Home Assistant moves only an entity of a device), `migrate_discovery` on its old
   topic, the device's config, then the old topic cleared. Child devices (`child_devices`) and options shared at the
   top of the config are not supported.
 - *State.* `set(value)` publishes retained at QoS 1 and **sends nothing if it is the value published last**

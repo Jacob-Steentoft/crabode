@@ -367,7 +367,7 @@ async fn a_device_left_by_an_earlier_run_can_be_removed() {
 // ---- Moving entities into a device ----
 
 #[tokio::test(start_paused = true)]
-async fn an_entity_announced_alone_before_moves_into_the_device() {
+async fn an_entity_announced_alone_before_gets_the_device_and_then_moves_into_it() {
     let broker = FakeBroker::new();
     // What an earlier version of the program left: the switch on its own topic.
     broker.publish(retained_msg(
@@ -394,20 +394,29 @@ async fn an_entity_announced_alone_before_moves_into_the_device() {
             )
         })
         .collect();
-    assert_eq!(order.len(), 3, "{order:?}");
+    assert_eq!(order.len(), 4, "{order:?}");
+    assert_eq!(order[0].0, "homeassistant/switch/fan/config");
+    let old_with_device = json_of(&order[0].1);
+    assert_eq!(old_with_device["unique_id"], "porch_fan_1");
+    assert_eq!(old_with_device["command_topic"], "porch/fan/set");
     assert_eq!(
-        order[0],
+        old_with_device["device"],
+        json_of(&order[2].1)["device"],
+        "the old config gets the device's mapping"
+    );
+    assert_eq!(
+        order[1],
         (
             "homeassistant/switch/fan/config",
             r#"{"migrate_discovery":true}"#.to_owned()
         )
     );
-    assert_eq!(order[1].0, PORCH);
+    assert_eq!(order[2].0, PORCH);
     assert_eq!(
-        json_of(&order[1].1)["components"]["fan"]["unique_id"],
+        json_of(&order[2].1)["components"]["fan"]["unique_id"],
         "porch_fan_1"
     );
-    assert_eq!(order[2], ("homeassistant/switch/fan/config", String::new()));
+    assert_eq!(order[3], ("homeassistant/switch/fan/config", String::new()));
     assert!(broker.retained("homeassistant/switch/fan/config").is_none());
     for message in &published {
         assert!(message.retain && message.qos == QoS::AtLeastOnce);
@@ -433,7 +442,35 @@ async fn an_entity_from_before_with_a_node_id_moves_too() {
         &broker.take_published(),
         "homeassistant/switch/porch/fan/config",
     );
-    assert_eq!(configs, [r#"{"migrate_discovery":true}"#, ""]);
+    assert_eq!(configs.len(), 3, "{configs:?}");
+    assert_eq!(json_of(&configs[0])["uniq_id"], "porch_fan_1");
+    assert!(json_of(&configs[0])["device"].is_object());
+    assert_eq!(configs[1..], [r#"{"migrate_discovery":true}"#, ""]);
+}
+
+#[tokio::test(start_paused = true)]
+async fn an_entity_from_before_that_had_a_device_moves_at_once() {
+    let broker = FakeBroker::new();
+    for device in [
+        r#""device":{"identifiers":["old"]}"#,
+        r#""dev":{"ids":["old"]}"#,
+    ] {
+        broker.publish(retained_msg(
+            "homeassistant/switch/fan/config",
+            &format!(r#"{{"unique_id":"porch_fan_1",{device}}}"#),
+        ));
+        let entities = start_on(&broker).await;
+        let fan = porch(&entities)
+            .switch("fan")
+            .unique_id("porch_fan_1")
+            .declare()
+            .await
+            .unwrap();
+        let configs = on(&broker.take_published(), "homeassistant/switch/fan/config");
+        assert_eq!(configs, [r#"{"migrate_discovery":true}"#, ""], "{device}");
+        fan.remove().await.unwrap();
+        broker.take_published();
+    }
 }
 
 #[tokio::test(start_paused = true)]

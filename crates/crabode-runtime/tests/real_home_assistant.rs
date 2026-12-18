@@ -1867,6 +1867,62 @@ async fn entities_announced_alone_move_into_a_device_and_stay_the_same_entities(
     rig.finish(&after).await;
 }
 
+#[tokio::test]
+#[ignore = "needs a throwaway Home Assistant and broker, see the module documentation"]
+async fn an_entity_without_a_device_moves_into_one_and_stays_the_same_entity() {
+    let Some(rig) = Rig::new().await else { return };
+    let (before, _) = rig.owner("before").await;
+    let probe = before
+        .sensor(rig.oid("lonely"))
+        .name("Lonely")
+        .declare()
+        .await
+        .expect("declared");
+    let entry = rig.find(probe.unique_id()).await;
+    assert!(entry["device_id"].is_null(), "{entry}");
+    let probe_id = entity_id("sensor", &rig, "lonely");
+    probe.set(5).await.expect("set");
+    rig.expect_state(&probe_id, "5").await;
+    let unique = probe.unique_id().to_owned();
+    drop(probe);
+    let _ = before.shutdown().await;
+
+    let (after, _) = rig.owner("after").await;
+    let device = after
+        .device(rig.oid("porch"), porch(&rig))
+        .expect("a device");
+    let probe = device
+        .sensor(rig.oid("lonely"))
+        .name("Lonely")
+        .unique_id(&unique)
+        .declare()
+        .await
+        .expect("declared");
+    probe.set(6).await.expect("set");
+    rig.expect_state(&probe_id, "6").await;
+    let moved = wait("the entity on the device", || async {
+        rig.registered(&unique)
+            .await
+            .filter(|entry| !entry["device_id"].is_null())
+    })
+    .await;
+    assert_eq!(moved["id"], entry["id"], "the same registry entry");
+    assert_eq!(moved["entity_id"], entry["entity_id"]);
+    sleep(Duration::from_secs(3)).await;
+    assert!(
+        rig.registered(&unique).await.is_some(),
+        "still there after the old topic was cleared"
+    );
+    assert_eq!(complaints(&rig).await, [] as [String; 0]);
+
+    device.remove().await.expect("remove");
+    wait("the entity to be deleted", || async {
+        rig.registered(&unique).await.is_none().then_some(())
+    })
+    .await;
+    rig.finish(&after).await;
+}
+
 /// Run last (the names sort it there): nothing of the runs is left in the entity registry, the
 /// device registry or on the broker.
 #[tokio::test]
