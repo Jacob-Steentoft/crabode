@@ -6,7 +6,7 @@
 //! *state* to a topic, and listens to a *command* topic. This module is that, on top of
 //! [`Client`]: an [`Entities`] owner and a typed builder per kind of entity ([`Sensor`],
 //! [`BinarySensor`], [`Switch`], [`Select`], [`Number`], [`Button`], [`Text`], [`Climate`],
-//! [`Light`]).
+//! [`Light`], [`Cover`], [`Fan`], [`Lock`], [`Valve`]).
 //!
 //! ```
 //! use crabode_mqtt::testing::FakeBroker;
@@ -172,9 +172,12 @@
 //! broker is that an unchanged state is not sent again.
 
 mod base;
+mod cover;
 mod device;
+mod fan;
 mod kinds;
 mod light;
+mod lock;
 
 use std::collections::BTreeMap;
 use std::sync::atomic::{AtomicBool, AtomicU64, Ordering};
@@ -198,7 +201,13 @@ pub use self::kinds::{
     TextBuilder, TextMode,
 };
 
+pub use self::cover::{
+    Cover, CoverBuilder, CoverCommand, CoverRestored, CoverState, Valve, ValveBuilder,
+    ValveCommand, ValveRestored, ValveState,
+};
+pub use self::fan::{Fan, FanBuilder, FanCommand, FanDirection, FanRestored};
 pub use self::light::{ColorMode, Light, LightBuilder, LightColor, LightCommand, LightState};
+pub use self::lock::{Lock, LockAction, LockBuilder, LockCommand, LockState};
 
 pub(crate) use self::base::{Common, Spec};
 
@@ -209,6 +218,26 @@ macro_rules! platform_builders {
         /// A light in Home Assistant's `json` schema.
         pub fn light(&self, object_id: impl Into<String>) -> $crate::entities::LightBuilder {
             $crate::entities::LightBuilder::new(self.view(), object_id.into())
+        }
+
+        /// A cover: a blind, a shutter, a garage door.
+        pub fn cover(&self, object_id: impl Into<String>) -> $crate::entities::CoverBuilder {
+            $crate::entities::CoverBuilder::new(self.view(), object_id.into())
+        }
+
+        /// A fan.
+        pub fn fan(&self, object_id: impl Into<String>) -> $crate::entities::FanBuilder {
+            $crate::entities::FanBuilder::new(self.view(), object_id.into())
+        }
+
+        /// A lock.
+        pub fn lock(&self, object_id: impl Into<String>) -> $crate::entities::LockBuilder {
+            $crate::entities::LockBuilder::new(self.view(), object_id.into())
+        }
+
+        /// A valve.
+        pub fn valve(&self, object_id: impl Into<String>) -> $crate::entities::ValveBuilder {
+            $crate::entities::ValveBuilder::new(self.view(), object_id.into())
         }
     };
 }
