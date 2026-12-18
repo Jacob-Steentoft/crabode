@@ -174,6 +174,7 @@
 
 mod alarm;
 mod base;
+mod clock;
 mod cover;
 mod device;
 mod event;
@@ -182,6 +183,7 @@ mod humidifier;
 mod kinds;
 mod light;
 mod lock;
+mod notify;
 mod scene;
 mod siren;
 mod update;
@@ -212,11 +214,14 @@ pub use self::kinds::{
 pub use self::alarm::{
     AlarmAction, AlarmCode, AlarmCommand, AlarmControlPanel, AlarmControlPanelBuilder, AlarmState,
 };
+pub use self::clock::{Date, DateBuilder, DateTime, DateTimeBuilder, Time, TimeBuilder};
 pub use self::cover::{
     Cover, CoverBuilder, CoverCommand, CoverRestored, CoverState, Valve, ValveBuilder,
     ValveCommand, ValveRestored, ValveState,
 };
-pub use self::event::{DeviceTrigger, DeviceTriggerBuilder, Event, EventBuilder};
+pub use self::event::{
+    DeviceTrigger, DeviceTriggerBuilder, Event, EventBuilder, TagScanner, TagScannerBuilder,
+};
 pub use self::fan::{Fan, FanBuilder, FanCommand, FanDirection, FanRestored};
 pub use self::humidifier::{
     Humidifier, HumidifierAction, HumidifierBuilder, HumidifierClass, HumidifierCommand,
@@ -224,6 +229,7 @@ pub use self::humidifier::{
 };
 pub use self::light::{ColorMode, Light, LightBuilder, LightColor, LightCommand, LightState};
 pub use self::lock::{Lock, LockAction, LockBuilder, LockCommand, LockState};
+pub use self::notify::{Notify, NotifyBuilder};
 pub use self::scene::{Scene, SceneBuilder};
 pub use self::siren::{Siren, SirenBuilder, SirenCommand, SirenState};
 pub use self::update::{Update, UpdateBuilder, UpdateState};
@@ -281,6 +287,34 @@ macro_rules! platform_builders {
             object_id: impl Into<String>,
         ) -> $crate::entities::WaterHeaterBuilder {
             $crate::entities::WaterHeaterBuilder::new(self.view(), object_id.into())
+        }
+
+        /// A notify entity: Home Assistant sends it messages.
+        pub fn notify(&self, object_id: impl Into<String>) -> $crate::entities::NotifyBuilder {
+            $crate::entities::NotifyBuilder::new(self.view(), object_id.into())
+        }
+
+        /// A tag scanner: the tags the program reads become Home Assistant's `tag_scanned`.
+        pub fn tag_scanner(
+            &self,
+            object_id: impl Into<String>,
+        ) -> $crate::entities::TagScannerBuilder {
+            $crate::entities::TagScannerBuilder::new(self.view(), object_id.into())
+        }
+
+        /// A date that the program sets and Home Assistant can change.
+        pub fn date(&self, object_id: impl Into<String>) -> $crate::entities::DateBuilder {
+            $crate::entities::DateBuilder::new(self.view(), object_id.into())
+        }
+
+        /// A time of day that the program sets and Home Assistant can change.
+        pub fn time(&self, object_id: impl Into<String>) -> $crate::entities::TimeBuilder {
+            $crate::entities::TimeBuilder::new(self.view(), object_id.into())
+        }
+
+        /// A date and time that the program sets and Home Assistant can change.
+        pub fn datetime(&self, object_id: impl Into<String>) -> $crate::entities::DateTimeBuilder {
+            $crate::entities::DateTimeBuilder::new(self.view(), object_id.into())
         }
 
         /// A scene that Home Assistant can activate.

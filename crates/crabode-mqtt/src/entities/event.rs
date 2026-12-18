@@ -350,3 +350,154 @@ impl DeviceTrigger {
         self.core.remove().await
     }
 }
+
+/// Builder of a [`TagScanner`]. From [`Entities::tag_scanner`].
+///
+/// A tag scanner is not an entity: the program publishes the id of each tag it reads to the
+/// scanner's topic (default `<base>/<object_id>/tag`), and Home Assistant fires `tag_scanned`
+/// for it, with the scanner's device if it has one.
+#[derive(Debug, Clone)]
+pub struct TagScannerBuilder {
+    entities: Entities,
+    object_id: String,
+    node_id: Option<String>,
+    topic: Option<String>,
+    device: Option<Device>,
+}
+
+impl TagScannerBuilder {
+    pub(crate) fn new(entities: &Entities, object_id: String) -> Self {
+        Self {
+            entities: entities.clone(),
+            object_id,
+            node_id: None,
+            topic: None,
+            device: None,
+        }
+    }
+
+    /// The device that reads the tags, for a scanner of its own (one on a
+    /// [`DeviceEntities`](super::DeviceEntities) has the device's). Default: none.
+    #[must_use]
+    pub fn device(mut self, device: Device) -> Self {
+        self.device = Some(device);
+        self
+    }
+
+    /// The node id of the discovery topic, as for an entity.
+    #[must_use]
+    pub fn node_id(mut self, node_id: impl Into<String>) -> Self {
+        self.node_id = Some(node_id.into());
+        self
+    }
+
+    /// The topic the tag ids are published to. Default: `<base>/<object_id>/tag`.
+    #[must_use]
+    pub fn topic(mut self, topic: impl Into<String>) -> Self {
+        self.topic = Some(topic.into());
+        self
+    }
+
+    /// Announces the scanner to Home Assistant and returns its handle.
+    ///
+    /// # Errors
+    ///
+    /// [`DeclareError::Invalid`] for a topic that cannot be published to or a device that is
+    /// not valid; otherwise see [`DeclareError`].
+    pub async fn declare(self) -> Result<TagScanner, DeclareError> {
+        let on_device = self.entities.device.is_some();
+        if let Some(device) = &self.device
+            && let Err(reason) = device.validate()
+        {
+            return Err(DeclareError::Invalid(reason));
+        }
+        let topic = self
+            .topic
+            .clone()
+            .unwrap_or_else(|| self.entities.default_topic(&self.object_id, "tag"));
+        if !crate::topic::is_valid_topic(&topic) {
+            return Err(DeclareError::Invalid(format!(
+                "{topic:?} is not a topic to publish to"
+            )));
+        }
+        let mut config = Map::new();
+        insert(&mut config, "topic", topic.clone());
+        if let Some(device) = &self.device {
+            insert(&mut config, "device", device.to_json());
+        }
+        if !on_device {
+            insert(&mut config, "origin", self.entities.shared.origin.to_json());
+        }
+        let mut common = Common::new(self.object_id);
+        common.node_id = self.node_id;
+        common.device = self.device;
+        common.raw = true;
+        let declared = self
+            .entities
+            .declare_spec(Spec {
+                component: "tag".into(),
+                common,
+                config,
+                state_topics: vec![],
+                commands: vec![],
+                attributes_topic: None,
+            })
+            .await?;
+        Ok(TagScanner {
+            core: declared.core,
+            topic,
+        })
+    }
+}
+
+/// A tag scanner. From [`TagScannerBuilder::declare`].
+#[derive(Debug, Clone)]
+pub struct TagScanner {
+    core: Core,
+    topic: String,
+}
+
+impl TagScanner {
+    /// The object id of the discovery topic.
+    #[must_use]
+    pub fn object_id(&self) -> &str {
+        &self.core.object_id
+    }
+
+    /// The topic the discovery config is published to.
+    #[must_use]
+    pub fn discovery_topic(&self) -> &str {
+        &self.core.key
+    }
+
+    /// Publishes the id of a tag that was read. Every call is sent.
+    ///
+    /// # Errors
+    ///
+    /// [`PublishError::Invalid`] for an empty id (Home Assistant ignores it); otherwise see
+    /// [`PublishError`].
+    pub async fn scanned(&self, tag_id: &str) -> Result<(), PublishError> {
+        if tag_id.trim().is_empty() {
+            return Err(PublishError::Invalid("a tag id may not be empty"));
+        }
+        self.core
+            .fire(&self.topic, tag_id.as_bytes().to_vec())
+            .await
+    }
+
+    /// The topic the tag ids are published to.
+    #[must_use]
+    pub fn topic(&self) -> &str {
+        &self.topic
+    }
+
+    /// Removes the scanner: publishes the empty retained config (or, on a device, takes it out
+    /// of the device's config).
+    ///
+    /// # Errors
+    ///
+    /// [`PublishError::Closed`] when the client is closed.
+    pub async fn remove(&self) -> Result<(), PublishError> {
+        self.core.remove().await
+    }
+}
