@@ -53,6 +53,64 @@ pub(crate) fn insert(map: &mut Map<String, Value>, key: &str, value: impl Into<V
     map.insert(key.to_string(), value.into());
 }
 
+/// An enum of the texts Home Assistant uses, with `as_str`, `parse` and `Display`.
+macro_rules! text_enum {
+    (
+        $(#[$meta:meta])*
+        $name:ident { $( $(#[$vmeta:meta])* $variant:ident = $text:literal, )+ }
+    ) => {
+        $(#[$meta])*
+        #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
+        pub enum $name {
+            $( $(#[$vmeta])* $variant, )+
+        }
+
+        impl $name {
+            /// The text Home Assistant uses.
+            #[must_use]
+            pub fn as_str(self) -> &'static str {
+                match self {
+                    $( Self::$variant => $text, )+
+                }
+            }
+
+            #[allow(dead_code)]
+            pub(crate) fn parse(text: &str) -> Option<Self> {
+                [$( Self::$variant, )+]
+                    .into_iter()
+                    .find(|value| value.as_str() == text)
+            }
+        }
+
+        impl std::fmt::Display for $name {
+            fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+                f.write_str(self.as_str())
+            }
+        }
+    };
+}
+pub(crate) use text_enum;
+
+/// A whole number from 0 to 100 in a payload (a position, a percentage).
+pub(crate) fn percent(text: &str) -> Result<u8, String> {
+    match text.trim().parse::<f64>() {
+        Ok(value) if (0.0..=100.0).contains(&value) =>
+        {
+            #[expect(clippy::cast_possible_truncation, clippy::cast_sign_loss)]
+            Ok(value.round() as u8)
+        }
+        _ => Err(format!("{text:?} is not a number from 0 to 100")),
+    }
+}
+
+/// A percentage as a payload; more than 100 is refused.
+pub(crate) fn percent_payload(value: u8) -> Result<Vec<u8>, PublishError> {
+    if value > 100 {
+        return Err(PublishError::Invalid("a percentage is at most 100"));
+    }
+    Ok(value.to_string().into_bytes())
+}
+
 /// Methods every handle has.
 macro_rules! handle_common {
     () => {

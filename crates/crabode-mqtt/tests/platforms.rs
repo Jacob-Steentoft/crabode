@@ -12,8 +12,9 @@ use std::future::Future;
 use std::time::Duration;
 
 use crabode_mqtt::entities::{
-    ColorMode, DeclareError, Device, DeviceEntities, Entities, EntitiesOwner, LightColor,
-    LightCommand, LightState,
+    ColorMode, CoverCommand, CoverState, DeclareError, Device, DeviceEntities, Entities,
+    EntitiesOwner, FanCommand, FanDirection, LightColor, LightCommand, LightState, LockAction,
+    LockState, ValveCommand, ValveState,
 };
 use crabode_mqtt::testing::FakeBroker;
 use crabode_mqtt::{Options, Publish, PublishError, QoS};
@@ -394,4 +395,424 @@ async fn a_light_restores_its_state_and_is_a_component_of_a_device() {
         "porch-automations/porch/lamp/set"
     );
     assert_eq!(component["default_entity_id"], "light.porch_lamp");
+}
+
+// ---------------------------------------------------------------------------------------
+// Cover and valve
+
+#[tokio::test(start_paused = true)]
+async fn the_config_state_and_commands_of_a_cover() {
+    let (broker, entities) = start().await;
+    let cover = entities
+        .cover("blind")
+        .device_class("blind")
+        .position(true)
+        .tilt(true)
+        .declare()
+        .await
+        .unwrap();
+    assert_eq!(
+        own_keys(&broker, "homeassistant/cover/blind/config"),
+        json!({
+            "state_topic": "porch-automations/blind/state",
+            "command_topic": "porch-automations/blind/set",
+            "position_topic": "porch-automations/blind/position",
+            "set_position_topic": "porch-automations/blind/position/set",
+            "tilt_status_topic": "porch-automations/blind/tilt",
+            "tilt_command_topic": "porch-automations/blind/tilt/set",
+            "device_class": "blind",
+        })
+    );
+    cover.set_state(CoverState::Opening).await.unwrap();
+    cover.set_position(40).await.unwrap();
+    cover.set_tilt(100).await.unwrap();
+    assert_eq!(state(&broker, "porch-automations/blind/state"), "opening");
+    assert_eq!(state(&broker, "porch-automations/blind/position"), "40");
+    assert_eq!(state(&broker, "porch-automations/blind/tilt"), "100");
+    assert!(matches!(
+        cover.set_position(101).await,
+        Err(PublishError::Invalid(_))
+    ));
+
+    let commands = cover.commands();
+    for (topic, payload) in [
+        ("porch-automations/blind/set", "UP"),
+        ("porch-automations/blind/set", "OPEN"),
+        ("porch-automations/blind/set", "STOP"),
+        ("porch-automations/blind/position/set", "150"),
+        ("porch-automations/blind/position/set", "25"),
+        ("porch-automations/blind/tilt/set", "STOP"),
+        ("porch-automations/blind/tilt/set", "0"),
+        ("porch-automations/blind/set", "CLOSE"),
+    ] {
+        send(&broker, topic, payload);
+        within(broker.settle()).await;
+    }
+    for expected in [
+        CoverCommand::Open,
+        CoverCommand::Stop,
+        CoverCommand::SetPosition(25),
+        CoverCommand::StopTilt,
+        CoverCommand::SetTilt(0),
+        CoverCommand::Close,
+    ] {
+        assert_eq!(next(&commands).await, expected);
+    }
+
+    let plain = entities.cover("door").stop(false).declare().await.unwrap();
+    assert_eq!(
+        own_keys(&broker, "homeassistant/cover/door/config"),
+        json!({
+            "state_topic": "porch-automations/door/state",
+            "command_topic": "porch-automations/door/set",
+            "payload_stop": null,
+        })
+    );
+    assert!(matches!(
+        plain.set_tilt(3).await,
+        Err(PublishError::Invalid(_))
+    ));
+    let commands = plain.commands();
+    send(&broker, "porch-automations/door/set", "STOP");
+    send(&broker, "porch-automations/door/set", "CLOSE");
+    assert_eq!(next(&commands).await, CoverCommand::Close);
+}
+
+#[tokio::test(start_paused = true)]
+async fn a_cover_accepts_commands_and_restores() {
+    let broker = FakeBroker::new();
+    broker.publish(retained_msg(
+        "porch-automations/porch/blind/state",
+        "closed",
+    ));
+    broker.publish(retained_msg("porch-automations/porch/blind/position", "0"));
+    let entities = Entities::builder("porch-automations")
+        .start(broker.connector(), Options::new("porch-automations"))
+        .unwrap();
+    let cover = porch(&entities)
+        .cover("blind")
+        .position(true)
+        .declare()
+        .await
+        .unwrap();
+    let restored = cover.restored();
+    assert_eq!(restored.state, Some(CoverState::Closed));
+    assert_eq!(restored.position, Some(0));
+    assert_eq!(restored.tilt, None);
+    let config = broker
+        .retained_json("homeassistant/device/porch/config")
+        .unwrap();
+    assert_eq!(config["components"]["blind"]["platform"], "cover");
+    let task = tokio::spawn({
+        let cover = cover.clone();
+        async move { cover.accept_commands().await }
+    });
+    send(&broker, "porch-automations/porch/blind/position/set", "60");
+    within(async {
+        while broker
+            .retained("porch-automations/porch/blind/state")
+            .is_none_or(|message| message.payload != b"open")
+        {
+            within(broker.settle()).await;
+        }
+    })
+    .await;
+    assert_eq!(
+        state(&broker, "porch-automations/porch/blind/position"),
+        "60"
+    );
+    task.abort();
+}
+
+#[tokio::test(start_paused = true)]
+async fn the_config_state_and_commands_of_a_valve() {
+    let (broker, entities) = start().await;
+    let valve = entities
+        .valve("tap")
+        .device_class("water")
+        .declare()
+        .await
+        .unwrap();
+    assert_eq!(
+        own_keys(&broker, "homeassistant/valve/tap/config"),
+        json!({
+            "state_topic": "porch-automations/tap/state",
+            "command_topic": "porch-automations/tap/set",
+            "device_class": "water",
+        })
+    );
+    valve.set_state(ValveState::Closing).await.unwrap();
+    assert_eq!(state(&broker, "porch-automations/tap/state"), "closing");
+    assert!(matches!(
+        valve.set_position(3, None).await,
+        Err(PublishError::Invalid(_))
+    ));
+    let commands = valve.commands();
+    for payload in ["STOP", "50", "OPEN"] {
+        send(&broker, "porch-automations/tap/set", payload);
+    }
+    assert_eq!(next(&commands).await, ValveCommand::Open);
+
+    let valve = entities
+        .valve("main")
+        .reports_position(true)
+        .stop(true)
+        .declare()
+        .await
+        .unwrap();
+    assert_eq!(
+        own_keys(&broker, "homeassistant/valve/main/config"),
+        json!({
+            "state_topic": "porch-automations/main/state",
+            "command_topic": "porch-automations/main/set",
+            "reports_position": true,
+            "payload_stop": "STOP",
+        })
+    );
+    valve
+        .set_position(30, Some(ValveState::Opening))
+        .await
+        .unwrap();
+    assert_eq!(
+        broker
+            .retained_json("porch-automations/main/state")
+            .unwrap(),
+        json!({"position": 30, "state": "opening"})
+    );
+    valve.set_position(80, None).await.unwrap();
+    assert_eq!(
+        state(&broker, "porch-automations/main/state"),
+        r#"{"position":80}"#
+    );
+    assert!(matches!(
+        valve.set_position(80, Some(ValveState::Open)).await,
+        Err(PublishError::Invalid(_))
+    ));
+    assert!(matches!(
+        valve.set_state(ValveState::Open).await,
+        Err(PublishError::Invalid(_))
+    ));
+    let commands = valve.commands();
+    for payload in ["OPEN", "CLOSE", "STOP", "45", "abc"] {
+        send(&broker, "porch-automations/main/set", payload);
+        within(broker.settle()).await;
+    }
+    for expected in [
+        ValveCommand::Open,
+        ValveCommand::Close,
+        ValveCommand::Stop,
+        ValveCommand::SetPosition(45),
+    ] {
+        assert_eq!(next(&commands).await, expected);
+    }
+}
+
+#[tokio::test(start_paused = true)]
+async fn a_valve_restores_its_position() {
+    let broker = FakeBroker::new();
+    broker.publish(retained_msg(
+        "porch-automations/main/state",
+        r#"{"position":30,"state":"closing"}"#,
+    ));
+    let entities = Entities::builder("porch-automations")
+        .start(broker.connector(), Options::new("porch-automations"))
+        .unwrap();
+    let valve = entities
+        .valve("main")
+        .reports_position(true)
+        .declare()
+        .await
+        .unwrap();
+    let restored = valve.restored();
+    assert_eq!(restored.position, Some(30));
+    assert_eq!(restored.state, Some(ValveState::Closing));
+}
+
+// ---------------------------------------------------------------------------------------
+// Fan
+
+#[tokio::test(start_paused = true)]
+async fn the_config_state_and_commands_of_a_fan() {
+    let (broker, entities) = start().await;
+    let fan = entities
+        .fan("ceiling")
+        .percentage(true)
+        .preset_modes(["breeze", "sleep"])
+        .oscillation(true)
+        .direction(true)
+        .declare()
+        .await
+        .unwrap();
+    assert_eq!(
+        own_keys(&broker, "homeassistant/fan/ceiling/config"),
+        json!({
+            "state_topic": "porch-automations/ceiling/state",
+            "command_topic": "porch-automations/ceiling/set",
+            "percentage_state_topic": "porch-automations/ceiling/percentage",
+            "percentage_command_topic": "porch-automations/ceiling/percentage/set",
+            "preset_mode_state_topic": "porch-automations/ceiling/preset",
+            "preset_mode_command_topic": "porch-automations/ceiling/preset/set",
+            "preset_modes": ["breeze", "sleep"],
+            "oscillation_state_topic": "porch-automations/ceiling/oscillation",
+            "oscillation_command_topic": "porch-automations/ceiling/oscillation/set",
+            "direction_state_topic": "porch-automations/ceiling/direction",
+            "direction_command_topic": "porch-automations/ceiling/direction/set",
+        })
+    );
+    fan.set_on(true).await.unwrap();
+    fan.set_percentage(Some(33)).await.unwrap();
+    fan.set_preset(Some("sleep")).await.unwrap();
+    fan.set_oscillating(true).await.unwrap();
+    fan.set_direction(FanDirection::Reverse).await.unwrap();
+    for (topic, payload) in [
+        ("state", "ON"),
+        ("percentage", "33"),
+        ("preset", "sleep"),
+        ("oscillation", "oscillate_on"),
+        ("direction", "reverse"),
+    ] {
+        assert_eq!(
+            state(&broker, &format!("porch-automations/ceiling/{topic}")),
+            payload
+        );
+    }
+    fan.set_preset(None).await.unwrap();
+    fan.set_percentage(None).await.unwrap();
+    assert_eq!(state(&broker, "porch-automations/ceiling/preset"), "None");
+    assert_eq!(
+        state(&broker, "porch-automations/ceiling/percentage"),
+        "None"
+    );
+    assert!(matches!(
+        fan.set_preset(Some("storm")).await,
+        Err(PublishError::Invalid(_))
+    ));
+
+    let commands = fan.commands();
+    for (topic, payload) in [
+        ("set", "ON"),
+        ("percentage/set", "x"),
+        ("percentage/set", "70"),
+        ("preset/set", "storm"),
+        ("preset/set", "breeze"),
+        ("oscillation/set", "oscillate_off"),
+        ("direction/set", "sideways"),
+        ("direction/set", "forward"),
+        ("set", "OFF"),
+    ] {
+        send(
+            &broker,
+            &format!("porch-automations/ceiling/{topic}"),
+            payload,
+        );
+        within(broker.settle()).await;
+    }
+    for expected in [
+        FanCommand::TurnOn,
+        FanCommand::SetPercentage(70),
+        FanCommand::SetPreset("breeze".into()),
+        FanCommand::Oscillate(false),
+        FanCommand::SetDirection(FanDirection::Forward),
+        FanCommand::TurnOff,
+    ] {
+        assert_eq!(next(&commands).await, expected);
+    }
+
+    let plain = entities.fan("plain").declare().await.unwrap();
+    assert_eq!(
+        own_keys(&broker, "homeassistant/fan/plain/config"),
+        json!({
+            "state_topic": "porch-automations/plain/state",
+            "command_topic": "porch-automations/plain/set",
+        })
+    );
+    assert!(matches!(
+        plain.set_percentage(Some(1)).await,
+        Err(PublishError::Invalid(_))
+    ));
+    let result = entities.fan("odd").preset_modes(["None"]).declare().await;
+    assert!(matches!(result, Err(DeclareError::Invalid(_))));
+}
+
+#[tokio::test(start_paused = true)]
+async fn a_fan_restores_and_is_a_component_of_a_device() {
+    let broker = FakeBroker::new();
+    broker.publish(retained_msg("porch-automations/porch/fan/state", "ON"));
+    broker.publish(retained_msg("porch-automations/porch/fan/percentage", "40"));
+    let entities = Entities::builder("porch-automations")
+        .start(broker.connector(), Options::new("porch-automations"))
+        .unwrap();
+    let fan = porch(&entities)
+        .fan("fan")
+        .percentage(true)
+        .declare()
+        .await
+        .unwrap();
+    let restored = fan.restored();
+    assert_eq!(restored.on, Some(true));
+    assert_eq!(restored.percentage, Some(40));
+    assert_eq!(restored.preset, None);
+    let config = broker
+        .retained_json("homeassistant/device/porch/config")
+        .unwrap();
+    assert_eq!(config["components"]["fan"]["platform"], "fan");
+}
+
+// ---------------------------------------------------------------------------------------
+// Lock
+
+#[tokio::test(start_paused = true)]
+async fn the_config_state_and_commands_of_a_lock() {
+    let (broker, entities) = start().await;
+    let lock = entities.lock("door").declare().await.unwrap();
+    assert_eq!(
+        own_keys(&broker, "homeassistant/lock/door/config"),
+        json!({
+            "state_topic": "porch-automations/door/state",
+            "command_topic": "porch-automations/door/set",
+        })
+    );
+    lock.set(LockState::Jammed).await.unwrap();
+    assert_eq!(state(&broker, "porch-automations/door/state"), "JAMMED");
+    let commands = lock.commands();
+    for payload in ["OPEN", "SHUT", "UNLOCK"] {
+        send(&broker, "porch-automations/door/set", payload);
+    }
+    let command = next(&commands).await;
+    assert_eq!(command.action, LockAction::Unlock);
+    assert_eq!(command.code, None);
+
+    let lock = porch(&entities)
+        .lock("gate")
+        .open(true)
+        .code_format(r"^\d{4}$")
+        .declare()
+        .await
+        .unwrap();
+    let config = broker
+        .retained_json("homeassistant/device/porch/config")
+        .unwrap();
+    let gate = &config["components"]["gate"];
+    assert_eq!(gate["platform"], "lock");
+    assert_eq!(gate["payload_open"], "OPEN");
+    assert_eq!(gate["code_format"], r"^\d{4}$");
+    assert_eq!(
+        gate["command_template"],
+        r#"{"action": "{{ value }}", "code": {{ code | tojson }}}"#
+    );
+    let commands = lock.commands();
+    for payload in [
+        "OPEN",
+        r#"{"action": "OPEN", "code": "1234"}"#,
+        r#"{"action": "LOCK", "code": null}"#,
+    ] {
+        send(&broker, "porch-automations/porch/gate/set", payload);
+        within(broker.settle()).await;
+    }
+    let command = next(&commands).await;
+    assert_eq!(command.action, LockAction::Open);
+    assert_eq!(command.code.as_deref(), Some("1234"));
+    let command = next(&commands).await;
+    assert_eq!(command.action, LockAction::Lock);
+    assert_eq!(command.code, None);
 }

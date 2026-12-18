@@ -25,7 +25,8 @@ use std::time::Duration;
 
 use crabode_client::Client as HaClient;
 use crabode_mqtt::entities::{
-    ColorMode, Commands, Device, Entities, EntitiesOwner, LightColor, LightState,
+    ColorMode, Commands, CoverCommand, CoverState, Device, Entities, EntitiesOwner, FanCommand,
+    FanDirection, LightColor, LightState, LockAction, LockState, ValveCommand, ValveState,
 };
 use crabode_mqtt::{Client as MqttClient, Options, Publish, QoS, Tcp};
 use serde_json::{Value, json};
@@ -468,5 +469,323 @@ async fn light() {
     light.remove().await.expect("remove");
     rig.gone(&id).await;
     assert_eq!(rig.complaints().await, [] as [String; 0]);
+    rig.finish(&entities).await;
+}
+
+// ---------------------------------------------------------------------------------------
+// Cover and valve
+
+#[tokio::test]
+#[ignore = "needs a throwaway Home Assistant and broker, see the module documentation"]
+async fn cover() {
+    let Some(rig) = Rig::new().await else { return };
+    let entities = rig.owner().await;
+    let cover = entities
+        .cover(rig.oid("blind"))
+        .name("Blind")
+        .device(rig.device())
+        .device_class("blind")
+        .position(true)
+        .tilt(true)
+        .declare()
+        .await
+        .expect("declared");
+    let entry = rig.find(cover.unique_id()).await;
+    let id = rig.id("cover", "blind");
+    assert_eq!(entry["entity_id"], id);
+    let commands = cover.commands();
+
+    cover.set_state(CoverState::Closed).await.expect("set");
+    cover.set_position(0).await.expect("set");
+    cover.set_tilt(30).await.expect("set");
+    let state = rig.expect_state(&id, "closed").await;
+    assert_eq!(state["attributes"]["device_class"], "blind");
+    assert_ne!(state["attributes"]["assumed_state"], true);
+    let state = rig
+        .state_where(&id, |state| {
+            state["attributes"]["current_tilt_position"] == 30
+        })
+        .await;
+    assert_eq!(state["attributes"]["current_position"], 0);
+    // OPEN, CLOSE, STOP, SET_POSITION and the four tilt features.
+    assert_eq!(state["attributes"]["supported_features"], 255);
+    cover.set_state(CoverState::Opening).await.expect("set");
+    rig.expect_state(&id, "opening").await;
+    cover.set_position(55).await.expect("set");
+    cover.set_state(CoverState::Stopped).await.expect("set");
+    let state = rig.expect_state(&id, "open").await;
+    assert_eq!(state["attributes"]["current_position"], 55);
+
+    for (service, data, expected) in [
+        ("open_cover", json!({}), CoverCommand::Open),
+        ("close_cover", json!({}), CoverCommand::Close),
+        ("stop_cover", json!({}), CoverCommand::Stop),
+        (
+            "set_cover_position",
+            json!({"position": 42}),
+            CoverCommand::SetPosition(42),
+        ),
+        (
+            "set_cover_tilt_position",
+            json!({"tilt_position": 70}),
+            CoverCommand::SetTilt(70),
+        ),
+        ("open_cover_tilt", json!({}), CoverCommand::SetTilt(100)),
+        ("close_cover_tilt", json!({}), CoverCommand::SetTilt(0)),
+        ("stop_cover_tilt", json!({}), CoverCommand::StopTilt),
+    ] {
+        rig.service("cover", service, &id, data).await;
+        assert_eq!(next(&commands).await, expected, "{service}");
+    }
+    no_command(&commands).await;
+
+    drop(commands);
+    cover.remove().await.expect("remove");
+    rig.gone(&id).await;
+    assert_eq!(rig.complaints().await, [] as [String; 0]);
+    rig.finish(&entities).await;
+}
+
+#[tokio::test]
+#[ignore = "needs a throwaway Home Assistant and broker, see the module documentation"]
+async fn valve() {
+    let Some(rig) = Rig::new().await else { return };
+    let entities = rig.owner().await;
+    let tap = entities
+        .valve(rig.oid("tap"))
+        .device(rig.device())
+        .device_class("water")
+        .declare()
+        .await
+        .expect("declared");
+    let main = entities
+        .valve(rig.oid("main"))
+        .device(rig.device())
+        .reports_position(true)
+        .stop(true)
+        .declare()
+        .await
+        .expect("declared");
+    rig.find(tap.unique_id()).await;
+    rig.find(main.unique_id()).await;
+    let (tap_id, main_id) = (rig.id("valve", "tap"), rig.id("valve", "main"));
+
+    tap.set_state(ValveState::Closed).await.expect("set");
+    let state = rig.expect_state(&tap_id, "closed").await;
+    assert_eq!(state["attributes"]["device_class"], "water");
+    tap.set_state(ValveState::Opening).await.expect("set");
+    rig.expect_state(&tap_id, "opening").await;
+    let commands = tap.commands();
+    rig.service("valve", "open_valve", &tap_id, json!({})).await;
+    assert_eq!(next(&commands).await, ValveCommand::Open);
+    rig.service("valve", "close_valve", &tap_id, json!({}))
+        .await;
+    assert_eq!(next(&commands).await, ValveCommand::Close);
+    no_command(&commands).await;
+    drop(commands);
+
+    main.set_position(30, Some(ValveState::Opening))
+        .await
+        .expect("set");
+    let state = rig.expect_state(&main_id, "opening").await;
+    assert_eq!(state["attributes"]["current_position"], 30);
+    main.set_position(100, None).await.expect("set");
+    let state = rig.expect_state(&main_id, "open").await;
+    assert_eq!(state["attributes"]["current_position"], 100);
+    main.set_position(0, None).await.expect("set");
+    rig.expect_state(&main_id, "closed").await;
+    let commands = main.commands();
+    for (service, data, expected) in [
+        ("open_valve", json!({}), ValveCommand::SetPosition(100)),
+        ("close_valve", json!({}), ValveCommand::SetPosition(0)),
+        ("stop_valve", json!({}), ValveCommand::Stop),
+        (
+            "set_valve_position",
+            json!({"position": 65}),
+            ValveCommand::SetPosition(65),
+        ),
+    ] {
+        rig.service("valve", service, &main_id, data).await;
+        assert_eq!(next(&commands).await, expected, "{service}");
+    }
+    drop(commands);
+
+    tap.remove().await.expect("remove");
+    main.remove().await.expect("remove");
+    rig.gone(&tap_id).await;
+    rig.gone(&main_id).await;
+    assert_eq!(rig.complaints().await, [] as [String; 0]);
+    rig.finish(&entities).await;
+}
+
+// ---------------------------------------------------------------------------------------
+// Fan
+
+#[tokio::test]
+#[ignore = "needs a throwaway Home Assistant and broker, see the module documentation"]
+async fn fan() {
+    let Some(rig) = Rig::new().await else { return };
+    let entities = rig.owner().await;
+    let fan = entities
+        .fan(rig.oid("ceiling"))
+        .device(rig.device())
+        .percentage(true)
+        .preset_modes(["breeze", "sleep"])
+        .oscillation(true)
+        .direction(true)
+        .declare()
+        .await
+        .expect("declared");
+    rig.find(fan.unique_id()).await;
+    let id = rig.id("fan", "ceiling");
+    let commands = fan.commands();
+
+    fan.set_on(true).await.expect("set");
+    fan.set_percentage(Some(40)).await.expect("set");
+    fan.set_preset(Some("breeze")).await.expect("set");
+    fan.set_oscillating(true).await.expect("set");
+    fan.set_direction(FanDirection::Reverse).await.expect("set");
+    let state = rig
+        .state_where(&id, |state| {
+            state["state"] == "on" && state["attributes"]["direction"] == "reverse"
+        })
+        .await;
+    let attributes = &state["attributes"];
+    assert_eq!(attributes["percentage"], 40);
+    assert_eq!(attributes["preset_mode"], "breeze");
+    assert_eq!(attributes["oscillating"], true);
+    assert_eq!(strings(&attributes["preset_modes"]), ["breeze", "sleep"]);
+    fan.set_preset(None).await.expect("set");
+    fan.set_percentage(None).await.expect("set");
+    rig.state_where(&id, |state| {
+        state["attributes"]["preset_mode"].is_null() && state["attributes"]["percentage"].is_null()
+    })
+    .await;
+
+    for (service, data, expected) in [
+        ("turn_off", json!({}), vec![FanCommand::TurnOff]),
+        (
+            "set_percentage",
+            json!({"percentage": 70}),
+            vec![FanCommand::SetPercentage(70)],
+        ),
+        (
+            "set_preset_mode",
+            json!({"preset_mode": "sleep"}),
+            vec![FanCommand::SetPreset("sleep".into())],
+        ),
+        (
+            "oscillate",
+            json!({"oscillating": false}),
+            vec![FanCommand::Oscillate(false)],
+        ),
+        (
+            "set_direction",
+            json!({"direction": "forward"}),
+            vec![FanCommand::SetDirection(FanDirection::Forward)],
+        ),
+        (
+            "turn_on",
+            json!({"percentage": 20}),
+            vec![FanCommand::TurnOn, FanCommand::SetPercentage(20)],
+        ),
+    ] {
+        rig.service("fan", service, &id, data).await;
+        for expected in expected {
+            assert_eq!(next(&commands).await, expected, "{service}");
+        }
+    }
+    rig.service("fan", "set_percentage", &id, json!({"percentage": 0}))
+        .await;
+    assert_eq!(next(&commands).await, FanCommand::SetPercentage(0));
+    no_command(&commands).await;
+
+    drop(commands);
+    fan.remove().await.expect("remove");
+    rig.gone(&id).await;
+    assert_eq!(rig.complaints().await, [] as [String; 0]);
+    rig.finish(&entities).await;
+}
+
+// ---------------------------------------------------------------------------------------
+// Lock
+
+#[tokio::test]
+#[ignore = "needs a throwaway Home Assistant and broker, see the module documentation"]
+async fn lock() {
+    let Some(rig) = Rig::new().await else { return };
+    let entities = rig.owner().await;
+    let door = entities
+        .lock(rig.oid("door"))
+        .device(rig.device())
+        .declare()
+        .await
+        .expect("declared");
+    let gate = entities
+        .lock(rig.oid("gate"))
+        .device(rig.device())
+        .open(true)
+        .code_format(r"^\d{4}$")
+        .declare()
+        .await
+        .expect("declared");
+    rig.find(door.unique_id()).await;
+    rig.find(gate.unique_id()).await;
+    let (door_id, gate_id) = (rig.id("lock", "door"), rig.id("lock", "gate"));
+
+    for (state, shown) in [
+        (LockState::Locked, "locked"),
+        (LockState::Unlocking, "unlocking"),
+        (LockState::Jammed, "jammed"),
+        (LockState::Open, "open"),
+    ] {
+        door.set(state).await.expect("set");
+        rig.expect_state(&door_id, shown).await;
+    }
+    let commands = door.commands();
+    rig.service("lock", "lock", &door_id, json!({})).await;
+    assert_eq!(next(&commands).await.action, LockAction::Lock);
+    rig.service("lock", "unlock", &door_id, json!({})).await;
+    assert_eq!(next(&commands).await.action, LockAction::Unlock);
+    drop(commands);
+
+    gate.set(LockState::Locked).await.expect("set");
+    let state = rig.expect_state(&gate_id, "locked").await;
+    assert_eq!(state["attributes"]["code_format"], r"^\d{4}$");
+    let commands = gate.commands();
+    rig.service("lock", "unlock", &gate_id, json!({"code": "1234"}))
+        .await;
+    let command = next(&commands).await;
+    assert_eq!(command.action, LockAction::Unlock);
+    assert_eq!(command.code.as_deref(), Some("1234"));
+    rig.service("lock", "open", &gate_id, json!({"code": "4321"}))
+        .await;
+    let command = next(&commands).await;
+    assert_eq!(command.action, LockAction::Open);
+    assert_eq!(command.code.as_deref(), Some("4321"));
+    // A code that does not match the format is refused by Home Assistant.
+    let refused = rig
+        .ha
+        .call(
+            "call_service",
+            json!({"domain": "lock", "service": "lock",
+                   "service_data": {"code": "12"}, "target": {"entity_id": gate_id}}),
+        )
+        .await;
+    assert!(refused.is_err(), "{refused:?}");
+    no_command(&commands).await;
+    drop(commands);
+
+    door.remove().await.expect("remove");
+    gate.remove().await.expect("remove");
+    rig.gone(&door_id).await;
+    rig.gone(&gate_id).await;
+    let complaints = rig.complaints().await;
+    assert!(
+        complaints
+            .iter()
+            .all(|complaint| complaint.contains("doesn't match pattern")),
+        "{complaints:?}"
+    );
     rig.finish(&entities).await;
 }
