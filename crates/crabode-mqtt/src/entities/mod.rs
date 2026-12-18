@@ -178,10 +178,14 @@ mod cover;
 mod device;
 mod event;
 mod fan;
+mod humidifier;
 mod kinds;
 mod light;
 mod lock;
+mod scene;
 mod siren;
+mod update;
+mod water_heater;
 
 use std::collections::BTreeMap;
 use std::sync::atomic::{AtomicBool, AtomicU64, Ordering};
@@ -214,9 +218,18 @@ pub use self::cover::{
 };
 pub use self::event::{DeviceTrigger, DeviceTriggerBuilder, Event, EventBuilder};
 pub use self::fan::{Fan, FanBuilder, FanCommand, FanDirection, FanRestored};
+pub use self::humidifier::{
+    Humidifier, HumidifierAction, HumidifierBuilder, HumidifierClass, HumidifierCommand,
+    HumidifierRestored,
+};
 pub use self::light::{ColorMode, Light, LightBuilder, LightColor, LightCommand, LightState};
 pub use self::lock::{Lock, LockAction, LockBuilder, LockCommand, LockState};
+pub use self::scene::{Scene, SceneBuilder};
 pub use self::siren::{Siren, SirenBuilder, SirenCommand, SirenState};
+pub use self::update::{Update, UpdateBuilder, UpdateState};
+pub use self::water_heater::{
+    WaterHeater, WaterHeaterBuilder, WaterHeaterCommand, WaterHeaterMode, WaterHeaterRestored,
+};
 
 pub(crate) use self::base::{Common, Spec};
 
@@ -252,6 +265,32 @@ macro_rules! platform_builders {
         /// A siren.
         pub fn siren(&self, object_id: impl Into<String>) -> $crate::entities::SirenBuilder {
             $crate::entities::SirenBuilder::new(self.view(), object_id.into())
+        }
+
+        /// A humidifier or dehumidifier.
+        pub fn humidifier(
+            &self,
+            object_id: impl Into<String>,
+        ) -> $crate::entities::HumidifierBuilder {
+            $crate::entities::HumidifierBuilder::new(self.view(), object_id.into())
+        }
+
+        /// A water heater.
+        pub fn water_heater(
+            &self,
+            object_id: impl Into<String>,
+        ) -> $crate::entities::WaterHeaterBuilder {
+            $crate::entities::WaterHeaterBuilder::new(self.view(), object_id.into())
+        }
+
+        /// A scene that Home Assistant can activate.
+        pub fn scene(&self, object_id: impl Into<String>) -> $crate::entities::SceneBuilder {
+            $crate::entities::SceneBuilder::new(self.view(), object_id.into())
+        }
+
+        /// An update: the installed and the latest version of a piece of software.
+        pub fn update(&self, object_id: impl Into<String>) -> $crate::entities::UpdateBuilder {
+            $crate::entities::UpdateBuilder::new(self.view(), object_id.into())
         }
 
         /// An alarm control panel.

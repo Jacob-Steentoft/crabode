@@ -94,6 +94,27 @@ impl crabode_mqtt::entities::FanDirection
 pub fn crabode_mqtt::entities::FanDirection::as_str(self) -> &'static str
 impl core::fmt::Display for crabode_mqtt::entities::FanDirection
 pub fn crabode_mqtt::entities::FanDirection::fmt(&self, &mut core::fmt::Formatter<'_>) -> core::fmt::Result
+pub enum crabode_mqtt::entities::HumidifierAction
+pub crabode_mqtt::entities::HumidifierAction::Drying
+pub crabode_mqtt::entities::HumidifierAction::Humidifying
+pub crabode_mqtt::entities::HumidifierAction::Idle
+pub crabode_mqtt::entities::HumidifierAction::Off
+impl crabode_mqtt::entities::HumidifierAction
+pub fn crabode_mqtt::entities::HumidifierAction::as_str(self) -> &'static str
+impl core::fmt::Display for crabode_mqtt::entities::HumidifierAction
+pub fn crabode_mqtt::entities::HumidifierAction::fmt(&self, &mut core::fmt::Formatter<'_>) -> core::fmt::Result
+pub enum crabode_mqtt::entities::HumidifierClass
+pub crabode_mqtt::entities::HumidifierClass::Dehumidifier
+pub crabode_mqtt::entities::HumidifierClass::Humidifier
+impl crabode_mqtt::entities::HumidifierClass
+pub fn crabode_mqtt::entities::HumidifierClass::as_str(self) -> &'static str
+impl core::fmt::Display for crabode_mqtt::entities::HumidifierClass
+pub fn crabode_mqtt::entities::HumidifierClass::fmt(&self, &mut core::fmt::Formatter<'_>) -> core::fmt::Result
+#[non_exhaustive] pub enum crabode_mqtt::entities::HumidifierCommand
+pub crabode_mqtt::entities::HumidifierCommand::SetHumidity(u8)
+pub crabode_mqtt::entities::HumidifierCommand::SetMode(alloc::string::String)
+pub crabode_mqtt::entities::HumidifierCommand::TurnOff
+pub crabode_mqtt::entities::HumidifierCommand::TurnOn
 pub enum crabode_mqtt::entities::HvacAction
 pub crabode_mqtt::entities::HvacAction::Cooling
 pub crabode_mqtt::entities::HvacAction::Defrosting
@@ -174,6 +195,23 @@ impl crabode_mqtt::entities::ValveState
 pub fn crabode_mqtt::entities::ValveState::as_str(self) -> &'static str
 impl core::fmt::Display for crabode_mqtt::entities::ValveState
 pub fn crabode_mqtt::entities::ValveState::fmt(&self, &mut core::fmt::Formatter<'_>) -> core::fmt::Result
+#[non_exhaustive] pub enum crabode_mqtt::entities::WaterHeaterCommand
+pub crabode_mqtt::entities::WaterHeaterCommand::SetMode(crabode_mqtt::entities::WaterHeaterMode)
+pub crabode_mqtt::entities::WaterHeaterCommand::SetTemperature(f64)
+pub crabode_mqtt::entities::WaterHeaterCommand::TurnOff
+pub crabode_mqtt::entities::WaterHeaterCommand::TurnOn
+pub enum crabode_mqtt::entities::WaterHeaterMode
+pub crabode_mqtt::entities::WaterHeaterMode::Eco
+pub crabode_mqtt::entities::WaterHeaterMode::Electric
+pub crabode_mqtt::entities::WaterHeaterMode::Gas
+pub crabode_mqtt::entities::WaterHeaterMode::HeatPump
+pub crabode_mqtt::entities::WaterHeaterMode::HighDemand
+pub crabode_mqtt::entities::WaterHeaterMode::Off
+pub crabode_mqtt::entities::WaterHeaterMode::Performance
+impl crabode_mqtt::entities::WaterHeaterMode
+pub fn crabode_mqtt::entities::WaterHeaterMode::as_str(self) -> &'static str
+impl core::fmt::Display for crabode_mqtt::entities::WaterHeaterMode
+pub fn crabode_mqtt::entities::WaterHeaterMode::fmt(&self, &mut core::fmt::Formatter<'_>) -> core::fmt::Result
 #[non_exhaustive] pub struct crabode_mqtt::entities::AlarmCommand
 pub crabode_mqtt::entities::AlarmCommand::action: crabode_mqtt::entities::AlarmAction
 pub crabode_mqtt::entities::AlarmCommand::code: core::option::Option<alloc::string::String>
@@ -440,17 +478,21 @@ pub fn crabode_mqtt::entities::DeviceEntities::device_trigger(&self, impl core::
 pub fn crabode_mqtt::entities::DeviceEntities::discovery_topic(&self) -> &str
 pub fn crabode_mqtt::entities::DeviceEntities::event<I, S>(&self, impl core::convert::Into<alloc::string::String>, I) -> crabode_mqtt::entities::EventBuilder where I: core::iter::traits::collect::IntoIterator<Item = S>, S: core::convert::Into<alloc::string::String>
 pub fn crabode_mqtt::entities::DeviceEntities::fan(&self, impl core::convert::Into<alloc::string::String>) -> crabode_mqtt::entities::FanBuilder
+pub fn crabode_mqtt::entities::DeviceEntities::humidifier(&self, impl core::convert::Into<alloc::string::String>) -> crabode_mqtt::entities::HumidifierBuilder
 pub fn crabode_mqtt::entities::DeviceEntities::is_dry_run(&self) -> bool
 pub fn crabode_mqtt::entities::DeviceEntities::light(&self, impl core::convert::Into<alloc::string::String>) -> crabode_mqtt::entities::LightBuilder
 pub fn crabode_mqtt::entities::DeviceEntities::lock(&self, impl core::convert::Into<alloc::string::String>) -> crabode_mqtt::entities::LockBuilder
 pub fn crabode_mqtt::entities::DeviceEntities::number(&self, impl core::convert::Into<alloc::string::String>) -> crabode_mqtt::entities::NumberBuilder
 pub async fn crabode_mqtt::entities::DeviceEntities::remove(&self) -> core::result::Result<(), crabode_mqtt::PublishError>
+pub fn crabode_mqtt::entities::DeviceEntities::scene(&self, impl core::convert::Into<alloc::string::String>) -> crabode_mqtt::entities::SceneBuilder
 pub fn crabode_mqtt::entities::DeviceEntities::select<I, S>(&self, impl core::convert::Into<alloc::string::String>, I) -> crabode_mqtt::entities::SelectBuilder where I: core::iter::traits::collect::IntoIterator<Item = S>, S: core::convert::Into<alloc::string::String>
 pub fn crabode_mqtt::entities::DeviceEntities::sensor(&self, impl core::convert::Into<alloc::string::String>) -> crabode_mqtt::entities::SensorBuilder
 pub fn crabode_mqtt::entities::DeviceEntities::siren(&self, impl core::convert::Into<alloc::string::String>) -> crabode_mqtt::entities::SirenBuilder
 pub fn crabode_mqtt::entities::DeviceEntities::switch(&self, impl core::convert::Into<alloc::string::String>) -> crabode_mqtt::entities::SwitchBuilder
 pub fn crabode_mqtt::entities::DeviceEntities::text(&self, impl core::convert::Into<alloc::string::String>) -> crabode_mqtt::entities::TextBuilder
+pub fn crabode_mqtt::entities::DeviceEntities::update(&self, impl core::convert::Into<alloc::string::String>) -> crabode_mqtt::entities::UpdateBuilder
 pub fn crabode_mqtt::entities::DeviceEntities::valve(&self, impl core::convert::Into<alloc::string::String>) -> crabode_mqtt::entities::ValveBuilder
+pub fn crabode_mqtt::entities::DeviceEntities::water_heater(&self, impl core::convert::Into<alloc::string::String>) -> crabode_mqtt::entities::WaterHeaterBuilder
 pub struct crabode_mqtt::entities::DeviceTrigger
 impl crabode_mqtt::entities::DeviceTrigger
 pub fn crabode_mqtt::entities::DeviceTrigger::discovery_topic(&self) -> &str
@@ -481,19 +523,23 @@ pub fn crabode_mqtt::entities::Entities::device(&self, impl core::convert::Into<
 pub fn crabode_mqtt::entities::Entities::device_trigger(&self, impl core::convert::Into<alloc::string::String>, impl core::convert::Into<alloc::string::String>, impl core::convert::Into<alloc::string::String>) -> crabode_mqtt::entities::DeviceTriggerBuilder
 pub fn crabode_mqtt::entities::Entities::event<I, S>(&self, impl core::convert::Into<alloc::string::String>, I) -> crabode_mqtt::entities::EventBuilder where I: core::iter::traits::collect::IntoIterator<Item = S>, S: core::convert::Into<alloc::string::String>
 pub fn crabode_mqtt::entities::Entities::fan(&self, impl core::convert::Into<alloc::string::String>) -> crabode_mqtt::entities::FanBuilder
+pub fn crabode_mqtt::entities::Entities::humidifier(&self, impl core::convert::Into<alloc::string::String>) -> crabode_mqtt::entities::HumidifierBuilder
 pub fn crabode_mqtt::entities::Entities::is_dry_run(&self) -> bool
 pub fn crabode_mqtt::entities::Entities::light(&self, impl core::convert::Into<alloc::string::String>) -> crabode_mqtt::entities::LightBuilder
 pub fn crabode_mqtt::entities::Entities::lock(&self, impl core::convert::Into<alloc::string::String>) -> crabode_mqtt::entities::LockBuilder
 pub fn crabode_mqtt::entities::Entities::number(&self, impl core::convert::Into<alloc::string::String>) -> crabode_mqtt::entities::NumberBuilder
+pub fn crabode_mqtt::entities::Entities::scene(&self, impl core::convert::Into<alloc::string::String>) -> crabode_mqtt::entities::SceneBuilder
 pub fn crabode_mqtt::entities::Entities::select<I, S>(&self, impl core::convert::Into<alloc::string::String>, I) -> crabode_mqtt::entities::SelectBuilder where I: core::iter::traits::collect::IntoIterator<Item = S>, S: core::convert::Into<alloc::string::String>
 pub fn crabode_mqtt::entities::Entities::sensor(&self, impl core::convert::Into<alloc::string::String>) -> crabode_mqtt::entities::SensorBuilder
 pub fn crabode_mqtt::entities::Entities::siren(&self, impl core::convert::Into<alloc::string::String>) -> crabode_mqtt::entities::SirenBuilder
 pub fn crabode_mqtt::entities::Entities::state(&self) -> crabode_mqtt::ConnectionState
 pub fn crabode_mqtt::entities::Entities::switch(&self, impl core::convert::Into<alloc::string::String>) -> crabode_mqtt::entities::SwitchBuilder
 pub fn crabode_mqtt::entities::Entities::text(&self, impl core::convert::Into<alloc::string::String>) -> crabode_mqtt::entities::TextBuilder
+pub fn crabode_mqtt::entities::Entities::update(&self, impl core::convert::Into<alloc::string::String>) -> crabode_mqtt::entities::UpdateBuilder
 pub fn crabode_mqtt::entities::Entities::valve(&self, impl core::convert::Into<alloc::string::String>) -> crabode_mqtt::entities::ValveBuilder
 pub async fn crabode_mqtt::entities::Entities::wait_connected(&self) -> core::result::Result<(), crabode_mqtt::CloseReason>
 pub fn crabode_mqtt::entities::Entities::watch_state(&self) -> tokio::sync::watch::Receiver<crabode_mqtt::ConnectionState>
+pub fn crabode_mqtt::entities::Entities::water_heater(&self, impl core::convert::Into<alloc::string::String>) -> crabode_mqtt::entities::WaterHeaterBuilder
 pub fn crabode_mqtt::entities::Entities::with_dry_run(&self, bool) -> Self
 impl core::fmt::Debug for crabode_mqtt::entities::Entities
 pub fn crabode_mqtt::entities::Entities::fmt(&self, &mut core::fmt::Formatter<'_>) -> core::fmt::Result
@@ -603,6 +649,61 @@ pub crabode_mqtt::entities::FanRestored::on: core::option::Option<bool>
 pub crabode_mqtt::entities::FanRestored::oscillating: core::option::Option<bool>
 pub crabode_mqtt::entities::FanRestored::percentage: core::option::Option<u8>
 pub crabode_mqtt::entities::FanRestored::preset: core::option::Option<alloc::string::String>
+pub struct crabode_mqtt::entities::Humidifier
+impl crabode_mqtt::entities::Humidifier
+pub async fn crabode_mqtt::entities::Humidifier::accept_commands(&self)
+pub fn crabode_mqtt::entities::Humidifier::commands(&self) -> crabode_mqtt::entities::Commands<crabode_mqtt::entities::HumidifierCommand>
+pub fn crabode_mqtt::entities::Humidifier::discovery_topic(&self) -> &str
+pub fn crabode_mqtt::entities::Humidifier::object_id(&self) -> &str
+pub async fn crabode_mqtt::entities::Humidifier::remove(&self) -> core::result::Result<(), crabode_mqtt::PublishError>
+pub async fn crabode_mqtt::entities::Humidifier::resend(&self) -> core::result::Result<(), crabode_mqtt::PublishError>
+pub fn crabode_mqtt::entities::Humidifier::restored(&self) -> crabode_mqtt::entities::HumidifierRestored
+pub async fn crabode_mqtt::entities::Humidifier::set_action(&self, crabode_mqtt::entities::HumidifierAction) -> core::result::Result<(), crabode_mqtt::PublishError>
+pub async fn crabode_mqtt::entities::Humidifier::set_attributes(&self, &serde_json::value::Value) -> core::result::Result<(), crabode_mqtt::PublishError>
+pub async fn crabode_mqtt::entities::Humidifier::set_current_humidity(&self, core::option::Option<f64>) -> core::result::Result<(), crabode_mqtt::PublishError>
+pub async fn crabode_mqtt::entities::Humidifier::set_mode(&self, core::option::Option<&str>) -> core::result::Result<(), crabode_mqtt::PublishError>
+pub async fn crabode_mqtt::entities::Humidifier::set_on(&self, bool) -> core::result::Result<(), crabode_mqtt::PublishError>
+pub async fn crabode_mqtt::entities::Humidifier::set_target_humidity(&self, core::option::Option<u8>) -> core::result::Result<(), crabode_mqtt::PublishError>
+pub fn crabode_mqtt::entities::Humidifier::state_topic(&self) -> &str
+pub fn crabode_mqtt::entities::Humidifier::unique_id(&self) -> &str
+pub struct crabode_mqtt::entities::HumidifierBuilder
+impl crabode_mqtt::entities::HumidifierBuilder
+pub fn crabode_mqtt::entities::HumidifierBuilder::action(self, bool) -> Self
+pub fn crabode_mqtt::entities::HumidifierBuilder::action_topic(self, impl core::convert::Into<alloc::string::String>) -> Self
+pub fn crabode_mqtt::entities::HumidifierBuilder::attributes(self) -> Self
+pub fn crabode_mqtt::entities::HumidifierBuilder::attributes_topic(self, impl core::convert::Into<alloc::string::String>) -> Self
+pub fn crabode_mqtt::entities::HumidifierBuilder::availability_sources<I, S>(self, crabode_mqtt::entities::AvailabilityMode, I) -> Self where I: core::iter::traits::collect::IntoIterator<Item = S>, S: core::convert::Into<crabode_mqtt::entities::AvailabilitySource>
+pub fn crabode_mqtt::entities::HumidifierBuilder::availability_topic(self, impl core::convert::Into<alloc::string::String>) -> Self
+pub fn crabode_mqtt::entities::HumidifierBuilder::command_topic(self, impl core::convert::Into<alloc::string::String>) -> Self
+pub fn crabode_mqtt::entities::HumidifierBuilder::config(self, impl core::convert::Into<alloc::string::String>, serde_json::value::Value) -> Self
+pub fn crabode_mqtt::entities::HumidifierBuilder::current_humidity(self, bool) -> Self
+pub fn crabode_mqtt::entities::HumidifierBuilder::current_humidity_topic(self, impl core::convert::Into<alloc::string::String>) -> Self
+pub async fn crabode_mqtt::entities::HumidifierBuilder::declare(self) -> core::result::Result<crabode_mqtt::entities::Humidifier, crabode_mqtt::entities::DeclareError>
+pub fn crabode_mqtt::entities::HumidifierBuilder::device(self, crabode_mqtt::entities::Device) -> Self
+pub fn crabode_mqtt::entities::HumidifierBuilder::device_class(self, crabode_mqtt::entities::HumidifierClass) -> Self
+pub fn crabode_mqtt::entities::HumidifierBuilder::enabled_by_default(self, bool) -> Self
+pub fn crabode_mqtt::entities::HumidifierBuilder::entity_category(self, crabode_mqtt::entities::EntityCategory) -> Self
+pub fn crabode_mqtt::entities::HumidifierBuilder::entity_id(self, impl core::convert::Into<alloc::string::String>) -> Self
+pub fn crabode_mqtt::entities::HumidifierBuilder::icon(self, impl core::convert::Into<alloc::string::String>) -> Self
+pub fn crabode_mqtt::entities::HumidifierBuilder::max_humidity(self, u8) -> Self
+pub fn crabode_mqtt::entities::HumidifierBuilder::min_humidity(self, u8) -> Self
+pub fn crabode_mqtt::entities::HumidifierBuilder::mode_topics(self, impl core::convert::Into<alloc::string::String>, impl core::convert::Into<alloc::string::String>) -> Self
+pub fn crabode_mqtt::entities::HumidifierBuilder::modes<I, S>(self, I) -> Self where I: core::iter::traits::collect::IntoIterator<Item = S>, S: core::convert::Into<alloc::string::String>
+pub fn crabode_mqtt::entities::HumidifierBuilder::name(self, impl core::convert::Into<alloc::string::String>) -> Self
+pub fn crabode_mqtt::entities::HumidifierBuilder::no_availability(self) -> Self
+pub fn crabode_mqtt::entities::HumidifierBuilder::no_entity_id(self) -> Self
+pub fn crabode_mqtt::entities::HumidifierBuilder::node_id(self, impl core::convert::Into<alloc::string::String>) -> Self
+pub fn crabode_mqtt::entities::HumidifierBuilder::state_topic(self, impl core::convert::Into<alloc::string::String>) -> Self
+pub fn crabode_mqtt::entities::HumidifierBuilder::target_humidity_topics(self, impl core::convert::Into<alloc::string::String>, impl core::convert::Into<alloc::string::String>) -> Self
+pub fn crabode_mqtt::entities::HumidifierBuilder::unique_id(self, impl core::convert::Into<alloc::string::String>) -> Self
+pub fn crabode_mqtt::entities::HumidifierBuilder::unnamed(self) -> Self
+pub fn crabode_mqtt::entities::HumidifierBuilder::without_config(self, impl core::convert::Into<alloc::string::String>) -> Self
+#[non_exhaustive] pub struct crabode_mqtt::entities::HumidifierRestored
+pub crabode_mqtt::entities::HumidifierRestored::action: core::option::Option<crabode_mqtt::entities::HumidifierAction>
+pub crabode_mqtt::entities::HumidifierRestored::current_humidity: core::option::Option<f64>
+pub crabode_mqtt::entities::HumidifierRestored::mode: core::option::Option<alloc::string::String>
+pub crabode_mqtt::entities::HumidifierRestored::on: core::option::Option<bool>
+pub crabode_mqtt::entities::HumidifierRestored::target_humidity: core::option::Option<u8>
 pub struct crabode_mqtt::entities::Light
 impl crabode_mqtt::entities::Light
 pub async fn crabode_mqtt::entities::Light::accept_commands(&self)
@@ -763,6 +864,37 @@ pub async fn crabode_mqtt::entities::RawEntity::remove(&self) -> core::result::R
 pub async fn crabode_mqtt::entities::RawEntity::subscribe(&self, &str) -> core::result::Result<crabode_mqtt::Subscription, crabode_mqtt::SubscribeError>
 impl core::fmt::Debug for crabode_mqtt::entities::RawEntity
 pub fn crabode_mqtt::entities::RawEntity::fmt(&self, &mut core::fmt::Formatter<'_>) -> core::fmt::Result
+pub struct crabode_mqtt::entities::Scene
+impl crabode_mqtt::entities::Scene
+pub fn crabode_mqtt::entities::Scene::commands(&self) -> crabode_mqtt::entities::Commands<()>
+pub fn crabode_mqtt::entities::Scene::discovery_topic(&self) -> &str
+pub fn crabode_mqtt::entities::Scene::object_id(&self) -> &str
+pub async fn crabode_mqtt::entities::Scene::remove(&self) -> core::result::Result<(), crabode_mqtt::PublishError>
+pub async fn crabode_mqtt::entities::Scene::resend(&self) -> core::result::Result<(), crabode_mqtt::PublishError>
+pub async fn crabode_mqtt::entities::Scene::set_attributes(&self, &serde_json::value::Value) -> core::result::Result<(), crabode_mqtt::PublishError>
+pub fn crabode_mqtt::entities::Scene::unique_id(&self) -> &str
+pub struct crabode_mqtt::entities::SceneBuilder
+impl crabode_mqtt::entities::SceneBuilder
+pub fn crabode_mqtt::entities::SceneBuilder::attributes(self) -> Self
+pub fn crabode_mqtt::entities::SceneBuilder::attributes_topic(self, impl core::convert::Into<alloc::string::String>) -> Self
+pub fn crabode_mqtt::entities::SceneBuilder::availability_sources<I, S>(self, crabode_mqtt::entities::AvailabilityMode, I) -> Self where I: core::iter::traits::collect::IntoIterator<Item = S>, S: core::convert::Into<crabode_mqtt::entities::AvailabilitySource>
+pub fn crabode_mqtt::entities::SceneBuilder::availability_topic(self, impl core::convert::Into<alloc::string::String>) -> Self
+pub fn crabode_mqtt::entities::SceneBuilder::command_topic(self, impl core::convert::Into<alloc::string::String>) -> Self
+pub fn crabode_mqtt::entities::SceneBuilder::config(self, impl core::convert::Into<alloc::string::String>, serde_json::value::Value) -> Self
+pub async fn crabode_mqtt::entities::SceneBuilder::declare(self) -> core::result::Result<crabode_mqtt::entities::Scene, crabode_mqtt::entities::DeclareError>
+pub fn crabode_mqtt::entities::SceneBuilder::device(self, crabode_mqtt::entities::Device) -> Self
+pub fn crabode_mqtt::entities::SceneBuilder::enabled_by_default(self, bool) -> Self
+pub fn crabode_mqtt::entities::SceneBuilder::entity_category(self, crabode_mqtt::entities::EntityCategory) -> Self
+pub fn crabode_mqtt::entities::SceneBuilder::entity_id(self, impl core::convert::Into<alloc::string::String>) -> Self
+pub fn crabode_mqtt::entities::SceneBuilder::icon(self, impl core::convert::Into<alloc::string::String>) -> Self
+pub fn crabode_mqtt::entities::SceneBuilder::name(self, impl core::convert::Into<alloc::string::String>) -> Self
+pub fn crabode_mqtt::entities::SceneBuilder::no_availability(self) -> Self
+pub fn crabode_mqtt::entities::SceneBuilder::no_entity_id(self) -> Self
+pub fn crabode_mqtt::entities::SceneBuilder::node_id(self, impl core::convert::Into<alloc::string::String>) -> Self
+pub fn crabode_mqtt::entities::SceneBuilder::payload_on(self, impl core::convert::Into<alloc::string::String>) -> Self
+pub fn crabode_mqtt::entities::SceneBuilder::unique_id(self, impl core::convert::Into<alloc::string::String>) -> Self
+pub fn crabode_mqtt::entities::SceneBuilder::unnamed(self) -> Self
+pub fn crabode_mqtt::entities::SceneBuilder::without_config(self, impl core::convert::Into<alloc::string::String>) -> Self
 pub struct crabode_mqtt::entities::Select
 impl crabode_mqtt::entities::Select
 pub async fn crabode_mqtt::entities::Select::accept_commands(&self)
@@ -971,6 +1103,60 @@ pub fn crabode_mqtt::entities::TextBuilder::state_topic(self, impl core::convert
 pub fn crabode_mqtt::entities::TextBuilder::unique_id(self, impl core::convert::Into<alloc::string::String>) -> Self
 pub fn crabode_mqtt::entities::TextBuilder::unnamed(self) -> Self
 pub fn crabode_mqtt::entities::TextBuilder::without_config(self, impl core::convert::Into<alloc::string::String>) -> Self
+pub struct crabode_mqtt::entities::Update
+impl crabode_mqtt::entities::Update
+pub fn crabode_mqtt::entities::Update::commands(&self) -> crabode_mqtt::entities::Commands<()>
+pub fn crabode_mqtt::entities::Update::discovery_topic(&self) -> &str
+pub fn crabode_mqtt::entities::Update::object_id(&self) -> &str
+pub async fn crabode_mqtt::entities::Update::remove(&self) -> core::result::Result<(), crabode_mqtt::PublishError>
+pub async fn crabode_mqtt::entities::Update::resend(&self) -> core::result::Result<(), crabode_mqtt::PublishError>
+pub fn crabode_mqtt::entities::Update::restored(&self) -> core::option::Option<crabode_mqtt::entities::UpdateState>
+pub async fn crabode_mqtt::entities::Update::set(&self, &crabode_mqtt::entities::UpdateState) -> core::result::Result<(), crabode_mqtt::PublishError>
+pub async fn crabode_mqtt::entities::Update::set_attributes(&self, &serde_json::value::Value) -> core::result::Result<(), crabode_mqtt::PublishError>
+pub fn crabode_mqtt::entities::Update::state_topic(&self) -> &str
+pub fn crabode_mqtt::entities::Update::unique_id(&self) -> &str
+pub struct crabode_mqtt::entities::UpdateBuilder
+impl crabode_mqtt::entities::UpdateBuilder
+pub fn crabode_mqtt::entities::UpdateBuilder::attributes(self) -> Self
+pub fn crabode_mqtt::entities::UpdateBuilder::attributes_topic(self, impl core::convert::Into<alloc::string::String>) -> Self
+pub fn crabode_mqtt::entities::UpdateBuilder::availability_sources<I, S>(self, crabode_mqtt::entities::AvailabilityMode, I) -> Self where I: core::iter::traits::collect::IntoIterator<Item = S>, S: core::convert::Into<crabode_mqtt::entities::AvailabilitySource>
+pub fn crabode_mqtt::entities::UpdateBuilder::availability_topic(self, impl core::convert::Into<alloc::string::String>) -> Self
+pub fn crabode_mqtt::entities::UpdateBuilder::command_topic(self, impl core::convert::Into<alloc::string::String>) -> Self
+pub fn crabode_mqtt::entities::UpdateBuilder::config(self, impl core::convert::Into<alloc::string::String>, serde_json::value::Value) -> Self
+pub async fn crabode_mqtt::entities::UpdateBuilder::declare(self) -> core::result::Result<crabode_mqtt::entities::Update, crabode_mqtt::entities::DeclareError>
+pub fn crabode_mqtt::entities::UpdateBuilder::device(self, crabode_mqtt::entities::Device) -> Self
+pub fn crabode_mqtt::entities::UpdateBuilder::display_precision(self, u8) -> Self
+pub fn crabode_mqtt::entities::UpdateBuilder::enabled_by_default(self, bool) -> Self
+pub fn crabode_mqtt::entities::UpdateBuilder::entity_category(self, crabode_mqtt::entities::EntityCategory) -> Self
+pub fn crabode_mqtt::entities::UpdateBuilder::entity_id(self, impl core::convert::Into<alloc::string::String>) -> Self
+pub fn crabode_mqtt::entities::UpdateBuilder::firmware(self, bool) -> Self
+pub fn crabode_mqtt::entities::UpdateBuilder::icon(self, impl core::convert::Into<alloc::string::String>) -> Self
+pub fn crabode_mqtt::entities::UpdateBuilder::install(self, bool) -> Self
+pub fn crabode_mqtt::entities::UpdateBuilder::name(self, impl core::convert::Into<alloc::string::String>) -> Self
+pub fn crabode_mqtt::entities::UpdateBuilder::no_availability(self) -> Self
+pub fn crabode_mqtt::entities::UpdateBuilder::no_entity_id(self) -> Self
+pub fn crabode_mqtt::entities::UpdateBuilder::node_id(self, impl core::convert::Into<alloc::string::String>) -> Self
+pub fn crabode_mqtt::entities::UpdateBuilder::state_topic(self, impl core::convert::Into<alloc::string::String>) -> Self
+pub fn crabode_mqtt::entities::UpdateBuilder::unique_id(self, impl core::convert::Into<alloc::string::String>) -> Self
+pub fn crabode_mqtt::entities::UpdateBuilder::unnamed(self) -> Self
+pub fn crabode_mqtt::entities::UpdateBuilder::without_config(self, impl core::convert::Into<alloc::string::String>) -> Self
+#[non_exhaustive] pub struct crabode_mqtt::entities::UpdateState
+pub crabode_mqtt::entities::UpdateState::entity_picture: core::option::Option<alloc::string::String>
+pub crabode_mqtt::entities::UpdateState::in_progress: bool
+pub crabode_mqtt::entities::UpdateState::installed_version: core::option::Option<alloc::string::String>
+pub crabode_mqtt::entities::UpdateState::latest_version: core::option::Option<alloc::string::String>
+pub crabode_mqtt::entities::UpdateState::release_summary: core::option::Option<alloc::string::String>
+pub crabode_mqtt::entities::UpdateState::release_url: core::option::Option<alloc::string::String>
+pub crabode_mqtt::entities::UpdateState::title: core::option::Option<alloc::string::String>
+pub crabode_mqtt::entities::UpdateState::update_percentage: core::option::Option<f64>
+impl crabode_mqtt::entities::UpdateState
+pub fn crabode_mqtt::entities::UpdateState::available(impl core::convert::Into<alloc::string::String>, impl core::convert::Into<alloc::string::String>) -> Self
+pub fn crabode_mqtt::entities::UpdateState::current(impl core::convert::Into<alloc::string::String>) -> Self
+pub fn crabode_mqtt::entities::UpdateState::entity_picture(self, impl core::convert::Into<alloc::string::String>) -> Self
+pub fn crabode_mqtt::entities::UpdateState::installing(self, core::option::Option<f64>) -> Self
+pub fn crabode_mqtt::entities::UpdateState::release_summary(self, impl core::convert::Into<alloc::string::String>) -> Self
+pub fn crabode_mqtt::entities::UpdateState::release_url(self, impl core::convert::Into<alloc::string::String>) -> Self
+pub fn crabode_mqtt::entities::UpdateState::title(self, impl core::convert::Into<alloc::string::String>) -> Self
 pub struct crabode_mqtt::entities::Valve
 impl crabode_mqtt::entities::Valve
 pub async fn crabode_mqtt::entities::Valve::accept_commands(&self)
@@ -1013,6 +1199,54 @@ pub fn crabode_mqtt::entities::ValveBuilder::without_config(self, impl core::con
 #[non_exhaustive] pub struct crabode_mqtt::entities::ValveRestored
 pub crabode_mqtt::entities::ValveRestored::position: core::option::Option<u8>
 pub crabode_mqtt::entities::ValveRestored::state: core::option::Option<crabode_mqtt::entities::ValveState>
+pub struct crabode_mqtt::entities::WaterHeater
+impl crabode_mqtt::entities::WaterHeater
+pub async fn crabode_mqtt::entities::WaterHeater::accept_commands(&self)
+pub fn crabode_mqtt::entities::WaterHeater::commands(&self) -> crabode_mqtt::entities::Commands<crabode_mqtt::entities::WaterHeaterCommand>
+pub fn crabode_mqtt::entities::WaterHeater::discovery_topic(&self) -> &str
+pub fn crabode_mqtt::entities::WaterHeater::object_id(&self) -> &str
+pub async fn crabode_mqtt::entities::WaterHeater::remove(&self) -> core::result::Result<(), crabode_mqtt::PublishError>
+pub async fn crabode_mqtt::entities::WaterHeater::resend(&self) -> core::result::Result<(), crabode_mqtt::PublishError>
+pub fn crabode_mqtt::entities::WaterHeater::restored(&self) -> crabode_mqtt::entities::WaterHeaterRestored
+pub async fn crabode_mqtt::entities::WaterHeater::set_attributes(&self, &serde_json::value::Value) -> core::result::Result<(), crabode_mqtt::PublishError>
+pub async fn crabode_mqtt::entities::WaterHeater::set_current_temperature(&self, f64) -> core::result::Result<(), crabode_mqtt::PublishError>
+pub async fn crabode_mqtt::entities::WaterHeater::set_mode(&self, crabode_mqtt::entities::WaterHeaterMode) -> core::result::Result<(), crabode_mqtt::PublishError>
+pub async fn crabode_mqtt::entities::WaterHeater::set_target_temperature(&self, f64) -> core::result::Result<(), crabode_mqtt::PublishError>
+pub fn crabode_mqtt::entities::WaterHeater::unique_id(&self) -> &str
+pub struct crabode_mqtt::entities::WaterHeaterBuilder
+impl crabode_mqtt::entities::WaterHeaterBuilder
+pub fn crabode_mqtt::entities::WaterHeaterBuilder::attributes(self) -> Self
+pub fn crabode_mqtt::entities::WaterHeaterBuilder::attributes_topic(self, impl core::convert::Into<alloc::string::String>) -> Self
+pub fn crabode_mqtt::entities::WaterHeaterBuilder::availability_sources<I, S>(self, crabode_mqtt::entities::AvailabilityMode, I) -> Self where I: core::iter::traits::collect::IntoIterator<Item = S>, S: core::convert::Into<crabode_mqtt::entities::AvailabilitySource>
+pub fn crabode_mqtt::entities::WaterHeaterBuilder::availability_topic(self, impl core::convert::Into<alloc::string::String>) -> Self
+pub fn crabode_mqtt::entities::WaterHeaterBuilder::config(self, impl core::convert::Into<alloc::string::String>, serde_json::value::Value) -> Self
+pub fn crabode_mqtt::entities::WaterHeaterBuilder::current_temperature_topic(self, impl core::convert::Into<alloc::string::String>) -> Self
+pub async fn crabode_mqtt::entities::WaterHeaterBuilder::declare(self) -> core::result::Result<crabode_mqtt::entities::WaterHeater, crabode_mqtt::entities::DeclareError>
+pub fn crabode_mqtt::entities::WaterHeaterBuilder::device(self, crabode_mqtt::entities::Device) -> Self
+pub fn crabode_mqtt::entities::WaterHeaterBuilder::enabled_by_default(self, bool) -> Self
+pub fn crabode_mqtt::entities::WaterHeaterBuilder::entity_category(self, crabode_mqtt::entities::EntityCategory) -> Self
+pub fn crabode_mqtt::entities::WaterHeaterBuilder::entity_id(self, impl core::convert::Into<alloc::string::String>) -> Self
+pub fn crabode_mqtt::entities::WaterHeaterBuilder::icon(self, impl core::convert::Into<alloc::string::String>) -> Self
+pub fn crabode_mqtt::entities::WaterHeaterBuilder::max_temp(self, f64) -> Self
+pub fn crabode_mqtt::entities::WaterHeaterBuilder::min_temp(self, f64) -> Self
+pub fn crabode_mqtt::entities::WaterHeaterBuilder::mode_topics(self, impl core::convert::Into<alloc::string::String>, impl core::convert::Into<alloc::string::String>) -> Self
+pub fn crabode_mqtt::entities::WaterHeaterBuilder::modes(self, impl core::iter::traits::collect::IntoIterator<Item = crabode_mqtt::entities::WaterHeaterMode>) -> Self
+pub fn crabode_mqtt::entities::WaterHeaterBuilder::name(self, impl core::convert::Into<alloc::string::String>) -> Self
+pub fn crabode_mqtt::entities::WaterHeaterBuilder::no_availability(self) -> Self
+pub fn crabode_mqtt::entities::WaterHeaterBuilder::no_entity_id(self) -> Self
+pub fn crabode_mqtt::entities::WaterHeaterBuilder::node_id(self, impl core::convert::Into<alloc::string::String>) -> Self
+pub fn crabode_mqtt::entities::WaterHeaterBuilder::power(self, bool) -> Self
+pub fn crabode_mqtt::entities::WaterHeaterBuilder::power_command_topic(self, impl core::convert::Into<alloc::string::String>) -> Self
+pub fn crabode_mqtt::entities::WaterHeaterBuilder::precision(self, f64) -> Self
+pub fn crabode_mqtt::entities::WaterHeaterBuilder::temperature_topics(self, impl core::convert::Into<alloc::string::String>, impl core::convert::Into<alloc::string::String>) -> Self
+pub fn crabode_mqtt::entities::WaterHeaterBuilder::temperature_unit(self, &'static str) -> Self
+pub fn crabode_mqtt::entities::WaterHeaterBuilder::unique_id(self, impl core::convert::Into<alloc::string::String>) -> Self
+pub fn crabode_mqtt::entities::WaterHeaterBuilder::unnamed(self) -> Self
+pub fn crabode_mqtt::entities::WaterHeaterBuilder::without_config(self, impl core::convert::Into<alloc::string::String>) -> Self
+#[non_exhaustive] pub struct crabode_mqtt::entities::WaterHeaterRestored
+pub crabode_mqtt::entities::WaterHeaterRestored::current_temperature: core::option::Option<f64>
+pub crabode_mqtt::entities::WaterHeaterRestored::mode: core::option::Option<crabode_mqtt::entities::WaterHeaterMode>
+pub crabode_mqtt::entities::WaterHeaterRestored::target_temperature: core::option::Option<f64>
 pub mod crabode_mqtt::supervisor
 #[non_exhaustive] pub enum crabode_mqtt::supervisor::ServiceError
 pub crabode_mqtt::supervisor::ServiceError::InvalidAnswer(alloc::string::String)
