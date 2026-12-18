@@ -52,7 +52,13 @@
 //!    level. A call that was made *for its answer* cannot be skipped quietly, because there
 //!    is no answer to give: it fails with [`ServiceErrorKind::EmptyTarget`].
 //!
-//! 3. **The [call limit](crate::limit)**: a caller that has made too many calls in a short
+//! 3. **What the entities support** ([`ServiceCall::check_support`]): a call of a generated
+//!    service that needs a feature or a colour mode that an entity named in its target does
+//!    not report fails with [`ServiceErrorKind::Unsupported`], which names the entity, the
+//!    field and what it lacks. Only a caller that knows the states checks this
+//!    ([`with_states`](Caller::with_states)); the runtime gives every automation's caller
+//!    its states. [`ServiceCall::unchecked`] is the way around it.
+//! 4. **The [call limit](crate::limit)**: a caller that has made too many calls in a short
 //!    time fails with [`ServiceErrorKind::RateLimited`]. The call is neither sent nor
 //!    delayed, in dry-run mode as well. A caller made by hand has no limit unless it is
 //!    given one; the runtime gives every automation one.
@@ -241,7 +247,8 @@ use tracing::Instrument;
 
 use crate::cache::Change;
 use crate::limit::{CallLimit, Limiter};
-use crate::service::{ResponseKind, Service, ServiceCall, Target};
+use crate::live::LiveStates;
+use crate::service::{ResponseKind, Service, ServiceCall, Target, Unsupported};
 use crate::state::Context;
 
 mod command;
@@ -460,6 +467,7 @@ impl ServiceError {
     pub fn not_sent(&self) -> bool {
         match self.kind {
             ServiceErrorKind::NullFields { .. }
+            | ServiceErrorKind::Unsupported(_)
             | ServiceErrorKind::NotSent
             | ServiceErrorKind::DryRun
             | ServiceErrorKind::EmptyTarget
@@ -492,6 +500,11 @@ pub enum ServiceErrorKind {
         /// The keys of the fields.
         fields: Vec<String>,
     },
+    /// The call needs a feature or a colour mode that an entity named in its target does not
+    /// report: the entity, the field (or the service itself) and what it lacks. Nothing was
+    /// sent. [`ServiceCall::unchecked`] sends it all the same.
+    #[error("not sent: {0}")]
+    Unsupported(Box<Unsupported>),
     /// The connection had already ended. Nothing was sent.
     #[error("not sent: the connection is closed")]
     NotSent,
@@ -545,6 +558,8 @@ pub struct Caller {
     mode: Mode,
     own: Arc<Own>,
     limiter: Arc<Limiter>,
+    /// The states calls are checked against: what the entities support.
+    states: Option<LiveStates>,
 }
 
 /// What a call that was not refused here came to.
@@ -609,6 +624,7 @@ impl Caller {
             mode: options.mode,
             own: Arc::new(Own::new(options.own_contexts, options.own_context_lifetime)),
             limiter: Limiter::new(None, options.limit),
+            states: None,
         }
     }
 
@@ -642,6 +658,19 @@ impl Caller {
     pub fn with_limit(&self, limit: CallLimit) -> Self {
         Self {
             limiter: Limiter::new(None, limit),
+            ..self.clone()
+        }
+    }
+
+    /// A caller that checks calls against `states` before it sends them: a call of a generated
+    /// service that needs a feature or a colour mode that an entity named in it does not report
+    /// is refused with [`ServiceErrorKind::Unsupported`] (see
+    /// [`ServiceCall::check_support`]). A caller without states checks nothing of the kind.
+    /// The runtime gives the caller of every automation the states of its connection.
+    #[must_use]
+    pub fn with_states(&self, states: LiveStates) -> Self {
+        Self {
+            states: Some(states),
             ..self.clone()
         }
     }
@@ -879,7 +908,20 @@ impl Caller {
             );
             return Ok(Done::EmptyTarget);
         }
-        // After the two checks above: what they turn away would not have been sent.
+        if let Some(states) = &self.states
+            && let Err(unsupported) = states.read(|cache| call.check_support(cache))
+        {
+            let error =
+                ServiceError::new(call, ServiceErrorKind::Unsupported(Box::new(unsupported)));
+            tracing::debug!(
+                domain = call.domain(),
+                service = call.service(),
+                %error,
+                "service call not sent: an entity does not support it"
+            );
+            return Err(error);
+        }
+        // After the checks above: what they turn away would not have been sent.
         if !self.limiter.admit() {
             return Err(ServiceError::new(call, ServiceErrorKind::RateLimited));
         }

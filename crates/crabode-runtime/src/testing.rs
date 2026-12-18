@@ -185,9 +185,10 @@ use tokio_tungstenite::WebSocketStream;
 use tokio_tungstenite::tungstenite::Message;
 
 use crate::clock::Clock;
-use crate::entity::{Entity, EntityId};
+use crate::entity::{Entity, EntityId, Light};
+use crate::features::{Features, HasFeatures};
 use crate::runtime::{ConnectFuture, Connector};
-use crate::state::{Context, RawState};
+use crate::state::{ColorMode, Context, RawState};
 
 mod commands;
 
@@ -248,6 +249,9 @@ struct State {
     core_state: String,
     refusing: bool,
     entities: BTreeMap<EntityId, Entry>,
+    /// What each entity can do (`supported_features`, `supported_color_modes`, …): put into
+    /// every state it is given that does not say otherwise.
+    capabilities: BTreeMap<EntityId, Map<String, Value>>,
     connections: HashMap<u64, Connection>,
     next_connection: u64,
     attempts: u64,
@@ -527,6 +531,7 @@ impl FakeHa {
             core_state: "RUNNING".to_owned(),
             refusing: false,
             entities: BTreeMap::new(),
+            capabilities: BTreeMap::new(),
             connections: HashMap::new(),
             next_connection: 0,
             attempts: 0,
@@ -710,6 +715,52 @@ impl FakeHa {
             let context = home.context(&Cause::Nobody);
             home.write(entity.id(), state, attributes, context);
         });
+    }
+
+    /// Gives an entity its `supported_features`: the attribute is in every state the entity has
+    /// from now on, as in Home Assistant, unless a state is given with an attribute of that name.
+    /// The state it has now gets it at once.
+    ///
+    /// Calls of generated services check the features before they are sent, so a test that gives
+    /// a cover no `SET_POSITION` sees a call to set its position refused, as the program would
+    /// against Home Assistant.
+    ///
+    /// ```
+    /// use crabode_runtime::entity::Cover;
+    /// use crabode_runtime::features::CoverFeatures;
+    /// use crabode_runtime::testing::FakeHa;
+    ///
+    /// const GATE: Cover = Cover::new("cover.gate");
+    ///
+    /// let fake = FakeHa::new();
+    /// fake.set_supported_features(GATE, CoverFeatures::OPEN | CoverFeatures::CLOSE);
+    /// fake.update_state(GATE, "closed");
+    /// fake.set_state(GATE, "open", serde_json::json!({"current_position": 100}));
+    /// let state = fake.state(GATE).expect("the cover");
+    /// assert_eq!(state.supported_features(), Some(3));
+    /// ```
+    pub fn set_supported_features<E: HasFeatures>(&self, entity: E, features: E::Features) {
+        self.set_capability(entity, "supported_features", Value::from(features.bits()));
+    }
+
+    /// Gives a light its `supported_color_modes`, kept like the
+    /// [features](Self::set_supported_features).
+    pub fn set_supported_color_modes(
+        &self,
+        light: Light,
+        modes: impl IntoIterator<Item = ColorMode>,
+    ) {
+        let modes: Vec<Value> = modes
+            .into_iter()
+            .map(|mode| Value::from(mode.as_str()))
+            .collect();
+        self.set_capability(light, "supported_color_modes", Value::Array(modes));
+    }
+
+    /// Gives an entity any attribute that it keeps in every state, like the
+    /// [features](Self::set_supported_features): `min_temp`, `options`, `effect_list`, ….
+    pub fn set_capability(&self, entity: impl Entity, key: &str, value: Value) {
+        self.step(|home| home.set_capability(entity.id(), key, value));
     }
 
     /// Changes the state string of an entity and keeps its attributes. An entity that is
@@ -1541,9 +1592,16 @@ impl State {
         &mut self,
         entity: EntityId,
         state: &str,
-        attributes: Map<String, Value>,
+        mut attributes: Map<String, Value>,
         context: Context,
     ) {
+        if let Some(capabilities) = self.capabilities.get(&entity) {
+            for (key, value) in capabilities {
+                attributes
+                    .entry(key.clone())
+                    .or_insert_with(|| value.clone());
+            }
+        }
         let now = self.clock.now();
         let event = match self.entities.get_mut(&entity) {
             None => {
@@ -1590,6 +1648,25 @@ impl State {
         };
         self.tell_entity_subscribers(entity, &event);
         self.tell_condition_subscribers();
+    }
+
+    /// Gives an entity a capability, and its current state with it.
+    fn set_capability(&mut self, entity: EntityId, key: &str, value: Value) {
+        self.capabilities
+            .entry(entity)
+            .or_default()
+            .insert(key.to_owned(), value.clone());
+        if let Some(entry) = self.entities.get(&entity) {
+            let (state, mut attributes) =
+                (entry.shown.state.clone(), entry.shown.attributes.clone());
+            let shelved = entry.shelved.clone();
+            attributes.insert(key.to_owned(), value);
+            let context = self.context(&Cause::Nobody);
+            self.write(entity, &state, attributes, context);
+            if let Some(entry) = self.entities.get_mut(&entity) {
+                entry.shelved = shelved;
+            }
+        }
     }
 
     fn remove(&mut self, entity: EntityId) {

@@ -1020,6 +1020,137 @@ async fn declare_raw() {
     rig.finish(&entities).await;
 }
 
+/// Home Assistant's own MQTT cover and light report `supported_features` and colour modes;
+/// the typed views read them, a call that needs what an entity lacks is refused before it is
+/// sent, and Home Assistant refuses the same call when it is sent without the check.
+#[tokio::test]
+#[ignore = "needs a throwaway Home Assistant and broker, see the module documentation"]
+async fn supported_features_and_colour_modes_of_real_entities() {
+    use crabode_runtime::LiveStates;
+    use crabode_runtime::call::{Caller, Mode, ServiceErrorKind};
+    use crabode_runtime::entity::{Cover, EntityId, Light};
+    use crabode_runtime::features::CoverFeatures;
+    use crabode_runtime::service::{Requirement, ServiceCall};
+    use crabode_runtime::state::ColorMode;
+
+    let Some(rig) = Rig::new().await else { return };
+    let (entities, _) = rig.owner("owner").await;
+    let cover_object = format!("{}_gate", rig.run);
+    let light_object = format!("{}_lamp", rig.run);
+    let cover_topic = format!("{}/gate", rig.base());
+    let light_topic = format!("{}/lamp", rig.base());
+    // No position topic: open, close and stop, and no position.
+    let cover = entities
+        .declare_raw(
+            "cover",
+            &cover_object,
+            json!({
+                "name": "Gate",
+                "unique_id": format!("{}-gate", rig.run),
+                "command_topic": format!("{cover_topic}/set"),
+                "state_topic": format!("{cover_topic}/state"),
+                "default_entity_id": format!("cover.{cover_object}"),
+            }),
+        )
+        .await
+        .expect("declared");
+    let light = entities
+        .declare_raw(
+            "light",
+            &light_object,
+            json!({
+                "name": "Lamp",
+                "unique_id": format!("{}-lamp", rig.run),
+                "schema": "json",
+                "command_topic": format!("{light_topic}/set"),
+                "state_topic": format!("{light_topic}/state"),
+                "supported_color_modes": ["color_temp"],
+                "default_entity_id": format!("light.{light_object}"),
+            }),
+        )
+        .await
+        .expect("declared");
+    cover
+        .publish_state(&format!("{cover_topic}/state"), "closed")
+        .await
+        .expect("state");
+    light
+        .publish_state(&format!("{light_topic}/state"), r#"{"state": "OFF"}"#)
+        .await
+        .expect("state");
+    let cover_id = format!("cover.{cover_object}");
+    let light_id = format!("light.{light_object}");
+    let raw = rig.expect_state(&cover_id, "closed").await;
+    rig.expect_state(&light_id, "off").await;
+
+    let states = timeout(WAIT, LiveStates::start(&rig.ha))
+        .await
+        .expect("in time")
+        .expect("the states");
+    let gate = Cover::from_id(EntityId::parse(&cover_id).expect("an id")).expect("a cover");
+    let lamp = Light::from_id(EntityId::parse(&light_id).expect("an id")).expect("a light");
+    let features = states
+        .supported_features(gate)
+        .expect("the cover reports features");
+    assert_eq!(
+        Some(features.bits()),
+        raw["attributes"]["supported_features"].as_u64()
+    );
+    assert!(features.contains(CoverFeatures::OPEN | CoverFeatures::CLOSE | CoverFeatures::STOP));
+    assert!(!features.contains(CoverFeatures::SET_POSITION));
+    assert_eq!(features.unknown_bits(), 0);
+    let cover_state = states.get(gate).into_value().expect("a cover");
+    assert_eq!(cover_state.supported_features(), features);
+    let lamp_state = states.get(lamp).into_value().expect("a light, off");
+    assert_eq!(lamp_state.supported_color_modes(), [ColorMode::ColorTemp]);
+    assert!(lamp_state.supports_color_temp() && !lamp_state.supports_color());
+
+    let caller = Caller::new(rig.ha.clone(), Mode::Live).with_states(states);
+    let position = ServiceCall::new("cover", "set_cover_position")
+        .target(gate)
+        .field("position", 50)
+        .require(Requirement::service_features(&[
+            CoverFeatures::SET_POSITION,
+        ]));
+    let error = caller.call(&position).await.expect_err("refused here");
+    assert!(
+        matches!(error.kind(), ServiceErrorKind::Unsupported(_)),
+        "{error}"
+    );
+    // Home Assistant refuses it too, for the same reason.
+    let error = caller
+        .call(&position.unchecked())
+        .await
+        .expect_err("refused by Home Assistant");
+    let ServiceErrorKind::Refused(refusal) = error.kind() else {
+        panic!("not refused by Home Assistant: {error}");
+    };
+    assert_eq!(
+        refusal
+            .translation
+            .as_ref()
+            .map(|translation| translation.key.as_str()),
+        Some("service_not_supported"),
+        "{refusal:?}"
+    );
+    let red = ServiceCall::new("light", "turn_on")
+        .target(lamp)
+        .field("rgb_color", json!([255, 0, 0]))
+        .require(Requirement::field("rgb_color", "light").attribute(
+            "supported_color_modes",
+            &["hs", "xy", "rgb", "rgbw", "rgbww"],
+        ));
+    let error = caller.call(&red).await.expect_err("refused here");
+    assert!(
+        matches!(error.kind(), ServiceErrorKind::Unsupported(_)),
+        "{error}"
+    );
+
+    cover.remove().await.expect("remove");
+    light.remove().await.expect("remove");
+    rig.finish(&entities).await;
+}
+
 // ---------------------------------------------------------------------------------------
 // Availability, restoring, removing.
 

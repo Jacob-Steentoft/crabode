@@ -64,6 +64,7 @@ use crate::call::{
 use crate::clock::{AsTimestamp, Clock, next_occurrence};
 use crate::condition::Condition;
 use crate::entity::{Entity, EntityId};
+use crate::features::HasFeatures;
 use crate::live::{Changes, LiveStates, Watch};
 use crate::state::{RawState, Reading};
 use crate::store::Store;
@@ -234,6 +235,14 @@ impl Ha {
     /// unavailable.
     pub fn get<E: Entity>(&self, entity: E) -> Reading<E::State> {
         self.states().get(entity)
+    }
+
+    /// What an entity can do: its `supported_features` as the flags of its domain, as it
+    /// reports them right now. `None` if there is no such entity or it reports no features.
+    /// See [`StateCache::supported_features`](crate::StateCache::supported_features).
+    #[must_use]
+    pub fn supported_features<E: HasFeatures>(&self, entity: E) -> Option<E::Features> {
+        self.states().supported_features(entity)
     }
 
     /// The state of one entity as Home Assistant reported it, as it is right now. `None`

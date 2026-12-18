@@ -350,6 +350,21 @@ own services, and a custom service could read it as "everything". `ServiceCall::
 so, and the sender skips the call: there is nothing to do. (A call that was made for its answer cannot be
 skipped quietly, since there is no answer to return: that one is an error.)
 
+**What an entity supports** (implemented, `crabode_runtime::features`). Home Assistant writes `supported_features`
+as the bits of a domain's `*EntityFeature` flags. Each domain has a type (`LightFeatures`, `CoverFeatures`, …,
+the values of Core 2026.12.2), hand-written without a dependency: a `u64` that keeps every bit, the unknown ones
+too, so a newer Home Assistant's flags survive and show as numbers. `HasFeatures` links a handle type to its
+flags; typed states and `ha.supported_features(handle)` read them. A generated service knows what an entity
+must support (`Service::requirements`): the `supported_features` of its target's filter, read as Core
+reads `required_features` (every bit of one set), and the `filter` of each field that was set, read as the
+frontend reads it (one bit, or an attribute such as `supported_color_modes` with one of the values). A
+caller that knows the states (every automation's does) refuses a call before sending it when an entity
+named in its target reports what it can do and that is not enough: `ServiceErrorKind::Unsupported` names
+the entity, the field and what it lacks. Same in dry-run mode. Only named entities are checked, because Core
+quietly leaves out the members of an area that cannot do it and refuses only a named one; an entity that
+reports nothing about it is left to Home Assistant. `ServiceCall::of(&call).unchecked()` sends a call
+anyway, and a `ServiceCall` built by hand checks only what was `require`d.
+
 Responses: `call_for_response` asks for the data a service answers with and returns it. A service that only
 works when asked is always asked, whichever method sends it. Asking a service that never answers does not
 build: the method checks the service's `RESPONSE` in a constant, so generated code needs nothing new. That
@@ -708,8 +723,10 @@ camera::PORCH.snapshot("/config/www/porch.jpg");
 - Targets: a service gets `Accepts<Handle>` for every domain its target is restricted to (the runtime's
   handle type or the domain's own), and `Accepts<EntityId>` for everything untyped (entity ids, areas,
   floors, labels, a `Target`). No restriction by domain gives an `Accepts` for every `Entity`.
-  Restrictions by integration or by supported features cannot be checked by the compiler and are
-  mentioned in the doc comment. A target is a handle, a list of handles of one type (array, slice or
+  Restrictions by integration and by device class cannot be checked and are mentioned in the doc
+  comment. What an entity must support (the `supported_features` of the target's filter, and the
+  `filter` of each field: features or colour modes) is `fn requirements` of the service, checked at run
+  time against the states before the call is sent (see "Service calls"). A target is a handle, a list of handles of one type (array, slice or
   `Vec`, owned or by reference), an id or a `Target`; it names every entity once, in the order they came.
 - A *field* that takes an entity takes one of any domain, also when its selector names a domain. That is
   a known gap; the doc comment of the field says which domain Home Assistant expects.
@@ -785,7 +802,9 @@ camera::PORCH.snapshot("/config/www/porch.jpg");
   `finish_startup`, on tokio's paused clock so "for two minutes" takes no time. The fake has a clock of its own
   that follows tokio's from a date the test chooses (`set_time`, `set_local_time`): it stamps the states, and
   automations read it through `ha.now()`, so "the sensor is 37 hours old" and "every day at 09:00 across the
-  change to summer time" are set up exactly. `FakeHa::settle` lets everything
+  change to summer time" are set up exactly. What an entity can do is kept through every state it is given, as
+  in Home Assistant (`set_supported_features`, `set_supported_color_modes`, `set_capability`; `Scenario::supports`
+  and `color_modes` in the kit), so a test of a call the entity cannot do fails as it would at home. `FakeHa::settle` lets everything
   react (it moves the clock by 1 ms). It also plays `subscribe_trigger`: `trigger_subscriptions` shows what was
   subscribed, `fire_trigger` (by configuration), `fire_trigger_at_all` and `fire_trigger_with` (any selection, with
   a context) send firings, `refuse_next_trigger_subscription` plays "not an admin" and "invalid trigger", and

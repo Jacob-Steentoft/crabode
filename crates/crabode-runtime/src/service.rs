@@ -203,6 +203,11 @@
 //! - **A number that is not one** ([`ServiceCall::null_fields`]): a field that was given a NaN
 //!   or an infinity is written as `null`, which JSON has for it and Home Assistant refuses.
 //!   The sender returns an error that names the field.
+//! - **An entity that cannot do it** ([`ServiceCall::check_support`]): a generated service
+//!   knows what Home Assistant says an entity must support for it and for each of its fields
+//!   ([`Requirement`]): a feature such as `CoverEntityFeature.SET_POSITION`, or a colour mode.
+//!   A sender that knows the states (every automation's does) returns an error that names the
+//!   entity, the field and what it lacks. [`ServiceCall::unchecked`] sends the call anyway.
 //!
 //! # Generated code and this crate belong together
 //!
@@ -217,8 +222,13 @@ pub use jiff::civil::{Date, DateTime, Time};
 use serde::{Serialize, Serializer};
 pub use serde_json::{Map, Value};
 
+use crate::cache::StateCache;
 use crate::entity::{Entity, EntityId};
 use crate::ids::{AreaId, FloorId, LabelId};
+
+mod requirement;
+
+pub use requirement::{Requirement, Unsupported};
 
 // ---------------------------------------------------------------------------------------------
 // Targets
@@ -744,6 +754,12 @@ pub trait Service {
     /// The fields of the call by their key in Home Assistant: the ones that were set, and no
     /// others.
     fn data(&self) -> Map<String, Value>;
+
+    /// What an entity must support for this call: for the service, and for each field that
+    /// was set. Generated code lists what Home Assistant describes; the default is nothing.
+    fn requirements(&self) -> Vec<Requirement> {
+        Vec::new()
+    }
 }
 
 /// A service call in the form it has on the wire: the fields of a `call_service` WebSocket
@@ -790,13 +806,28 @@ pub trait Service {
 /// (a list of entities with nothing in it: the sender skips the call, there is nothing to do)
 /// and [`null_fields`](Self::null_fields) (a number that was NaN or infinite: the sender
 /// returns an error that names the field).
-#[derive(Debug, Clone, PartialEq)]
+///
+/// A call made from a typed service also carries what the entities it names must support
+/// ([`requirements`](Self::requirements)); it is not part of the message, and two calls are
+/// equal when their messages are.
+#[derive(Debug, Clone)]
 pub struct ServiceCall {
     domain: String,
     service: String,
     service_data: Value,
     target: Option<Target>,
     return_response: bool,
+    requirements: Vec<Requirement>,
+}
+
+impl PartialEq for ServiceCall {
+    fn eq(&self, other: &Self) -> bool {
+        self.domain == other.domain
+            && self.service == other.service
+            && self.service_data == other.service_data
+            && self.target == other.target
+            && self.return_response == other.return_response
+    }
 }
 
 impl ServiceCall {
@@ -809,6 +840,7 @@ impl ServiceCall {
             service_data: Value::Object(Map::new()),
             target: None,
             return_response: false,
+            requirements: Vec::new(),
         }
     }
 
@@ -823,6 +855,7 @@ impl ServiceCall {
             service_data: Value::Object(service.data()),
             target: service.target().cloned(),
             return_response: S::RESPONSE == ResponseKind::Required,
+            requirements: service.requirements(),
         }
     }
 
@@ -897,6 +930,70 @@ impl ServiceCall {
     #[must_use]
     pub fn returns_response(&self) -> bool {
         self.return_response
+    }
+
+    /// What the entities this call names must support: those of the typed service it was made
+    /// from, and any that were [added](Self::require).
+    #[must_use]
+    pub fn requirements(&self) -> &[Requirement] {
+        &self.requirements
+    }
+
+    /// Adds something the entities this call names must support.
+    #[must_use]
+    pub fn require(mut self, requirement: Requirement) -> Self {
+        self.requirements.push(requirement);
+        self
+    }
+
+    /// The same call without its [requirements](Self::requirements): it is sent whatever the
+    /// entities report, and Home Assistant decides. The way around the check, for an entity
+    /// that does more than it says.
+    ///
+    /// ```
+    /// use crabode_runtime::entity::Cover;
+    /// use crabode_runtime::features::CoverFeatures;
+    /// use crabode_runtime::service::{Requirement, ServiceCall};
+    ///
+    /// let call = ServiceCall::new("cover", "set_cover_position")
+    ///     .target(Cover::new("cover.gate"))
+    ///     .field("position", 40)
+    ///     .require(Requirement::service_features(&[CoverFeatures::SET_POSITION]));
+    /// assert_eq!(call.requirements().len(), 1);
+    /// assert!(call.unchecked().requirements().is_empty());
+    /// ```
+    #[must_use]
+    pub fn unchecked(mut self) -> Self {
+        self.requirements.clear();
+        self
+    }
+
+    /// Whether every entity this call names meets its [requirements](Self::requirements), as
+    /// the entities are in `states`. Only entities named in the target are checked: Home
+    /// Assistant itself leaves out the members of an area, a floor, a label or a device that
+    /// do not support a service, and refuses only an entity that was named. An entity that is
+    /// not in `states`, or that reports nothing a requirement asks about, is not refused.
+    ///
+    /// # Errors
+    ///
+    /// The first entity and requirement that do not match, in the order of the target and
+    /// then of the requirements.
+    pub fn check_support(&self, states: &StateCache) -> Result<(), Unsupported> {
+        let Some(target) = &self.target else {
+            return Ok(());
+        };
+        if self.requirements.is_empty() {
+            return Ok(());
+        }
+        for &entity in target.entity_ids() {
+            let Some(state) = states.get_raw(entity) else {
+                continue;
+            };
+            for requirement in &self.requirements {
+                requirement.check(entity, state)?;
+            }
+        }
+        Ok(())
     }
 
     /// Whether the call has a target with nothing in it: it was aimed, and at nothing, such

@@ -998,7 +998,11 @@ impl Runtime {
             .modes
             .iter()
             .zip(&self.limiters)
-            .map(|(mode, limiter)| base.with_mode(*mode).with_limiter(Arc::clone(limiter)))
+            .map(|(mode, limiter)| {
+                base.with_mode(*mode)
+                    .with_limiter(Arc::clone(limiter))
+                    .with_states(states.clone())
+            })
             .collect();
         let dry_run: Vec<&str> = self
             .automations

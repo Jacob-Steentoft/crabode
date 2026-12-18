@@ -457,7 +457,8 @@ pub mod aim {
     /// `aim.of_an_integration`
     ///
     /// Aimed at entities of the domain `light`, or areas, floors and labels.
-    /// Home Assistant takes only entities of one integration that support this: the compiler does not check that.
+    /// Each entity it names must report `EFFECT`: a call that names one that does not is refused before it is sent.
+    /// Home Assistant takes only entities of one integration: the compiler does not check that.
     #[derive(Debug, Clone, PartialEq)]
     pub struct OfAnIntegration {
         target: service::Target,
@@ -484,6 +485,10 @@ pub mod aim {
 
         fn data(&self) -> service::Map<String, service::Value> {
             service::Map::new()
+        }
+
+        fn requirements(&self) -> Vec<service::Requirement> {
+            Vec::from([service::Requirement::service("light", &[4])])
         }
     }
     impl service::Accepts<entity::Light> for OfAnIntegration {}
@@ -627,7 +632,7 @@ pub mod aim {
     /// `aim.two_filters`
     ///
     /// Aimed at entities of the domains `climate`, `light`, or areas, floors and labels.
-    /// Home Assistant takes only entities that support this: the compiler does not check that.
+    /// Each entity of the domain `climate` it names must report `TARGET_TEMPERATURE`: a call that names one that does not is refused before it is sent.
     #[derive(Debug, Clone, PartialEq)]
     pub struct TwoFilters {
         target: service::Target,
@@ -654,6 +659,10 @@ pub mod aim {
 
         fn data(&self) -> service::Map<String, service::Value> {
             service::Map::new()
+        }
+
+        fn requirements(&self) -> Vec<service::Requirement> {
+            Vec::from([service::Requirement::service("climate", &[1])])
         }
     }
     impl service::Accepts<entity::Climate> for TwoFilters {}
@@ -1032,7 +1041,7 @@ pub mod light {
     impl Described {
         /// A call aimed at `target`: entities of the domains `Porch "lamp" */ 'x' \ <b>[1]</b>  /// # 🔥 desrever */`, `light`, or areas, floors and labels.
         ///
-        /// - `choice`: Porch "lamp" \*/ \`x\` \\ \<b\>\[1\]\</b\> /// # 🔥 desrever \*/ · Porch "lamp" \*/ \`x\` \\ \<b\>\[1\]\</b\> /// # 🔥 desrever \*/ · advanced · section `Porch "lamp" */ 'x' \ <b>[1]</b>  /// # 🔥 desrever */` · only for entities that support it
+        /// - `choice`: Porch "lamp" \*/ \`x\` \\ \<b\>\[1\]\</b\> /// # 🔥 desrever \*/ · Porch "lamp" \*/ \`x\` \\ \<b\>\[1\]\</b\> /// # 🔥 desrever \*/ · advanced · section `Porch "lamp" */ 'x' \ <b>[1]</b>  /// # 🔥 desrever */` · only for entities that report 1; checked before the call is sent
         #[must_use]
         pub fn new(
             target: impl service::TargetFor<Self>,
@@ -1067,6 +1076,10 @@ pub mod light {
             service::codegen::put(&mut data, "choice", &self.choice);
             service::codegen::put_some(&mut data, "level", &self.level);
             data
+        }
+
+        fn requirements(&self) -> Vec<service::Requirement> {
+            Vec::from([service::Requirement::field("choice", "light").features(1)])
         }
     }
     impl service::Accepts<entity::Light> for Described {}

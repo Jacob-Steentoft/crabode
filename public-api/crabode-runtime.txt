@@ -51,6 +51,7 @@ pub fn crabode_runtime::cache::StateCache::iter(&self) -> impl core::iter::trait
 pub fn crabode_runtime::cache::StateCache::len(&self) -> usize
 pub fn crabode_runtime::cache::StateCache::new() -> Self
 pub fn crabode_runtime::cache::StateCache::skipped_changes(&self) -> u64
+pub fn crabode_runtime::cache::StateCache::supported_features<E: crabode_runtime::features::HasFeatures>(&self, E) -> core::option::Option<<E as crabode_runtime::features::HasFeatures>::Features>
 impl crabode_runtime::cache::StateView for crabode_runtime::cache::StateCache
 pub fn crabode_runtime::cache::StateCache::get<E: crabode_runtime::entity::Entity>(&self, E) -> crabode_runtime::state::Reading<<E as crabode_runtime::entity::Entity>::State> where Self: core::marker::Sized
 pub fn crabode_runtime::cache::StateCache::get_raw(&self, crabode_runtime::entity::EntityId) -> core::option::Option<&alloc::rcs::arc::Arc<crabode_runtime::state::RawState>>
@@ -97,6 +98,7 @@ pub crabode_runtime::call::ServiceErrorKind::NullFields::fields: alloc::vec::Vec
 pub crabode_runtime::call::ServiceErrorKind::OutcomeUnknown
 pub crabode_runtime::call::ServiceErrorKind::RateLimited
 pub crabode_runtime::call::ServiceErrorKind::Refused(crabode_client::error::Refusal)
+pub crabode_runtime::call::ServiceErrorKind::Unsupported(alloc::boxed::Box<crabode_runtime::service::Unsupported>)
 pub struct crabode_runtime::call::Caller
 impl crabode_runtime::call::Caller
 pub fn crabode_runtime::call::Caller::act<C: crabode_client::command::Acts + ?core::marker::Sized + 'static>(&self, &C) -> impl core::future::future::Future<Output = core::result::Result<crabode_runtime::CommandOutcome<<C as crabode_client::command::Command>::Output>, crabode_runtime::CommandError>> + core::marker::Send + use<C> where <C as crabode_client::command::Command>::Output: core::marker::Send + 'static
@@ -119,6 +121,7 @@ pub fn crabode_runtime::call::Caller::with_client(&self, crabode_client::client:
 pub fn crabode_runtime::call::Caller::with_limit(&self, crabode_runtime::limit::CallLimit) -> Self
 pub fn crabode_runtime::call::Caller::with_mode(&self, crabode_runtime::call::Mode) -> Self
 pub fn crabode_runtime::call::Caller::with_options(crabode_client::client::Client, crabode_runtime::call::CallerOptions) -> Self
+pub fn crabode_runtime::call::Caller::with_states(&self, crabode_runtime::live::LiveStates) -> Self
 #[non_exhaustive] pub struct crabode_runtime::call::CallerOptions
 pub crabode_runtime::call::CallerOptions::limit: crabode_runtime::limit::CallLimit
 pub crabode_runtime::call::CallerOptions::mode: crabode_runtime::call::Mode
@@ -382,6 +385,8 @@ pub fn crabode_runtime::entity::Climate::id(&self) -> crabode_runtime::entity::E
 impl crabode_runtime::entity::TypedEntity for crabode_runtime::entity::Climate
 pub const crabode_runtime::entity::Climate::DOMAIN: &'static str
 pub fn crabode_runtime::entity::Climate::from_id(crabode_runtime::entity::EntityId) -> core::result::Result<Self, crabode_runtime::entity::WrongDomain>
+impl crabode_runtime::features::HasFeatures for crabode_runtime::entity::Climate
+pub type crabode_runtime::entity::Climate::Features = crabode_runtime::features::ClimateFeatures
 impl serde_core::ser::Serialize for crabode_runtime::entity::Climate
 pub fn crabode_runtime::entity::Climate::serialize<S: serde_core::ser::Serializer>(&self, S) -> core::result::Result<<S as serde_core::ser::Serializer>::Ok, <S as serde_core::ser::Serializer>::Error>
 pub struct crabode_runtime::entity::Cover
@@ -411,6 +416,8 @@ pub fn crabode_runtime::entity::Cover::id(&self) -> crabode_runtime::entity::Ent
 impl crabode_runtime::entity::TypedEntity for crabode_runtime::entity::Cover
 pub const crabode_runtime::entity::Cover::DOMAIN: &'static str
 pub fn crabode_runtime::entity::Cover::from_id(crabode_runtime::entity::EntityId) -> core::result::Result<Self, crabode_runtime::entity::WrongDomain>
+impl crabode_runtime::features::HasFeatures for crabode_runtime::entity::Cover
+pub type crabode_runtime::entity::Cover::Features = crabode_runtime::features::CoverFeatures
 impl serde_core::ser::Serialize for crabode_runtime::entity::Cover
 pub fn crabode_runtime::entity::Cover::serialize<S: serde_core::ser::Serializer>(&self, S) -> core::result::Result<<S as serde_core::ser::Serializer>::Ok, <S as serde_core::ser::Serializer>::Error>
 pub struct crabode_runtime::entity::DeviceTracker
@@ -594,6 +601,8 @@ impl crabode_runtime::entity::Toggles for crabode_runtime::entity::Fan
 impl crabode_runtime::entity::TypedEntity for crabode_runtime::entity::Fan
 pub const crabode_runtime::entity::Fan::DOMAIN: &'static str
 pub fn crabode_runtime::entity::Fan::from_id(crabode_runtime::entity::EntityId) -> core::result::Result<Self, crabode_runtime::entity::WrongDomain>
+impl crabode_runtime::features::HasFeatures for crabode_runtime::entity::Fan
+pub type crabode_runtime::entity::Fan::Features = crabode_runtime::features::FanFeatures
 impl serde_core::ser::Serialize for crabode_runtime::entity::Fan
 pub fn crabode_runtime::entity::Fan::serialize<S: serde_core::ser::Serializer>(&self, S) -> core::result::Result<<S as serde_core::ser::Serializer>::Ok, <S as serde_core::ser::Serializer>::Error>
 pub struct crabode_runtime::entity::GenericEntity
@@ -788,6 +797,8 @@ impl crabode_runtime::entity::Toggles for crabode_runtime::entity::Light
 impl crabode_runtime::entity::TypedEntity for crabode_runtime::entity::Light
 pub const crabode_runtime::entity::Light::DOMAIN: &'static str
 pub fn crabode_runtime::entity::Light::from_id(crabode_runtime::entity::EntityId) -> core::result::Result<Self, crabode_runtime::entity::WrongDomain>
+impl crabode_runtime::features::HasFeatures for crabode_runtime::entity::Light
+pub type crabode_runtime::entity::Light::Features = crabode_runtime::features::LightFeatures
 impl serde_core::ser::Serialize for crabode_runtime::entity::Light
 pub fn crabode_runtime::entity::Light::serialize<S: serde_core::ser::Serializer>(&self, S) -> core::result::Result<<S as serde_core::ser::Serializer>::Ok, <S as serde_core::ser::Serializer>::Error>
 pub struct crabode_runtime::entity::Lock
@@ -817,6 +828,8 @@ pub fn crabode_runtime::entity::Lock::id(&self) -> crabode_runtime::entity::Enti
 impl crabode_runtime::entity::TypedEntity for crabode_runtime::entity::Lock
 pub const crabode_runtime::entity::Lock::DOMAIN: &'static str
 pub fn crabode_runtime::entity::Lock::from_id(crabode_runtime::entity::EntityId) -> core::result::Result<Self, crabode_runtime::entity::WrongDomain>
+impl crabode_runtime::features::HasFeatures for crabode_runtime::entity::Lock
+pub type crabode_runtime::entity::Lock::Features = crabode_runtime::features::LockFeatures
 impl serde_core::ser::Serialize for crabode_runtime::entity::Lock
 pub fn crabode_runtime::entity::Lock::serialize<S: serde_core::ser::Serializer>(&self, S) -> core::result::Result<<S as serde_core::ser::Serializer>::Ok, <S as serde_core::ser::Serializer>::Error>
 pub struct crabode_runtime::entity::MediaPlayer
@@ -846,6 +859,8 @@ pub fn crabode_runtime::entity::MediaPlayer::id(&self) -> crabode_runtime::entit
 impl crabode_runtime::entity::TypedEntity for crabode_runtime::entity::MediaPlayer
 pub const crabode_runtime::entity::MediaPlayer::DOMAIN: &'static str
 pub fn crabode_runtime::entity::MediaPlayer::from_id(crabode_runtime::entity::EntityId) -> core::result::Result<Self, crabode_runtime::entity::WrongDomain>
+impl crabode_runtime::features::HasFeatures for crabode_runtime::entity::MediaPlayer
+pub type crabode_runtime::entity::MediaPlayer::Features = crabode_runtime::features::MediaPlayerFeatures
 impl serde_core::ser::Serialize for crabode_runtime::entity::MediaPlayer
 pub fn crabode_runtime::entity::MediaPlayer::serialize<S: serde_core::ser::Serializer>(&self, S) -> core::result::Result<<S as serde_core::ser::Serializer>::Ok, <S as serde_core::ser::Serializer>::Error>
 pub struct crabode_runtime::entity::Number
@@ -935,6 +950,8 @@ impl crabode_runtime::entity::Toggles for crabode_runtime::entity::Remote
 impl crabode_runtime::entity::TypedEntity for crabode_runtime::entity::Remote
 pub const crabode_runtime::entity::Remote::DOMAIN: &'static str
 pub fn crabode_runtime::entity::Remote::from_id(crabode_runtime::entity::EntityId) -> core::result::Result<Self, crabode_runtime::entity::WrongDomain>
+impl crabode_runtime::features::HasFeatures for crabode_runtime::entity::Remote
+pub type crabode_runtime::entity::Remote::Features = crabode_runtime::features::RemoteFeatures
 impl serde_core::ser::Serialize for crabode_runtime::entity::Remote
 pub fn crabode_runtime::entity::Remote::serialize<S: serde_core::ser::Serializer>(&self, S) -> core::result::Result<<S as serde_core::ser::Serializer>::Ok, <S as serde_core::ser::Serializer>::Error>
 pub struct crabode_runtime::entity::Scene
@@ -1182,6 +1199,8 @@ impl crabode_runtime::entity::Toggles for crabode_runtime::entity::Update
 impl crabode_runtime::entity::TypedEntity for crabode_runtime::entity::Update
 pub const crabode_runtime::entity::Update::DOMAIN: &'static str
 pub fn crabode_runtime::entity::Update::from_id(crabode_runtime::entity::EntityId) -> core::result::Result<Self, crabode_runtime::entity::WrongDomain>
+impl crabode_runtime::features::HasFeatures for crabode_runtime::entity::Update
+pub type crabode_runtime::entity::Update::Features = crabode_runtime::features::UpdateFeatures
 impl serde_core::ser::Serialize for crabode_runtime::entity::Update
 pub fn crabode_runtime::entity::Update::serialize<S: serde_core::ser::Serializer>(&self, S) -> core::result::Result<<S as serde_core::ser::Serializer>::Ok, <S as serde_core::ser::Serializer>::Error>
 pub struct crabode_runtime::entity::Vacuum
@@ -1211,6 +1230,8 @@ pub fn crabode_runtime::entity::Vacuum::id(&self) -> crabode_runtime::entity::En
 impl crabode_runtime::entity::TypedEntity for crabode_runtime::entity::Vacuum
 pub const crabode_runtime::entity::Vacuum::DOMAIN: &'static str
 pub fn crabode_runtime::entity::Vacuum::from_id(crabode_runtime::entity::EntityId) -> core::result::Result<Self, crabode_runtime::entity::WrongDomain>
+impl crabode_runtime::features::HasFeatures for crabode_runtime::entity::Vacuum
+pub type crabode_runtime::entity::Vacuum::Features = crabode_runtime::features::VacuumFeatures
 impl serde_core::ser::Serialize for crabode_runtime::entity::Vacuum
 pub fn crabode_runtime::entity::Vacuum::serialize<S: serde_core::ser::Serializer>(&self, S) -> core::result::Result<<S as serde_core::ser::Serializer>::Ok, <S as serde_core::ser::Serializer>::Error>
 pub struct crabode_runtime::entity::Weather
@@ -1237,6 +1258,8 @@ pub fn crabode_runtime::entity::Weather::id(&self) -> crabode_runtime::entity::E
 impl crabode_runtime::entity::TypedEntity for crabode_runtime::entity::Weather
 pub const crabode_runtime::entity::Weather::DOMAIN: &'static str
 pub fn crabode_runtime::entity::Weather::from_id(crabode_runtime::entity::EntityId) -> core::result::Result<Self, crabode_runtime::entity::WrongDomain>
+impl crabode_runtime::features::HasFeatures for crabode_runtime::entity::Weather
+pub type crabode_runtime::entity::Weather::Features = crabode_runtime::features::WeatherFeatures
 impl serde_core::ser::Serialize for crabode_runtime::entity::Weather
 pub fn crabode_runtime::entity::Weather::serialize<S: serde_core::ser::Serializer>(&self, S) -> core::result::Result<<S as serde_core::ser::Serializer>::Ok, <S as serde_core::ser::Serializer>::Error>
 pub struct crabode_runtime::entity::WrongDomain
@@ -1439,6 +1462,976 @@ pub fn crabode_runtime::entity::Weather::from_id(crabode_runtime::entity::Entity
 impl<T: crabode_runtime::state::SensorValue> crabode_runtime::entity::TypedEntity for crabode_runtime::entity::Sensor<T>
 pub const crabode_runtime::entity::Sensor<T>::DOMAIN: &'static str
 pub fn crabode_runtime::entity::Sensor<T>::from_id(crabode_runtime::entity::EntityId) -> core::result::Result<Self, crabode_runtime::entity::WrongDomain>
+pub mod crabode_runtime::features
+pub struct crabode_runtime::features::AiTaskFeatures(_)
+impl crabode_runtime::features::AiTaskFeatures
+pub const crabode_runtime::features::AiTaskFeatures::EVALUATE: Self
+pub const crabode_runtime::features::AiTaskFeatures::GENERATE_DATA: Self
+pub const crabode_runtime::features::AiTaskFeatures::GENERATE_IMAGE: Self
+pub const crabode_runtime::features::AiTaskFeatures::SUPPORT_ATTACHMENTS: Self
+pub const fn crabode_runtime::features::AiTaskFeatures::all_known() -> Self
+pub const fn crabode_runtime::features::AiTaskFeatures::bits(self) -> u64
+pub const fn crabode_runtime::features::AiTaskFeatures::contains(self, Self) -> bool
+pub const fn crabode_runtime::features::AiTaskFeatures::empty() -> Self
+pub const fn crabode_runtime::features::AiTaskFeatures::from_bits(u64) -> Self
+pub const fn crabode_runtime::features::AiTaskFeatures::intersects(self, Self) -> bool
+pub const fn crabode_runtime::features::AiTaskFeatures::is_empty(self) -> bool
+pub fn crabode_runtime::features::AiTaskFeatures::names(self) -> alloc::vec::Vec<&'static str>
+pub const fn crabode_runtime::features::AiTaskFeatures::union(self, Self) -> Self
+pub const fn crabode_runtime::features::AiTaskFeatures::unknown_bits(self) -> u64
+impl core::fmt::Debug for crabode_runtime::features::AiTaskFeatures
+pub fn crabode_runtime::features::AiTaskFeatures::fmt(&self, &mut core::fmt::Formatter<'_>) -> core::fmt::Result
+impl core::fmt::Display for crabode_runtime::features::AiTaskFeatures
+pub fn crabode_runtime::features::AiTaskFeatures::fmt(&self, &mut core::fmt::Formatter<'_>) -> core::fmt::Result
+impl core::ops::bit::BitAnd for crabode_runtime::features::AiTaskFeatures
+pub type crabode_runtime::features::AiTaskFeatures::Output = crabode_runtime::features::AiTaskFeatures
+pub fn crabode_runtime::features::AiTaskFeatures::bitand(self, Self) -> Self
+impl core::ops::bit::BitOr for crabode_runtime::features::AiTaskFeatures
+pub type crabode_runtime::features::AiTaskFeatures::Output = crabode_runtime::features::AiTaskFeatures
+pub fn crabode_runtime::features::AiTaskFeatures::bitor(self, Self) -> Self
+impl core::ops::bit::BitOrAssign for crabode_runtime::features::AiTaskFeatures
+pub fn crabode_runtime::features::AiTaskFeatures::bitor_assign(&mut self, Self)
+impl crabode_runtime::features::Features for crabode_runtime::features::AiTaskFeatures
+pub const crabode_runtime::features::AiTaskFeatures::DOMAIN: &'static str
+pub const crabode_runtime::features::AiTaskFeatures::NAMES: &'static [(u64, &'static str)]
+pub fn crabode_runtime::features::AiTaskFeatures::bits(self) -> u64
+pub fn crabode_runtime::features::AiTaskFeatures::from_bits(u64) -> Self
+pub struct crabode_runtime::features::AlarmControlPanelFeatures(_)
+impl crabode_runtime::features::AlarmControlPanelFeatures
+pub const crabode_runtime::features::AlarmControlPanelFeatures::ARM_AWAY: Self
+pub const crabode_runtime::features::AlarmControlPanelFeatures::ARM_CUSTOM_BYPASS: Self
+pub const crabode_runtime::features::AlarmControlPanelFeatures::ARM_HOME: Self
+pub const crabode_runtime::features::AlarmControlPanelFeatures::ARM_NIGHT: Self
+pub const crabode_runtime::features::AlarmControlPanelFeatures::ARM_VACATION: Self
+pub const crabode_runtime::features::AlarmControlPanelFeatures::TRIGGER: Self
+pub const fn crabode_runtime::features::AlarmControlPanelFeatures::all_known() -> Self
+pub const fn crabode_runtime::features::AlarmControlPanelFeatures::bits(self) -> u64
+pub const fn crabode_runtime::features::AlarmControlPanelFeatures::contains(self, Self) -> bool
+pub const fn crabode_runtime::features::AlarmControlPanelFeatures::empty() -> Self
+pub const fn crabode_runtime::features::AlarmControlPanelFeatures::from_bits(u64) -> Self
+pub const fn crabode_runtime::features::AlarmControlPanelFeatures::intersects(self, Self) -> bool
+pub const fn crabode_runtime::features::AlarmControlPanelFeatures::is_empty(self) -> bool
+pub fn crabode_runtime::features::AlarmControlPanelFeatures::names(self) -> alloc::vec::Vec<&'static str>
+pub const fn crabode_runtime::features::AlarmControlPanelFeatures::union(self, Self) -> Self
+pub const fn crabode_runtime::features::AlarmControlPanelFeatures::unknown_bits(self) -> u64
+impl core::fmt::Debug for crabode_runtime::features::AlarmControlPanelFeatures
+pub fn crabode_runtime::features::AlarmControlPanelFeatures::fmt(&self, &mut core::fmt::Formatter<'_>) -> core::fmt::Result
+impl core::fmt::Display for crabode_runtime::features::AlarmControlPanelFeatures
+pub fn crabode_runtime::features::AlarmControlPanelFeatures::fmt(&self, &mut core::fmt::Formatter<'_>) -> core::fmt::Result
+impl core::ops::bit::BitAnd for crabode_runtime::features::AlarmControlPanelFeatures
+pub type crabode_runtime::features::AlarmControlPanelFeatures::Output = crabode_runtime::features::AlarmControlPanelFeatures
+pub fn crabode_runtime::features::AlarmControlPanelFeatures::bitand(self, Self) -> Self
+impl core::ops::bit::BitOr for crabode_runtime::features::AlarmControlPanelFeatures
+pub type crabode_runtime::features::AlarmControlPanelFeatures::Output = crabode_runtime::features::AlarmControlPanelFeatures
+pub fn crabode_runtime::features::AlarmControlPanelFeatures::bitor(self, Self) -> Self
+impl core::ops::bit::BitOrAssign for crabode_runtime::features::AlarmControlPanelFeatures
+pub fn crabode_runtime::features::AlarmControlPanelFeatures::bitor_assign(&mut self, Self)
+impl crabode_runtime::features::Features for crabode_runtime::features::AlarmControlPanelFeatures
+pub const crabode_runtime::features::AlarmControlPanelFeatures::DOMAIN: &'static str
+pub const crabode_runtime::features::AlarmControlPanelFeatures::NAMES: &'static [(u64, &'static str)]
+pub fn crabode_runtime::features::AlarmControlPanelFeatures::bits(self) -> u64
+pub fn crabode_runtime::features::AlarmControlPanelFeatures::from_bits(u64) -> Self
+pub struct crabode_runtime::features::AssistSatelliteFeatures(_)
+impl crabode_runtime::features::AssistSatelliteFeatures
+pub const crabode_runtime::features::AssistSatelliteFeatures::ANNOUNCE: Self
+pub const crabode_runtime::features::AssistSatelliteFeatures::START_CONVERSATION: Self
+pub const fn crabode_runtime::features::AssistSatelliteFeatures::all_known() -> Self
+pub const fn crabode_runtime::features::AssistSatelliteFeatures::bits(self) -> u64
+pub const fn crabode_runtime::features::AssistSatelliteFeatures::contains(self, Self) -> bool
+pub const fn crabode_runtime::features::AssistSatelliteFeatures::empty() -> Self
+pub const fn crabode_runtime::features::AssistSatelliteFeatures::from_bits(u64) -> Self
+pub const fn crabode_runtime::features::AssistSatelliteFeatures::intersects(self, Self) -> bool
+pub const fn crabode_runtime::features::AssistSatelliteFeatures::is_empty(self) -> bool
+pub fn crabode_runtime::features::AssistSatelliteFeatures::names(self) -> alloc::vec::Vec<&'static str>
+pub const fn crabode_runtime::features::AssistSatelliteFeatures::union(self, Self) -> Self
+pub const fn crabode_runtime::features::AssistSatelliteFeatures::unknown_bits(self) -> u64
+impl core::fmt::Debug for crabode_runtime::features::AssistSatelliteFeatures
+pub fn crabode_runtime::features::AssistSatelliteFeatures::fmt(&self, &mut core::fmt::Formatter<'_>) -> core::fmt::Result
+impl core::fmt::Display for crabode_runtime::features::AssistSatelliteFeatures
+pub fn crabode_runtime::features::AssistSatelliteFeatures::fmt(&self, &mut core::fmt::Formatter<'_>) -> core::fmt::Result
+impl core::ops::bit::BitAnd for crabode_runtime::features::AssistSatelliteFeatures
+pub type crabode_runtime::features::AssistSatelliteFeatures::Output = crabode_runtime::features::AssistSatelliteFeatures
+pub fn crabode_runtime::features::AssistSatelliteFeatures::bitand(self, Self) -> Self
+impl core::ops::bit::BitOr for crabode_runtime::features::AssistSatelliteFeatures
+pub type crabode_runtime::features::AssistSatelliteFeatures::Output = crabode_runtime::features::AssistSatelliteFeatures
+pub fn crabode_runtime::features::AssistSatelliteFeatures::bitor(self, Self) -> Self
+impl core::ops::bit::BitOrAssign for crabode_runtime::features::AssistSatelliteFeatures
+pub fn crabode_runtime::features::AssistSatelliteFeatures::bitor_assign(&mut self, Self)
+impl crabode_runtime::features::Features for crabode_runtime::features::AssistSatelliteFeatures
+pub const crabode_runtime::features::AssistSatelliteFeatures::DOMAIN: &'static str
+pub const crabode_runtime::features::AssistSatelliteFeatures::NAMES: &'static [(u64, &'static str)]
+pub fn crabode_runtime::features::AssistSatelliteFeatures::bits(self) -> u64
+pub fn crabode_runtime::features::AssistSatelliteFeatures::from_bits(u64) -> Self
+pub struct crabode_runtime::features::CalendarFeatures(_)
+impl crabode_runtime::features::CalendarFeatures
+pub const crabode_runtime::features::CalendarFeatures::CREATE_EVENT: Self
+pub const crabode_runtime::features::CalendarFeatures::DELETE_EVENT: Self
+pub const crabode_runtime::features::CalendarFeatures::UPDATE_EVENT: Self
+pub const fn crabode_runtime::features::CalendarFeatures::all_known() -> Self
+pub const fn crabode_runtime::features::CalendarFeatures::bits(self) -> u64
+pub const fn crabode_runtime::features::CalendarFeatures::contains(self, Self) -> bool
+pub const fn crabode_runtime::features::CalendarFeatures::empty() -> Self
+pub const fn crabode_runtime::features::CalendarFeatures::from_bits(u64) -> Self
+pub const fn crabode_runtime::features::CalendarFeatures::intersects(self, Self) -> bool
+pub const fn crabode_runtime::features::CalendarFeatures::is_empty(self) -> bool
+pub fn crabode_runtime::features::CalendarFeatures::names(self) -> alloc::vec::Vec<&'static str>
+pub const fn crabode_runtime::features::CalendarFeatures::union(self, Self) -> Self
+pub const fn crabode_runtime::features::CalendarFeatures::unknown_bits(self) -> u64
+impl core::fmt::Debug for crabode_runtime::features::CalendarFeatures
+pub fn crabode_runtime::features::CalendarFeatures::fmt(&self, &mut core::fmt::Formatter<'_>) -> core::fmt::Result
+impl core::fmt::Display for crabode_runtime::features::CalendarFeatures
+pub fn crabode_runtime::features::CalendarFeatures::fmt(&self, &mut core::fmt::Formatter<'_>) -> core::fmt::Result
+impl core::ops::bit::BitAnd for crabode_runtime::features::CalendarFeatures
+pub type crabode_runtime::features::CalendarFeatures::Output = crabode_runtime::features::CalendarFeatures
+pub fn crabode_runtime::features::CalendarFeatures::bitand(self, Self) -> Self
+impl core::ops::bit::BitOr for crabode_runtime::features::CalendarFeatures
+pub type crabode_runtime::features::CalendarFeatures::Output = crabode_runtime::features::CalendarFeatures
+pub fn crabode_runtime::features::CalendarFeatures::bitor(self, Self) -> Self
+impl core::ops::bit::BitOrAssign for crabode_runtime::features::CalendarFeatures
+pub fn crabode_runtime::features::CalendarFeatures::bitor_assign(&mut self, Self)
+impl crabode_runtime::features::Features for crabode_runtime::features::CalendarFeatures
+pub const crabode_runtime::features::CalendarFeatures::DOMAIN: &'static str
+pub const crabode_runtime::features::CalendarFeatures::NAMES: &'static [(u64, &'static str)]
+pub fn crabode_runtime::features::CalendarFeatures::bits(self) -> u64
+pub fn crabode_runtime::features::CalendarFeatures::from_bits(u64) -> Self
+pub struct crabode_runtime::features::CameraFeatures(_)
+impl crabode_runtime::features::CameraFeatures
+pub const crabode_runtime::features::CameraFeatures::ON_OFF: Self
+pub const crabode_runtime::features::CameraFeatures::STREAM: Self
+pub const fn crabode_runtime::features::CameraFeatures::all_known() -> Self
+pub const fn crabode_runtime::features::CameraFeatures::bits(self) -> u64
+pub const fn crabode_runtime::features::CameraFeatures::contains(self, Self) -> bool
+pub const fn crabode_runtime::features::CameraFeatures::empty() -> Self
+pub const fn crabode_runtime::features::CameraFeatures::from_bits(u64) -> Self
+pub const fn crabode_runtime::features::CameraFeatures::intersects(self, Self) -> bool
+pub const fn crabode_runtime::features::CameraFeatures::is_empty(self) -> bool
+pub fn crabode_runtime::features::CameraFeatures::names(self) -> alloc::vec::Vec<&'static str>
+pub const fn crabode_runtime::features::CameraFeatures::union(self, Self) -> Self
+pub const fn crabode_runtime::features::CameraFeatures::unknown_bits(self) -> u64
+impl core::fmt::Debug for crabode_runtime::features::CameraFeatures
+pub fn crabode_runtime::features::CameraFeatures::fmt(&self, &mut core::fmt::Formatter<'_>) -> core::fmt::Result
+impl core::fmt::Display for crabode_runtime::features::CameraFeatures
+pub fn crabode_runtime::features::CameraFeatures::fmt(&self, &mut core::fmt::Formatter<'_>) -> core::fmt::Result
+impl core::ops::bit::BitAnd for crabode_runtime::features::CameraFeatures
+pub type crabode_runtime::features::CameraFeatures::Output = crabode_runtime::features::CameraFeatures
+pub fn crabode_runtime::features::CameraFeatures::bitand(self, Self) -> Self
+impl core::ops::bit::BitOr for crabode_runtime::features::CameraFeatures
+pub type crabode_runtime::features::CameraFeatures::Output = crabode_runtime::features::CameraFeatures
+pub fn crabode_runtime::features::CameraFeatures::bitor(self, Self) -> Self
+impl core::ops::bit::BitOrAssign for crabode_runtime::features::CameraFeatures
+pub fn crabode_runtime::features::CameraFeatures::bitor_assign(&mut self, Self)
+impl crabode_runtime::features::Features for crabode_runtime::features::CameraFeatures
+pub const crabode_runtime::features::CameraFeatures::DOMAIN: &'static str
+pub const crabode_runtime::features::CameraFeatures::NAMES: &'static [(u64, &'static str)]
+pub fn crabode_runtime::features::CameraFeatures::bits(self) -> u64
+pub fn crabode_runtime::features::CameraFeatures::from_bits(u64) -> Self
+pub struct crabode_runtime::features::ClimateFeatures(_)
+impl crabode_runtime::features::ClimateFeatures
+pub const crabode_runtime::features::ClimateFeatures::FAN_MODE: Self
+pub const crabode_runtime::features::ClimateFeatures::PRESET_MODE: Self
+pub const crabode_runtime::features::ClimateFeatures::SWING_HORIZONTAL_MODE: Self
+pub const crabode_runtime::features::ClimateFeatures::SWING_MODE: Self
+pub const crabode_runtime::features::ClimateFeatures::TARGET_HUMIDITY: Self
+pub const crabode_runtime::features::ClimateFeatures::TARGET_TEMPERATURE: Self
+pub const crabode_runtime::features::ClimateFeatures::TARGET_TEMPERATURE_RANGE: Self
+pub const crabode_runtime::features::ClimateFeatures::TURN_OFF: Self
+pub const crabode_runtime::features::ClimateFeatures::TURN_ON: Self
+pub const fn crabode_runtime::features::ClimateFeatures::all_known() -> Self
+pub const fn crabode_runtime::features::ClimateFeatures::bits(self) -> u64
+pub const fn crabode_runtime::features::ClimateFeatures::contains(self, Self) -> bool
+pub const fn crabode_runtime::features::ClimateFeatures::empty() -> Self
+pub const fn crabode_runtime::features::ClimateFeatures::from_bits(u64) -> Self
+pub const fn crabode_runtime::features::ClimateFeatures::intersects(self, Self) -> bool
+pub const fn crabode_runtime::features::ClimateFeatures::is_empty(self) -> bool
+pub fn crabode_runtime::features::ClimateFeatures::names(self) -> alloc::vec::Vec<&'static str>
+pub const fn crabode_runtime::features::ClimateFeatures::union(self, Self) -> Self
+pub const fn crabode_runtime::features::ClimateFeatures::unknown_bits(self) -> u64
+impl core::fmt::Debug for crabode_runtime::features::ClimateFeatures
+pub fn crabode_runtime::features::ClimateFeatures::fmt(&self, &mut core::fmt::Formatter<'_>) -> core::fmt::Result
+impl core::fmt::Display for crabode_runtime::features::ClimateFeatures
+pub fn crabode_runtime::features::ClimateFeatures::fmt(&self, &mut core::fmt::Formatter<'_>) -> core::fmt::Result
+impl core::ops::bit::BitAnd for crabode_runtime::features::ClimateFeatures
+pub type crabode_runtime::features::ClimateFeatures::Output = crabode_runtime::features::ClimateFeatures
+pub fn crabode_runtime::features::ClimateFeatures::bitand(self, Self) -> Self
+impl core::ops::bit::BitOr for crabode_runtime::features::ClimateFeatures
+pub type crabode_runtime::features::ClimateFeatures::Output = crabode_runtime::features::ClimateFeatures
+pub fn crabode_runtime::features::ClimateFeatures::bitor(self, Self) -> Self
+impl core::ops::bit::BitOrAssign for crabode_runtime::features::ClimateFeatures
+pub fn crabode_runtime::features::ClimateFeatures::bitor_assign(&mut self, Self)
+impl crabode_runtime::features::Features for crabode_runtime::features::ClimateFeatures
+pub const crabode_runtime::features::ClimateFeatures::DOMAIN: &'static str
+pub const crabode_runtime::features::ClimateFeatures::NAMES: &'static [(u64, &'static str)]
+pub fn crabode_runtime::features::ClimateFeatures::bits(self) -> u64
+pub fn crabode_runtime::features::ClimateFeatures::from_bits(u64) -> Self
+pub struct crabode_runtime::features::ConversationFeatures(_)
+impl crabode_runtime::features::ConversationFeatures
+pub const crabode_runtime::features::ConversationFeatures::CONTROL: Self
+pub const fn crabode_runtime::features::ConversationFeatures::all_known() -> Self
+pub const fn crabode_runtime::features::ConversationFeatures::bits(self) -> u64
+pub const fn crabode_runtime::features::ConversationFeatures::contains(self, Self) -> bool
+pub const fn crabode_runtime::features::ConversationFeatures::empty() -> Self
+pub const fn crabode_runtime::features::ConversationFeatures::from_bits(u64) -> Self
+pub const fn crabode_runtime::features::ConversationFeatures::intersects(self, Self) -> bool
+pub const fn crabode_runtime::features::ConversationFeatures::is_empty(self) -> bool
+pub fn crabode_runtime::features::ConversationFeatures::names(self) -> alloc::vec::Vec<&'static str>
+pub const fn crabode_runtime::features::ConversationFeatures::union(self, Self) -> Self
+pub const fn crabode_runtime::features::ConversationFeatures::unknown_bits(self) -> u64
+impl core::fmt::Debug for crabode_runtime::features::ConversationFeatures
+pub fn crabode_runtime::features::ConversationFeatures::fmt(&self, &mut core::fmt::Formatter<'_>) -> core::fmt::Result
+impl core::fmt::Display for crabode_runtime::features::ConversationFeatures
+pub fn crabode_runtime::features::ConversationFeatures::fmt(&self, &mut core::fmt::Formatter<'_>) -> core::fmt::Result
+impl core::ops::bit::BitAnd for crabode_runtime::features::ConversationFeatures
+pub type crabode_runtime::features::ConversationFeatures::Output = crabode_runtime::features::ConversationFeatures
+pub fn crabode_runtime::features::ConversationFeatures::bitand(self, Self) -> Self
+impl core::ops::bit::BitOr for crabode_runtime::features::ConversationFeatures
+pub type crabode_runtime::features::ConversationFeatures::Output = crabode_runtime::features::ConversationFeatures
+pub fn crabode_runtime::features::ConversationFeatures::bitor(self, Self) -> Self
+impl core::ops::bit::BitOrAssign for crabode_runtime::features::ConversationFeatures
+pub fn crabode_runtime::features::ConversationFeatures::bitor_assign(&mut self, Self)
+impl crabode_runtime::features::Features for crabode_runtime::features::ConversationFeatures
+pub const crabode_runtime::features::ConversationFeatures::DOMAIN: &'static str
+pub const crabode_runtime::features::ConversationFeatures::NAMES: &'static [(u64, &'static str)]
+pub fn crabode_runtime::features::ConversationFeatures::bits(self) -> u64
+pub fn crabode_runtime::features::ConversationFeatures::from_bits(u64) -> Self
+pub struct crabode_runtime::features::CoverFeatures(_)
+impl crabode_runtime::features::CoverFeatures
+pub const crabode_runtime::features::CoverFeatures::CLOSE: Self
+pub const crabode_runtime::features::CoverFeatures::CLOSE_TILT: Self
+pub const crabode_runtime::features::CoverFeatures::OPEN: Self
+pub const crabode_runtime::features::CoverFeatures::OPEN_TILT: Self
+pub const crabode_runtime::features::CoverFeatures::SET_POSITION: Self
+pub const crabode_runtime::features::CoverFeatures::SET_TILT_POSITION: Self
+pub const crabode_runtime::features::CoverFeatures::SPEED: Self
+pub const crabode_runtime::features::CoverFeatures::STOP: Self
+pub const crabode_runtime::features::CoverFeatures::STOP_TILT: Self
+pub const fn crabode_runtime::features::CoverFeatures::all_known() -> Self
+pub const fn crabode_runtime::features::CoverFeatures::bits(self) -> u64
+pub const fn crabode_runtime::features::CoverFeatures::contains(self, Self) -> bool
+pub const fn crabode_runtime::features::CoverFeatures::empty() -> Self
+pub const fn crabode_runtime::features::CoverFeatures::from_bits(u64) -> Self
+pub const fn crabode_runtime::features::CoverFeatures::intersects(self, Self) -> bool
+pub const fn crabode_runtime::features::CoverFeatures::is_empty(self) -> bool
+pub fn crabode_runtime::features::CoverFeatures::names(self) -> alloc::vec::Vec<&'static str>
+pub const fn crabode_runtime::features::CoverFeatures::union(self, Self) -> Self
+pub const fn crabode_runtime::features::CoverFeatures::unknown_bits(self) -> u64
+impl core::fmt::Debug for crabode_runtime::features::CoverFeatures
+pub fn crabode_runtime::features::CoverFeatures::fmt(&self, &mut core::fmt::Formatter<'_>) -> core::fmt::Result
+impl core::fmt::Display for crabode_runtime::features::CoverFeatures
+pub fn crabode_runtime::features::CoverFeatures::fmt(&self, &mut core::fmt::Formatter<'_>) -> core::fmt::Result
+impl core::ops::bit::BitAnd for crabode_runtime::features::CoverFeatures
+pub type crabode_runtime::features::CoverFeatures::Output = crabode_runtime::features::CoverFeatures
+pub fn crabode_runtime::features::CoverFeatures::bitand(self, Self) -> Self
+impl core::ops::bit::BitOr for crabode_runtime::features::CoverFeatures
+pub type crabode_runtime::features::CoverFeatures::Output = crabode_runtime::features::CoverFeatures
+pub fn crabode_runtime::features::CoverFeatures::bitor(self, Self) -> Self
+impl core::ops::bit::BitOrAssign for crabode_runtime::features::CoverFeatures
+pub fn crabode_runtime::features::CoverFeatures::bitor_assign(&mut self, Self)
+impl crabode_runtime::features::Features for crabode_runtime::features::CoverFeatures
+pub const crabode_runtime::features::CoverFeatures::DOMAIN: &'static str
+pub const crabode_runtime::features::CoverFeatures::NAMES: &'static [(u64, &'static str)]
+pub fn crabode_runtime::features::CoverFeatures::bits(self) -> u64
+pub fn crabode_runtime::features::CoverFeatures::from_bits(u64) -> Self
+pub struct crabode_runtime::features::FanFeatures(_)
+impl crabode_runtime::features::FanFeatures
+pub const crabode_runtime::features::FanFeatures::DIRECTION: Self
+pub const crabode_runtime::features::FanFeatures::OSCILLATE: Self
+pub const crabode_runtime::features::FanFeatures::PRESET_MODE: Self
+pub const crabode_runtime::features::FanFeatures::SET_SPEED: Self
+pub const crabode_runtime::features::FanFeatures::TURN_OFF: Self
+pub const crabode_runtime::features::FanFeatures::TURN_ON: Self
+pub const fn crabode_runtime::features::FanFeatures::all_known() -> Self
+pub const fn crabode_runtime::features::FanFeatures::bits(self) -> u64
+pub const fn crabode_runtime::features::FanFeatures::contains(self, Self) -> bool
+pub const fn crabode_runtime::features::FanFeatures::empty() -> Self
+pub const fn crabode_runtime::features::FanFeatures::from_bits(u64) -> Self
+pub const fn crabode_runtime::features::FanFeatures::intersects(self, Self) -> bool
+pub const fn crabode_runtime::features::FanFeatures::is_empty(self) -> bool
+pub fn crabode_runtime::features::FanFeatures::names(self) -> alloc::vec::Vec<&'static str>
+pub const fn crabode_runtime::features::FanFeatures::union(self, Self) -> Self
+pub const fn crabode_runtime::features::FanFeatures::unknown_bits(self) -> u64
+impl core::fmt::Debug for crabode_runtime::features::FanFeatures
+pub fn crabode_runtime::features::FanFeatures::fmt(&self, &mut core::fmt::Formatter<'_>) -> core::fmt::Result
+impl core::fmt::Display for crabode_runtime::features::FanFeatures
+pub fn crabode_runtime::features::FanFeatures::fmt(&self, &mut core::fmt::Formatter<'_>) -> core::fmt::Result
+impl core::ops::bit::BitAnd for crabode_runtime::features::FanFeatures
+pub type crabode_runtime::features::FanFeatures::Output = crabode_runtime::features::FanFeatures
+pub fn crabode_runtime::features::FanFeatures::bitand(self, Self) -> Self
+impl core::ops::bit::BitOr for crabode_runtime::features::FanFeatures
+pub type crabode_runtime::features::FanFeatures::Output = crabode_runtime::features::FanFeatures
+pub fn crabode_runtime::features::FanFeatures::bitor(self, Self) -> Self
+impl core::ops::bit::BitOrAssign for crabode_runtime::features::FanFeatures
+pub fn crabode_runtime::features::FanFeatures::bitor_assign(&mut self, Self)
+impl crabode_runtime::features::Features for crabode_runtime::features::FanFeatures
+pub const crabode_runtime::features::FanFeatures::DOMAIN: &'static str
+pub const crabode_runtime::features::FanFeatures::NAMES: &'static [(u64, &'static str)]
+pub fn crabode_runtime::features::FanFeatures::bits(self) -> u64
+pub fn crabode_runtime::features::FanFeatures::from_bits(u64) -> Self
+pub struct crabode_runtime::features::HumidifierFeatures(_)
+impl crabode_runtime::features::HumidifierFeatures
+pub const crabode_runtime::features::HumidifierFeatures::MODES: Self
+pub const fn crabode_runtime::features::HumidifierFeatures::all_known() -> Self
+pub const fn crabode_runtime::features::HumidifierFeatures::bits(self) -> u64
+pub const fn crabode_runtime::features::HumidifierFeatures::contains(self, Self) -> bool
+pub const fn crabode_runtime::features::HumidifierFeatures::empty() -> Self
+pub const fn crabode_runtime::features::HumidifierFeatures::from_bits(u64) -> Self
+pub const fn crabode_runtime::features::HumidifierFeatures::intersects(self, Self) -> bool
+pub const fn crabode_runtime::features::HumidifierFeatures::is_empty(self) -> bool
+pub fn crabode_runtime::features::HumidifierFeatures::names(self) -> alloc::vec::Vec<&'static str>
+pub const fn crabode_runtime::features::HumidifierFeatures::union(self, Self) -> Self
+pub const fn crabode_runtime::features::HumidifierFeatures::unknown_bits(self) -> u64
+impl core::fmt::Debug for crabode_runtime::features::HumidifierFeatures
+pub fn crabode_runtime::features::HumidifierFeatures::fmt(&self, &mut core::fmt::Formatter<'_>) -> core::fmt::Result
+impl core::fmt::Display for crabode_runtime::features::HumidifierFeatures
+pub fn crabode_runtime::features::HumidifierFeatures::fmt(&self, &mut core::fmt::Formatter<'_>) -> core::fmt::Result
+impl core::ops::bit::BitAnd for crabode_runtime::features::HumidifierFeatures
+pub type crabode_runtime::features::HumidifierFeatures::Output = crabode_runtime::features::HumidifierFeatures
+pub fn crabode_runtime::features::HumidifierFeatures::bitand(self, Self) -> Self
+impl core::ops::bit::BitOr for crabode_runtime::features::HumidifierFeatures
+pub type crabode_runtime::features::HumidifierFeatures::Output = crabode_runtime::features::HumidifierFeatures
+pub fn crabode_runtime::features::HumidifierFeatures::bitor(self, Self) -> Self
+impl core::ops::bit::BitOrAssign for crabode_runtime::features::HumidifierFeatures
+pub fn crabode_runtime::features::HumidifierFeatures::bitor_assign(&mut self, Self)
+impl crabode_runtime::features::Features for crabode_runtime::features::HumidifierFeatures
+pub const crabode_runtime::features::HumidifierFeatures::DOMAIN: &'static str
+pub const crabode_runtime::features::HumidifierFeatures::NAMES: &'static [(u64, &'static str)]
+pub fn crabode_runtime::features::HumidifierFeatures::bits(self) -> u64
+pub fn crabode_runtime::features::HumidifierFeatures::from_bits(u64) -> Self
+pub struct crabode_runtime::features::LawnMowerFeatures(_)
+impl crabode_runtime::features::LawnMowerFeatures
+pub const crabode_runtime::features::LawnMowerFeatures::DOCK: Self
+pub const crabode_runtime::features::LawnMowerFeatures::PAUSE: Self
+pub const crabode_runtime::features::LawnMowerFeatures::START_MOWING: Self
+pub const crabode_runtime::features::LawnMowerFeatures::STOP: Self
+pub const fn crabode_runtime::features::LawnMowerFeatures::all_known() -> Self
+pub const fn crabode_runtime::features::LawnMowerFeatures::bits(self) -> u64
+pub const fn crabode_runtime::features::LawnMowerFeatures::contains(self, Self) -> bool
+pub const fn crabode_runtime::features::LawnMowerFeatures::empty() -> Self
+pub const fn crabode_runtime::features::LawnMowerFeatures::from_bits(u64) -> Self
+pub const fn crabode_runtime::features::LawnMowerFeatures::intersects(self, Self) -> bool
+pub const fn crabode_runtime::features::LawnMowerFeatures::is_empty(self) -> bool
+pub fn crabode_runtime::features::LawnMowerFeatures::names(self) -> alloc::vec::Vec<&'static str>
+pub const fn crabode_runtime::features::LawnMowerFeatures::union(self, Self) -> Self
+pub const fn crabode_runtime::features::LawnMowerFeatures::unknown_bits(self) -> u64
+impl core::fmt::Debug for crabode_runtime::features::LawnMowerFeatures
+pub fn crabode_runtime::features::LawnMowerFeatures::fmt(&self, &mut core::fmt::Formatter<'_>) -> core::fmt::Result
+impl core::fmt::Display for crabode_runtime::features::LawnMowerFeatures
+pub fn crabode_runtime::features::LawnMowerFeatures::fmt(&self, &mut core::fmt::Formatter<'_>) -> core::fmt::Result
+impl core::ops::bit::BitAnd for crabode_runtime::features::LawnMowerFeatures
+pub type crabode_runtime::features::LawnMowerFeatures::Output = crabode_runtime::features::LawnMowerFeatures
+pub fn crabode_runtime::features::LawnMowerFeatures::bitand(self, Self) -> Self
+impl core::ops::bit::BitOr for crabode_runtime::features::LawnMowerFeatures
+pub type crabode_runtime::features::LawnMowerFeatures::Output = crabode_runtime::features::LawnMowerFeatures
+pub fn crabode_runtime::features::LawnMowerFeatures::bitor(self, Self) -> Self
+impl core::ops::bit::BitOrAssign for crabode_runtime::features::LawnMowerFeatures
+pub fn crabode_runtime::features::LawnMowerFeatures::bitor_assign(&mut self, Self)
+impl crabode_runtime::features::Features for crabode_runtime::features::LawnMowerFeatures
+pub const crabode_runtime::features::LawnMowerFeatures::DOMAIN: &'static str
+pub const crabode_runtime::features::LawnMowerFeatures::NAMES: &'static [(u64, &'static str)]
+pub fn crabode_runtime::features::LawnMowerFeatures::bits(self) -> u64
+pub fn crabode_runtime::features::LawnMowerFeatures::from_bits(u64) -> Self
+pub struct crabode_runtime::features::LightFeatures(_)
+impl crabode_runtime::features::LightFeatures
+pub const crabode_runtime::features::LightFeatures::EFFECT: Self
+pub const crabode_runtime::features::LightFeatures::FLASH: Self
+pub const crabode_runtime::features::LightFeatures::TRANSITION: Self
+pub const fn crabode_runtime::features::LightFeatures::all_known() -> Self
+pub const fn crabode_runtime::features::LightFeatures::bits(self) -> u64
+pub const fn crabode_runtime::features::LightFeatures::contains(self, Self) -> bool
+pub const fn crabode_runtime::features::LightFeatures::empty() -> Self
+pub const fn crabode_runtime::features::LightFeatures::from_bits(u64) -> Self
+pub const fn crabode_runtime::features::LightFeatures::intersects(self, Self) -> bool
+pub const fn crabode_runtime::features::LightFeatures::is_empty(self) -> bool
+pub fn crabode_runtime::features::LightFeatures::names(self) -> alloc::vec::Vec<&'static str>
+pub const fn crabode_runtime::features::LightFeatures::union(self, Self) -> Self
+pub const fn crabode_runtime::features::LightFeatures::unknown_bits(self) -> u64
+impl core::fmt::Debug for crabode_runtime::features::LightFeatures
+pub fn crabode_runtime::features::LightFeatures::fmt(&self, &mut core::fmt::Formatter<'_>) -> core::fmt::Result
+impl core::fmt::Display for crabode_runtime::features::LightFeatures
+pub fn crabode_runtime::features::LightFeatures::fmt(&self, &mut core::fmt::Formatter<'_>) -> core::fmt::Result
+impl core::ops::bit::BitAnd for crabode_runtime::features::LightFeatures
+pub type crabode_runtime::features::LightFeatures::Output = crabode_runtime::features::LightFeatures
+pub fn crabode_runtime::features::LightFeatures::bitand(self, Self) -> Self
+impl core::ops::bit::BitOr for crabode_runtime::features::LightFeatures
+pub type crabode_runtime::features::LightFeatures::Output = crabode_runtime::features::LightFeatures
+pub fn crabode_runtime::features::LightFeatures::bitor(self, Self) -> Self
+impl core::ops::bit::BitOrAssign for crabode_runtime::features::LightFeatures
+pub fn crabode_runtime::features::LightFeatures::bitor_assign(&mut self, Self)
+impl crabode_runtime::features::Features for crabode_runtime::features::LightFeatures
+pub const crabode_runtime::features::LightFeatures::DOMAIN: &'static str
+pub const crabode_runtime::features::LightFeatures::NAMES: &'static [(u64, &'static str)]
+pub fn crabode_runtime::features::LightFeatures::bits(self) -> u64
+pub fn crabode_runtime::features::LightFeatures::from_bits(u64) -> Self
+pub struct crabode_runtime::features::LockFeatures(_)
+impl crabode_runtime::features::LockFeatures
+pub const crabode_runtime::features::LockFeatures::OPEN: Self
+pub const fn crabode_runtime::features::LockFeatures::all_known() -> Self
+pub const fn crabode_runtime::features::LockFeatures::bits(self) -> u64
+pub const fn crabode_runtime::features::LockFeatures::contains(self, Self) -> bool
+pub const fn crabode_runtime::features::LockFeatures::empty() -> Self
+pub const fn crabode_runtime::features::LockFeatures::from_bits(u64) -> Self
+pub const fn crabode_runtime::features::LockFeatures::intersects(self, Self) -> bool
+pub const fn crabode_runtime::features::LockFeatures::is_empty(self) -> bool
+pub fn crabode_runtime::features::LockFeatures::names(self) -> alloc::vec::Vec<&'static str>
+pub const fn crabode_runtime::features::LockFeatures::union(self, Self) -> Self
+pub const fn crabode_runtime::features::LockFeatures::unknown_bits(self) -> u64
+impl core::fmt::Debug for crabode_runtime::features::LockFeatures
+pub fn crabode_runtime::features::LockFeatures::fmt(&self, &mut core::fmt::Formatter<'_>) -> core::fmt::Result
+impl core::fmt::Display for crabode_runtime::features::LockFeatures
+pub fn crabode_runtime::features::LockFeatures::fmt(&self, &mut core::fmt::Formatter<'_>) -> core::fmt::Result
+impl core::ops::bit::BitAnd for crabode_runtime::features::LockFeatures
+pub type crabode_runtime::features::LockFeatures::Output = crabode_runtime::features::LockFeatures
+pub fn crabode_runtime::features::LockFeatures::bitand(self, Self) -> Self
+impl core::ops::bit::BitOr for crabode_runtime::features::LockFeatures
+pub type crabode_runtime::features::LockFeatures::Output = crabode_runtime::features::LockFeatures
+pub fn crabode_runtime::features::LockFeatures::bitor(self, Self) -> Self
+impl core::ops::bit::BitOrAssign for crabode_runtime::features::LockFeatures
+pub fn crabode_runtime::features::LockFeatures::bitor_assign(&mut self, Self)
+impl crabode_runtime::features::Features for crabode_runtime::features::LockFeatures
+pub const crabode_runtime::features::LockFeatures::DOMAIN: &'static str
+pub const crabode_runtime::features::LockFeatures::NAMES: &'static [(u64, &'static str)]
+pub fn crabode_runtime::features::LockFeatures::bits(self) -> u64
+pub fn crabode_runtime::features::LockFeatures::from_bits(u64) -> Self
+pub struct crabode_runtime::features::MediaPlayerFeatures(_)
+impl crabode_runtime::features::MediaPlayerFeatures
+pub const crabode_runtime::features::MediaPlayerFeatures::BROWSE_MEDIA: Self
+pub const crabode_runtime::features::MediaPlayerFeatures::CLEAR_PLAYLIST: Self
+pub const crabode_runtime::features::MediaPlayerFeatures::GROUPING: Self
+pub const crabode_runtime::features::MediaPlayerFeatures::MEDIA_ANNOUNCE: Self
+pub const crabode_runtime::features::MediaPlayerFeatures::MEDIA_ENQUEUE: Self
+pub const crabode_runtime::features::MediaPlayerFeatures::NEXT_TRACK: Self
+pub const crabode_runtime::features::MediaPlayerFeatures::PAUSE: Self
+pub const crabode_runtime::features::MediaPlayerFeatures::PLAY: Self
+pub const crabode_runtime::features::MediaPlayerFeatures::PLAY_MEDIA: Self
+pub const crabode_runtime::features::MediaPlayerFeatures::PREVIOUS_TRACK: Self
+pub const crabode_runtime::features::MediaPlayerFeatures::REPEAT_SET: Self
+pub const crabode_runtime::features::MediaPlayerFeatures::SEARCH_MEDIA: Self
+pub const crabode_runtime::features::MediaPlayerFeatures::SEEK: Self
+pub const crabode_runtime::features::MediaPlayerFeatures::SELECT_SOUND_MODE: Self
+pub const crabode_runtime::features::MediaPlayerFeatures::SELECT_SOURCE: Self
+pub const crabode_runtime::features::MediaPlayerFeatures::SHUFFLE_SET: Self
+pub const crabode_runtime::features::MediaPlayerFeatures::STOP: Self
+pub const crabode_runtime::features::MediaPlayerFeatures::TURN_OFF: Self
+pub const crabode_runtime::features::MediaPlayerFeatures::TURN_ON: Self
+pub const crabode_runtime::features::MediaPlayerFeatures::VOLUME_MUTE: Self
+pub const crabode_runtime::features::MediaPlayerFeatures::VOLUME_SET: Self
+pub const crabode_runtime::features::MediaPlayerFeatures::VOLUME_STEP: Self
+pub const fn crabode_runtime::features::MediaPlayerFeatures::all_known() -> Self
+pub const fn crabode_runtime::features::MediaPlayerFeatures::bits(self) -> u64
+pub const fn crabode_runtime::features::MediaPlayerFeatures::contains(self, Self) -> bool
+pub const fn crabode_runtime::features::MediaPlayerFeatures::empty() -> Self
+pub const fn crabode_runtime::features::MediaPlayerFeatures::from_bits(u64) -> Self
+pub const fn crabode_runtime::features::MediaPlayerFeatures::intersects(self, Self) -> bool
+pub const fn crabode_runtime::features::MediaPlayerFeatures::is_empty(self) -> bool
+pub fn crabode_runtime::features::MediaPlayerFeatures::names(self) -> alloc::vec::Vec<&'static str>
+pub const fn crabode_runtime::features::MediaPlayerFeatures::union(self, Self) -> Self
+pub const fn crabode_runtime::features::MediaPlayerFeatures::unknown_bits(self) -> u64
+impl core::fmt::Debug for crabode_runtime::features::MediaPlayerFeatures
+pub fn crabode_runtime::features::MediaPlayerFeatures::fmt(&self, &mut core::fmt::Formatter<'_>) -> core::fmt::Result
+impl core::fmt::Display for crabode_runtime::features::MediaPlayerFeatures
+pub fn crabode_runtime::features::MediaPlayerFeatures::fmt(&self, &mut core::fmt::Formatter<'_>) -> core::fmt::Result
+impl core::ops::bit::BitAnd for crabode_runtime::features::MediaPlayerFeatures
+pub type crabode_runtime::features::MediaPlayerFeatures::Output = crabode_runtime::features::MediaPlayerFeatures
+pub fn crabode_runtime::features::MediaPlayerFeatures::bitand(self, Self) -> Self
+impl core::ops::bit::BitOr for crabode_runtime::features::MediaPlayerFeatures
+pub type crabode_runtime::features::MediaPlayerFeatures::Output = crabode_runtime::features::MediaPlayerFeatures
+pub fn crabode_runtime::features::MediaPlayerFeatures::bitor(self, Self) -> Self
+impl core::ops::bit::BitOrAssign for crabode_runtime::features::MediaPlayerFeatures
+pub fn crabode_runtime::features::MediaPlayerFeatures::bitor_assign(&mut self, Self)
+impl crabode_runtime::features::Features for crabode_runtime::features::MediaPlayerFeatures
+pub const crabode_runtime::features::MediaPlayerFeatures::DOMAIN: &'static str
+pub const crabode_runtime::features::MediaPlayerFeatures::NAMES: &'static [(u64, &'static str)]
+pub fn crabode_runtime::features::MediaPlayerFeatures::bits(self) -> u64
+pub fn crabode_runtime::features::MediaPlayerFeatures::from_bits(u64) -> Self
+pub struct crabode_runtime::features::NotifyFeatures(_)
+impl crabode_runtime::features::NotifyFeatures
+pub const crabode_runtime::features::NotifyFeatures::TITLE: Self
+pub const fn crabode_runtime::features::NotifyFeatures::all_known() -> Self
+pub const fn crabode_runtime::features::NotifyFeatures::bits(self) -> u64
+pub const fn crabode_runtime::features::NotifyFeatures::contains(self, Self) -> bool
+pub const fn crabode_runtime::features::NotifyFeatures::empty() -> Self
+pub const fn crabode_runtime::features::NotifyFeatures::from_bits(u64) -> Self
+pub const fn crabode_runtime::features::NotifyFeatures::intersects(self, Self) -> bool
+pub const fn crabode_runtime::features::NotifyFeatures::is_empty(self) -> bool
+pub fn crabode_runtime::features::NotifyFeatures::names(self) -> alloc::vec::Vec<&'static str>
+pub const fn crabode_runtime::features::NotifyFeatures::union(self, Self) -> Self
+pub const fn crabode_runtime::features::NotifyFeatures::unknown_bits(self) -> u64
+impl core::fmt::Debug for crabode_runtime::features::NotifyFeatures
+pub fn crabode_runtime::features::NotifyFeatures::fmt(&self, &mut core::fmt::Formatter<'_>) -> core::fmt::Result
+impl core::fmt::Display for crabode_runtime::features::NotifyFeatures
+pub fn crabode_runtime::features::NotifyFeatures::fmt(&self, &mut core::fmt::Formatter<'_>) -> core::fmt::Result
+impl core::ops::bit::BitAnd for crabode_runtime::features::NotifyFeatures
+pub type crabode_runtime::features::NotifyFeatures::Output = crabode_runtime::features::NotifyFeatures
+pub fn crabode_runtime::features::NotifyFeatures::bitand(self, Self) -> Self
+impl core::ops::bit::BitOr for crabode_runtime::features::NotifyFeatures
+pub type crabode_runtime::features::NotifyFeatures::Output = crabode_runtime::features::NotifyFeatures
+pub fn crabode_runtime::features::NotifyFeatures::bitor(self, Self) -> Self
+impl core::ops::bit::BitOrAssign for crabode_runtime::features::NotifyFeatures
+pub fn crabode_runtime::features::NotifyFeatures::bitor_assign(&mut self, Self)
+impl crabode_runtime::features::Features for crabode_runtime::features::NotifyFeatures
+pub const crabode_runtime::features::NotifyFeatures::DOMAIN: &'static str
+pub const crabode_runtime::features::NotifyFeatures::NAMES: &'static [(u64, &'static str)]
+pub fn crabode_runtime::features::NotifyFeatures::bits(self) -> u64
+pub fn crabode_runtime::features::NotifyFeatures::from_bits(u64) -> Self
+pub struct crabode_runtime::features::RemoteFeatures(_)
+impl crabode_runtime::features::RemoteFeatures
+pub const crabode_runtime::features::RemoteFeatures::ACTIVITY: Self
+pub const crabode_runtime::features::RemoteFeatures::DELETE_COMMAND: Self
+pub const crabode_runtime::features::RemoteFeatures::LEARN_COMMAND: Self
+pub const fn crabode_runtime::features::RemoteFeatures::all_known() -> Self
+pub const fn crabode_runtime::features::RemoteFeatures::bits(self) -> u64
+pub const fn crabode_runtime::features::RemoteFeatures::contains(self, Self) -> bool
+pub const fn crabode_runtime::features::RemoteFeatures::empty() -> Self
+pub const fn crabode_runtime::features::RemoteFeatures::from_bits(u64) -> Self
+pub const fn crabode_runtime::features::RemoteFeatures::intersects(self, Self) -> bool
+pub const fn crabode_runtime::features::RemoteFeatures::is_empty(self) -> bool
+pub fn crabode_runtime::features::RemoteFeatures::names(self) -> alloc::vec::Vec<&'static str>
+pub const fn crabode_runtime::features::RemoteFeatures::union(self, Self) -> Self
+pub const fn crabode_runtime::features::RemoteFeatures::unknown_bits(self) -> u64
+impl core::fmt::Debug for crabode_runtime::features::RemoteFeatures
+pub fn crabode_runtime::features::RemoteFeatures::fmt(&self, &mut core::fmt::Formatter<'_>) -> core::fmt::Result
+impl core::fmt::Display for crabode_runtime::features::RemoteFeatures
+pub fn crabode_runtime::features::RemoteFeatures::fmt(&self, &mut core::fmt::Formatter<'_>) -> core::fmt::Result
+impl core::ops::bit::BitAnd for crabode_runtime::features::RemoteFeatures
+pub type crabode_runtime::features::RemoteFeatures::Output = crabode_runtime::features::RemoteFeatures
+pub fn crabode_runtime::features::RemoteFeatures::bitand(self, Self) -> Self
+impl core::ops::bit::BitOr for crabode_runtime::features::RemoteFeatures
+pub type crabode_runtime::features::RemoteFeatures::Output = crabode_runtime::features::RemoteFeatures
+pub fn crabode_runtime::features::RemoteFeatures::bitor(self, Self) -> Self
+impl core::ops::bit::BitOrAssign for crabode_runtime::features::RemoteFeatures
+pub fn crabode_runtime::features::RemoteFeatures::bitor_assign(&mut self, Self)
+impl crabode_runtime::features::Features for crabode_runtime::features::RemoteFeatures
+pub const crabode_runtime::features::RemoteFeatures::DOMAIN: &'static str
+pub const crabode_runtime::features::RemoteFeatures::NAMES: &'static [(u64, &'static str)]
+pub fn crabode_runtime::features::RemoteFeatures::bits(self) -> u64
+pub fn crabode_runtime::features::RemoteFeatures::from_bits(u64) -> Self
+pub struct crabode_runtime::features::SirenFeatures(_)
+impl crabode_runtime::features::SirenFeatures
+pub const crabode_runtime::features::SirenFeatures::DURATION: Self
+pub const crabode_runtime::features::SirenFeatures::TONES: Self
+pub const crabode_runtime::features::SirenFeatures::TURN_OFF: Self
+pub const crabode_runtime::features::SirenFeatures::TURN_ON: Self
+pub const crabode_runtime::features::SirenFeatures::VOLUME_SET: Self
+pub const fn crabode_runtime::features::SirenFeatures::all_known() -> Self
+pub const fn crabode_runtime::features::SirenFeatures::bits(self) -> u64
+pub const fn crabode_runtime::features::SirenFeatures::contains(self, Self) -> bool
+pub const fn crabode_runtime::features::SirenFeatures::empty() -> Self
+pub const fn crabode_runtime::features::SirenFeatures::from_bits(u64) -> Self
+pub const fn crabode_runtime::features::SirenFeatures::intersects(self, Self) -> bool
+pub const fn crabode_runtime::features::SirenFeatures::is_empty(self) -> bool
+pub fn crabode_runtime::features::SirenFeatures::names(self) -> alloc::vec::Vec<&'static str>
+pub const fn crabode_runtime::features::SirenFeatures::union(self, Self) -> Self
+pub const fn crabode_runtime::features::SirenFeatures::unknown_bits(self) -> u64
+impl core::fmt::Debug for crabode_runtime::features::SirenFeatures
+pub fn crabode_runtime::features::SirenFeatures::fmt(&self, &mut core::fmt::Formatter<'_>) -> core::fmt::Result
+impl core::fmt::Display for crabode_runtime::features::SirenFeatures
+pub fn crabode_runtime::features::SirenFeatures::fmt(&self, &mut core::fmt::Formatter<'_>) -> core::fmt::Result
+impl core::ops::bit::BitAnd for crabode_runtime::features::SirenFeatures
+pub type crabode_runtime::features::SirenFeatures::Output = crabode_runtime::features::SirenFeatures
+pub fn crabode_runtime::features::SirenFeatures::bitand(self, Self) -> Self
+impl core::ops::bit::BitOr for crabode_runtime::features::SirenFeatures
+pub type crabode_runtime::features::SirenFeatures::Output = crabode_runtime::features::SirenFeatures
+pub fn crabode_runtime::features::SirenFeatures::bitor(self, Self) -> Self
+impl core::ops::bit::BitOrAssign for crabode_runtime::features::SirenFeatures
+pub fn crabode_runtime::features::SirenFeatures::bitor_assign(&mut self, Self)
+impl crabode_runtime::features::Features for crabode_runtime::features::SirenFeatures
+pub const crabode_runtime::features::SirenFeatures::DOMAIN: &'static str
+pub const crabode_runtime::features::SirenFeatures::NAMES: &'static [(u64, &'static str)]
+pub fn crabode_runtime::features::SirenFeatures::bits(self) -> u64
+pub fn crabode_runtime::features::SirenFeatures::from_bits(u64) -> Self
+pub struct crabode_runtime::features::TimerListFeatures(_)
+impl crabode_runtime::features::TimerListFeatures
+pub const crabode_runtime::features::TimerListFeatures::ADD_TIME: Self
+pub const crabode_runtime::features::TimerListFeatures::CANCEL_TIMER: Self
+pub const crabode_runtime::features::TimerListFeatures::CREATE_TIMER: Self
+pub const crabode_runtime::features::TimerListFeatures::FINISH_TIMER: Self
+pub const crabode_runtime::features::TimerListFeatures::PAUSE_TIMER: Self
+pub const crabode_runtime::features::TimerListFeatures::REMOVE_TIMER: Self
+pub const fn crabode_runtime::features::TimerListFeatures::all_known() -> Self
+pub const fn crabode_runtime::features::TimerListFeatures::bits(self) -> u64
+pub const fn crabode_runtime::features::TimerListFeatures::contains(self, Self) -> bool
+pub const fn crabode_runtime::features::TimerListFeatures::empty() -> Self
+pub const fn crabode_runtime::features::TimerListFeatures::from_bits(u64) -> Self
+pub const fn crabode_runtime::features::TimerListFeatures::intersects(self, Self) -> bool
+pub const fn crabode_runtime::features::TimerListFeatures::is_empty(self) -> bool
+pub fn crabode_runtime::features::TimerListFeatures::names(self) -> alloc::vec::Vec<&'static str>
+pub const fn crabode_runtime::features::TimerListFeatures::union(self, Self) -> Self
+pub const fn crabode_runtime::features::TimerListFeatures::unknown_bits(self) -> u64
+impl core::fmt::Debug for crabode_runtime::features::TimerListFeatures
+pub fn crabode_runtime::features::TimerListFeatures::fmt(&self, &mut core::fmt::Formatter<'_>) -> core::fmt::Result
+impl core::fmt::Display for crabode_runtime::features::TimerListFeatures
+pub fn crabode_runtime::features::TimerListFeatures::fmt(&self, &mut core::fmt::Formatter<'_>) -> core::fmt::Result
+impl core::ops::bit::BitAnd for crabode_runtime::features::TimerListFeatures
+pub type crabode_runtime::features::TimerListFeatures::Output = crabode_runtime::features::TimerListFeatures
+pub fn crabode_runtime::features::TimerListFeatures::bitand(self, Self) -> Self
+impl core::ops::bit::BitOr for crabode_runtime::features::TimerListFeatures
+pub type crabode_runtime::features::TimerListFeatures::Output = crabode_runtime::features::TimerListFeatures
+pub fn crabode_runtime::features::TimerListFeatures::bitor(self, Self) -> Self
+impl core::ops::bit::BitOrAssign for crabode_runtime::features::TimerListFeatures
+pub fn crabode_runtime::features::TimerListFeatures::bitor_assign(&mut self, Self)
+impl crabode_runtime::features::Features for crabode_runtime::features::TimerListFeatures
+pub const crabode_runtime::features::TimerListFeatures::DOMAIN: &'static str
+pub const crabode_runtime::features::TimerListFeatures::NAMES: &'static [(u64, &'static str)]
+pub fn crabode_runtime::features::TimerListFeatures::bits(self) -> u64
+pub fn crabode_runtime::features::TimerListFeatures::from_bits(u64) -> Self
+pub struct crabode_runtime::features::TodoFeatures(_)
+impl crabode_runtime::features::TodoFeatures
+pub const crabode_runtime::features::TodoFeatures::CREATE_TODO_ITEM: Self
+pub const crabode_runtime::features::TodoFeatures::DELETE_TODO_ITEM: Self
+pub const crabode_runtime::features::TodoFeatures::MOVE_TODO_ITEM: Self
+pub const crabode_runtime::features::TodoFeatures::SET_DESCRIPTION_ON_ITEM: Self
+pub const crabode_runtime::features::TodoFeatures::SET_DUE_DATETIME_ON_ITEM: Self
+pub const crabode_runtime::features::TodoFeatures::SET_DUE_DATE_ON_ITEM: Self
+pub const crabode_runtime::features::TodoFeatures::UPDATE_TODO_ITEM: Self
+pub const fn crabode_runtime::features::TodoFeatures::all_known() -> Self
+pub const fn crabode_runtime::features::TodoFeatures::bits(self) -> u64
+pub const fn crabode_runtime::features::TodoFeatures::contains(self, Self) -> bool
+pub const fn crabode_runtime::features::TodoFeatures::empty() -> Self
+pub const fn crabode_runtime::features::TodoFeatures::from_bits(u64) -> Self
+pub const fn crabode_runtime::features::TodoFeatures::intersects(self, Self) -> bool
+pub const fn crabode_runtime::features::TodoFeatures::is_empty(self) -> bool
+pub fn crabode_runtime::features::TodoFeatures::names(self) -> alloc::vec::Vec<&'static str>
+pub const fn crabode_runtime::features::TodoFeatures::union(self, Self) -> Self
+pub const fn crabode_runtime::features::TodoFeatures::unknown_bits(self) -> u64
+impl core::fmt::Debug for crabode_runtime::features::TodoFeatures
+pub fn crabode_runtime::features::TodoFeatures::fmt(&self, &mut core::fmt::Formatter<'_>) -> core::fmt::Result
+impl core::fmt::Display for crabode_runtime::features::TodoFeatures
+pub fn crabode_runtime::features::TodoFeatures::fmt(&self, &mut core::fmt::Formatter<'_>) -> core::fmt::Result
+impl core::ops::bit::BitAnd for crabode_runtime::features::TodoFeatures
+pub type crabode_runtime::features::TodoFeatures::Output = crabode_runtime::features::TodoFeatures
+pub fn crabode_runtime::features::TodoFeatures::bitand(self, Self) -> Self
+impl core::ops::bit::BitOr for crabode_runtime::features::TodoFeatures
+pub type crabode_runtime::features::TodoFeatures::Output = crabode_runtime::features::TodoFeatures
+pub fn crabode_runtime::features::TodoFeatures::bitor(self, Self) -> Self
+impl core::ops::bit::BitOrAssign for crabode_runtime::features::TodoFeatures
+pub fn crabode_runtime::features::TodoFeatures::bitor_assign(&mut self, Self)
+impl crabode_runtime::features::Features for crabode_runtime::features::TodoFeatures
+pub const crabode_runtime::features::TodoFeatures::DOMAIN: &'static str
+pub const crabode_runtime::features::TodoFeatures::NAMES: &'static [(u64, &'static str)]
+pub fn crabode_runtime::features::TodoFeatures::bits(self) -> u64
+pub fn crabode_runtime::features::TodoFeatures::from_bits(u64) -> Self
+pub struct crabode_runtime::features::UpdateFeatures(_)
+impl crabode_runtime::features::UpdateFeatures
+pub const crabode_runtime::features::UpdateFeatures::BACKUP: Self
+pub const crabode_runtime::features::UpdateFeatures::INSTALL: Self
+pub const crabode_runtime::features::UpdateFeatures::PROGRESS: Self
+pub const crabode_runtime::features::UpdateFeatures::RELEASE_NOTES: Self
+pub const crabode_runtime::features::UpdateFeatures::SPECIFIC_VERSION: Self
+pub const fn crabode_runtime::features::UpdateFeatures::all_known() -> Self
+pub const fn crabode_runtime::features::UpdateFeatures::bits(self) -> u64
+pub const fn crabode_runtime::features::UpdateFeatures::contains(self, Self) -> bool
+pub const fn crabode_runtime::features::UpdateFeatures::empty() -> Self
+pub const fn crabode_runtime::features::UpdateFeatures::from_bits(u64) -> Self
+pub const fn crabode_runtime::features::UpdateFeatures::intersects(self, Self) -> bool
+pub const fn crabode_runtime::features::UpdateFeatures::is_empty(self) -> bool
+pub fn crabode_runtime::features::UpdateFeatures::names(self) -> alloc::vec::Vec<&'static str>
+pub const fn crabode_runtime::features::UpdateFeatures::union(self, Self) -> Self
+pub const fn crabode_runtime::features::UpdateFeatures::unknown_bits(self) -> u64
+impl core::fmt::Debug for crabode_runtime::features::UpdateFeatures
+pub fn crabode_runtime::features::UpdateFeatures::fmt(&self, &mut core::fmt::Formatter<'_>) -> core::fmt::Result
+impl core::fmt::Display for crabode_runtime::features::UpdateFeatures
+pub fn crabode_runtime::features::UpdateFeatures::fmt(&self, &mut core::fmt::Formatter<'_>) -> core::fmt::Result
+impl core::ops::bit::BitAnd for crabode_runtime::features::UpdateFeatures
+pub type crabode_runtime::features::UpdateFeatures::Output = crabode_runtime::features::UpdateFeatures
+pub fn crabode_runtime::features::UpdateFeatures::bitand(self, Self) -> Self
+impl core::ops::bit::BitOr for crabode_runtime::features::UpdateFeatures
+pub type crabode_runtime::features::UpdateFeatures::Output = crabode_runtime::features::UpdateFeatures
+pub fn crabode_runtime::features::UpdateFeatures::bitor(self, Self) -> Self
+impl core::ops::bit::BitOrAssign for crabode_runtime::features::UpdateFeatures
+pub fn crabode_runtime::features::UpdateFeatures::bitor_assign(&mut self, Self)
+impl crabode_runtime::features::Features for crabode_runtime::features::UpdateFeatures
+pub const crabode_runtime::features::UpdateFeatures::DOMAIN: &'static str
+pub const crabode_runtime::features::UpdateFeatures::NAMES: &'static [(u64, &'static str)]
+pub fn crabode_runtime::features::UpdateFeatures::bits(self) -> u64
+pub fn crabode_runtime::features::UpdateFeatures::from_bits(u64) -> Self
+pub struct crabode_runtime::features::VacuumFeatures(_)
+impl crabode_runtime::features::VacuumFeatures
+pub const crabode_runtime::features::VacuumFeatures::CLEAN_AREA: Self
+pub const crabode_runtime::features::VacuumFeatures::CLEAN_SPOT: Self
+pub const crabode_runtime::features::VacuumFeatures::FAN_SPEED: Self
+pub const crabode_runtime::features::VacuumFeatures::LOCATE: Self
+pub const crabode_runtime::features::VacuumFeatures::MAP: Self
+pub const crabode_runtime::features::VacuumFeatures::PAUSE: Self
+pub const crabode_runtime::features::VacuumFeatures::RETURN_HOME: Self
+pub const crabode_runtime::features::VacuumFeatures::SEND_COMMAND: Self
+pub const crabode_runtime::features::VacuumFeatures::START: Self
+pub const crabode_runtime::features::VacuumFeatures::STATE: Self
+pub const crabode_runtime::features::VacuumFeatures::STATUS: Self
+pub const crabode_runtime::features::VacuumFeatures::STOP: Self
+pub const crabode_runtime::features::VacuumFeatures::TURN_OFF: Self
+pub const crabode_runtime::features::VacuumFeatures::TURN_ON: Self
+pub const fn crabode_runtime::features::VacuumFeatures::all_known() -> Self
+pub const fn crabode_runtime::features::VacuumFeatures::bits(self) -> u64
+pub const fn crabode_runtime::features::VacuumFeatures::contains(self, Self) -> bool
+pub const fn crabode_runtime::features::VacuumFeatures::empty() -> Self
+pub const fn crabode_runtime::features::VacuumFeatures::from_bits(u64) -> Self
+pub const fn crabode_runtime::features::VacuumFeatures::intersects(self, Self) -> bool
+pub const fn crabode_runtime::features::VacuumFeatures::is_empty(self) -> bool
+pub fn crabode_runtime::features::VacuumFeatures::names(self) -> alloc::vec::Vec<&'static str>
+pub const fn crabode_runtime::features::VacuumFeatures::union(self, Self) -> Self
+pub const fn crabode_runtime::features::VacuumFeatures::unknown_bits(self) -> u64
+impl core::fmt::Debug for crabode_runtime::features::VacuumFeatures
+pub fn crabode_runtime::features::VacuumFeatures::fmt(&self, &mut core::fmt::Formatter<'_>) -> core::fmt::Result
+impl core::fmt::Display for crabode_runtime::features::VacuumFeatures
+pub fn crabode_runtime::features::VacuumFeatures::fmt(&self, &mut core::fmt::Formatter<'_>) -> core::fmt::Result
+impl core::ops::bit::BitAnd for crabode_runtime::features::VacuumFeatures
+pub type crabode_runtime::features::VacuumFeatures::Output = crabode_runtime::features::VacuumFeatures
+pub fn crabode_runtime::features::VacuumFeatures::bitand(self, Self) -> Self
+impl core::ops::bit::BitOr for crabode_runtime::features::VacuumFeatures
+pub type crabode_runtime::features::VacuumFeatures::Output = crabode_runtime::features::VacuumFeatures
+pub fn crabode_runtime::features::VacuumFeatures::bitor(self, Self) -> Self
+impl core::ops::bit::BitOrAssign for crabode_runtime::features::VacuumFeatures
+pub fn crabode_runtime::features::VacuumFeatures::bitor_assign(&mut self, Self)
+impl crabode_runtime::features::Features for crabode_runtime::features::VacuumFeatures
+pub const crabode_runtime::features::VacuumFeatures::DOMAIN: &'static str
+pub const crabode_runtime::features::VacuumFeatures::NAMES: &'static [(u64, &'static str)]
+pub fn crabode_runtime::features::VacuumFeatures::bits(self) -> u64
+pub fn crabode_runtime::features::VacuumFeatures::from_bits(u64) -> Self
+pub struct crabode_runtime::features::ValveFeatures(_)
+impl crabode_runtime::features::ValveFeatures
+pub const crabode_runtime::features::ValveFeatures::CLOSE: Self
+pub const crabode_runtime::features::ValveFeatures::OPEN: Self
+pub const crabode_runtime::features::ValveFeatures::SET_POSITION: Self
+pub const crabode_runtime::features::ValveFeatures::STOP: Self
+pub const fn crabode_runtime::features::ValveFeatures::all_known() -> Self
+pub const fn crabode_runtime::features::ValveFeatures::bits(self) -> u64
+pub const fn crabode_runtime::features::ValveFeatures::contains(self, Self) -> bool
+pub const fn crabode_runtime::features::ValveFeatures::empty() -> Self
+pub const fn crabode_runtime::features::ValveFeatures::from_bits(u64) -> Self
+pub const fn crabode_runtime::features::ValveFeatures::intersects(self, Self) -> bool
+pub const fn crabode_runtime::features::ValveFeatures::is_empty(self) -> bool
+pub fn crabode_runtime::features::ValveFeatures::names(self) -> alloc::vec::Vec<&'static str>
+pub const fn crabode_runtime::features::ValveFeatures::union(self, Self) -> Self
+pub const fn crabode_runtime::features::ValveFeatures::unknown_bits(self) -> u64
+impl core::fmt::Debug for crabode_runtime::features::ValveFeatures
+pub fn crabode_runtime::features::ValveFeatures::fmt(&self, &mut core::fmt::Formatter<'_>) -> core::fmt::Result
+impl core::fmt::Display for crabode_runtime::features::ValveFeatures
+pub fn crabode_runtime::features::ValveFeatures::fmt(&self, &mut core::fmt::Formatter<'_>) -> core::fmt::Result
+impl core::ops::bit::BitAnd for crabode_runtime::features::ValveFeatures
+pub type crabode_runtime::features::ValveFeatures::Output = crabode_runtime::features::ValveFeatures
+pub fn crabode_runtime::features::ValveFeatures::bitand(self, Self) -> Self
+impl core::ops::bit::BitOr for crabode_runtime::features::ValveFeatures
+pub type crabode_runtime::features::ValveFeatures::Output = crabode_runtime::features::ValveFeatures
+pub fn crabode_runtime::features::ValveFeatures::bitor(self, Self) -> Self
+impl core::ops::bit::BitOrAssign for crabode_runtime::features::ValveFeatures
+pub fn crabode_runtime::features::ValveFeatures::bitor_assign(&mut self, Self)
+impl crabode_runtime::features::Features for crabode_runtime::features::ValveFeatures
+pub const crabode_runtime::features::ValveFeatures::DOMAIN: &'static str
+pub const crabode_runtime::features::ValveFeatures::NAMES: &'static [(u64, &'static str)]
+pub fn crabode_runtime::features::ValveFeatures::bits(self) -> u64
+pub fn crabode_runtime::features::ValveFeatures::from_bits(u64) -> Self
+pub struct crabode_runtime::features::WaterHeaterFeatures(_)
+impl crabode_runtime::features::WaterHeaterFeatures
+pub const crabode_runtime::features::WaterHeaterFeatures::AWAY_MODE: Self
+pub const crabode_runtime::features::WaterHeaterFeatures::ON_OFF: Self
+pub const crabode_runtime::features::WaterHeaterFeatures::OPERATION_MODE: Self
+pub const crabode_runtime::features::WaterHeaterFeatures::TARGET_TEMPERATURE: Self
+pub const fn crabode_runtime::features::WaterHeaterFeatures::all_known() -> Self
+pub const fn crabode_runtime::features::WaterHeaterFeatures::bits(self) -> u64
+pub const fn crabode_runtime::features::WaterHeaterFeatures::contains(self, Self) -> bool
+pub const fn crabode_runtime::features::WaterHeaterFeatures::empty() -> Self
+pub const fn crabode_runtime::features::WaterHeaterFeatures::from_bits(u64) -> Self
+pub const fn crabode_runtime::features::WaterHeaterFeatures::intersects(self, Self) -> bool
+pub const fn crabode_runtime::features::WaterHeaterFeatures::is_empty(self) -> bool
+pub fn crabode_runtime::features::WaterHeaterFeatures::names(self) -> alloc::vec::Vec<&'static str>
+pub const fn crabode_runtime::features::WaterHeaterFeatures::union(self, Self) -> Self
+pub const fn crabode_runtime::features::WaterHeaterFeatures::unknown_bits(self) -> u64
+impl core::fmt::Debug for crabode_runtime::features::WaterHeaterFeatures
+pub fn crabode_runtime::features::WaterHeaterFeatures::fmt(&self, &mut core::fmt::Formatter<'_>) -> core::fmt::Result
+impl core::fmt::Display for crabode_runtime::features::WaterHeaterFeatures
+pub fn crabode_runtime::features::WaterHeaterFeatures::fmt(&self, &mut core::fmt::Formatter<'_>) -> core::fmt::Result
+impl core::ops::bit::BitAnd for crabode_runtime::features::WaterHeaterFeatures
+pub type crabode_runtime::features::WaterHeaterFeatures::Output = crabode_runtime::features::WaterHeaterFeatures
+pub fn crabode_runtime::features::WaterHeaterFeatures::bitand(self, Self) -> Self
+impl core::ops::bit::BitOr for crabode_runtime::features::WaterHeaterFeatures
+pub type crabode_runtime::features::WaterHeaterFeatures::Output = crabode_runtime::features::WaterHeaterFeatures
+pub fn crabode_runtime::features::WaterHeaterFeatures::bitor(self, Self) -> Self
+impl core::ops::bit::BitOrAssign for crabode_runtime::features::WaterHeaterFeatures
+pub fn crabode_runtime::features::WaterHeaterFeatures::bitor_assign(&mut self, Self)
+impl crabode_runtime::features::Features for crabode_runtime::features::WaterHeaterFeatures
+pub const crabode_runtime::features::WaterHeaterFeatures::DOMAIN: &'static str
+pub const crabode_runtime::features::WaterHeaterFeatures::NAMES: &'static [(u64, &'static str)]
+pub fn crabode_runtime::features::WaterHeaterFeatures::bits(self) -> u64
+pub fn crabode_runtime::features::WaterHeaterFeatures::from_bits(u64) -> Self
+pub struct crabode_runtime::features::WeatherFeatures(_)
+impl crabode_runtime::features::WeatherFeatures
+pub const crabode_runtime::features::WeatherFeatures::FORECAST_DAILY: Self
+pub const crabode_runtime::features::WeatherFeatures::FORECAST_HOURLY: Self
+pub const crabode_runtime::features::WeatherFeatures::FORECAST_TWICE_DAILY: Self
+pub const fn crabode_runtime::features::WeatherFeatures::all_known() -> Self
+pub const fn crabode_runtime::features::WeatherFeatures::bits(self) -> u64
+pub const fn crabode_runtime::features::WeatherFeatures::contains(self, Self) -> bool
+pub const fn crabode_runtime::features::WeatherFeatures::empty() -> Self
+pub const fn crabode_runtime::features::WeatherFeatures::from_bits(u64) -> Self
+pub const fn crabode_runtime::features::WeatherFeatures::intersects(self, Self) -> bool
+pub const fn crabode_runtime::features::WeatherFeatures::is_empty(self) -> bool
+pub fn crabode_runtime::features::WeatherFeatures::names(self) -> alloc::vec::Vec<&'static str>
+pub const fn crabode_runtime::features::WeatherFeatures::union(self, Self) -> Self
+pub const fn crabode_runtime::features::WeatherFeatures::unknown_bits(self) -> u64
+impl core::fmt::Debug for crabode_runtime::features::WeatherFeatures
+pub fn crabode_runtime::features::WeatherFeatures::fmt(&self, &mut core::fmt::Formatter<'_>) -> core::fmt::Result
+impl core::fmt::Display for crabode_runtime::features::WeatherFeatures
+pub fn crabode_runtime::features::WeatherFeatures::fmt(&self, &mut core::fmt::Formatter<'_>) -> core::fmt::Result
+impl core::ops::bit::BitAnd for crabode_runtime::features::WeatherFeatures
+pub type crabode_runtime::features::WeatherFeatures::Output = crabode_runtime::features::WeatherFeatures
+pub fn crabode_runtime::features::WeatherFeatures::bitand(self, Self) -> Self
+impl core::ops::bit::BitOr for crabode_runtime::features::WeatherFeatures
+pub type crabode_runtime::features::WeatherFeatures::Output = crabode_runtime::features::WeatherFeatures
+pub fn crabode_runtime::features::WeatherFeatures::bitor(self, Self) -> Self
+impl core::ops::bit::BitOrAssign for crabode_runtime::features::WeatherFeatures
+pub fn crabode_runtime::features::WeatherFeatures::bitor_assign(&mut self, Self)
+impl crabode_runtime::features::Features for crabode_runtime::features::WeatherFeatures
+pub const crabode_runtime::features::WeatherFeatures::DOMAIN: &'static str
+pub const crabode_runtime::features::WeatherFeatures::NAMES: &'static [(u64, &'static str)]
+pub fn crabode_runtime::features::WeatherFeatures::bits(self) -> u64
+pub fn crabode_runtime::features::WeatherFeatures::from_bits(u64) -> Self
+pub trait crabode_runtime::features::Features: core::marker::Copy + core::cmp::Eq + core::hash::Hash + core::default::Default + core::fmt::Debug + core::fmt::Display + core::marker::Send + core::marker::Sync + 'static
+pub const crabode_runtime::features::Features::DOMAIN: &'static str
+pub const crabode_runtime::features::Features::NAMES: &'static [(u64, &'static str)]
+pub fn crabode_runtime::features::Features::bits(self) -> u64
+pub fn crabode_runtime::features::Features::from_bits(u64) -> Self
+impl crabode_runtime::features::Features for crabode_runtime::features::AiTaskFeatures
+pub const crabode_runtime::features::AiTaskFeatures::DOMAIN: &'static str
+pub const crabode_runtime::features::AiTaskFeatures::NAMES: &'static [(u64, &'static str)]
+pub fn crabode_runtime::features::AiTaskFeatures::bits(self) -> u64
+pub fn crabode_runtime::features::AiTaskFeatures::from_bits(u64) -> Self
+impl crabode_runtime::features::Features for crabode_runtime::features::AlarmControlPanelFeatures
+pub const crabode_runtime::features::AlarmControlPanelFeatures::DOMAIN: &'static str
+pub const crabode_runtime::features::AlarmControlPanelFeatures::NAMES: &'static [(u64, &'static str)]
+pub fn crabode_runtime::features::AlarmControlPanelFeatures::bits(self) -> u64
+pub fn crabode_runtime::features::AlarmControlPanelFeatures::from_bits(u64) -> Self
+impl crabode_runtime::features::Features for crabode_runtime::features::AssistSatelliteFeatures
+pub const crabode_runtime::features::AssistSatelliteFeatures::DOMAIN: &'static str
+pub const crabode_runtime::features::AssistSatelliteFeatures::NAMES: &'static [(u64, &'static str)]
+pub fn crabode_runtime::features::AssistSatelliteFeatures::bits(self) -> u64
+pub fn crabode_runtime::features::AssistSatelliteFeatures::from_bits(u64) -> Self
+impl crabode_runtime::features::Features for crabode_runtime::features::CalendarFeatures
+pub const crabode_runtime::features::CalendarFeatures::DOMAIN: &'static str
+pub const crabode_runtime::features::CalendarFeatures::NAMES: &'static [(u64, &'static str)]
+pub fn crabode_runtime::features::CalendarFeatures::bits(self) -> u64
+pub fn crabode_runtime::features::CalendarFeatures::from_bits(u64) -> Self
+impl crabode_runtime::features::Features for crabode_runtime::features::CameraFeatures
+pub const crabode_runtime::features::CameraFeatures::DOMAIN: &'static str
+pub const crabode_runtime::features::CameraFeatures::NAMES: &'static [(u64, &'static str)]
+pub fn crabode_runtime::features::CameraFeatures::bits(self) -> u64
+pub fn crabode_runtime::features::CameraFeatures::from_bits(u64) -> Self
+impl crabode_runtime::features::Features for crabode_runtime::features::ClimateFeatures
+pub const crabode_runtime::features::ClimateFeatures::DOMAIN: &'static str
+pub const crabode_runtime::features::ClimateFeatures::NAMES: &'static [(u64, &'static str)]
+pub fn crabode_runtime::features::ClimateFeatures::bits(self) -> u64
+pub fn crabode_runtime::features::ClimateFeatures::from_bits(u64) -> Self
+impl crabode_runtime::features::Features for crabode_runtime::features::ConversationFeatures
+pub const crabode_runtime::features::ConversationFeatures::DOMAIN: &'static str
+pub const crabode_runtime::features::ConversationFeatures::NAMES: &'static [(u64, &'static str)]
+pub fn crabode_runtime::features::ConversationFeatures::bits(self) -> u64
+pub fn crabode_runtime::features::ConversationFeatures::from_bits(u64) -> Self
+impl crabode_runtime::features::Features for crabode_runtime::features::CoverFeatures
+pub const crabode_runtime::features::CoverFeatures::DOMAIN: &'static str
+pub const crabode_runtime::features::CoverFeatures::NAMES: &'static [(u64, &'static str)]
+pub fn crabode_runtime::features::CoverFeatures::bits(self) -> u64
+pub fn crabode_runtime::features::CoverFeatures::from_bits(u64) -> Self
+impl crabode_runtime::features::Features for crabode_runtime::features::FanFeatures
+pub const crabode_runtime::features::FanFeatures::DOMAIN: &'static str
+pub const crabode_runtime::features::FanFeatures::NAMES: &'static [(u64, &'static str)]
+pub fn crabode_runtime::features::FanFeatures::bits(self) -> u64
+pub fn crabode_runtime::features::FanFeatures::from_bits(u64) -> Self
+impl crabode_runtime::features::Features for crabode_runtime::features::HumidifierFeatures
+pub const crabode_runtime::features::HumidifierFeatures::DOMAIN: &'static str
+pub const crabode_runtime::features::HumidifierFeatures::NAMES: &'static [(u64, &'static str)]
+pub fn crabode_runtime::features::HumidifierFeatures::bits(self) -> u64
+pub fn crabode_runtime::features::HumidifierFeatures::from_bits(u64) -> Self
+impl crabode_runtime::features::Features for crabode_runtime::features::LawnMowerFeatures
+pub const crabode_runtime::features::LawnMowerFeatures::DOMAIN: &'static str
+pub const crabode_runtime::features::LawnMowerFeatures::NAMES: &'static [(u64, &'static str)]
+pub fn crabode_runtime::features::LawnMowerFeatures::bits(self) -> u64
+pub fn crabode_runtime::features::LawnMowerFeatures::from_bits(u64) -> Self
+impl crabode_runtime::features::Features for crabode_runtime::features::LightFeatures
+pub const crabode_runtime::features::LightFeatures::DOMAIN: &'static str
+pub const crabode_runtime::features::LightFeatures::NAMES: &'static [(u64, &'static str)]
+pub fn crabode_runtime::features::LightFeatures::bits(self) -> u64
+pub fn crabode_runtime::features::LightFeatures::from_bits(u64) -> Self
+impl crabode_runtime::features::Features for crabode_runtime::features::LockFeatures
+pub const crabode_runtime::features::LockFeatures::DOMAIN: &'static str
+pub const crabode_runtime::features::LockFeatures::NAMES: &'static [(u64, &'static str)]
+pub fn crabode_runtime::features::LockFeatures::bits(self) -> u64
+pub fn crabode_runtime::features::LockFeatures::from_bits(u64) -> Self
+impl crabode_runtime::features::Features for crabode_runtime::features::MediaPlayerFeatures
+pub const crabode_runtime::features::MediaPlayerFeatures::DOMAIN: &'static str
+pub const crabode_runtime::features::MediaPlayerFeatures::NAMES: &'static [(u64, &'static str)]
+pub fn crabode_runtime::features::MediaPlayerFeatures::bits(self) -> u64
+pub fn crabode_runtime::features::MediaPlayerFeatures::from_bits(u64) -> Self
+impl crabode_runtime::features::Features for crabode_runtime::features::NotifyFeatures
+pub const crabode_runtime::features::NotifyFeatures::DOMAIN: &'static str
+pub const crabode_runtime::features::NotifyFeatures::NAMES: &'static [(u64, &'static str)]
+pub fn crabode_runtime::features::NotifyFeatures::bits(self) -> u64
+pub fn crabode_runtime::features::NotifyFeatures::from_bits(u64) -> Self
+impl crabode_runtime::features::Features for crabode_runtime::features::RemoteFeatures
+pub const crabode_runtime::features::RemoteFeatures::DOMAIN: &'static str
+pub const crabode_runtime::features::RemoteFeatures::NAMES: &'static [(u64, &'static str)]
+pub fn crabode_runtime::features::RemoteFeatures::bits(self) -> u64
+pub fn crabode_runtime::features::RemoteFeatures::from_bits(u64) -> Self
+impl crabode_runtime::features::Features for crabode_runtime::features::SirenFeatures
+pub const crabode_runtime::features::SirenFeatures::DOMAIN: &'static str
+pub const crabode_runtime::features::SirenFeatures::NAMES: &'static [(u64, &'static str)]
+pub fn crabode_runtime::features::SirenFeatures::bits(self) -> u64
+pub fn crabode_runtime::features::SirenFeatures::from_bits(u64) -> Self
+impl crabode_runtime::features::Features for crabode_runtime::features::TimerListFeatures
+pub const crabode_runtime::features::TimerListFeatures::DOMAIN: &'static str
+pub const crabode_runtime::features::TimerListFeatures::NAMES: &'static [(u64, &'static str)]
+pub fn crabode_runtime::features::TimerListFeatures::bits(self) -> u64
+pub fn crabode_runtime::features::TimerListFeatures::from_bits(u64) -> Self
+impl crabode_runtime::features::Features for crabode_runtime::features::TodoFeatures
+pub const crabode_runtime::features::TodoFeatures::DOMAIN: &'static str
+pub const crabode_runtime::features::TodoFeatures::NAMES: &'static [(u64, &'static str)]
+pub fn crabode_runtime::features::TodoFeatures::bits(self) -> u64
+pub fn crabode_runtime::features::TodoFeatures::from_bits(u64) -> Self
+impl crabode_runtime::features::Features for crabode_runtime::features::UpdateFeatures
+pub const crabode_runtime::features::UpdateFeatures::DOMAIN: &'static str
+pub const crabode_runtime::features::UpdateFeatures::NAMES: &'static [(u64, &'static str)]
+pub fn crabode_runtime::features::UpdateFeatures::bits(self) -> u64
+pub fn crabode_runtime::features::UpdateFeatures::from_bits(u64) -> Self
+impl crabode_runtime::features::Features for crabode_runtime::features::VacuumFeatures
+pub const crabode_runtime::features::VacuumFeatures::DOMAIN: &'static str
+pub const crabode_runtime::features::VacuumFeatures::NAMES: &'static [(u64, &'static str)]
+pub fn crabode_runtime::features::VacuumFeatures::bits(self) -> u64
+pub fn crabode_runtime::features::VacuumFeatures::from_bits(u64) -> Self
+impl crabode_runtime::features::Features for crabode_runtime::features::ValveFeatures
+pub const crabode_runtime::features::ValveFeatures::DOMAIN: &'static str
+pub const crabode_runtime::features::ValveFeatures::NAMES: &'static [(u64, &'static str)]
+pub fn crabode_runtime::features::ValveFeatures::bits(self) -> u64
+pub fn crabode_runtime::features::ValveFeatures::from_bits(u64) -> Self
+impl crabode_runtime::features::Features for crabode_runtime::features::WaterHeaterFeatures
+pub const crabode_runtime::features::WaterHeaterFeatures::DOMAIN: &'static str
+pub const crabode_runtime::features::WaterHeaterFeatures::NAMES: &'static [(u64, &'static str)]
+pub fn crabode_runtime::features::WaterHeaterFeatures::bits(self) -> u64
+pub fn crabode_runtime::features::WaterHeaterFeatures::from_bits(u64) -> Self
+impl crabode_runtime::features::Features for crabode_runtime::features::WeatherFeatures
+pub const crabode_runtime::features::WeatherFeatures::DOMAIN: &'static str
+pub const crabode_runtime::features::WeatherFeatures::NAMES: &'static [(u64, &'static str)]
+pub fn crabode_runtime::features::WeatherFeatures::bits(self) -> u64
+pub fn crabode_runtime::features::WeatherFeatures::from_bits(u64) -> Self
+pub trait crabode_runtime::features::HasFeatures: crabode_runtime::entity::Entity
+pub type crabode_runtime::features::HasFeatures::Features: crabode_runtime::features::Features
+impl crabode_runtime::features::HasFeatures for crabode_runtime::entity::Climate
+pub type crabode_runtime::entity::Climate::Features = crabode_runtime::features::ClimateFeatures
+impl crabode_runtime::features::HasFeatures for crabode_runtime::entity::Cover
+pub type crabode_runtime::entity::Cover::Features = crabode_runtime::features::CoverFeatures
+impl crabode_runtime::features::HasFeatures for crabode_runtime::entity::Fan
+pub type crabode_runtime::entity::Fan::Features = crabode_runtime::features::FanFeatures
+impl crabode_runtime::features::HasFeatures for crabode_runtime::entity::Light
+pub type crabode_runtime::entity::Light::Features = crabode_runtime::features::LightFeatures
+impl crabode_runtime::features::HasFeatures for crabode_runtime::entity::Lock
+pub type crabode_runtime::entity::Lock::Features = crabode_runtime::features::LockFeatures
+impl crabode_runtime::features::HasFeatures for crabode_runtime::entity::MediaPlayer
+pub type crabode_runtime::entity::MediaPlayer::Features = crabode_runtime::features::MediaPlayerFeatures
+impl crabode_runtime::features::HasFeatures for crabode_runtime::entity::Remote
+pub type crabode_runtime::entity::Remote::Features = crabode_runtime::features::RemoteFeatures
+impl crabode_runtime::features::HasFeatures for crabode_runtime::entity::Update
+pub type crabode_runtime::entity::Update::Features = crabode_runtime::features::UpdateFeatures
+impl crabode_runtime::features::HasFeatures for crabode_runtime::entity::Vacuum
+pub type crabode_runtime::entity::Vacuum::Features = crabode_runtime::features::VacuumFeatures
+impl crabode_runtime::features::HasFeatures for crabode_runtime::entity::Weather
+pub type crabode_runtime::entity::Weather::Features = crabode_runtime::features::WeatherFeatures
+pub fn crabode_runtime::features::describe_bits(&str, u64) -> alloc::string::String
 pub mod crabode_runtime::ha
 pub struct crabode_runtime::ha::Ha
 impl crabode_runtime::ha::Ha
@@ -1472,6 +2465,7 @@ pub fn crabode_runtime::ha::Ha::spawn<F>(&self, F) -> crabode_runtime::ha::Task<
 pub fn crabode_runtime::ha::Ha::states(&self) -> &crabode_runtime::live::LiveStates
 pub fn crabode_runtime::ha::Ha::store(&self) -> &crabode_runtime::store::Store
 pub async fn crabode_runtime::ha::Ha::subscribe_to<C: crabode_client::command::Observes + ?core::marker::Sized>(&self, &C) -> core::result::Result<crabode_client::command::TypedSubscription<<C as crabode_client::command::SubscribeCommand>::Event>, crabode_runtime::CommandError>
+pub fn crabode_runtime::ha::Ha::supported_features<E: crabode_runtime::features::HasFeatures>(&self, E) -> core::option::Option<<E as crabode_runtime::features::HasFeatures>::Features>
 pub fn crabode_runtime::ha::Ha::time_zone(&self) -> core::option::Option<&str>
 pub async fn crabode_runtime::ha::Ha::triggers(&self, impl serde_core::ser::Serialize + core::marker::Send) -> core::result::Result<crabode_runtime::trigger::Triggers, crabode_runtime::trigger::TriggerError>
 pub async fn crabode_runtime::ha::Ha::triggers_with_variables(&self, impl serde_core::ser::Serialize + core::marker::Send, serde_json::value::Value) -> core::result::Result<crabode_runtime::trigger::Triggers, crabode_runtime::trigger::TriggerError>
@@ -1567,6 +2561,7 @@ pub fn crabode_runtime::live::LiveStates::skipped_changes(&self) -> u64
 pub fn crabode_runtime::live::LiveStates::skipped_entities(&self) -> alloc::vec::Vec<crabode_runtime::entity::EntityId>
 pub async fn crabode_runtime::live::LiveStates::start(&crabode_client::client::Client) -> core::result::Result<Self, crabode_runtime::Error>
 pub async fn crabode_runtime::live::LiveStates::start_with(&crabode_client::client::Client, &crabode_client::command::subscribe::SubscribeEntities) -> core::result::Result<Self, crabode_runtime::Error>
+pub fn crabode_runtime::live::LiveStates::supported_features<E: crabode_runtime::features::HasFeatures>(&self, E) -> core::option::Option<<E as crabode_runtime::features::HasFeatures>::Features>
 pub fn crabode_runtime::live::LiveStates::watch(&self, impl core::iter::traits::collect::IntoIterator<Item = crabode_runtime::entity::EntityId>) -> crabode_runtime::live::Watch
 pub fn crabode_runtime::live::LiveStates::watch_all(&self) -> crabode_runtime::live::Watch
 impl crabode_runtime::live::LiveStates
@@ -1701,6 +2696,17 @@ pub enum crabode_runtime::service::ResponseKind
 pub crabode_runtime::service::ResponseKind::None
 pub crabode_runtime::service::ResponseKind::Optional
 pub crabode_runtime::service::ResponseKind::Required
+pub struct crabode_runtime::service::Requirement
+impl crabode_runtime::service::Requirement
+pub fn crabode_runtime::service::Requirement::attribute(self, &'static str, &'static [&'static str]) -> Self
+pub fn crabode_runtime::service::Requirement::check(&self, crabode_runtime::entity::EntityId, &crabode_runtime::state::RawState) -> core::result::Result<(), crabode_runtime::service::Unsupported>
+pub fn crabode_runtime::service::Requirement::domain(&self) -> &'static str
+pub fn crabode_runtime::service::Requirement::features(self, u64) -> Self
+pub fn crabode_runtime::service::Requirement::field(&'static str, &'static str) -> Self
+pub fn crabode_runtime::service::Requirement::field_features<F: crabode_runtime::features::Features>(&'static str, F) -> Self
+pub fn crabode_runtime::service::Requirement::field_name(&self) -> core::option::Option<&'static str>
+pub fn crabode_runtime::service::Requirement::service(&'static str, &[u64]) -> Self
+pub fn crabode_runtime::service::Requirement::service_features<F: crabode_runtime::features::Features>(&[F]) -> Self
 pub struct crabode_runtime::service::Rgb
 pub crabode_runtime::service::Rgb::blue: u8
 pub crabode_runtime::service::Rgb::green: u8
@@ -1715,6 +2721,7 @@ impl crabode_runtime::service::codegen::FieldValue for crabode_runtime::service:
 pub fn crabode_runtime::service::Rgb::to_value(&self) -> serde_json::value::Value
 pub struct crabode_runtime::service::ServiceCall
 impl crabode_runtime::service::ServiceCall
+pub fn crabode_runtime::service::ServiceCall::check_support(&self, &crabode_runtime::cache::StateCache) -> core::result::Result<(), crabode_runtime::service::Unsupported>
 pub fn crabode_runtime::service::ServiceCall::data(self, serde_json::value::Value) -> Self
 pub fn crabode_runtime::service::ServiceCall::domain(&self) -> &str
 pub fn crabode_runtime::service::ServiceCall::field(self, impl core::convert::Into<alloc::string::String>, impl core::convert::Into<serde_json::value::Value>) -> Self
@@ -1722,6 +2729,8 @@ pub fn crabode_runtime::service::ServiceCall::has_empty_target(&self) -> bool
 pub fn crabode_runtime::service::ServiceCall::new(impl core::convert::Into<alloc::string::String>, impl core::convert::Into<alloc::string::String>) -> Self
 pub fn crabode_runtime::service::ServiceCall::null_fields(&self) -> alloc::vec::Vec<&str>
 pub fn crabode_runtime::service::ServiceCall::of<S: crabode_runtime::service::Service + ?core::marker::Sized>(&S) -> Self
+pub fn crabode_runtime::service::ServiceCall::require(self, crabode_runtime::service::Requirement) -> Self
+pub fn crabode_runtime::service::ServiceCall::requirements(&self) -> &[crabode_runtime::service::Requirement]
 pub fn crabode_runtime::service::ServiceCall::return_response(self, bool) -> Self
 pub fn crabode_runtime::service::ServiceCall::returns_response(&self) -> bool
 pub fn crabode_runtime::service::ServiceCall::service(&self) -> &str
@@ -1729,6 +2738,9 @@ pub fn crabode_runtime::service::ServiceCall::service_data(&self) -> &serde_json
 pub fn crabode_runtime::service::ServiceCall::target(self, impl crabode_runtime::service::IntoTarget) -> Self
 pub fn crabode_runtime::service::ServiceCall::target_ref(&self) -> core::option::Option<&crabode_runtime::service::Target>
 pub fn crabode_runtime::service::ServiceCall::to_command(&self) -> serde_json::value::Value
+pub fn crabode_runtime::service::ServiceCall::unchecked(self) -> Self
+impl core::cmp::PartialEq for crabode_runtime::service::ServiceCall
+pub fn crabode_runtime::service::ServiceCall::eq(&self, &Self) -> bool
 impl crabode_runtime::call::ToServiceCall for crabode_runtime::service::ServiceCall
 pub fn crabode_runtime::service::ServiceCall::to_service_call(&self) -> crabode_runtime::service::ServiceCall
 impl<S: crabode_runtime::service::Service + ?core::marker::Sized> core::convert::From<&S> for crabode_runtime::service::ServiceCall
@@ -1759,6 +2771,15 @@ impl crabode_runtime::service::codegen::FieldValue for crabode_runtime::service:
 pub fn crabode_runtime::service::Target::to_value(&self) -> serde_json::value::Value
 impl serde_core::ser::Serialize for crabode_runtime::service::Target
 pub fn crabode_runtime::service::Target::serialize<S: serde_core::ser::Serializer>(&self, S) -> core::result::Result<<S as serde_core::ser::Serializer>::Ok, <S as serde_core::ser::Serializer>::Error>
+pub struct crabode_runtime::service::Unsupported
+impl crabode_runtime::service::Unsupported
+pub fn crabode_runtime::service::Unsupported::entity(&self) -> crabode_runtime::entity::EntityId
+pub fn crabode_runtime::service::Unsupported::field(&self) -> core::option::Option<&'static str>
+pub fn crabode_runtime::service::Unsupported::reported_features(&self) -> core::option::Option<u64>
+pub fn crabode_runtime::service::Unsupported::requirement(&self) -> &crabode_runtime::service::Requirement
+impl core::error::Error for crabode_runtime::service::Unsupported
+impl core::fmt::Display for crabode_runtime::service::Unsupported
+pub fn crabode_runtime::service::Unsupported::fmt(&self, &mut core::fmt::Formatter<'_>) -> core::fmt::Result
 pub trait crabode_runtime::service::Accepts<K>
 pub trait crabode_runtime::service::AsTarget
 pub type crabode_runtime::service::AsTarget::Kind
@@ -1852,6 +2873,7 @@ pub const crabode_runtime::service::Service::DOMAIN: &'static str
 pub const crabode_runtime::service::Service::RESPONSE: crabode_runtime::service::ResponseKind
 pub const crabode_runtime::service::Service::SERVICE: &'static str
 pub fn crabode_runtime::service::Service::data(&self) -> serde_json::map::Map<alloc::string::String, serde_json::value::Value>
+pub fn crabode_runtime::service::Service::requirements(&self) -> alloc::vec::Vec<crabode_runtime::service::Requirement>
 pub fn crabode_runtime::service::Service::target(&self) -> core::option::Option<&crabode_runtime::service::Target>
 pub trait crabode_runtime::service::TargetFor<S: ?core::marker::Sized>: crabode_runtime::service::IntoTarget
 impl<S, T> crabode_runtime::service::TargetFor<S> for T where S: ?core::marker::Sized + crabode_runtime::service::Accepts<<T as crabode_runtime::service::IntoTarget>::Kind>, T: crabode_runtime::service::IntoTarget
@@ -2002,6 +3024,7 @@ pub fn crabode_runtime::state::ClimateState::current_temperature(&self) -> core:
 pub fn crabode_runtime::state::ClimateState::hvac_action(&self) -> core::option::Option<crabode_runtime::state::HvacAction>
 pub fn crabode_runtime::state::ClimateState::hvac_mode(&self) -> &crabode_runtime::state::HvacMode
 pub fn crabode_runtime::state::ClimateState::preset_mode(&self) -> core::option::Option<&str>
+pub fn crabode_runtime::state::ClimateState::supported_features(&self) -> crabode_runtime::features::ClimateFeatures
 pub fn crabode_runtime::state::ClimateState::target_temperature(&self) -> core::option::Option<f64>
 impl crabode_runtime::state::TypedState for crabode_runtime::state::ClimateState
 pub fn crabode_runtime::state::ClimateState::decode(&alloc::rcs::arc::Arc<crabode_runtime::state::RawState>) -> core::option::Option<Self>
@@ -2015,6 +3038,7 @@ pub fn crabode_runtime::state::CoverState::is_closed(&self) -> bool
 pub fn crabode_runtime::state::CoverState::is_open(&self) -> bool
 pub fn crabode_runtime::state::CoverState::position(&self) -> core::option::Option<u8>
 pub fn crabode_runtime::state::CoverState::status(&self) -> &crabode_runtime::state::CoverStatus
+pub fn crabode_runtime::state::CoverState::supported_features(&self) -> crabode_runtime::features::CoverFeatures
 impl crabode_runtime::state::TypedState for crabode_runtime::state::CoverState
 pub fn crabode_runtime::state::CoverState::decode(&alloc::rcs::arc::Arc<crabode_runtime::state::RawState>) -> core::option::Option<Self>
 pub fn crabode_runtime::state::CoverState::raw(&self) -> &alloc::rcs::arc::Arc<crabode_runtime::state::RawState>
@@ -2038,6 +3062,7 @@ pub fn crabode_runtime::state::FanState::is_off(&self) -> bool
 pub fn crabode_runtime::state::FanState::is_on(&self) -> bool
 pub fn crabode_runtime::state::FanState::percentage(&self) -> core::option::Option<u8>
 pub fn crabode_runtime::state::FanState::preset_mode(&self) -> core::option::Option<&str>
+pub fn crabode_runtime::state::FanState::supported_features(&self) -> crabode_runtime::features::FanFeatures
 impl crabode_runtime::state::TypedState for crabode_runtime::state::FanState
 pub fn crabode_runtime::state::FanState::decode(&alloc::rcs::arc::Arc<crabode_runtime::state::RawState>) -> core::option::Option<Self>
 pub fn crabode_runtime::state::FanState::raw(&self) -> &alloc::rcs::arc::Arc<crabode_runtime::state::RawState>
@@ -2057,6 +3082,11 @@ pub fn crabode_runtime::state::LightState::is_on(&self) -> bool
 pub fn crabode_runtime::state::LightState::members(&self) -> core::option::Option<alloc::vec::Vec<crabode_runtime::entity::EntityId>>
 pub fn crabode_runtime::state::LightState::rgb(&self) -> core::option::Option<(u8, u8, u8)>
 pub fn crabode_runtime::state::LightState::supported_color_modes(&self) -> alloc::vec::Vec<crabode_runtime::state::ColorMode>
+pub fn crabode_runtime::state::LightState::supported_features(&self) -> crabode_runtime::features::LightFeatures
+pub fn crabode_runtime::state::LightState::supports_brightness(&self) -> bool
+pub fn crabode_runtime::state::LightState::supports_color(&self) -> bool
+pub fn crabode_runtime::state::LightState::supports_color_mode(&self, &crabode_runtime::state::ColorMode) -> bool
+pub fn crabode_runtime::state::LightState::supports_color_temp(&self) -> bool
 pub fn crabode_runtime::state::LightState::xy(&self) -> core::option::Option<(f64, f64)>
 impl crabode_runtime::state::TypedState for crabode_runtime::state::LightState
 pub fn crabode_runtime::state::LightState::decode(&alloc::rcs::arc::Arc<crabode_runtime::state::RawState>) -> core::option::Option<Self>
@@ -2069,6 +3099,7 @@ impl crabode_runtime::state::LockState
 pub fn crabode_runtime::state::LockState::is_locked(&self) -> bool
 pub fn crabode_runtime::state::LockState::is_unlocked(&self) -> bool
 pub fn crabode_runtime::state::LockState::status(&self) -> &crabode_runtime::state::LockStatus
+pub fn crabode_runtime::state::LockState::supported_features(&self) -> crabode_runtime::features::LockFeatures
 impl crabode_runtime::state::TypedState for crabode_runtime::state::LockState
 pub fn crabode_runtime::state::LockState::decode(&alloc::rcs::arc::Arc<crabode_runtime::state::RawState>) -> core::option::Option<Self>
 pub fn crabode_runtime::state::LockState::raw(&self) -> &alloc::rcs::arc::Arc<crabode_runtime::state::RawState>
@@ -2083,6 +3114,7 @@ pub fn crabode_runtime::state::MediaPlayerState::is_playing(&self) -> bool
 pub fn crabode_runtime::state::MediaPlayerState::media_title(&self) -> core::option::Option<&str>
 pub fn crabode_runtime::state::MediaPlayerState::source(&self) -> core::option::Option<&str>
 pub fn crabode_runtime::state::MediaPlayerState::status(&self) -> &crabode_runtime::state::MediaStatus
+pub fn crabode_runtime::state::MediaPlayerState::supported_features(&self) -> crabode_runtime::features::MediaPlayerFeatures
 pub fn crabode_runtime::state::MediaPlayerState::volume(&self) -> core::option::Option<f64>
 impl crabode_runtime::state::TypedState for crabode_runtime::state::MediaPlayerState
 pub fn crabode_runtime::state::MediaPlayerState::decode(&alloc::rcs::arc::Arc<crabode_runtime::state::RawState>) -> core::option::Option<Self>
@@ -2131,11 +3163,13 @@ pub crabode_runtime::state::RawState::state: alloc::string::String
 impl crabode_runtime::state::RawState
 pub fn crabode_runtime::state::RawState::attr<T: serde_core::de::DeserializeOwned>(&self, &str) -> core::option::Option<T>
 pub fn crabode_runtime::state::RawState::attr_str(&self, &str) -> core::option::Option<&str>
+pub fn crabode_runtime::state::RawState::features<F: crabode_runtime::features::Features>(&self) -> F
 pub fn crabode_runtime::state::RawState::friendly_name(&self) -> core::option::Option<&str>
 pub fn crabode_runtime::state::RawState::is_not_loaded(&self) -> bool
 pub fn crabode_runtime::state::RawState::is_unavailable(&self) -> bool
 pub fn crabode_runtime::state::RawState::is_unknown(&self) -> bool
 pub fn crabode_runtime::state::RawState::new(impl core::convert::Into<alloc::string::String>) -> Self
+pub fn crabode_runtime::state::RawState::supported_features(&self) -> core::option::Option<u64>
 pub fn crabode_runtime::state::RawState::with_attribute(self, impl core::convert::Into<alloc::string::String>, impl core::convert::Into<serde_json::value::Value>) -> Self
 pub struct crabode_runtime::state::SceneState
 impl crabode_runtime::state::SceneState
@@ -2215,6 +3249,7 @@ pub fn crabode_runtime::state::VacuumState::fan_speed(&self) -> core::option::Op
 pub fn crabode_runtime::state::VacuumState::is_cleaning(&self) -> bool
 pub fn crabode_runtime::state::VacuumState::is_docked(&self) -> bool
 pub fn crabode_runtime::state::VacuumState::status(&self) -> &crabode_runtime::state::VacuumStatus
+pub fn crabode_runtime::state::VacuumState::supported_features(&self) -> crabode_runtime::features::VacuumFeatures
 impl crabode_runtime::state::TypedState for crabode_runtime::state::VacuumState
 pub fn crabode_runtime::state::VacuumState::decode(&alloc::rcs::arc::Arc<crabode_runtime::state::RawState>) -> core::option::Option<Self>
 pub fn crabode_runtime::state::VacuumState::raw(&self) -> &alloc::rcs::arc::Arc<crabode_runtime::state::RawState>
@@ -2394,10 +3429,13 @@ pub fn crabode_runtime::testing::FakeHa::respond_to_next_call(&self, serde_json:
 pub fn crabode_runtime::testing::FakeHa::restart(&self)
 pub fn crabode_runtime::testing::FakeHa::resume_answering(&self)
 pub fn crabode_runtime::testing::FakeHa::send_entities_event(&self, serde_json::value::Value)
+pub fn crabode_runtime::testing::FakeHa::set_capability(&self, impl crabode_runtime::entity::Entity, &str, serde_json::value::Value)
 pub fn crabode_runtime::testing::FakeHa::set_core_state(&self, &str)
 pub fn crabode_runtime::testing::FakeHa::set_ha_version(&self, &str)
 pub fn crabode_runtime::testing::FakeHa::set_local_time(&self, jiff::civil::datetime::DateTime)
 pub fn crabode_runtime::testing::FakeHa::set_state(&self, impl crabode_runtime::entity::Entity, &str, serde_json::value::Value)
+pub fn crabode_runtime::testing::FakeHa::set_supported_color_modes(&self, crabode_runtime::entity::Light, impl core::iter::traits::collect::IntoIterator<Item = crabode_runtime::state::ColorMode>)
+pub fn crabode_runtime::testing::FakeHa::set_supported_features<E: crabode_runtime::features::HasFeatures>(&self, E, <E as crabode_runtime::features::HasFeatures>::Features)
 pub fn crabode_runtime::testing::FakeHa::set_time(&self, jiff::timestamp::Timestamp)
 pub fn crabode_runtime::testing::FakeHa::set_time_zone(&self, &str)
 pub fn crabode_runtime::testing::FakeHa::set_token(&self, &str)
@@ -2611,6 +3649,7 @@ pub fn crabode_runtime::call::Caller::with_client(&self, crabode_client::client:
 pub fn crabode_runtime::call::Caller::with_limit(&self, crabode_runtime::limit::CallLimit) -> Self
 pub fn crabode_runtime::call::Caller::with_mode(&self, crabode_runtime::call::Mode) -> Self
 pub fn crabode_runtime::call::Caller::with_options(crabode_client::client::Client, crabode_runtime::call::CallerOptions) -> Self
+pub fn crabode_runtime::call::Caller::with_states(&self, crabode_runtime::live::LiveStates) -> Self
 pub struct crabode_runtime::Change
 pub crabode_runtime::Change::entity: crabode_runtime::entity::EntityId
 pub crabode_runtime::Change::new: core::option::Option<alloc::rcs::arc::Arc<crabode_runtime::state::RawState>>
@@ -2841,6 +3880,7 @@ pub fn crabode_runtime::ha::Ha::spawn<F>(&self, F) -> crabode_runtime::ha::Task<
 pub fn crabode_runtime::ha::Ha::states(&self) -> &crabode_runtime::live::LiveStates
 pub fn crabode_runtime::ha::Ha::store(&self) -> &crabode_runtime::store::Store
 pub async fn crabode_runtime::ha::Ha::subscribe_to<C: crabode_client::command::Observes + ?core::marker::Sized>(&self, &C) -> core::result::Result<crabode_client::command::TypedSubscription<<C as crabode_client::command::SubscribeCommand>::Event>, crabode_runtime::CommandError>
+pub fn crabode_runtime::ha::Ha::supported_features<E: crabode_runtime::features::HasFeatures>(&self, E) -> core::option::Option<<E as crabode_runtime::features::HasFeatures>::Features>
 pub fn crabode_runtime::ha::Ha::time_zone(&self) -> core::option::Option<&str>
 pub async fn crabode_runtime::ha::Ha::triggers(&self, impl serde_core::ser::Serialize + core::marker::Send) -> core::result::Result<crabode_runtime::trigger::Triggers, crabode_runtime::trigger::TriggerError>
 pub async fn crabode_runtime::ha::Ha::triggers_with_variables(&self, impl serde_core::ser::Serialize + core::marker::Send, serde_json::value::Value) -> core::result::Result<crabode_runtime::trigger::Triggers, crabode_runtime::trigger::TriggerError>
@@ -2879,6 +3919,7 @@ pub fn crabode_runtime::live::LiveStates::skipped_changes(&self) -> u64
 pub fn crabode_runtime::live::LiveStates::skipped_entities(&self) -> alloc::vec::Vec<crabode_runtime::entity::EntityId>
 pub async fn crabode_runtime::live::LiveStates::start(&crabode_client::client::Client) -> core::result::Result<Self, crabode_runtime::Error>
 pub async fn crabode_runtime::live::LiveStates::start_with(&crabode_client::client::Client, &crabode_client::command::subscribe::SubscribeEntities) -> core::result::Result<Self, crabode_runtime::Error>
+pub fn crabode_runtime::live::LiveStates::supported_features<E: crabode_runtime::features::HasFeatures>(&self, E) -> core::option::Option<<E as crabode_runtime::features::HasFeatures>::Features>
 pub fn crabode_runtime::live::LiveStates::watch(&self, impl core::iter::traits::collect::IntoIterator<Item = crabode_runtime::entity::EntityId>) -> crabode_runtime::live::Watch
 pub fn crabode_runtime::live::LiveStates::watch_all(&self) -> crabode_runtime::live::Watch
 impl crabode_runtime::live::LiveStates
@@ -2894,11 +3935,13 @@ pub crabode_runtime::RawState::state: alloc::string::String
 impl crabode_runtime::state::RawState
 pub fn crabode_runtime::state::RawState::attr<T: serde_core::de::DeserializeOwned>(&self, &str) -> core::option::Option<T>
 pub fn crabode_runtime::state::RawState::attr_str(&self, &str) -> core::option::Option<&str>
+pub fn crabode_runtime::state::RawState::features<F: crabode_runtime::features::Features>(&self) -> F
 pub fn crabode_runtime::state::RawState::friendly_name(&self) -> core::option::Option<&str>
 pub fn crabode_runtime::state::RawState::is_not_loaded(&self) -> bool
 pub fn crabode_runtime::state::RawState::is_unavailable(&self) -> bool
 pub fn crabode_runtime::state::RawState::is_unknown(&self) -> bool
 pub fn crabode_runtime::state::RawState::new(impl core::convert::Into<alloc::string::String>) -> Self
+pub fn crabode_runtime::state::RawState::supported_features(&self) -> core::option::Option<u64>
 pub fn crabode_runtime::state::RawState::with_attribute(self, impl core::convert::Into<alloc::string::String>, impl core::convert::Into<serde_json::value::Value>) -> Self
 pub struct crabode_runtime::Runtime
 impl crabode_runtime::runtime::Runtime
@@ -2929,6 +3972,7 @@ pub fn crabode_runtime::cache::StateCache::iter(&self) -> impl core::iter::trait
 pub fn crabode_runtime::cache::StateCache::len(&self) -> usize
 pub fn crabode_runtime::cache::StateCache::new() -> Self
 pub fn crabode_runtime::cache::StateCache::skipped_changes(&self) -> u64
+pub fn crabode_runtime::cache::StateCache::supported_features<E: crabode_runtime::features::HasFeatures>(&self, E) -> core::option::Option<<E as crabode_runtime::features::HasFeatures>::Features>
 impl crabode_runtime::cache::StateView for crabode_runtime::cache::StateCache
 pub fn crabode_runtime::cache::StateCache::get<E: crabode_runtime::entity::Entity>(&self, E) -> crabode_runtime::state::Reading<<E as crabode_runtime::entity::Entity>::State> where Self: core::marker::Sized
 pub fn crabode_runtime::cache::StateCache::get_raw(&self, crabode_runtime::entity::EntityId) -> core::option::Option<&alloc::rcs::arc::Arc<crabode_runtime::state::RawState>>

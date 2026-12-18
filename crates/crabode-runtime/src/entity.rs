@@ -170,6 +170,12 @@ const fn same(a: &str, b: &str) -> bool {
 /// has to be made in a `const fn` of another crate.
 #[doc(hidden)]
 #[must_use]
+pub const fn __same(a: &str, b: &str) -> bool {
+    same(a, b)
+}
+
+#[doc(hidden)]
+#[must_use]
 pub const fn __in_domain(id: EntityId, domain: &str) -> bool {
     same(id.domain(), domain)
 }
@@ -693,6 +699,27 @@ handle_common!([T] Sensor<T>);
 /// [`TYPED_DOMAINS`], so that an entity of every domain has a type of its own and a service
 /// for cameras is not given a humidifier.
 ///
+/// `toggles` marks a domain whose state is `on` or `off` ([`Toggles`]), and
+/// `features = ValveFeatures` names the type in [`features`](crate::features) of the domain's
+/// `supported_features` ([`HasFeatures`](crate::features::HasFeatures)):
+/// `define_handle!(pub Siren, "siren", toggles, features = SirenFeatures);`. Flags of another
+/// domain do not compile.
+///
+/// ```
+/// use crabode_runtime::features::{Features, HasFeatures, ValveFeatures};
+///
+/// crabode_runtime::define_handle!(pub Valve, "valve", features = ValveFeatures);
+///
+/// fn domain_of_flags<E: HasFeatures>(_: E) -> &'static str {
+///     <E::Features as Features>::DOMAIN
+/// }
+/// assert_eq!(domain_of_flags(Valve::new("valve.main")), "valve");
+/// ```
+///
+/// ```compile_fail,E0080
+/// crabode_runtime::define_handle!(pub Valve, "valve", features = CoverFeatures);
+/// ```
+///
 /// ```
 /// use crabode_runtime::entity::{Entity, EntityId, TypedEntity};
 ///
@@ -722,6 +749,28 @@ handle_common!([T] Sensor<T>);
 /// ```
 #[macro_export]
 macro_rules! define_handle {
+    // A domain whose entities report `supported_features`: the type of their flags.
+    ($visibility:vis $name:ident, $domain:literal, toggles, features = $features:ident) => {
+        $crate::define_handle!($visibility $name, $domain, toggles);
+        $crate::define_handle!(@features $name, $domain, $features);
+    };
+    ($visibility:vis $name:ident, $domain:literal, features = $features:ident) => {
+        $crate::define_handle!($visibility $name, $domain);
+        $crate::define_handle!(@features $name, $domain, $features);
+    };
+    (@features $name:ident, $domain:literal, $features:ident) => {
+        impl $crate::features::HasFeatures for $name {
+            type Features = $crate::features::$features;
+        }
+
+        const _: () = ::core::assert!(
+            $crate::entity::__same(
+                <$crate::features::$features as $crate::features::Features>::DOMAIN,
+                $domain,
+            ),
+            ::core::concat!("the features are not those of the `", $domain, "` domain"),
+        );
+    };
     // A domain whose state is `on` or `off`: the same type, marked as `Toggles`.
     ($visibility:vis $name:ident, $domain:literal, toggles) => {
         $crate::define_handle!($visibility $name, $domain);

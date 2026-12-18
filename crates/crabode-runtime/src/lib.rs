@@ -21,6 +21,8 @@
 //!   [`define_handle!`], which makes the handle type of any other domain.
 //! - [`state`]: [`RawState`], the explicit availability of a [`Reading`], and the typed view
 //!   of each domain's state.
+//! - [`features`]: the `supported_features` of each domain as typed flags ([`features::LightFeatures`],
+//!   …), which calls of generated services are checked against before they are sent.
 //! - [`cache`]: [`StateCache`], built from `subscribe_entities` events, and [`StateView`],
 //!   what a condition reads from.
 //! - [`live`]: [`LiveStates`], a cache kept up to date from one connection, and
@@ -140,6 +142,7 @@ pub mod condition;
 pub mod cooldown;
 pub mod entity;
 mod error;
+pub mod features;
 pub mod ha;
 pub mod ids;
 pub mod limit;

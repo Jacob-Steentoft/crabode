@@ -33,6 +33,10 @@ use serde::de::DeserializeOwned;
 use serde_json::{Map, Value};
 
 use crate::entity::EntityId;
+use crate::features::{
+    ClimateFeatures, CoverFeatures, FanFeatures, Features, LightFeatures, LockFeatures,
+    MediaPlayerFeatures, VacuumFeatures,
+};
 
 /// The state string of an entity that cannot be reached.
 const UNAVAILABLE: &str = "unavailable";
@@ -99,6 +103,20 @@ impl RawState {
     #[must_use]
     pub fn friendly_name(&self) -> Option<&str> {
         self.attr_str("friendly_name")
+    }
+
+    /// The `supported_features` attribute: the bits of what the entity can do. `None` if it is
+    /// absent or not a whole number from 0 up. See [`features`](crate::features) for the
+    /// flags of each domain.
+    #[must_use]
+    pub fn supported_features(&self) -> Option<u64> {
+        self.attributes.get("supported_features")?.as_u64()
+    }
+
+    /// The `supported_features` attribute as the flags of a domain. Empty if it is absent.
+    #[must_use]
+    pub fn features<F: Features>(&self) -> F {
+        F::from_bits(self.supported_features().unwrap_or(0))
     }
 
     /// Whether the entity is only restored from the registry and its integration has not
@@ -553,6 +571,12 @@ impl FanState {
         !self.on
     }
 
+    /// What it can do: the `supported_features` attribute. Empty if it is absent.
+    #[must_use]
+    pub fn supported_features(&self) -> FanFeatures {
+        self.raw.features()
+    }
+
     /// The speed in percent, 0–100.
     #[must_use]
     pub fn percentage(&self) -> Option<u8> {
@@ -611,6 +635,12 @@ impl LightState {
         !self.on
     }
 
+    /// What it can do: the `supported_features` attribute. Empty if it is absent.
+    #[must_use]
+    pub fn supported_features(&self) -> LightFeatures {
+        self.raw.features()
+    }
+
     /// The brightness, 0–255.
     #[must_use]
     pub fn brightness(&self) -> Option<u8> {
@@ -644,6 +674,45 @@ impl LightState {
     pub fn supported_color_modes(&self) -> Vec<ColorMode> {
         let modes = self.raw.attr_strs("supported_color_modes");
         modes.into_iter().map(ColorMode::from_text).collect()
+    }
+
+    /// Whether `mode` is one of the [supported colour modes](Self::supported_color_modes).
+    #[must_use]
+    pub fn supports_color_mode(&self, mode: &ColorMode) -> bool {
+        let modes = self.raw.attr_strs("supported_color_modes");
+        modes.contains(&mode.as_str())
+    }
+
+    /// Whether the brightness can be set: a supported colour mode other than `onoff` and
+    /// `unknown` (Home Assistant's `brightness_supported`).
+    #[must_use]
+    pub fn supports_brightness(&self) -> bool {
+        self.supported_color_modes().iter().any(|mode| {
+            !matches!(
+                mode,
+                ColorMode::OnOff | ColorMode::Unknown | ColorMode::Other(_)
+            )
+        })
+    }
+
+    /// Whether a colour can be set: `hs`, `xy`, `rgb`, `rgbw` or `rgbww` is supported (Home
+    /// Assistant's `color_supported`).
+    #[must_use]
+    pub fn supports_color(&self) -> bool {
+        self.supported_color_modes().iter().any(|mode| {
+            matches!(
+                mode,
+                ColorMode::Hs | ColorMode::Xy | ColorMode::Rgb | ColorMode::Rgbw | ColorMode::Rgbww
+            )
+        })
+    }
+
+    /// Whether the colour temperature is a mode of its own: `color_temp` is supported (Home
+    /// Assistant's `color_temp_supported`). A light with a colour mode takes a colour
+    /// temperature as well, and Home Assistant turns it into a colour.
+    #[must_use]
+    pub fn supports_color_temp(&self) -> bool {
+        self.supports_color_mode(&ColorMode::ColorTemp)
     }
 
     /// The colour as red, green and blue, each 0–255.
@@ -857,6 +926,12 @@ pub struct ClimateState {
 }
 
 impl ClimateState {
+    /// What it can do: the `supported_features` attribute. Empty if it is absent.
+    #[must_use]
+    pub fn supported_features(&self) -> ClimateFeatures {
+        self.raw.features()
+    }
+
     /// The mode it is set to.
     #[must_use]
     pub fn hvac_mode(&self) -> &HvacMode {
@@ -918,6 +993,12 @@ pub struct MediaPlayerState {
 }
 
 impl MediaPlayerState {
+    /// What it can do: the `supported_features` attribute. Empty if it is absent.
+    #[must_use]
+    pub fn supported_features(&self) -> MediaPlayerFeatures {
+        self.raw.features()
+    }
+
     /// What the player is doing.
     #[must_use]
     pub fn status(&self) -> &MediaStatus {
@@ -1092,6 +1173,12 @@ pub struct CoverState {
 }
 
 impl CoverState {
+    /// What it can do: the `supported_features` attribute. Empty if it is absent.
+    #[must_use]
+    pub fn supported_features(&self) -> CoverFeatures {
+        self.raw.features()
+    }
+
     /// What the cover is doing.
     #[must_use]
     pub fn status(&self) -> &CoverStatus {
@@ -1143,6 +1230,12 @@ pub struct LockState {
 }
 
 impl LockState {
+    /// What it can do: the `supported_features` attribute. Empty if it is absent.
+    #[must_use]
+    pub fn supported_features(&self) -> LockFeatures {
+        self.raw.features()
+    }
+
     /// What the lock is doing.
     #[must_use]
     pub fn status(&self) -> &LockStatus {
@@ -1187,6 +1280,12 @@ pub struct VacuumState {
 }
 
 impl VacuumState {
+    /// What it can do: the `supported_features` attribute. Empty if it is absent.
+    #[must_use]
+    pub fn supported_features(&self) -> VacuumFeatures {
+        self.raw.features()
+    }
+
     /// What the vacuum is doing.
     #[must_use]
     pub fn status(&self) -> &VacuumStatus {

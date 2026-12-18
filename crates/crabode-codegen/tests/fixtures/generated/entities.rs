@@ -57,7 +57,7 @@ pub mod button {
 /// Entities of the `camera` domain: `Camera` handles, read as text. The runtime has no handle
 /// type for this domain, so the module has its own.
 pub mod camera {
-    ::crabode::define_handle!(pub Camera, "camera");
+    ::crabode::define_handle!(pub Camera, "camera", features = CameraFeatures);
 
     /// Porch camera · `camera.porch` · area: Porch
     pub const PORCH: Camera = Camera::new("camera.porch");
@@ -80,7 +80,9 @@ pub mod climate {
 /// Entities of the `conversation` domain: `Conversation` handles, read as text. The runtime has no handle
 /// type for this domain, so the module has its own.
 pub mod conversation {
-    ::crabode::define_handle!(pub Conversation, "conversation");
+    ::crabode::define_handle!(
+        pub Conversation, "conversation", features = ConversationFeatures
+    );
 
     /// Home Assistant · `conversation.home_assistant`
     pub const HOME_ASSISTANT: Conversation = Conversation::new(
@@ -140,7 +142,9 @@ pub mod fan {
 /// Entities of the `humidifier` domain: `Humidifier` handles, read as text. The runtime has no handle
 /// type for this domain, so the module has its own.
 pub mod humidifier {
-    ::crabode::define_handle!(pub Humidifier, "humidifier", toggles);
+    ::crabode::define_handle!(
+        pub Humidifier, "humidifier", toggles, features = HumidifierFeatures
+    );
 
     /// Cellar dehumidifier · `humidifier.cellar` · area: Cellar · dehumidifier
     pub const CELLAR: Humidifier = Humidifier::new("humidifier.cellar");
@@ -238,7 +242,7 @@ pub mod media_player {
 /// Entities of the `notify` domain: `Notify` handles, read as text. The runtime has no handle
 /// type for this domain, so the module has its own.
 pub mod notify {
-    ::crabode::define_handle!(pub Notify, "notify");
+    ::crabode::define_handle!(pub Notify, "notify", features = NotifyFeatures);
 
     /// Every entity of the `notify` domain, in the order of this file.
     pub const ALL: &[Notify] = &[];
@@ -390,7 +394,9 @@ pub mod vacuum {
 /// Entities of the `water_heater` domain: `WaterHeater` handles, read as text. The runtime has no handle
 /// type for this domain, so the module has its own.
 pub mod water_heater {
-    ::crabode::define_handle!(pub WaterHeater, "water_heater");
+    ::crabode::define_handle!(
+        pub WaterHeater, "water_heater", features = WaterHeaterFeatures
+    );
 
     /// Attic heater · `water_heater.attic_heater` · area: Attic
     pub const ATTIC_HEATER: WaterHeater = WaterHeater::new("water_heater.attic_heater");
