@@ -21,7 +21,7 @@ How the crates follow the specifications they implement, item by item. Audited a
 
 - **tested**: implemented, and a test that `cargo test --workspace --all-features` runs checks it.
   A test marked *(real)* is `#[ignore]`d: it needs a throwaway Home Assistant or broker and does
-  not run in CI (`crates/crabode-runtime/tests/real_home_assistant.rs`, `real_commands.rs`,
+  not run in CI (`crates/crabode-runtime/tests/real_home_assistant.rs`, `real_platforms.rs`, `real_commands.rs`,
   `crates/crabode-mqtt/tests/real_broker.rs`).
 - **untested**: implemented, no test checks it.
 - **partial**: some of the item is implemented.
@@ -186,7 +186,8 @@ The runtime reads states (`crabode-runtime/src/state.rs`, handles in `entity.rs`
 | [button](https://www.home-assistant.io/integrations/button.mqtt/): `command_topic`, `payload_press` (`PRESS`) | tested | `commands_of_a_number_a_text_and_a_button`; `real_home_assistant::button` *(real)* | |
 | [text](https://www.home-assistant.io/integrations/text.mqtt/): `min`, `max` (≤ 255), `mode`, `pattern` | tested | `the_config_of_a_select_a_number_a_button_and_a_text`; `real_home_assistant::text` *(real)* | |
 | [climate](https://www.home-assistant.io/integrations/climate.mqtt/): temperature, mode, action, preset topics; `modes`, `preset_modes`, `min_temp`, `max_temp`, `temp_step`, `precision`, `temperature_unit` | tested | `the_config_of_a_thermostat`, `commands_of_a_thermostat`, `every_topic_of_a_thermostat_can_be_set`; `real_home_assistant::climate` *(real)* | Actions include `preheating` and `defrosting`, which the page does not list and Core accepts. No fan, swing, humidity, power or range topics. |
-| Other platforms (light, cover, fan, lock, valve, event, device_trigger, …) | partial | `Entities::declare_raw`; `raw_config_keys_and_a_raw_declaration`; `real_home_assistant::declare_raw` *(real)* | Raw config and raw topics only. |
+| [light](https://www.home-assistant.io/integrations/light.mqtt/#json-schema), `json` schema: `command_topic`, `state_topic`, `supported_color_modes`, `brightness`, `brightness_scale`, `color_temp_kelvin`, `min_kelvin`/`max_kelvin`, `effect`/`effect_list`, `flash`, `transition` | tested | `light.rs` `Light`, `LightCommand`, `LightState`; `platforms.rs` `the_config_of_a_light`, `color_modes_home_assistant_refuses_are_refused`, `the_state_of_a_light_is_one_json_object`, `commands_of_a_light_as_home_assistant_writes_them`, `accepting_commands_keeps_what_a_command_does_not_change`, `a_light_restores_its_state_and_is_a_component_of_a_device`; `real_platforms::light` *(real)* | Checked against Core 2026.12.2 `light/schema_json.py`. Color modes are checked like `valid_supported_color_modes`. Color temperatures are always kelvin (`color_temp_kelvin: true`); `brightness: true` is written for every mode but `onoff`, so that Home Assistant does not scale an RGB color by the brightness and drop the brightness. A command is the whole `turn_on`/`turn_off` object (state, brightness, color or color temperature, white, effect, transition, flash). An HS color sent to a light without `hs` arrives converted to one of its modes (checked: `[240, 100]` to an RGB light is `rgb(0, 0, 255)`). Raw `.config` only: `flash_time_short`/`_long`, `white_scale`, the mired keys, `optimistic`, `qos`, `retain`, and the `basic` and `template` schemas. The state `null` (unknown) is not offered. |
+| Other platforms (vacuum, lawn_mower, notify, tag, image, camera, date, time, datetime, device_tracker, …) | partial | `Entities::declare_raw`; `raw_config_keys_and_a_raw_declaration`; `real_home_assistant::declare_raw` *(real)* | Raw config and raw topics only. |
 
 ## 5. OASIS MQTT 3.1.1 (client)
 
@@ -309,6 +310,6 @@ In priority order: compliance, then ease of use, then performance.
 9. **MQTT origin and device mapping**: done (origin `sw_version` and `support_url`, `connections`, `hw_version`, `model_id`, `serial_number`, `configuration_url`, child devices, the `availability` list and `availability_mode`). Left: a single `availability_template` beside `availability_topic`.
 10. ~~**`supported_features`**~~: done (`features`, `Requirement`, `ServiceCall::check_support`). Left: `FakeHa` does not refuse a call by hand on an entity without the required features, as Core does; members of an area, floor, label or device are not checked (Core leaves them out quietly).
 11. **Typed states** for the domains read as text only (valve, water_heater, humidifier, alarm_control_panel, lawn_mower, siren, text, date/time, …) and the missing attributes (light rgbw/rgbww and kelvin range, climate ranges and fan/swing/humidity, cover tilt, fan direction/oscillation).
-12. **MQTT platforms** beyond the eight typed ones (sensor, binary_sensor, switch, select, number, button, text, climate): light, cover, fan, lock, valve, event, device_trigger and the rest are raw only.
+12. **MQTT platforms** beyond the eight typed ones (sensor, binary_sensor, switch, select, number, button, text, climate): light (`json` schema) is typed; cover, fan, lock, valve, event, device_trigger and the rest are raw only.
 13. ~~**`subscribe_entities` with `entity_ids`**~~: done (`RuntimeBuilder::entities`). Registry updates after start remain.
 14. Untested items: the SIGTERM path.

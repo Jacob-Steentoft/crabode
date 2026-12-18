@@ -77,7 +77,8 @@ together. It may rise in a minor 0.x release, never in a patch release.
 
 ### Tests against a real Home Assistant and broker
 
-`crates/crabode-mqtt/tests/real_broker.rs` and `crates/crabode-runtime/tests/real_home_assistant.rs` check
+`crates/crabode-mqtt/tests/real_broker.rs`, `crates/crabode-runtime/tests/real_home_assistant.rs` and
+`crates/crabode-runtime/tests/real_platforms.rs` check
 the code against Mosquitto and Home Assistant themselves. They are `#[ignore]`d and do nothing unless the
 environment names a server, so a plain `cargo test` never touches a network.
 
@@ -100,6 +101,8 @@ CRABODE_TEST_HA_URL=http://127.0.0.1:18123 CRABODE_TEST_HA_TOKEN_FILE=/path/to/t
 CRABODE_TEST_MQTT_BROKER=127.0.0.1:18883 CRABODE_TEST_MQTT_USER=tester CRABODE_TEST_MQTT_PASSWORD=... \
   cargo test -p crabode-runtime --all-features --test real_home_assistant -- --ignored --test-threads=1
 ```
+
+`real_platforms` runs the same way, with `--test real_platforms`.
 
 ## Fuzzing
 

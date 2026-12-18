@@ -12,21 +12,21 @@ use super::{DeclareError, Entities};
 use crate::PublishError;
 
 /// The topics a builder resolved: the state topic and the attributes topic.
-fn state_topic(entities: &Entities, common: &Common) -> String {
+pub(crate) fn state_topic(entities: &Entities, common: &Common) -> String {
     common
         .state_topic
         .clone()
         .unwrap_or_else(|| entities.default_topic(&common.object_id, "state"))
 }
 
-fn command_topic(entities: &Entities, common: &Common) -> String {
+pub(crate) fn command_topic(entities: &Entities, common: &Common) -> String {
     common
         .command_topic
         .clone()
         .unwrap_or_else(|| entities.default_topic(&common.object_id, "set"))
 }
 
-fn attributes_topic(entities: &Entities, common: &Common) -> Option<String> {
+pub(crate) fn attributes_topic(entities: &Entities, common: &Common) -> Option<String> {
     match &common.attributes {
         None => None,
         Some(None) => Some(entities.default_topic(&common.object_id, "attributes")),
@@ -35,7 +35,7 @@ fn attributes_topic(entities: &Entities, common: &Common) -> Option<String> {
 }
 
 /// A plain value as a payload; not a NaN or an infinity, which Home Assistant cannot read.
-fn display_payload(value: impl Display) -> Result<Vec<u8>, PublishError> {
+pub(crate) fn display_payload(value: impl Display) -> Result<Vec<u8>, PublishError> {
     let text = value.to_string();
     if matches!(text.as_str(), "NaN" | "inf" | "-inf") {
         return Err(PublishError::Invalid(
@@ -45,11 +45,11 @@ fn display_payload(value: impl Display) -> Result<Vec<u8>, PublishError> {
     Ok(text.into_bytes())
 }
 
-fn lossy(payload: &[u8]) -> String {
+pub(crate) fn lossy(payload: &[u8]) -> String {
     String::from_utf8_lossy(payload).into_owned()
 }
 
-fn insert(map: &mut Map<String, Value>, key: &str, value: impl Into<Value>) {
+pub(crate) fn insert(map: &mut Map<String, Value>, key: &str, value: impl Into<Value>) {
     map.insert(key.to_string(), value.into());
 }
 
@@ -110,6 +110,7 @@ macro_rules! handle_common {
         }
     };
 }
+pub(crate) use handle_common;
 
 // ---------------------------------------------------------------------------------------
 // Sensor

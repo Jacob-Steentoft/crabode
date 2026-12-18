@@ -65,3 +65,7 @@ required-features = ["mqtt"]
 [[test]]
 name = "real_home_assistant"
 required-features = ["mqtt"]
+
+[[test]]
+name = "real_platforms"
+required-features = ["mqtt"]
