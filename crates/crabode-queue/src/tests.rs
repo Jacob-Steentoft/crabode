@@ -1,3 +1,4 @@
+use std::fmt::Write as _;
 use std::num::NonZeroUsize;
 use std::sync::Arc;
 use std::sync::atomic::{AtomicUsize, Ordering};
@@ -239,4 +240,81 @@ async fn closed_waits_until_the_reader_is_gone() {
 #[test]
 fn the_default_limit_is_home_assistants() {
     assert_eq!(DEFAULT_LIMIT.get(), 4096);
+}
+
+fn is_send_and_sync<T: Send + Sync>() {}
+
+#[test]
+fn the_ends_can_move_between_threads_when_the_items_can() {
+    is_send_and_sync::<Sender<String>>();
+    is_send_and_sync::<Receiver<String>>();
+    is_send_and_sync::<SkipLagged<Receiver<String>>>();
+    is_send_and_sync::<Lagged>();
+    is_send_and_sync::<Closed>();
+}
+
+/// Counts the events with the level and the fields that a test looks at.
+#[derive(Clone, Default)]
+struct Warnings(Arc<Mutex<Vec<String>>>);
+
+struct Fields(String);
+
+impl tracing::field::Visit for Fields {
+    fn record_debug(&mut self, field: &tracing::field::Field, value: &dyn fmt::Debug) {
+        let _ = write!(self.0, "{}={value:?} ", field.name());
+    }
+}
+
+impl tracing::Subscriber for Warnings {
+    fn enabled(&self, _: &tracing::Metadata<'_>) -> bool {
+        true
+    }
+    fn new_span(&self, _: &tracing::span::Attributes<'_>) -> tracing::span::Id {
+        tracing::span::Id::from_u64(1)
+    }
+    fn record(&self, _: &tracing::span::Id, _: &tracing::span::Record<'_>) {}
+    fn record_follows_from(&self, _: &tracing::span::Id, _: &tracing::span::Id) {}
+    fn event(&self, event: &tracing::Event<'_>) {
+        let mut fields = Fields(format!("{} ", event.metadata().level()));
+        event.record(&mut fields);
+        self.0.lock().unwrap().push(fields.0);
+    }
+    fn enter(&self, _: &tracing::span::Id) {}
+    fn exit(&self, _: &tracing::span::Id) {}
+}
+
+#[tokio::test(start_paused = true)]
+async fn skip_lagged_yields_the_items_and_warns_once_for_each_gap() {
+    let warnings = Warnings::default();
+    let _guard = tracing::subscriber::set_default(warnings.clone());
+    let (sender, receiver) = channel(limit(2));
+    let mut items = receiver.skip_lagged("rings");
+    for item in 1..=5 {
+        sender.send(item).unwrap();
+    }
+    assert_eq!(items.next().await, Some(1));
+    assert_eq!(items.next().await, Some(2));
+    sender.send(6).unwrap();
+    assert_eq!(items.next().await, Some(6));
+    drop(sender);
+    assert_eq!(items.next().await, None);
+
+    let warnings = warnings.0.lock().unwrap();
+    assert_eq!(warnings.len(), 1, "{warnings:?}");
+    assert!(warnings[0].starts_with("WARN "), "{warnings:?}");
+    assert!(warnings[0].contains("what=rings"), "{warnings:?}");
+    assert!(warnings[0].contains("missed=3"), "{warnings:?}");
+}
+
+#[tokio::test(start_paused = true)]
+async fn skip_lagged_is_a_stream() {
+    use futures_core::Stream;
+    let (sender, receiver) = channel(limit(4));
+    sender.send(1).unwrap();
+    drop(sender);
+    let mut items = std::pin::pin!(SkipLagged::new(receiver, String::from("numbers")));
+    let waker = Waker::from(Arc::new(CountWakes::default()));
+    let mut cx = Context::from_waker(&waker);
+    assert_eq!(items.as_mut().poll_next(&mut cx), Poll::Ready(Some(1)));
+    assert_eq!(items.as_mut().poll_next(&mut cx), Poll::Ready(None));
 }
