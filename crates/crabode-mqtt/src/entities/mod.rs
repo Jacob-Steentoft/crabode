@@ -847,7 +847,7 @@ impl Entities {
     /// published to `<prefix>/<component>/<object_id>/config`.
     ///
     /// The handle can publish to any topic and listen to any topic. Use it for what the
-    /// typed builders do not cover (a light, a cover, a device trigger).
+    /// typed builders do not cover (a vacuum, a camera, a light in the `template` schema).
     ///
     /// # Errors
     ///
