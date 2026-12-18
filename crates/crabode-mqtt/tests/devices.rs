@@ -656,3 +656,100 @@ async fn nonsense_is_refused_before_anything_is_published() {
     within(broker.settle()).await;
     assert_eq!(broker.take_published(), [] as [Publish; 0]);
 }
+
+// ---- Ids and topics of entities that moved onto a device ----
+
+#[tokio::test(start_paused = true)]
+async fn the_default_ids_of_a_component_have_the_device_in_them_and_flat_ids_leaves_it_out() {
+    let (broker, entities) = start().await;
+    let scoped = porch(&entities).switch("fan").declare().await.unwrap();
+    assert_eq!(scoped.unique_id(), "porch-automations_porch_fan");
+    let flat = entities
+        .device("hall", Device::new("porch-automations-hall"))
+        .unwrap()
+        .flat_ids()
+        .switch("lamp")
+        .declare()
+        .await
+        .unwrap();
+    assert_eq!(flat.unique_id(), "porch-automations_lamp");
+    flat.set(true).await.unwrap();
+    assert!(broker.retained("porch-automations/lamp/state").is_some());
+    let config = broker.discovered("switch", "lamp").unwrap();
+    assert_eq!(config["default_entity_id"], "switch.lamp");
+    assert_eq!(config["state_topic"], "porch-automations/lamp/state");
+    assert_eq!(config["command_topic"], "porch-automations/lamp/set");
+    assert_eq!(
+        config["device"]["identifiers"],
+        json!(["porch-automations-hall"])
+    );
+    let config = broker.discovered("switch", "fan").unwrap();
+    assert_eq!(config["state_topic"], "porch-automations/porch/fan/state");
+}
+
+#[tokio::test(start_paused = true)]
+async fn an_entity_that_moves_onto_a_device_with_flat_ids_keeps_its_ids_and_topics() {
+    let broker = FakeBroker::new();
+    broker.publish(retained_msg(
+        "homeassistant/switch/fan/config",
+        r#"{"name":"Fan","unique_id":"porch-automations_fan","state_topic":"porch-automations/fan/state","command_topic":"porch-automations/fan/set"}"#,
+    ));
+    let entities = start_on(&broker).await;
+
+    let fan = porch(&entities)
+        .flat_ids()
+        .switch("fan")
+        .declare()
+        .await
+        .unwrap();
+    assert_eq!(fan.unique_id(), "porch-automations_fan");
+
+    let configs = on(&broker.take_published(), "homeassistant/switch/fan/config");
+    assert_eq!(configs.len(), 3, "{configs:?}");
+    assert!(json_of(&configs[0])["device"].is_object());
+    assert_eq!(configs[1..], [r#"{"migrate_discovery":true}"#, ""]);
+    assert!(broker.retained("homeassistant/switch/fan/config").is_none());
+    let config = broker.discovered("switch", "fan").unwrap();
+    assert_eq!(config["unique_id"], "porch-automations_fan");
+    assert_eq!(config["state_topic"], "porch-automations/fan/state");
+    assert_eq!(config["command_topic"], "porch-automations/fan/set");
+    assert!(config.get("platform").is_none());
+    assert!(config["origin"].is_object());
+}
+
+#[tokio::test(start_paused = true)]
+async fn without_flat_ids_the_same_entity_is_not_found_on_its_old_topic() {
+    let broker = FakeBroker::new();
+    broker.publish(retained_msg(
+        "homeassistant/switch/fan/config",
+        r#"{"unique_id":"porch-automations_fan"}"#,
+    ));
+    let entities = start_on(&broker).await;
+    porch(&entities).switch("fan").declare().await.unwrap();
+    assert!(
+        broker.retained("homeassistant/switch/fan/config").is_some(),
+        "another unique id: left alone"
+    );
+}
+
+#[tokio::test(start_paused = true)]
+async fn discovered_reads_both_kinds_of_discovery_the_same_way() {
+    let (broker, entities) = start().await;
+    entities
+        .sensor("alone")
+        .device(Device::new("d1"))
+        .declare()
+        .await
+        .unwrap();
+    porch(&entities).sensor("together").declare().await.unwrap();
+    let alone = broker.discovered("sensor", "alone").unwrap();
+    let together = broker.discovered("sensor", "together").unwrap();
+    for config in [&alone, &together] {
+        assert!(config["device"].is_object());
+        assert!(config["origin"].is_object());
+        assert!(config.get("platform").is_none());
+        assert!(config["unique_id"].is_string());
+    }
+    assert!(broker.discovered("switch", "together").is_none());
+    assert!(broker.discovered("sensor", "nothing").is_none());
+}

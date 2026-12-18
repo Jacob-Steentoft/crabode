@@ -177,6 +177,14 @@ impl PublishError {
     pub fn not_sent(&self) -> bool {
         !matches!(self, Self::OutcomeUnknown)
     }
+
+    /// Whether the broker may or may not have the message: the connection ended before it
+    /// acknowledged it. The opposite of [`not_sent`](Self::not_sent), and the one case where
+    /// publishing again can deliver the message twice.
+    #[must_use]
+    pub fn outcome_unknown(&self) -> bool {
+        !self.not_sent()
+    }
 }
 
 /// Why a [`subscribe`](crate::Client::subscribe) failed.

@@ -97,6 +97,15 @@ impl MqttService {
     ///
     /// [`ServiceError::NoSupervisorToken`] outside an app, and otherwise as for
     /// [`fetch_from`](Self::fetch_from).
+    ///
+    /// # Examples
+    ///
+    /// See [`MqttService`] for a program's use of it, and [`fetch_from`](Self::fetch_from) for
+    /// an example that runs.
+    ///
+    /// # Cancel safety
+    ///
+    /// Cancel safe. It only reads from the Supervisor; nothing is changed by dropping it.
     pub async fn fetch() -> Result<Self, ServiceError> {
         let token = token_from(|name| std::env::var(name).ok())?;
         Self::fetch_from(SUPERVISOR, &token).await
@@ -109,6 +118,42 @@ impl MqttService {
     ///
     /// [`ServiceError::Io`], [`ServiceError::Timeout`], [`ServiceError::Refused`] or
     /// [`ServiceError::InvalidAnswer`].
+    ///
+    /// # Examples
+    ///
+    /// Against a server on this machine that answers as the Supervisor does (a program uses
+    /// [`fetch`](Self::fetch), which finds the Supervisor and the token itself):
+    ///
+    /// ```
+    /// use crabode_mqtt::supervisor::MqttService;
+    /// use tokio::io::{AsyncReadExt, AsyncWriteExt};
+    /// use tokio::net::TcpListener;
+    ///
+    /// # tokio::runtime::Builder::new_current_thread().enable_all().build().unwrap().block_on(async {
+    /// let listener = TcpListener::bind("127.0.0.1:0").await?;
+    /// let address = listener.local_addr()?.to_string();
+    /// tokio::spawn(async move {
+    ///     let (mut stream, _) = listener.accept().await.unwrap();
+    ///     let mut request = [0; 1024];
+    ///     let _ = stream.read(&mut request).await;
+    ///     let body = r#"{"result":"ok","data":{"host":"core-mosquitto","port":1883,"ssl":false,"protocol":"3.1.1","username":"apps","password":"secret"}}"#;
+    ///     let answer = format!(
+    ///         "HTTP/1.1 200 OK\r\nContent-Length: {}\r\n\r\n{body}",
+    ///         body.len()
+    ///     );
+    ///     stream.write_all(answer.as_bytes()).await.unwrap();
+    /// });
+    ///
+    /// let service = MqttService::fetch_from(&address, "token").await?;
+    /// assert_eq!(service.address(), "core-mosquitto:1883");
+    /// let options = service.options("porch-automations");
+    /// # Ok::<(), Box<dyn std::error::Error>>(())
+    /// # }).unwrap();
+    /// ```
+    ///
+    /// # Cancel safety
+    ///
+    /// Cancel safe. It only reads from the Supervisor; nothing is changed by dropping it.
     pub async fn fetch_from(address: &str, token: &str) -> Result<Self, ServiceError> {
         let (status, body) = tokio::time::timeout(FETCH_TIMEOUT, get(address, token))
             .await
@@ -119,11 +164,7 @@ impl MqttService {
     /// The broker's address as `host:port` (an IPv6 address in brackets).
     #[must_use]
     pub fn address(&self) -> String {
-        if self.host.contains(':') {
-            format!("[{}]:{}", self.host, self.port)
-        } else {
-            format!("{}:{}", self.host, self.port)
-        }
+        host_port(&self.host, self.port)
     }
 
     /// The connector: [`Tcp`], or with `ssl` a `Tls` (cargo feature `rustls`) that trusts the certificate
@@ -172,6 +213,15 @@ impl fmt::Debug for MqttService {
             .field("password", &self.password.as_ref().map(|_| "***"))
             .field("app", &self.app)
             .finish()
+    }
+}
+
+/// `host:port`, with an IPv6 address in brackets.
+pub(crate) fn host_port(host: &str, port: u16) -> String {
+    if host.contains(':') && !host.starts_with('[') {
+        format!("[{host}]:{port}")
+    } else {
+        format!("{host}:{port}")
     }
 }
 

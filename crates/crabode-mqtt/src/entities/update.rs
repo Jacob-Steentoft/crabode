@@ -2,10 +2,8 @@
 
 use serde_json::{Map, Value};
 
-use super::base::{
-    Commands, Common, Core, Declared, Spec, common_settings, state_topic_setting, text,
-};
-use super::kinds::{attributes_topic, handle_common, insert, state_topic};
+use super::base::{Commands, Common, Core, Declared, common_settings, state_topic_setting, text};
+use super::kinds::{handle_common, insert, state_topic};
 use super::{DeclareError, Entities};
 use crate::PublishError;
 
@@ -199,6 +197,10 @@ impl UpdateBuilder {
     /// # Errors
     ///
     /// See [`DeclareError`].
+    ///
+    /// # Cancel safety
+    ///
+    /// Cancel safe: see [Declaring](super#cancel-safety-of-declaring).
     pub async fn declare(self) -> Result<Update, DeclareError> {
         let state = state_topic(&self.entities, &self.common);
         let mut config = Map::new();
@@ -221,14 +223,7 @@ impl UpdateBuilder {
         }
         let Declared { core, commands } = self
             .entities
-            .declare_spec(Spec {
-                component: "update".into(),
-                attributes_topic: attributes_topic(&self.entities, &self.common),
-                common: self.common,
-                config,
-                state_topics: vec![state.clone()],
-                commands,
-            })
+            .declare_kind("update", self.common, config, vec![state.clone()], commands)
             .await?;
         let commands = Commands::new(&core, commands, |_, message| {
             let text = text(message)?;
@@ -271,6 +266,12 @@ impl Update {
     ///
     /// [`PublishError::Invalid`] for a percentage that is not 0 to 100; otherwise see
     /// [`PublishError`].
+    ///
+    /// # Cancel safety
+    ///
+    /// Cancel safe. The value is remembered and handed to the connection when the future first
+    /// runs, so dropping it while it waits for the broker loses only the result: the message is
+    /// still sent.
     pub async fn set(&self, state: &UpdateState) -> Result<(), PublishError> {
         self.core
             .set(&self.state_topic, state.to_json()?, false)

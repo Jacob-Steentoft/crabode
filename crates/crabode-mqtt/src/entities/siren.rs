@@ -3,10 +3,10 @@
 use serde_json::{Map, Value, json};
 
 use super::base::{
-    Commands, Common, Core, Declared, Spec, accept, command_topic_setting, common_settings,
+    Commands, Common, Core, Declared, accept, command_topic_setting, common_settings,
     state_topic_setting,
 };
-use super::kinds::{attributes_topic, command_topic, handle_common, insert, state_topic};
+use super::kinds::{command_topic, handle_common, insert, state_topic};
 use super::{DeclareError, Entities};
 use crate::{Message, PublishError};
 
@@ -168,6 +168,10 @@ impl SirenBuilder {
     /// # Errors
     ///
     /// See [`DeclareError`].
+    ///
+    /// # Cancel safety
+    ///
+    /// Cancel safe: see [Declaring](super#cancel-safety-of-declaring).
     pub async fn declare(self) -> Result<Siren, DeclareError> {
         let state_topic = state_topic(&self.entities, &self.common);
         let command_topic = command_topic(&self.entities, &self.common);
@@ -185,14 +189,13 @@ impl SirenBuilder {
         }
         let Declared { core, commands } = self
             .entities
-            .declare_spec(Spec {
-                component: "siren".into(),
-                attributes_topic: attributes_topic(&self.entities, &self.common),
-                common: self.common,
+            .declare_kind(
+                "siren",
+                self.common,
                 config,
-                state_topics: vec![state_topic.clone()],
-                commands: vec![command_topic],
-            })
+                vec![state_topic.clone()],
+                vec![command_topic],
+            )
             .await?;
         let tones = self.tones.clone();
         let commands = Commands::new(&core, commands, move |_, message| {
@@ -266,6 +269,11 @@ impl Siren {
 
     /// Takes every command as the new state ([`SirenState::with_command`] on the state
     /// published last), until the client is closed.
+    ///
+    /// # Cancel safety
+    ///
+    /// Cancel safe. Commands are read and applied one at a time; dropping the future between two
+    /// loses nothing. One that has been read is not given back, but the state it set is still sent.
     pub async fn accept_commands(&self) {
         accept(&self.commands, |command| async move {
             let state = self.current().unwrap_or_default().with_command(&command);
@@ -286,6 +294,12 @@ impl Siren {
     ///
     /// [`PublishError::Invalid`] for a tone the siren was not declared with or a volume that is
     /// not from 0 to 1; otherwise see [`PublishError`].
+    ///
+    /// # Cancel safety
+    ///
+    /// Cancel safe. The value is remembered and handed to the connection when the future first
+    /// runs, so dropping it while it waits for the broker loses only the result: the message is
+    /// still sent.
     pub async fn set(&self, state: &SirenState) -> Result<(), PublishError> {
         let mut map = Map::new();
         insert(&mut map, "state", if state.on { "ON" } else { "OFF" });

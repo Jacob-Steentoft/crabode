@@ -3,12 +3,10 @@
 use serde_json::{Map, json};
 
 use super::base::{
-    Commands, Common, Core, Declared, Spec, accept, command_topic_setting, common_settings,
+    Commands, Common, Core, Declared, accept, command_topic_setting, common_settings,
     state_topic_setting,
 };
-use super::kinds::{
-    attributes_topic, command_topic, handle_common, insert, lossy, state_topic, text_enum,
-};
+use super::kinds::{command_topic, handle_common, insert, lossy, state_topic, text_enum};
 use super::lock::coded;
 use super::{DeclareError, Entities};
 use crate::PublishError;
@@ -165,6 +163,10 @@ impl AlarmControlPanelBuilder {
     /// # Errors
     ///
     /// See [`DeclareError`].
+    ///
+    /// # Cancel safety
+    ///
+    /// Cancel safe: see [Declaring](super#cancel-safety-of-declaring).
     pub async fn declare(self) -> Result<AlarmControlPanel, DeclareError> {
         let state_topic = state_topic(&self.entities, &self.common);
         let command_topic = command_topic(&self.entities, &self.common);
@@ -204,14 +206,13 @@ impl AlarmControlPanelBuilder {
         }
         let Declared { core, commands } = self
             .entities
-            .declare_spec(Spec {
-                component: "alarm_control_panel".into(),
-                attributes_topic: attributes_topic(&self.entities, &self.common),
-                common: self.common,
+            .declare_kind(
+                "alarm_control_panel",
+                self.common,
                 config,
-                state_topics: vec![state_topic.clone()],
-                commands: vec![command_topic],
-            })
+                vec![state_topic.clone()],
+                vec![command_topic],
+            )
             .await?;
         let allowed = self.actions.clone();
         let with_code = self.code.is_some();
@@ -255,6 +256,11 @@ impl AlarmControlPanel {
 
     /// Takes every command as the new state at once (armed, disarmed, triggered), whatever the
     /// code, until the client is closed.
+    ///
+    /// # Cancel safety
+    ///
+    /// Cancel safe. Commands are read and applied one at a time; dropping the future between two
+    /// loses nothing. One that has been read is not given back, but the state it set is still sent.
     pub async fn accept_commands(&self) {
         accept(&self.commands, |command| async move {
             self.set(match command.action {
@@ -276,6 +282,12 @@ impl AlarmControlPanel {
     /// # Errors
     ///
     /// See [`PublishError`].
+    ///
+    /// # Cancel safety
+    ///
+    /// Cancel safe. The value is remembered and handed to the connection when the future first
+    /// runs, so dropping it while it waits for the broker loses only the result: the message is
+    /// still sent.
     pub async fn set(&self, state: AlarmState) -> Result<(), PublishError> {
         self.core
             .set(&self.state_topic, state.as_str().as_bytes().to_vec(), false)

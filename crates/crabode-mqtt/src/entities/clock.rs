@@ -4,10 +4,10 @@
 use serde_json::Map;
 
 use super::base::{
-    Commands, Common, Core, Declared, Spec, accept, command_topic_setting, common_settings,
+    Commands, Common, Core, Declared, accept, command_topic_setting, common_settings,
     state_topic_setting, text,
 };
-use super::kinds::{attributes_topic, command_topic, handle_common, insert, lossy, state_topic};
+use super::kinds::{command_topic, handle_common, insert, lossy, state_topic};
 use super::{DeclareError, Entities};
 use crate::PublishError;
 
@@ -44,6 +44,15 @@ macro_rules! clock_platform {
             /// # Errors
             ///
             /// See [`DeclareError`].
+            ///
+            /// # Cancel safety
+            ///
+            /// Cancel safe. Dropping the future before it completes lets go of the entity, so it
+            /// can be declared again. The config is handed to the connection when the future first
+            /// gets to publish it, so it is still sent, and it is published again after every
+            /// reconnect. The one exception is a move onto a device that is under way (see
+            /// [Devices](super#devices)): dropped between its steps, the old entity's migration is
+            /// not finished.
             pub async fn declare(self) -> Result<$handle, DeclareError> {
                 let state = state_topic(&self.entities, &self.common);
                 let command = command_topic(&self.entities, &self.common);
@@ -52,14 +61,7 @@ macro_rules! clock_platform {
                 insert(&mut config, "command_topic", command.clone());
                 let Declared { core, commands } = self
                     .entities
-                    .declare_spec(Spec {
-                        component: $component.into(),
-                        attributes_topic: attributes_topic(&self.entities, &self.common),
-                        common: self.common,
-                        config,
-                        state_topics: vec![state.clone()],
-                        commands: vec![command],
-                    })
+                    .declare_kind($component, self.common, config, vec![state.clone()], vec![command])
                     .await?;
                 let commands = Commands::new(&core, commands, |_, message| {
                     let text = text(message)?;
@@ -92,6 +94,12 @@ macro_rules! clock_platform {
             }
 
             /// Takes every command as the new state, until the client is closed.
+            ///
+            /// # Cancel safety
+            ///
+            /// Cancel safe. Commands are read and applied one at a time; dropping the future
+            /// between two loses nothing. One that has been read is not given back, but the state
+            /// it set is still sent.
             pub async fn accept_commands(&self) {
                 accept(&self.commands, |value| async move {
                     self.set(Some(value)).await
@@ -104,6 +112,12 @@ macro_rules! clock_platform {
             /// # Errors
             ///
             /// See [`PublishError`].
+            ///
+            /// # Cancel safety
+            ///
+            /// Cancel safe. The value is remembered and handed to the connection when the future
+            /// first runs, so dropping it while it waits for the broker loses only the result: the
+            /// message is still sent.
             pub async fn set(&self, value: Option<$value>) -> Result<(), PublishError> {
                 let payload = value.map_or_else(|| "None".to_string(), |value| value.to_string());
                 self.core

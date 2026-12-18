@@ -2,8 +2,8 @@
 
 use serde_json::Map;
 
-use super::base::{Commands, Common, Core, Declared, Spec, common_settings, text};
-use super::kinds::{attributes_topic, handle_common, insert};
+use super::base::{Commands, Common, Core, Declared, common_settings, text};
+use super::kinds::{handle_common, insert};
 use super::{DeclareError, Entities};
 use crate::PublishError;
 
@@ -46,6 +46,10 @@ impl SceneBuilder {
     /// # Errors
     ///
     /// [`DeclareError::Invalid`] for an empty payload; otherwise see [`DeclareError`].
+    ///
+    /// # Cancel safety
+    ///
+    /// Cancel safe: see [Declaring](super#cancel-safety-of-declaring).
     pub async fn declare(self) -> Result<Scene, DeclareError> {
         if self.payload_on.as_deref() == Some("") {
             return Err(DeclareError::Invalid("the payload may not be empty".into()));
@@ -61,14 +65,7 @@ impl SceneBuilder {
         }
         let Declared { core, commands } = self
             .entities
-            .declare_spec(Spec {
-                component: "scene".into(),
-                attributes_topic: attributes_topic(&self.entities, &self.common),
-                common: self.common,
-                config,
-                state_topics: vec![],
-                commands: vec![command_topic],
-            })
+            .declare_kind("scene", self.common, config, vec![], vec![command_topic])
             .await?;
         let payload = self.payload_on.unwrap_or_else(|| "ON".into());
         let commands = Commands::new(&core, commands, move |_, message| {

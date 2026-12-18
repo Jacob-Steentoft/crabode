@@ -105,6 +105,17 @@ Nothing is published yet.
   `connect*` functions their `# Panics`, and the items a user reaches for first an `# Examples` that runs
   (against `FakeHa` for the client). Every promise the compiler keeps has a `compile_fail` doctest with a twin
   that compiles. The READMEs are the crate documentation, with a map and a feature table.
+- `crabode-mqtt`: `DeviceEntities::flat_ids()`: the components of a device get the unique ids, entity ids and
+  topics that the same entities have on their own, so an entity that moves onto a device keeps them.
+- `crabode-mqtt`: `env::Broker`, `Broker::from_env(prefix)` and `from_lookup`: the broker's host, port, TLS flag,
+  user and password (also `<prefix>_PASSWORD_FILE`) from environment variables, with `connector()` and `options()`.
+- `crabode-mqtt`: `FakeBroker::discovered(component, object_id)`: an entity's discovery config as Home Assistant
+  reads it, for entities of their own and for components of a device. `PublishError::outcome_unknown()`.
+- `crabode-mqtt`: `# Cancel safety` on every public async function, `# Examples` on `Client::start`, `publish`,
+  `subscribe`, `retained`, `shutdown`, `Entities` and its builders, `Tls` and `MqttService::fetch_from`, doctests
+  that must not compile (typed state, typed mode, `#[non_exhaustive]` commands, a device without identifier, a
+  `Subscription` that cannot be cloned) each with a twin that does, and a module map and feature table in the
+  README, which is the crate documentation.
 
 ### Changed
 
@@ -138,6 +149,16 @@ Nothing is published yet.
 - `crabode-codegen`: the generated code names `::crabode` by default (it was `::crabode_runtime`), so a
   program that depends on `crabode` alone compiles it. `--runtime-crate ::crabode_runtime` (or
   `Options::runtime_crate`) gives the old output for a program that depends on the runtime directly.
+- `crabode-mqtt`: a thermostat with a single mode (a heating-only thermostat) has no `mode_state_topic` and no
+  `mode_command_topic`, which Home Assistant allows; `Climate::set_mode` with that mode sends nothing. Behaviour
+  change for a program that declared `modes([HvacMode::Heat])` and read the mode topics.
+- `crabode-mqtt`: `declare()` counts a config as declared when the connection ends before the broker acknowledges
+  it: the config is remembered and published again on the next connection. It used to return
+  `DeclareError::Publish(OutcomeUnknown)`, and a program had to retry. `declare()` was already waiting for the
+  connection, also before the first one.
+- `crabode-mqtt`: `FakeBroker::settle` also runs the tasks that the clock tick woke (eight turns of the scheduler),
+  like the test kit's `settle`.
+- `crabode-mqtt`: 29 of the declarations of the typed builders go through one `declare_kind` helper (internal).
 
 - `crabode-client`: after a close that says goodbye (`close`, `shutdown`, or the peer's close frame) `closed` and
   `shutdown` resolve once the WebSocket close frame has been sent (after five seconds at the latest), so that a

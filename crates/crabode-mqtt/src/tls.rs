@@ -33,6 +33,14 @@ use crate::transport::{Connect, ConnectFuture, Stream};
 /// # Ok(()) }
 /// ```
 ///
+/// Mistakes are refused when the connector is made, not at the first connection:
+///
+/// ```
+/// use crabode_mqtt::{Tls, TlsError};
+///
+/// assert!(matches!(Tls::with_ca_pem("broker.example:8883", b""), Err(TlsError::NoCertificate)));
+/// ```
+///
 /// A refused certificate fails the connection attempt with an I/O error that says why, and the
 /// client tries again later like after any failed attempt.
 #[derive(Clone)]

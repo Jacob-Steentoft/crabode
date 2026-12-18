@@ -34,11 +34,25 @@ pub type ConnectFuture<'a> = Pin<Box<dyn Future<Output = io::Result<Box<dyn Stre
 /// [`Options::connect_timeout`](crate::Options::connect_timeout) to the whole attempt.
 pub trait Connect: Send + Sync + 'static {
     /// Opens a connection. The MQTT handshake has not started.
+    ///
+    /// # Cancel safety
+    ///
+    /// The client drops the future when [`Options::connect_timeout`](crate::Options::connect_timeout)
+    /// runs out, so an implementation must be cancel safe: dropping the future leaves nothing
+    /// open and nothing half done.
     fn connect(&self) -> ConnectFuture<'_>;
 }
 
 /// A plain TCP connection to `host:port`. The address is resolved again for every
 /// connection.
+///
+/// ```
+/// use crabode_mqtt::{Connect, Tcp};
+///
+/// // Nothing is connected here: the client opens the connection when it starts.
+/// // In a program: `Client::start(connector, options)`.
+/// let connector: Box<dyn Connect> = Box::new(Tcp::new("broker.example:1883"));
+/// ```
 #[derive(Debug, Clone)]
 pub struct Tcp {
     address: String,

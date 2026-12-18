@@ -354,12 +354,20 @@ impl FakeBroker {
     }
 
     /// Waits until a client is connected and logged in; at once if one is.
+    ///
+    /// # Cancel safety
+    ///
+    /// Cancel safe. Nothing is changed by waiting.
     pub async fn wait_until_connected(&self) {
         self.wait_for(|state| state.conns.values().any(|conn| conn.authenticated))
             .await;
     }
 
     /// Waits until no connection is logged in.
+    ///
+    /// # Cancel safety
+    ///
+    /// Cancel safe. Nothing is changed by waiting.
     pub async fn wait_until_disconnected(&self) {
         self.wait_for(|state| !state.conns.values().any(|conn| conn.authenticated))
             .await;
@@ -450,6 +458,54 @@ impl FakeBroker {
         serde_json::from_slice(&self.retained(topic)?.payload).ok()
     }
 
+    /// The discovery config of one entity as Home Assistant reads it, or `None` when there is
+    /// none: `component` is the platform (`sensor`, `select`, ...) and `object_id` the one the
+    /// entity was declared with.
+    ///
+    /// It looks at the retained configs of the entities that are announced on their own
+    /// (`<prefix>/<component>/[<node_id>/]<object_id>/config`, whatever the prefix) and at the
+    /// components of devices (`<prefix>/device/<id>/config`). For a component of a device the
+    /// result is the component's own config with the `device` and `origin` of the device in it
+    /// and without the `platform`, so that both ways give the same shape. An empty or
+    /// unreadable config is `None`.
+    #[must_use]
+    pub fn discovered(&self, component: &str, object_id: &str) -> Option<serde_json::Value> {
+        use serde_json::Value;
+        let state = self.lock();
+        for (topic, message) in &state.retained {
+            let parts: Vec<&str> = topic.split('/').collect();
+            let Some((&"config", head)) = parts.split_last() else {
+                continue;
+            };
+            let Ok(Value::Object(mut config)) = serde_json::from_slice(&message.payload) else {
+                continue;
+            };
+            match head {
+                [_, kind, id] | [_, kind, _, id] if *kind == component && *id == object_id => {
+                    return Some(Value::Object(config));
+                }
+                [_, "device", _] => {
+                    let Some(Value::Object(components)) = config.remove("components") else {
+                        continue;
+                    };
+                    let Some(Value::Object(mut found)) = components.get(object_id).cloned() else {
+                        continue;
+                    };
+                    if found.get("platform").and_then(Value::as_str) != Some(component) {
+                        continue;
+                    }
+                    found.remove("platform");
+                    for (key, value) in config {
+                        found.entry(key).or_insert(value);
+                    }
+                    return Some(Value::Object(found));
+                }
+                _ => {}
+            }
+        }
+        None
+    }
+
     /// Every message the clients have published and nobody has [taken](Self::take_published)
     /// yet, oldest first. (A last will is not one of them: see
     /// [`delivered_wills`](Self::delivered_wills).)
@@ -465,6 +521,10 @@ impl FakeBroker {
 
     /// Waits for a message that a client published and takes it: the oldest one that has not
     /// been taken.
+    ///
+    /// # Cancel safety
+    ///
+    /// Cancel safe. A message is taken from the record only when the future returns it.
     pub async fn next_published(&self) -> Publish {
         let mut activity = self.inner.activity.subscribe();
         loop {
@@ -502,6 +562,10 @@ impl FakeBroker {
     }
 
     /// Waits until some connection is subscribed to exactly this filter.
+    ///
+    /// # Cancel safety
+    ///
+    /// Cancel safe. Nothing is changed by waiting.
     pub async fn wait_until_subscribed(&self, filter: &str) {
         self.wait_for(|state| {
             state
@@ -513,6 +577,10 @@ impl FakeBroker {
     }
 
     /// Waits until no connection is subscribed to this filter.
+    ///
+    /// # Cancel safety
+    ///
+    /// Cancel safe. Nothing is changed by waiting.
     pub async fn wait_until_unsubscribed(&self, filter: &str) {
         self.wait_for(|state| {
             !state
@@ -523,10 +591,24 @@ impl FakeBroker {
         .await;
     }
 
-    /// Lets everything that is ready to happen happen (moves Tokio's paused clock by 1 ms).
-    /// Use it before asserting that something did *not* happen.
+    /// Lets everything that is ready to happen happen, and then runs the tasks that this
+    /// woke. Use it before asserting that something did *not* happen.
+    ///
+    /// How: one sleep of a millisecond on the paused clock, which ends only once every task
+    /// is waiting; then eight turns of the scheduler, so that tasks woken by the last of them
+    /// (a timer that ends exactly then, a reaction to a message that was just delivered) run
+    /// before the test goes on. It is as strong as `crabode-testkit`'s `settle`. It
+    /// guarantees nothing for tasks that wait on something outside the runtime (a thread, the
+    /// real clock).
+    ///
+    /// # Cancel safety
+    ///
+    /// Cancel safe.
     pub async fn settle(&self) {
         tokio::time::sleep(Duration::from_millis(1)).await;
+        for _ in 0..8 {
+            tokio::task::yield_now().await;
+        }
     }
 
     // ---- One connection ----

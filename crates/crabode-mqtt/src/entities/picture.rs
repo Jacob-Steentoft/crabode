@@ -2,8 +2,8 @@
 
 use serde_json::Map;
 
-use super::base::{Common, Core, Spec, common_settings};
-use super::kinds::{attributes_topic, handle_common, insert};
+use super::base::{Common, Core, common_settings};
+use super::kinds::{handle_common, insert};
 use super::{DeclareError, Entities};
 use crate::PublishError;
 
@@ -48,6 +48,10 @@ impl CameraBuilder {
     /// # Errors
     ///
     /// See [`DeclareError`].
+    ///
+    /// # Cancel safety
+    ///
+    /// Cancel safe: see [Declaring](super#cancel-safety-of-declaring).
     pub async fn declare(self) -> Result<Camera, DeclareError> {
         let topic = self
             .topic
@@ -57,14 +61,7 @@ impl CameraBuilder {
         insert(&mut config, "topic", topic.clone());
         let declared = self
             .entities
-            .declare_spec(Spec {
-                component: "camera".into(),
-                attributes_topic: attributes_topic(&self.entities, &self.common),
-                common: self.common,
-                config,
-                state_topics: vec![topic.clone()],
-                commands: vec![],
-            })
+            .declare_kind("camera", self.common, config, vec![topic.clone()], vec![])
             .await?;
         Ok(Camera {
             core: declared.core,
@@ -89,6 +86,12 @@ impl Camera {
     /// # Errors
     ///
     /// [`PublishError::Invalid`] for no bytes; otherwise see [`PublishError`].
+    ///
+    /// # Cancel safety
+    ///
+    /// Cancel safe. The value is remembered and handed to the connection when the future first
+    /// runs, so dropping it while it waits for the broker loses only the result: the message is
+    /// still sent.
     pub async fn set_image(&self, bytes: impl Into<Vec<u8>>) -> Result<(), PublishError> {
         self.core
             .set(&self.topic, picture_payload(bytes.into())?, false)
@@ -163,6 +166,10 @@ impl ImageBuilder {
     ///
     /// [`DeclareError::Invalid`] for a content type with addresses (Home Assistant refuses
     /// it); otherwise see [`DeclareError`].
+    ///
+    /// # Cancel safety
+    ///
+    /// Cancel safe: see [Declaring](super#cancel-safety-of-declaring).
     pub async fn declare(self) -> Result<Image, DeclareError> {
         if self.url && self.content_type.is_some() {
             return Err(DeclareError::Invalid(
@@ -185,14 +192,7 @@ impl ImageBuilder {
         }
         let declared = self
             .entities
-            .declare_spec(Spec {
-                component: "image".into(),
-                attributes_topic: attributes_topic(&self.entities, &self.common),
-                common: self.common,
-                config,
-                state_topics: vec![topic.clone()],
-                commands: vec![],
-            })
+            .declare_kind("image", self.common, config, vec![topic.clone()], vec![])
             .await?;
         Ok(Image {
             core: declared.core,
@@ -220,6 +220,12 @@ impl Image {
     ///
     /// [`PublishError::Invalid`] for no bytes or an image declared with
     /// [`url`](ImageBuilder::url); otherwise see [`PublishError`].
+    ///
+    /// # Cancel safety
+    ///
+    /// Cancel safe. The value is remembered and handed to the connection when the future first
+    /// runs, so dropping it while it waits for the broker loses only the result: the message is
+    /// still sent.
     pub async fn set_image(&self, bytes: impl Into<Vec<u8>>) -> Result<(), PublishError> {
         if self.url {
             return Err(PublishError::Invalid(
@@ -238,6 +244,12 @@ impl Image {
     ///
     /// [`PublishError::Invalid`] for an image declared without [`url`](ImageBuilder::url) or
     /// an address that is not `http(s)://`; otherwise see [`PublishError`].
+    ///
+    /// # Cancel safety
+    ///
+    /// Cancel safe. The value is remembered and handed to the connection when the future first
+    /// runs, so dropping it while it waits for the broker loses only the result: the message is
+    /// still sent.
     pub async fn set_url(&self, url: &str) -> Result<(), PublishError> {
         if !self.url {
             return Err(PublishError::Invalid(

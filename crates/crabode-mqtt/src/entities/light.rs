@@ -6,10 +6,10 @@ use std::fmt::{self, Display};
 use serde_json::{Map, Value, json};
 
 use super::base::{
-    Commands, Common, Core, Declared, Spec, accept, command_topic_setting, common_settings,
+    Commands, Common, Core, Declared, accept, command_topic_setting, common_settings,
     state_topic_setting,
 };
-use super::kinds::{attributes_topic, command_topic, handle_common, insert, state_topic};
+use super::kinds::{command_topic, handle_common, insert, state_topic};
 use super::{DeclareError, Entities};
 use crate::{Message, PublishError};
 
@@ -493,6 +493,10 @@ impl LightBuilder {
     ///
     /// [`DeclareError::Invalid`] for color modes that Home Assistant refuses, a brightness scale
     /// of 0 or a kelvin range that is empty; otherwise see [`DeclareError`].
+    ///
+    /// # Cancel safety
+    ///
+    /// Cancel safe: see [Declaring](super#cancel-safety-of-declaring).
     pub async fn declare(self) -> Result<Light, DeclareError> {
         validate_modes(&self.modes)?;
         if self.brightness_scale == Some(0) {
@@ -548,14 +552,13 @@ impl LightBuilder {
         }
         let Declared { core, commands } = self
             .entities
-            .declare_spec(Spec {
-                component: "light".into(),
-                attributes_topic: attributes_topic(&self.entities, &self.common),
-                common: self.common,
+            .declare_kind(
+                "light",
+                self.common,
                 config,
-                state_topics: vec![state_topic.clone()],
-                commands: vec![command_topic],
-            })
+                vec![state_topic.clone()],
+                vec![command_topic],
+            )
             .await?;
         let modes = self.modes.clone();
         let commands = Commands::new(&core, commands, move |_, message| {
@@ -611,6 +614,11 @@ impl Light {
 
     /// Takes every command as the new state ([`LightState::with_command`] on the state
     /// published last), until the client is closed.
+    ///
+    /// # Cancel safety
+    ///
+    /// Cancel safe. Commands are read and applied one at a time; dropping the future between two
+    /// loses nothing. One that has been read is not given back, but the state it set is still sent.
     pub async fn accept_commands(&self) {
         accept(&self.commands, |command| async move {
             let state = self.current().unwrap_or_default().with_command(&command);
@@ -631,6 +639,12 @@ impl Light {
     ///
     /// [`PublishError::Invalid`] for a color in a mode the light was not declared with, or a
     /// color that is not finite; otherwise see [`PublishError`].
+    ///
+    /// # Cancel safety
+    ///
+    /// Cancel safe. The value is remembered and handed to the connection when the future first
+    /// runs, so dropping it while it waits for the broker loses only the result: the message is
+    /// still sent.
     pub async fn set(&self, state: &LightState) -> Result<(), PublishError> {
         self.send(state, false).await
     }
@@ -640,6 +654,12 @@ impl Light {
     /// # Errors
     ///
     /// See [`set`](Self::set).
+    ///
+    /// # Cancel safety
+    ///
+    /// Cancel safe. The value is remembered and handed to the connection when the future first
+    /// runs, so dropping it while it waits for the broker loses only the result: the message is
+    /// still sent.
     pub async fn set_forced(&self, state: &LightState) -> Result<(), PublishError> {
         self.send(state, true).await
     }

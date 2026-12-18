@@ -2108,3 +2108,157 @@ async fn when_the_owner_is_gone_the_birth_topic_is_not_followed_any_more() {
     within(broker.settle()).await;
     assert_eq!(broker.take_published(), [] as [Publish; 0]);
 }
+
+// ---- A thermostat with one mode ----
+
+#[tokio::test(start_paused = true)]
+async fn a_thermostat_with_one_mode_has_no_mode_topics() {
+    let (broker, entities) = start().await;
+    let climate = entities
+        .climate("floor")
+        .modes([HvacMode::Heat])
+        .preset_modes(["eco"])
+        .declare()
+        .await
+        .unwrap();
+    let config = broker.discovered("climate", "floor").unwrap();
+    assert!(config.get("mode_state_topic").is_none());
+    assert!(config.get("mode_command_topic").is_none());
+    assert_eq!(config["modes"], json!(["heat"]));
+    assert!(config.get("temperature_command_topic").is_some());
+    assert!(config.get("preset_mode_command_topic").is_some());
+
+    climate.set_mode(HvacMode::Heat).await.unwrap();
+    assert!(matches!(
+        climate.set_mode(HvacMode::Cool).await,
+        Err(PublishError::Invalid(_))
+    ));
+    assert!(
+        broker
+            .all_retained()
+            .iter()
+            .all(|message| !message.topic.ends_with("/mode"))
+    );
+
+    // The commands still reach the right slot with the mode topic gone.
+    let commands = climate.commands();
+    broker.publish(Publish::text("porch-automations/floor/preset/set", "eco"));
+    broker.publish(Publish::text(
+        "porch-automations/floor/target_temperature/set",
+        "21",
+    ));
+    let first = within(commands.next()).await.unwrap().unwrap();
+    let second = within(commands.next()).await.unwrap().unwrap();
+    let mut got = [first, second];
+    got.sort_by_key(|command| matches!(command, ClimateCommand::SetPreset(_)));
+    assert_eq!(
+        got,
+        [
+            ClimateCommand::SetTemperature(21.0),
+            ClimateCommand::SetPreset("eco".to_owned())
+        ]
+    );
+}
+
+#[tokio::test(start_paused = true)]
+async fn a_thermostat_with_two_modes_has_them() {
+    let (broker, entities) = start().await;
+    entities.climate("floor").declare().await.unwrap();
+    let config = broker.discovered("climate", "floor").unwrap();
+    assert!(config.get("mode_state_topic").is_some());
+    assert!(config.get("mode_command_topic").is_some());
+}
+
+// ---- Declaring without a connection ----
+
+#[tokio::test(start_paused = true)]
+async fn declare_waits_for_the_first_connection() {
+    let broker = FakeBroker::new();
+    broker.refuse_connections(true);
+    let entities = Entities::builder("porch-automations")
+        .start(broker.connector(), Options::new("porch-automations"))
+        .unwrap();
+    let declaring = tokio::spawn({
+        let entities = entities.clone();
+        async move { entities.sensor("uptime").declare().await.map(|_| ()) }
+    });
+    within(broker.settle()).await;
+    assert!(!declaring.is_finished());
+    broker.refuse_connections(false);
+    within(async { declaring.await.unwrap() }).await.unwrap();
+    assert!(broker.discovered("sensor", "uptime").is_some());
+}
+
+#[tokio::test(start_paused = true)]
+async fn declare_goes_on_when_the_connection_breaks_while_it_waits() {
+    let (broker, entities) = start().await;
+    broker.refuse_connections(true);
+    broker.drop_connection();
+    within(broker.settle()).await;
+    let declaring = tokio::spawn({
+        let entities = entities.clone();
+        async move { entities.switch("fan").declare().await.map(|_| ()) }
+    });
+    within(broker.settle()).await;
+    assert!(!declaring.is_finished());
+    broker.refuse_connections(false);
+    within(async { declaring.await.unwrap() }).await.unwrap();
+    assert!(broker.discovered("switch", "fan").is_some());
+}
+
+#[tokio::test(start_paused = true)]
+async fn declare_waits_even_for_a_sensor_whose_state_nobody_restores() {
+    let broker = FakeBroker::new();
+    broker.refuse_connections(true);
+    let entities = Entities::builder("porch-automations")
+        .start(broker.connector(), Options::new("porch-automations"))
+        .unwrap();
+    let declaring = tokio::spawn({
+        let entities = entities.clone();
+        async move { entities.button("ring").declare().await.map(|_| ()) }
+    });
+    within(broker.settle()).await;
+    assert!(!declaring.is_finished());
+    broker.refuse_connections(false);
+    within(async { declaring.await.unwrap() }).await.unwrap();
+}
+
+#[tokio::test(start_paused = true)]
+async fn a_config_whose_connection_ended_before_the_answer_is_declared_and_published_again() {
+    for device in [false, true] {
+        let (broker, entities) = start().await;
+        broker.stop_answering();
+        let declaring = tokio::spawn({
+            let entities = entities.clone();
+            async move {
+                let config =
+                    json!({"name": "Ring", "unique_id": "ring", "command_topic": "ring/set"});
+                if device {
+                    let porch = entities
+                        .device("porch", Device::new("porch-automations"))
+                        .unwrap();
+                    porch
+                        .declare_raw("button", "ring", config)
+                        .await
+                        .map(|_| ())
+                } else {
+                    entities
+                        .declare_raw("button", "ring", config)
+                        .await
+                        .map(|_| ())
+                }
+            }
+        });
+        within(broker.settle()).await;
+        assert!(!declaring.is_finished());
+        broker.drop_connection();
+        broker.resume_answering();
+        within(async { declaring.await.unwrap() }).await.unwrap();
+        within(entities.wait_connected()).await.unwrap();
+        within(broker.settle()).await;
+        assert!(
+            broker.discovered("button", "ring").is_some(),
+            "device: {device}"
+        );
+    }
+}

@@ -3,8 +3,8 @@
 
 use serde_json::{Map, Value, json};
 
-use super::base::{Commands, Common, Core, Declared, Spec, common_settings};
-use super::kinds::{attributes_topic, command_topic, handle_common, insert, state_topic};
+use super::base::{Commands, Common, Core, Declared, common_settings};
+use super::kinds::{command_topic, handle_common, insert, state_topic};
 use super::{DeclareError, Entities};
 use crate::PublishError;
 
@@ -107,6 +107,10 @@ impl InfraredEmitterBuilder {
     /// # Errors
     ///
     /// See [`DeclareError`].
+    ///
+    /// # Cancel safety
+    ///
+    /// Cancel safe: see [Declaring](super#cancel-safety-of-declaring).
     pub async fn declare(self) -> Result<InfraredEmitter, DeclareError> {
         let topic = command_topic(&self.entities, &self.common);
         let mut config = Map::new();
@@ -114,14 +118,7 @@ impl InfraredEmitterBuilder {
         insert(&mut config, "command_topic", topic.clone());
         let Declared { core, commands } = self
             .entities
-            .declare_spec(Spec {
-                component: "infrared".into(),
-                attributes_topic: attributes_topic(&self.entities, &self.common),
-                common: self.common,
-                config,
-                state_topics: vec![],
-                commands: vec![topic],
-            })
+            .declare_kind("infrared", self.common, config, vec![], vec![topic])
             .await?;
         let commands = Commands::new(&core, commands, |_, message| {
             let text = super::base::text(message)?;
@@ -183,6 +180,10 @@ impl InfraredReceiverBuilder {
     /// # Errors
     ///
     /// See [`DeclareError`].
+    ///
+    /// # Cancel safety
+    ///
+    /// Cancel safe: see [Declaring](super#cancel-safety-of-declaring).
     pub async fn declare(self) -> Result<InfraredReceiver, DeclareError> {
         let topic = state_topic(&self.entities, &self.common);
         let mut config = Map::new();
@@ -190,14 +191,7 @@ impl InfraredReceiverBuilder {
         insert(&mut config, "state_topic", topic.clone());
         let declared = self
             .entities
-            .declare_spec(Spec {
-                component: "infrared".into(),
-                attributes_topic: attributes_topic(&self.entities, &self.common),
-                common: self.common,
-                config,
-                state_topics: vec![],
-                commands: vec![],
-            })
+            .declare_kind("infrared", self.common, config, vec![], vec![])
             .await?;
         Ok(InfraredReceiver {
             core: declared.core,
@@ -222,6 +216,12 @@ impl InfraredReceiver {
     ///
     /// [`PublishError::Invalid`] for a signal without timings (Home Assistant refuses it);
     /// otherwise see [`PublishError`].
+    ///
+    /// # Cancel safety
+    ///
+    /// Cancel safe. The message is handed to the connection when the future first runs, so dropping
+    /// it while it waits for the broker loses only the result: the message is still sent. It is not
+    /// retained and not repeated after a reconnect.
     pub async fn received(&self, signal: &InfraredSignal) -> Result<(), PublishError> {
         if signal.timings.is_empty() {
             return Err(PublishError::Invalid("a signal needs timings"));

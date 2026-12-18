@@ -3,12 +3,11 @@
 use serde_json::{Map, json};
 
 use super::base::{
-    Commands, Common, Core, Declared, Spec, accept, command_topic_setting, common_settings, number,
+    Commands, Common, Core, Declared, accept, command_topic_setting, common_settings, number,
     number_payload, state_topic_setting, text,
 };
 use super::kinds::{
-    attributes_topic, command_topic, handle_common, insert, lossy, percent, percent_payload,
-    state_topic, text_enum,
+    command_topic, handle_common, insert, lossy, percent, percent_payload, state_topic, text_enum,
 };
 use super::{DeclareError, Entities};
 use crate::PublishError;
@@ -216,6 +215,10 @@ impl HumidifierBuilder {
     /// [`DeclareError::Invalid`] for a mode called `None` (Home Assistant's payload for "no
     /// mode"), a highest humidity above 100 or a lowest that is not below the highest;
     /// otherwise see [`DeclareError`].
+    ///
+    /// # Cancel safety
+    ///
+    /// Cancel safe: see [Declaring](super#cancel-safety-of-declaring).
     pub async fn declare(self) -> Result<Humidifier, DeclareError> {
         if self.modes.iter().any(|mode| mode == "None") {
             return Err(DeclareError::Invalid(
@@ -282,14 +285,7 @@ impl HumidifierBuilder {
         }
         let Declared { core, commands } = self
             .entities
-            .declare_spec(Spec {
-                component: "humidifier".into(),
-                attributes_topic: attributes_topic(&self.entities, &self.common),
-                common: self.common,
-                config,
-                state_topics,
-                commands,
-            })
+            .declare_kind("humidifier", self.common, config, state_topics, commands)
             .await?;
         let modes = self.modes.clone();
         let commands = Commands::new(&core, commands, move |slot, message| {
@@ -340,6 +336,11 @@ impl Humidifier {
     }
 
     /// Takes every command as the new state, until the client is closed.
+    ///
+    /// # Cancel safety
+    ///
+    /// Cancel safe. Commands are read and applied one at a time; dropping the future between two
+    /// loses nothing. One that has been read is not given back, but the state it set is still sent.
     pub async fn accept_commands(&self) {
         accept(&self.commands, |command| async move {
             match command {
@@ -371,6 +372,12 @@ impl Humidifier {
     /// # Errors
     ///
     /// See [`PublishError`].
+    ///
+    /// # Cancel safety
+    ///
+    /// Cancel safe. The value is remembered and handed to the connection when the future first
+    /// runs, so dropping it while it waits for the broker loses only the result: the message is
+    /// still sent.
     pub async fn set_on(&self, on: bool) -> Result<(), PublishError> {
         let payload = if on { "ON" } else { "OFF" };
         self.publish(STATE, payload.into(), "").await
@@ -382,6 +389,12 @@ impl Humidifier {
     ///
     /// [`PublishError::Invalid`] outside the range the humidifier was declared with (Home
     /// Assistant would ignore it).
+    ///
+    /// # Cancel safety
+    ///
+    /// Cancel safe. The value is remembered and handed to the connection when the future first
+    /// runs, so dropping it while it waits for the broker loses only the result: the message is
+    /// still sent.
     pub async fn set_target_humidity(&self, humidity: Option<u8>) -> Result<(), PublishError> {
         let payload = match humidity {
             Some(value) if (self.range.0..=self.range.1).contains(&value) => {
@@ -403,6 +416,12 @@ impl Humidifier {
     /// # Errors
     ///
     /// [`PublishError::Invalid`] outside 0 to 100 or for a humidifier declared without it.
+    ///
+    /// # Cancel safety
+    ///
+    /// Cancel safe. The value is remembered and handed to the connection when the future first
+    /// runs, so dropping it while it waits for the broker loses only the result: the message is
+    /// still sent.
     pub async fn set_current_humidity(&self, humidity: Option<f64>) -> Result<(), PublishError> {
         let payload = match humidity {
             Some(value) if (0.0..=100.0).contains(&value) => number_payload(value)?,
@@ -422,6 +441,12 @@ impl Humidifier {
     /// # Errors
     ///
     /// [`PublishError::Invalid`] for a mode the humidifier was not declared with.
+    ///
+    /// # Cancel safety
+    ///
+    /// Cancel safe. The value is remembered and handed to the connection when the future first
+    /// runs, so dropping it while it waits for the broker loses only the result: the message is
+    /// still sent.
     pub async fn set_mode(&self, mode: Option<&str>) -> Result<(), PublishError> {
         let payload = match mode {
             Some(mode) if self.modes.iter().any(|known| known == mode) => mode,
@@ -445,6 +470,12 @@ impl Humidifier {
     /// # Errors
     ///
     /// [`PublishError::Invalid`] for a humidifier declared without an action.
+    ///
+    /// # Cancel safety
+    ///
+    /// Cancel safe. The value is remembered and handed to the connection when the future first
+    /// runs, so dropping it while it waits for the broker loses only the result: the message is
+    /// still sent.
     pub async fn set_action(&self, action: HumidifierAction) -> Result<(), PublishError> {
         self.publish(
             ACTION,
