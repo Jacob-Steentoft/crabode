@@ -54,9 +54,10 @@ together. It may rise in a minor 0.x release, never in a patch release.
    earlier one wins. Compliance means following Home Assistant's documented APIs and the MQTT specification.
 2. Nothing about any real home: no real entity ids, names, addresses or tokens, in code, tests,
    fixtures, docs or commit messages. Fixtures describe a fictional home.
-3. Comments are sparse and never justify. Code and docs say what something does; the reasons go into
-   commit messages and pull request descriptions. A comment in YAML or TOML is only for a line that
-   cannot speak for itself (the version next to a pinned commit SHA, for example).
+3. Public items are documented in full (see "Documentation"); comments inside code are sparse and never
+   justify. Code and docs say what something does; the reasons go into commit messages and pull request
+   descriptions. A comment in YAML or TOML is only for a line that cannot speak for itself (the version
+   next to a pinned commit SHA, for example).
 4. Few, well-known dependencies. `cargo deny check` must pass.
 5. `cargo fmt --check`, `cargo clippy` and `cargo test` (the list above) pass on every commit.
 6. The only file for AI coding assistants is the root `AGENTS.md`. No other instruction files, prompts,
@@ -116,8 +117,9 @@ bash scripts/throwaway.sh down
 ```
 
 The CI workflow `Real world` does the same against the oldest and the newest supported Home Assistant
-(`docs/compliance.md`). When the newest changes, update the versions there, in `scripts/throwaway.sh` and in
-`.github/workflows/real-world.yml`, and record the conformance cases again: the ignored test `record` in
+(`docs/compliance.md`). A new Home Assistant release is handled by the checklist in
+[docs/compliance.md, "Keeping up"](docs/compliance.md#keeping-up): update the versions there, in
+`scripts/throwaway.sh` and in `.github/workflows/real-world.yml`, and record the conformance cases again: the ignored test `record` in
 `crates/crabode-runtime/tests/conformance.rs` and `crates/crabode-mqtt/tests/conformance.rs` writes
 `tests/fixtures/conformance/`, with ids, times, tokens and the address replaced.
 
@@ -166,6 +168,66 @@ For that, the items of `packet`, `topic` (`crabode-mqtt`) and `url` (`crabode-cl
 CI builds every target on each pull request (the `fuzz-build` job) and runs each for two minutes every
 Monday (`.github/workflows/fuzz.yml`, also startable by hand). The toolchain date and the `cargo-fuzz` version
 are written in both files.
+
+## Reviewing a crate
+
+A review goes through one crate in the order of the goals, and lists every finding with what was done
+about it in the pull request's description.
+
+1. **Compliance.** Every message, field and behaviour matches the source named in `docs/compliance.md`, for
+   every supported Home Assistant release. The fakes do what the real servers do, or the difference is in
+   the drift tables. A feature that needs a newer release than the oldest says which one.
+2. **Compiles, therefore works.** No illegal state can be built. No string where a type could be checked.
+   No panic outside of tests, except one that its `# Panics` section documents. The
+   [Rust API guidelines](https://rust-lang.github.io/api-guidelines/checklist.html) are followed. Every
+   future that is likely to sit in a `select!` is cancel safe, or says what is lost. Every promise the compiler
+   keeps has a `compile_fail` doctest.
+3. **Performance.** No needless allocation, clone or copy on a hot path. No task, lock or channel that a
+   simpler structure could replace. No dependency or feature that is not needed.
+4. **Repetition.** Code repeated within the crate, or in the programs that use it, becomes one helper when
+   that makes the common case shorter or safer.
+5. **Documentation.** The rules in "Documentation" below.
+
+## Documentation
+
+A user should understand the API from its documentation alone. These rules follow the practice of
+tokio, serde, reqwest, axum, clap and jiff.
+
+1. **Each crate's `README.md` is its crate documentation** (`#![doc = include_str!("../README.md")]`). It
+   opens with one sentence on what the crate is and a quick example. Then it gives a map of the modules,
+   a table of the cargo features, and links to the guides, the examples and the CHANGELOG. In a README,
+   link items with reference links to docs.rs (`[`Ha`]: https://docs.rs/crabode/latest/crabode/struct.Ha.html`),
+   so that the links work on GitHub too. In `//!` and `///`, use intra-doc links.
+2. **Every public item has a doc.** The first paragraph is one or two lines: rustdoc shows it in lists
+   and search results. After it comes what is true when, then these sections, in this order and with
+   these headings, where they apply:
+   - `# Errors`: on every function that returns a `Result`, also through a future. Give the cases, or link
+     the error type and its methods.
+   - `# Panics`: when it can panic, and the input that makes it panic.
+   - `# Cancel safety`: on every public `async fn` and every method that returns a future. Say what is
+     lost or kept when the future is dropped before it completes, as tokio's `mpsc::Receiver::recv` does.
+   - `# Examples`: for the items a user reaches for first, and for any item whose use is not obvious from
+     its signature.
+3. **Every item named in prose is a link.** For long paths, put the link targets at the end of the doc
+   comment (`[`close`]: Self::close`).
+4. **Examples run.** `no_run` is only for code that needs a real server, and `ignore` is never used
+   (use `text` or `console` for output that is not Rust). Code that would need a server runs against the
+   fakes instead (`FakeHa`, `FakeBroker`), and one comment line shows what a program writes instead
+   (`// In a program: .connect_to(url, token)`).
+5. **Hide the setup, never the point.** Lines hidden with `# ` hold only imports, the runtime wrapper and
+   the final `Ok(())`. They come only at the start and the end of a block, because GitHub shows them.
+6. **Every promise the compiler keeps has a `compile_fail` doctest,** next to a twin that compiles. The
+   twin shows that it is the promised mistake that fails, not something else.
+7. **Feature-gated items carry their feature on docs.rs** through `doc(cfg)`, not through prose.
+8. **Examples in `examples/`:** one task each. Each starts with a `//!` that says what it shows and how
+   to run it, and sets `required-features` in `Cargo.toml` when it needs a feature. The crate's README
+   links them.
+9. **Long explanations of one item go into a Markdown file** beside the code,
+   `#[doc = include_str!("…/item.md")]`, instead of a long `///` block.
+10. **A minimum Home Assistant release is stated:** an item that needs a newer release than the oldest
+    supported one says which release, with a link to `docs/compliance.md`.
+11. **CHANGELOG.md** follows [Keep a Changelog](https://keepachangelog.com/), with one file for the
+    workspace. New entries go under `## [Unreleased]`, and each starts with the crate it is about.
 
 ## Branches and pull requests
 
