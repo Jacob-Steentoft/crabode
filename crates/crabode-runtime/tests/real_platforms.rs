@@ -24,6 +24,7 @@ use std::sync::atomic::{AtomicUsize, Ordering};
 use std::time::Duration;
 
 use crabode_client::Client as HaClient;
+use crabode_mqtt::entities::InfraredSignal;
 use crabode_mqtt::entities::{
     AlarmAction, AlarmCode, AlarmState, ColorMode, Commands, CoverCommand, CoverState, Device,
     Entities, EntitiesOwner, FanCommand, FanDirection, HumidifierAction, HumidifierClass,
@@ -1638,6 +1639,16 @@ async fn date_time_and_datetime() {
 
 /// GETs a path of Home Assistant over plain HTTP/1.1, with the token, and returns the body.
 async fn http_get(rig: &Rig, path: &str) -> Vec<u8> {
+    http(rig, "GET", path, None).await
+}
+
+/// POSTs JSON to a path of Home Assistant and returns the JSON answer.
+async fn http_post(rig: &Rig, path: &str, body: &Value) -> Value {
+    serde_json::from_slice(&http(rig, "POST", path, Some(body)).await).expect("a JSON answer")
+}
+
+/// A request to Home Assistant over plain HTTP/1.1, with the token; returns the body of a 200.
+async fn http(rig: &Rig, method: &str, path: &str, body: Option<&Value>) -> Vec<u8> {
     use tokio::io::{AsyncReadExt, AsyncWriteExt};
     let address = rig
         .env
@@ -1647,9 +1658,12 @@ async fn http_get(rig: &Rig, path: &str) -> Vec<u8> {
     let mut stream = tokio::net::TcpStream::connect(address)
         .await
         .expect("connect to Home Assistant");
+    let body = body.map(Value::to_string).unwrap_or_default();
     let request = format!(
-        "GET {path} HTTP/1.1\r\nHost: {address}\r\nAuthorization: Bearer {}\r\nConnection: close\r\n\r\n",
-        rig.env.token
+        "{method} {path} HTTP/1.1\r\nHost: {address}\r\nAuthorization: Bearer {}\r\n\
+         Content-Type: application/json\r\nContent-Length: {}\r\nConnection: close\r\n\r\n{body}",
+        rig.env.token,
+        body.len()
     );
     stream
         .write_all(request.as_bytes())
@@ -2043,6 +2057,115 @@ async fn camera_and_image() {
         (camera.remove().await, &camera_id),
         (image.remove().await, &image_id),
         (link.remove().await, &link_id),
+    ] {
+        handle.expect("remove");
+        rig.gone(id).await;
+    }
+    assert_eq!(rig.complaints().await, [] as [String; 0]);
+    rig.finish(&entities).await;
+}
+
+#[tokio::test]
+#[ignore = "needs a throwaway Home Assistant and broker, see the module documentation"]
+async fn infrared() {
+    let Some(rig) = Rig::new().await else { return };
+    let entities = rig.owner().await;
+    let emitter = entities
+        .infrared_emitter(rig.oid("blaster"))
+        .device(rig.device())
+        .declare()
+        .await
+        .expect("declared");
+    let receiver = entities
+        .infrared_receiver(rig.oid("eye"))
+        .device(rig.device())
+        .declare()
+        .await
+        .expect("declared");
+    rig.find(emitter.unique_id()).await;
+    rig.find(receiver.unique_id()).await;
+    let (emitter_id, receiver_id) = (rig.id("infrared", "blaster"), rig.id("infrared", "eye"));
+    let state = rig.expect_state(&receiver_id, "unknown").await;
+    assert_eq!(state["attributes"]["device_class"], "receiver");
+    let state = rig.expect_state(&emitter_id, "unknown").await;
+    assert_eq!(state["attributes"]["device_class"], "emitter");
+
+    let signal = InfraredSignal::new(vec![9000, -4500, 560, -560]).modulation(38000);
+    let heard = timeout(WAIT, async {
+        loop {
+            receiver.received(&signal).await.expect("received");
+            sleep(Duration::from_millis(500)).await;
+            if let Some(state) = rig.state(&receiver_id).await
+                && state["state"] != "unknown"
+            {
+                return state;
+            }
+        }
+    })
+    .await
+    .expect("Home Assistant hears the signal");
+    assert!(
+        heard["state"]
+            .as_str()
+            .is_some_and(|text| text.contains('T')),
+        "the time of the last signal: {heard}"
+    );
+
+    // Home Assistant has no action for an emitter; an integration that uses one sends
+    // through it. LED Infrared needs no hardware: its buttons send through the emitter.
+    let flow = http_post(
+        &rig,
+        "/api/config/config_entries/flow",
+        &json!({"handler": "led_infrared"}),
+    )
+    .await;
+    let flow_id = flow["flow_id"].as_str().expect("a flow").to_owned();
+    let done = http_post(
+        &rig,
+        &format!("/api/config/config_entries/flow/{flow_id}"),
+        &json!({"infrared_entity_id": emitter_id, "device_type": "generic_24_key"}),
+    )
+    .await;
+    assert_eq!(done["type"], "create_entry", "{done}");
+    let entry_id = done["result"]["entry_id"]
+        .as_str()
+        .expect("an entry")
+        .to_owned();
+    let button = wait("a button of the LED remote", || async {
+        rig.registry()
+            .await
+            .into_iter()
+            .find(|entry| {
+                entry["config_entry_id"] == entry_id.as_str()
+                    && entry["entity_id"]
+                        .as_str()
+                        .is_some_and(|id| id.starts_with("button."))
+            })
+            .map(|entry| entry["entity_id"].as_str().unwrap().to_owned())
+    })
+    .await;
+    let commands = emitter.commands();
+    rig.state_where(&button, |state| state["state"] != "unavailable")
+        .await;
+    rig.service("button", "press", &button, json!({})).await;
+    let command = next(&commands).await;
+    http(
+        &rig,
+        "DELETE",
+        &format!("/api/config/config_entries/entry/{entry_id}"),
+        None,
+    )
+    .await;
+    assert!(command.timings.len() > 2, "{command:?}");
+    assert!(command.modulation.is_some(), "{command:?}");
+    rig.state_where(&emitter_id, |state| state["state"] != "unknown")
+        .await;
+    no_command(&commands).await;
+
+    drop(commands);
+    for (handle, id) in [
+        (emitter.remove().await, &emitter_id),
+        (receiver.remove().await, &receiver_id),
     ] {
         handle.expect("remove");
         rig.gone(id).await;

@@ -11,6 +11,7 @@
 use std::future::Future;
 use std::time::Duration;
 
+use crabode_mqtt::entities::InfraredSignal;
 use crabode_mqtt::entities::{
     AlarmAction, AlarmCode, AlarmState, ColorMode, CoverCommand, CoverState, DeclareError, Device,
     DeviceEntities, Entities, EntitiesOwner, FanCommand, FanDirection, HumidifierAction,
@@ -2093,4 +2094,96 @@ async fn a_camera_restores_its_last_picture() {
         .unwrap();
     let camera = entities.camera("door").declare().await.unwrap();
     assert_eq!(camera.restored(), Some(vec![1, 2, 3]));
+}
+
+// ---------------------------------------------------------------------------------------
+// Infrared
+
+#[tokio::test(start_paused = true)]
+async fn an_infrared_emitter_reads_commands() {
+    let (broker, entities) = start().await;
+    let emitter = entities
+        .infrared_emitter("blaster")
+        .declare()
+        .await
+        .unwrap();
+    assert_eq!(
+        own_keys(&broker, "homeassistant/infrared/blaster/config"),
+        json!({ "schema": "emitter", "command_topic": "porch-automations/blaster/set" })
+    );
+    let commands = emitter.commands();
+    for payload in [
+        "not json",
+        r#"{"timings": []}"#,
+        r#"{"timings": [9000, -4500, 560], "modulation": 38000, "repeat_count": 1}"#,
+        r#"{"timings": [560, -560], "modulation": null, "repeat_count": 0}"#,
+    ] {
+        send(&broker, "porch-automations/blaster/set", payload);
+        within(broker.settle()).await;
+    }
+    let first = next(&commands).await;
+    assert_eq!(first.timings, [9000, -4500, 560]);
+    assert_eq!(first.modulation, Some(38000));
+    assert_eq!(first.repeat_count, 1);
+    let second = next(&commands).await;
+    assert_eq!(second.timings, [560, -560]);
+    assert_eq!(second.modulation, None);
+    nothing_more(&commands).await;
+
+    porch(&entities)
+        .infrared_emitter("remote")
+        .declare()
+        .await
+        .unwrap();
+    let config = broker
+        .retained_json("homeassistant/device/porch/config")
+        .unwrap();
+    assert_eq!(config["components"]["remote"]["platform"], "infrared");
+    assert_eq!(config["components"]["remote"]["schema"], "emitter");
+}
+
+#[tokio::test(start_paused = true)]
+async fn an_infrared_receiver_publishes_signals_once() {
+    let (broker, entities) = start().await;
+    let receiver = porch(&entities)
+        .infrared_receiver("eye")
+        .declare()
+        .await
+        .unwrap();
+    let config = broker
+        .retained_json("homeassistant/device/porch/config")
+        .unwrap();
+    assert_eq!(config["components"]["eye"]["schema"], "receiver");
+    assert_eq!(
+        config["components"]["eye"]["state_topic"],
+        "porch-automations/porch/eye/state"
+    );
+    broker.take_published();
+    let signal = InfraredSignal::new(vec![9000, -4500, 560]).modulation(38000);
+    receiver.received(&signal).await.unwrap();
+    receiver.received(&signal).await.unwrap();
+    receiver
+        .received(&InfraredSignal::new(vec![560]))
+        .await
+        .unwrap();
+    within(broker.settle()).await;
+    let sent: Vec<_> = broker
+        .take_published()
+        .into_iter()
+        .filter(|message| message.topic == "porch-automations/porch/eye/state")
+        .collect();
+    assert_eq!(sent.len(), 3);
+    assert!(sent.iter().all(|message| !message.retain));
+    assert_eq!(
+        serde_json::from_slice::<Value>(&sent[0].payload).unwrap(),
+        json!({"timings": [9000, -4500, 560], "modulation": 38000})
+    );
+    assert_eq!(
+        serde_json::from_slice::<Value>(&sent[2].payload).unwrap(),
+        json!({"timings": [560]})
+    );
+    assert!(matches!(
+        receiver.received(&InfraredSignal::new(Vec::new())).await,
+        Err(PublishError::Invalid(_))
+    ));
 }

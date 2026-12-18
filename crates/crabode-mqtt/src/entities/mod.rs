@@ -181,6 +181,7 @@ mod device_tracker;
 mod event;
 mod fan;
 mod humidifier;
+mod infrared;
 mod kinds;
 mod lawn_mower;
 mod light;
@@ -231,6 +232,10 @@ pub use self::fan::{Fan, FanBuilder, FanCommand, FanDirection, FanRestored};
 pub use self::humidifier::{
     Humidifier, HumidifierAction, HumidifierBuilder, HumidifierClass, HumidifierCommand,
     HumidifierRestored,
+};
+pub use self::infrared::{
+    InfraredCommand, InfraredEmitter, InfraredEmitterBuilder, InfraredReceiver,
+    InfraredReceiverBuilder, InfraredSignal,
 };
 pub use self::lawn_mower::{LawnMower, LawnMowerActivity, LawnMowerBuilder, LawnMowerCommand};
 pub use self::light::{ColorMode, Light, LightBuilder, LightColor, LightCommand, LightState};
@@ -305,6 +310,22 @@ macro_rules! platform_builders {
             object_id: impl Into<String>,
         ) -> $crate::entities::DeviceTrackerBuilder {
             $crate::entities::DeviceTrackerBuilder::new(self.view(), object_id.into())
+        }
+
+        /// An infrared emitter: integrations of Home Assistant send infrared commands through it.
+        pub fn infrared_emitter(
+            &self,
+            object_id: impl Into<String>,
+        ) -> $crate::entities::InfraredEmitterBuilder {
+            $crate::entities::InfraredEmitterBuilder::new(self.view(), object_id.into())
+        }
+
+        /// An infrared receiver: the program reports the signals it hears.
+        pub fn infrared_receiver(
+            &self,
+            object_id: impl Into<String>,
+        ) -> $crate::entities::InfraredReceiverBuilder {
+            $crate::entities::InfraredReceiverBuilder::new(self.view(), object_id.into())
         }
 
         /// A lawn mower.

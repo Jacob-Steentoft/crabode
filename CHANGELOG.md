@@ -35,8 +35,9 @@ Nothing is published yet.
   device: `light` (Home Assistant's `json` schema), `cover`, `fan`, `lock`, `valve`,
   `event`, `device_trigger`, `siren`, `alarm_control_panel`, `humidifier`, `water_heater`,
   `scene`, `update`, `notify`, `tag` (`tag_scanner`), `date`, `time`, `datetime` (the last three
-  with `jiff` values), `device_tracker`, `lawn_mower`, `vacuum`, `camera` and `image` (raw
-  bytes).
+  with `jiff` values), `device_tracker`, `lawn_mower`, `vacuum`, `camera`, `image` (raw
+  bytes) and `infrared` (emitter and receiver): every platform Home Assistant 2026.12 discovers
+  over MQTT. The light's `basic` and `template` schemas stay raw, by decision.
 - `crabode-mqtt`: `supervisor::MqttService`, the broker the Supervisor's Services API gives an app
   (`GET http://supervisor/services/mqtt`), with its connector (TLS when it says `ssl`) and `Options`.
 - `crabode-runtime`: typed `supported_features` (`features`): a flags type per domain for the 24 domains that
