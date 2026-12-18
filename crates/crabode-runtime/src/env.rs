@@ -3,20 +3,27 @@
 //! [`RuntimeBuilder::connect_from_env`](crate::runtime::RuntimeBuilder::connect_from_env) reads
 //! these. In order:
 //!
-//! 1. **An app of the Supervisor.** When `SUPERVISOR_TOKEN` is set (the Supervisor sets it for
-//!    an app whose `config.yaml` has `homeassistant_api: true`), the program connects through
-//!    the Supervisor's proxy ([`SUPERVISOR_URL`](crabode_client::SUPERVISOR_URL)).
-//! 2. **Anywhere else**, the variables that Home Assistant's own command-line tool uses:
+//! 1. **An address that is set.** When `HASS_SERVER` is set, the program connects there, with
+//!    the token of `HASS_TOKEN` or `HASS_TOKEN_FILE` (required then), also when
+//!    `SUPERVISOR_TOKEN` is set: the terminal and editor apps of Home Assistant have it, and
+//!    an address that someone wrote down is not to be ignored.
+//! 2. **An app of the Supervisor.** Otherwise, when `SUPERVISOR_TOKEN` is set (the Supervisor
+//!    sets it for an app whose `config.yaml` has `homeassistant_api: true`), the program
+//!    connects through the Supervisor's proxy ([`SUPERVISOR_URL`](crabode_client::SUPERVISOR_URL)).
+//!
+//! The variables of 1 are those that Home Assistant's own command-line tool uses:
 //!
 //! | Variable | Meaning |
 //! |---|---|
-//! | `HASS_SERVER` | Home Assistant's address, in any of the forms [`Client::connect`](crabode_client::Client::connect) takes (`http://homeassistant.local:8123`). Required. |
-//! | `HASS_TOKEN` | A long-lived access token. |
-//! | `HASS_TOKEN_FILE` | A file that holds the token (a Docker or Kubernetes secret). One trailing line break is removed. Not together with `HASS_TOKEN`. |
+//! | `HASS_SERVER` | Home Assistant's address (trimmed), in any of the forms [`Client::connect`](crabode_client::Client::connect) takes (`http://homeassistant.local:8123`). |
+//! | `HASS_TOKEN` | A long-lived access token (trimmed). |
+//! | `HASS_TOKEN_FILE` | The path of a file that holds the token (a Docker or Kubernetes secret). The token is what the file holds, trimmed. Not together with `HASS_TOKEN`. The path must be UTF-8. |
 //!
-//! A variable that is empty or only white space counts as not set, and a value is trimmed. One of
-//! `HASS_TOKEN` and `HASS_TOKEN_FILE` is required. A value that is not UTF-8, both token
-//! variables, an empty token file, and a file that cannot be read are refused.
+//! A variable that is empty or only white space counts as not set. One of `HASS_TOKEN` and
+//! `HASS_TOKEN_FILE` is required next to `HASS_SERVER`. A value that is not UTF-8 (a token, an
+//! address or the path of the token file), both token variables, an empty token file, and a
+//! file that cannot be read are refused. Which of the two is used is logged at info level,
+//! without the token.
 
 use std::ffi::OsString;
 use std::fmt;
@@ -135,12 +142,14 @@ impl HomeAssistant {
                 }
             }
         };
-        if let Some(token) = get(SUPERVISOR_TOKEN_VARIABLE)? {
-            return Ok(Self::Supervisor { token });
-        }
-        let url = get(SERVER_VARIABLE)?.ok_or(EnvError::Missing {
-            name: SERVER_VARIABLE,
-        })?;
+        let Some(url) = get(SERVER_VARIABLE)? else {
+            return match get(SUPERVISOR_TOKEN_VARIABLE)? {
+                Some(token) => Ok(Self::Supervisor { token }),
+                None => Err(EnvError::Missing {
+                    name: SERVER_VARIABLE,
+                }),
+            };
+        };
         let token = match (get(TOKEN_VARIABLE)?, get(TOKEN_FILE_VARIABLE)?) {
             (Some(_), Some(_)) => {
                 return Err(EnvError::Invalid {
@@ -202,10 +211,36 @@ mod tests {
     }
 
     #[test]
-    fn the_supervisor_comes_first() {
+    fn an_address_that_is_set_beats_the_supervisor() {
         let found = HomeAssistant::from_lookup(lookup(&[
             ("SUPERVISOR_TOKEN", " app "),
             ("HASS_SERVER", "http://porch.example:8123"),
+            ("HASS_TOKEN", "long"),
+        ]))
+        .unwrap();
+        assert_eq!(
+            found,
+            HomeAssistant::Url {
+                url: "http://porch.example:8123".to_owned(),
+                token: "long".to_owned()
+            }
+        );
+    }
+
+    #[test]
+    fn an_address_next_to_the_supervisor_still_needs_its_own_token() {
+        let error = HomeAssistant::from_lookup(lookup(&[
+            ("SUPERVISOR_TOKEN", "app"),
+            ("HASS_SERVER", "http://porch.example:8123"),
+        ]))
+        .unwrap_err();
+        assert!(matches!(error, EnvError::Missing { name: "HASS_TOKEN" }));
+    }
+
+    #[test]
+    fn the_supervisor_is_what_there_is_without_an_address() {
+        let found = HomeAssistant::from_lookup(lookup(&[
+            ("SUPERVISOR_TOKEN", " app "),
             ("HASS_TOKEN", "long"),
         ]))
         .unwrap();
@@ -244,6 +279,36 @@ mod tests {
         );
     }
 
+    /// A string that is not UTF-8 on this platform.
+    fn not_utf8() -> OsString {
+        #[cfg(unix)]
+        {
+            std::os::unix::ffi::OsStringExt::from_vec(vec![0x66, 0xFF, 0x6F])
+        }
+        #[cfg(windows)]
+        {
+            std::os::windows::ffi::OsStringExt::from_wide(&[0x66, 0xD800, 0x6F])
+        }
+    }
+
+    #[test]
+    fn a_value_that_is_not_utf8_is_refused_and_named() {
+        for name in ["HASS_SERVER", "HASS_TOKEN", "HASS_TOKEN_FILE"] {
+            let mut pairs = vec![
+                ("HASS_SERVER", OsString::from("http://porch.example")),
+                ("HASS_TOKEN", OsString::from("long")),
+            ];
+            pairs.retain(|(known, _)| *known != name);
+            pairs.push((name, not_utf8()));
+            let map: HashMap<&str, OsString> = pairs.into_iter().collect();
+            let error = HomeAssistant::from_lookup(|asked| map.get(asked).cloned()).unwrap_err();
+            let named = match error {
+                EnvError::Invalid { name, .. } => name,
+                other => panic!("{name}: {other:?}"),
+            };
+            assert_eq!(named, name);
+        }
+    }
     #[test]
     fn what_is_missing_is_named() {
         let error = HomeAssistant::from_lookup(lookup(&[("HASS_TOKEN", "long")])).unwrap_err();

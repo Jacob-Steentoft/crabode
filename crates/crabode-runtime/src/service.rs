@@ -143,6 +143,114 @@
 //! let _ = TurnOn::new(&PORCH);
 //! ```
 //!
+//! A field has the type the service gives it, and a field the service does not have is not a
+//! method. A brightness that is text is an error of the compiler (E0277: `&str` is not
+//! `Into<f64>`), and so is a field that is spelled wrong (E0599: no method named
+//! `brightness`). The twin of both, with the right field, compiles:
+//!
+//! ```
+//! # use crabode::entity::{EntityId, Light, Switch};
+//! # use crabode::service::{Accepts, Target, TargetFor};
+//! # pub struct TurnOn { target: Target, brightness_pct: Option<f64> }
+//! # impl TurnOn {
+//! #     pub fn new(target: impl TargetFor<Self>) -> Self {
+//! #         Self { target: target.into_target(), brightness_pct: None }
+//! #     }
+//! #     pub fn brightness_pct(mut self, value: impl Into<f64>) -> Self {
+//! #         self.brightness_pct = Some(value.into());
+//! #         self
+//! #     }
+//! # }
+//! # impl Accepts<Light> for TurnOn {}
+//! # impl Accepts<EntityId> for TurnOn {}
+//! const PORCH: Light = Light::new("light.porch");
+//! const HEATER: Switch = Switch::new("switch.heater");
+//! let _ = TurnOn::new(PORCH).brightness_pct(50);
+//! ```
+//!
+//! ```compile_fail,E0277
+//! # use crabode::entity::{EntityId, Light, Switch};
+//! # use crabode::service::{Accepts, Target, TargetFor};
+//! # pub struct TurnOn { target: Target, brightness_pct: Option<f64> }
+//! # impl TurnOn {
+//! #     pub fn new(target: impl TargetFor<Self>) -> Self {
+//! #         Self { target: target.into_target(), brightness_pct: None }
+//! #     }
+//! #     pub fn brightness_pct(mut self, value: impl Into<f64>) -> Self {
+//! #         self.brightness_pct = Some(value.into());
+//! #         self
+//! #     }
+//! # }
+//! # impl Accepts<Light> for TurnOn {}
+//! # impl Accepts<EntityId> for TurnOn {}
+//! const PORCH: Light = Light::new("light.porch");
+//! const HEATER: Switch = Switch::new("switch.heater");
+//! let _ = TurnOn::new(PORCH).brightness_pct("half"); // does not compile
+//! ```
+//!
+//! ```compile_fail,E0599
+//! # use crabode::entity::{EntityId, Light, Switch};
+//! # use crabode::service::{Accepts, Target, TargetFor};
+//! # pub struct TurnOn { target: Target, brightness_pct: Option<f64> }
+//! # impl TurnOn {
+//! #     pub fn new(target: impl TargetFor<Self>) -> Self {
+//! #         Self { target: target.into_target(), brightness_pct: None }
+//! #     }
+//! #     pub fn brightness_pct(mut self, value: impl Into<f64>) -> Self {
+//! #         self.brightness_pct = Some(value.into());
+//! #         self
+//! #     }
+//! # }
+//! # impl Accepts<Light> for TurnOn {}
+//! # impl Accepts<EntityId> for TurnOn {}
+//! const PORCH: Light = Light::new("light.porch");
+//! const HEATER: Switch = Switch::new("switch.heater");
+//! let _ = TurnOn::new(PORCH).brightness(50); // does not compile
+//! ```
+//!
+//! Handles of different types do not make one list (E0308: the elements of an array are of
+//! one type). The twin takes their ids, which are all one type:
+//!
+//! ```
+//! # use crabode::entity::{EntityId, Light, Switch};
+//! # use crabode::service::{Accepts, Target, TargetFor};
+//! # pub struct TurnOn { target: Target, brightness_pct: Option<f64> }
+//! # impl TurnOn {
+//! #     pub fn new(target: impl TargetFor<Self>) -> Self {
+//! #         Self { target: target.into_target(), brightness_pct: None }
+//! #     }
+//! #     pub fn brightness_pct(mut self, value: impl Into<f64>) -> Self {
+//! #         self.brightness_pct = Some(value.into());
+//! #         self
+//! #     }
+//! # }
+//! # impl Accepts<Light> for TurnOn {}
+//! # impl Accepts<EntityId> for TurnOn {}
+//! const PORCH: Light = Light::new("light.porch");
+//! const HEATER: Switch = Switch::new("switch.heater");
+//! let _ = TurnOn::new([PORCH.id(), HEATER.id()]);
+//! ```
+//!
+//! ```compile_fail,E0308
+//! # use crabode::entity::{EntityId, Light, Switch};
+//! # use crabode::service::{Accepts, Target, TargetFor};
+//! # pub struct TurnOn { target: Target, brightness_pct: Option<f64> }
+//! # impl TurnOn {
+//! #     pub fn new(target: impl TargetFor<Self>) -> Self {
+//! #         Self { target: target.into_target(), brightness_pct: None }
+//! #     }
+//! #     pub fn brightness_pct(mut self, value: impl Into<f64>) -> Self {
+//! #         self.brightness_pct = Some(value.into());
+//! #         self
+//! #     }
+//! # }
+//! # impl Accepts<Light> for TurnOn {}
+//! # impl Accepts<EntityId> for TurnOn {}
+//! const PORCH: Light = Light::new("light.porch");
+//! const HEATER: Switch = Switch::new("switch.heater");
+//! let _ = TurnOn::new([PORCH, HEATER]); // does not compile
+//! ```
+//!
 //! A domain the runtime has no handle type for gets one from
 //! [`define_handle!`](crate::define_handle), so that it is checked like the others: a service
 //! for cameras takes neither a humidifier nor a

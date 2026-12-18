@@ -126,12 +126,14 @@ impl LiveStates {
     /// There is no timeout: wrap the call in `tokio::time::timeout` to give up on a server
     /// that does not answer.
     ///
-    /// Must be called from within a Tokio runtime.
-    ///
     /// # Errors
     ///
     /// If the subscription is refused or the connection ends before the snapshot, or if the
     /// snapshot is malformed.
+    ///
+    /// # Panics
+    ///
+    /// If called outside a Tokio runtime (a task is spawned to feed the cache).
     ///
     /// # Cancel safety
     ///
@@ -153,6 +155,10 @@ impl LiveStates {
     /// # Errors
     ///
     /// As for [`start`](Self::start).
+    ///
+    /// # Panics
+    ///
+    /// If called outside a Tokio runtime (a task is spawned to feed the cache).
     ///
     /// # Cancel safety
     ///

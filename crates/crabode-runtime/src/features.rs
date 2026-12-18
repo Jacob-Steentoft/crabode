@@ -4,6 +4,8 @@
 //! `*EntityFeature` flags of the entity's domain (`LightEntityFeature`, `CoverEntityFeature`,
 //! …). Each domain has a type here ([`LightFeatures`], [`CoverFeatures`], …) with a constant per
 //! flag, taken from Home Assistant Core 2026.12.2 (`homeassistant/components/<domain>/const.py`).
+//! A flag that an older release does not have yet is never set by it (see the
+//! [supported releases](https://github.com/Jacob-Steentoft/crabode/blob/main/docs/compliance.md#supported-releases)).
 //!
 //! A set keeps every bit it was given, also the ones this crate has no name for: a newer Home
 //! Assistant can add flags, and they survive reading and writing. They are shown as numbers.
@@ -25,6 +27,35 @@
 //! any handle that [has features](HasFeatures) from the states
 //! ([`Ha::supported_features`](crate::Ha::supported_features)). Calls of generated services are
 //! checked against them before they are sent: see [`Requirement`](crate::service::Requirement).
+//!
+//! The flags of one domain are a type of their own, and a handle has the flags of its domain
+//! only: a cover's flags are not a light's (E0308), and a sensor has no features to ask for
+//! (E0277: `Sensor<f64>` does not implement `HasFeatures`). The twin asks a light:
+//!
+//! ```
+//! use crabode::Ha;
+//! use crabode::entity::Light;
+//! use crabode::features::LightFeatures;
+//!
+//! # fn example(ha: &Ha) {
+//! let flags: Option<LightFeatures> = ha.supported_features(Light::new("light.porch"));
+//! # let _ = flags;
+//! # }
+//! ```
+//!
+//! ```compile_fail,E0308
+//! use crabode::features::{CoverFeatures, LightFeatures};
+//!
+//! let _ = LightFeatures::EFFECT.contains(CoverFeatures::OPEN); // does not compile
+//! ```
+//!
+//! ```compile_fail,E0277
+//! # use crabode::Ha;
+//! # use crabode::entity::Sensor;
+//! # fn example(ha: &Ha) {
+//! let _ = ha.supported_features(Sensor::<f64>::new("sensor.attic_temperature")); // does not compile
+//! # }
+//! ```
 
 use std::fmt;
 use std::hash::Hash;

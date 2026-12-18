@@ -187,3 +187,80 @@ async fn a_detached_task_runs_on_after_the_automation_has_returned() {
     })
     .await;
 }
+
+#[tokio::test(start_paused = true)]
+async fn the_first_error_of_spawn_each_cancels_the_other_tasks() {
+    within(LIMIT, async {
+        let alive = Arc::new(AtomicUsize::new(0));
+        let fake = FakeHa::new();
+        let counter = Arc::clone(&alive);
+        let seen = fake
+            .run_automation(|ha| async move {
+                let counter = Arc::clone(&counter);
+                let result = ha
+                    .spawn_each([1_u64, 2, 3], |_ha, item| {
+                        let guard = Alive::new(&counter);
+                        async move {
+                            let _guard = guard;
+                            tokio::time::sleep(Duration::from_secs(item)).await;
+                            if item == 1 {
+                                return Err(BoxError::from("the first one fails"));
+                            }
+                            Ok(())
+                        }
+                    })
+                    .await;
+                assert!(result.is_err());
+                // The automation goes on after the error: the others must be gone already.
+                ha.sleep(Duration::from_secs(1)).await;
+                counter.load(Ordering::SeqCst)
+            })
+            .await;
+        assert_eq!(seen, 0);
+    })
+    .await;
+}
+
+#[tokio::test(start_paused = true)]
+async fn dropping_spawn_each_cancels_all_its_tasks() {
+    within(LIMIT, async {
+        let alive = Arc::new(AtomicUsize::new(0));
+        let fake = FakeHa::new();
+        let counter = Arc::clone(&alive);
+        let seen = fake
+            .run_automation(|ha| async move {
+                let started = Arc::clone(&counter);
+                let each = ha.spawn_each([1, 2, 3], |_ha, _item| {
+                    let guard = Alive::new(&started);
+                    async move {
+                        let _guard = guard;
+                        std::future::pending::<Result<(), BoxError>>().await
+                    }
+                });
+                // Let the tasks start, then give the call up.
+                let _ = tokio::time::timeout(Duration::from_secs(1), each).await;
+                ha.sleep(Duration::from_secs(1)).await;
+                counter.load(Ordering::SeqCst)
+            })
+            .await;
+        assert_eq!(seen, 0);
+    })
+    .await;
+}
+
+#[tokio::test(start_paused = true)]
+async fn spawn_each_of_nothing_returns_at_once() {
+    within(LIMIT, async {
+        let fake = FakeHa::new();
+        let result = fake
+            .run_automation(|ha| async move {
+                ha.spawn_each(Vec::<u8>::new(), |_ha, _item| async {
+                    Ok::<(), BoxError>(())
+                })
+                .await
+            })
+            .await;
+        assert!(result.is_ok());
+    })
+    .await;
+}

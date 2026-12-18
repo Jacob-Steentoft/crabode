@@ -216,3 +216,32 @@ async fn an_automation_may_return_the_result_type_of_the_runtime() {
         .build()
         .expect("a runtime");
 }
+
+#[tokio::test(start_paused = true)]
+async fn caller_options_leave_the_dry_run_choice_alone() {
+    within(LIMIT, async {
+        let options = crabode_runtime::call::CallerOptions::default();
+        // After `dry_run_except`: `bright` stays live and `dim` stays dry.
+        let sent = services_that_were_sent(|builder| {
+            builder
+                .dry_run_except(["bright"])
+                .caller_options(options.clone())
+        })
+        .await;
+        assert_eq!(sent, ["turn_on"]);
+        // Before it, and after `dry_run(true)`: nothing is sent.
+        let sent = services_that_were_sent(|builder| {
+            builder
+                .caller_options(options.clone())
+                .dry_run_except(["bright"])
+        })
+        .await;
+        assert_eq!(sent, ["turn_on"]);
+        let sent = services_that_were_sent(|builder| {
+            builder.dry_run(true).caller_options(options.clone())
+        })
+        .await;
+        assert_eq!(sent.len(), 0, "{sent:?}");
+    })
+    .await;
+}

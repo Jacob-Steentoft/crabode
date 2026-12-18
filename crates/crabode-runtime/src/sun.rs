@@ -103,6 +103,10 @@ impl<'a> SunWait<'a> {
 
     /// Ends `before` ahead of the event. Called again (also with
     /// [`offset_after`](Self::offset_after)), the last call counts.
+    ///
+    /// # Cancel safety
+    ///
+    /// Awaiting the wait is cancel safe: it only waits, and dropping it changes nothing.
     pub fn offset_before(mut self, before: Duration) -> Self {
         self.offset = -signed(before);
         self
@@ -110,6 +114,10 @@ impl<'a> SunWait<'a> {
 
     /// Ends `after` the event. Called again (also with
     /// [`offset_before`](Self::offset_before)), the last call counts.
+    ///
+    /// # Cancel safety
+    ///
+    /// Awaiting the wait is cancel safe: it only waits, and dropping it changes nothing.
     pub fn offset_after(mut self, after: Duration) -> Self {
         self.offset = signed(after);
         self

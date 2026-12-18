@@ -63,6 +63,64 @@
 //! and a `Result` at every wait would be noise. [`Wait::or_never`] turns a wait into one
 //! that resolves to `()` and, when the feed ends, stays pending for good.
 //!
+//! # What does not compile
+//!
+//! A wait is given a [`Condition`], not a handle (E0308), and the hold is a
+//! [`Duration`], not a number of seconds (E0308):
+//!
+//! ```
+//! use std::time::Duration;
+//!
+//! use crabode::LiveStates;
+//! use crabode::entity::Light;
+//!
+//! # async fn example(states: &LiveStates) {
+//! const PORCH: Light = Light::new("light.porch");
+//! let _ = states.wait_until(PORCH.off()).for_at_least(Duration::from_secs(120)).await;
+//! # }
+//! ```
+//!
+//! ```compile_fail,E0308
+//! # use crabode::LiveStates;
+//! # use crabode::entity::Light;
+//! # async fn example(states: &LiveStates) {
+//! const PORCH: Light = Light::new("light.porch");
+//! let _ = states.wait_until(PORCH).await; // does not compile
+//! # }
+//! ```
+//!
+//! ```compile_fail,E0308
+//! # use crabode::LiveStates;
+//! # use crabode::entity::Light;
+//! # async fn example(states: &LiveStates) {
+//! const PORCH: Light = Light::new("light.porch");
+//! let _ = states.wait_until(PORCH.off()).for_at_least(120).await; // does not compile
+//! # }
+//! ```
+//!
+//! The wait an automation gets from `Ha::wait_until` has no error, because it never returns
+//! when the connection ends. There is nothing for `?` to take (E0277), and it is
+//! `or_never` already (E0599: that is a method of the wait that has an error):
+//!
+//! ```compile_fail,E0277
+//! # use crabode::Ha;
+//! # use crabode::entity::Light;
+//! # async fn example(ha: Ha) -> Result<(), Box<dyn std::error::Error>> {
+//! const PORCH: Light = Light::new("light.porch");
+//! ha.wait_until(PORCH.off()).await?; // does not compile
+//! # Ok(())
+//! # }
+//! ```
+//!
+//! ```compile_fail,E0599
+//! # use crabode::Ha;
+//! # use crabode::entity::Light;
+//! # async fn example(ha: Ha) {
+//! const PORCH: Light = Light::new("light.porch");
+//! ha.wait_until(PORCH.off()).or_never().await; // does not compile
+//! # }
+//! ```
+//!
 //! # Cancelling, and a time limit
 //!
 //! Dropping a wait cancels it: it stops following its entities and its timer is gone.
@@ -112,6 +170,28 @@ impl LiveStates {
     /// again (`&mut wait`) goes on where it was, and a dropped one takes nothing from the
     /// states. What it loses is a hold in progress (see [`for_at_least`](Wait::for_at_least)),
     /// which starts over in a new wait.
+    ///
+    /// # Examples
+    ///
+    /// ```
+    /// # #[tokio::main(flavor = "current_thread", start_paused = true)] async fn main() -> Result<(), Box<dyn std::error::Error>> {
+    /// use crabode::LiveStates;
+    /// use crabode::entity::BinarySensor;
+    /// use crabode::testing::FakeHa;
+    /// use serde_json::json;
+    ///
+    /// const PORCH_MOTION: BinarySensor = BinarySensor::new("binary_sensor.porch_motion");
+    ///
+    /// let fake = FakeHa::new();
+    /// fake.set_state(PORCH_MOTION, "on", json!({}));
+    /// let client = fake.connect().await?;
+    /// let states = LiveStates::start(&client).await?;
+    ///
+    /// // A level: there is motion already, so this returns at once.
+    /// states.wait_until(PORCH_MOTION.on()).await?;
+    /// # Ok(())
+    /// # }
+    /// ```
     pub fn wait_until(&self, condition: Condition) -> Wait {
         Wait::new(self, condition, Start::Level)
     }
@@ -146,6 +226,32 @@ impl LiveStates {
     /// Cancel safe, but only what happens while the wait exists counts: a wait that is dropped
     /// and made again does not see a change in between. Await `&mut wait` in a `select!` to keep
     /// it. A hold in progress is lost with the wait.
+    ///
+    /// # Examples
+    ///
+    /// ```
+    /// # #[tokio::main(flavor = "current_thread", start_paused = true)] async fn main() -> Result<(), Box<dyn std::error::Error>> {
+    /// use crabode::LiveStates;
+    /// use crabode::entity::BinarySensor;
+    /// use crabode::testing::FakeHa;
+    /// use serde_json::json;
+    ///
+    /// const DOORBELL: BinarySensor = BinarySensor::new("binary_sensor.doorbell");
+    ///
+    /// let fake = FakeHa::new();
+    /// fake.set_state(DOORBELL, "on", json!({}));
+    /// let client = fake.connect().await?;
+    /// let states = LiveStates::start(&client).await?;
+    ///
+    /// // An edge: the bell is pressed right now, which does not count. It has to be let go
+    /// // and pressed again.
+    /// let next_ring = states.wait_until_next(DOORBELL.on());
+    /// fake.set_state(DOORBELL, "off", json!({}));
+    /// fake.set_state(DOORBELL, "on", json!({}));
+    /// next_ring.await?;
+    /// # Ok(())
+    /// # }
+    /// ```
     pub fn wait_until_next(&self, condition: Condition) -> Wait {
         Wait::new(self, condition, Start::Edge)
     }
@@ -235,7 +341,9 @@ mod sealed {
 ///
 /// # Cancel safety
 ///
-/// Cancel safe: a dropped wait takes nothing from the states and loses only a hold in progress. See [`wait_until`](LiveStates::wait_until) and [`wait_until_next`](LiveStates::wait_until_next).
+/// Cancel safe: a dropped wait takes nothing from the states and loses only a hold in progress.
+/// See [`wait_until`](LiveStates::wait_until) and
+/// [`wait_until_next`](LiveStates::wait_until_next).
 #[derive(Debug)]
 #[must_use = "a wait does nothing unless it is awaited"]
 pub struct Wait<End = OrError> {
@@ -282,6 +390,11 @@ impl Wait {
     ///
     /// For tasks that are cancelled when the connection ends, as every automation of the
     /// runtime is. Anywhere else such a wait would hang, so keep the `Result`.
+    ///
+    /// # Cancel safety
+    ///
+    /// Awaiting the wait this returns is cancel safe in the way of
+    /// [`wait_until`](LiveStates::wait_until): dropping it takes nothing from the states.
     pub fn or_never(self) -> Wait<OrNever> {
         Wait {
             condition: self.condition,
@@ -322,6 +435,12 @@ impl<End> Wait<End> {
     /// time (`Duration::MAX`) is never reached.
     ///
     /// Called again, the last duration is the one that counts.
+    ///
+    /// # Cancel safety
+    ///
+    /// Awaiting the wait this returns is cancel safe in the way of
+    /// [`wait_until`](LiveStates::wait_until): a hold in progress is lost when the wait is
+    /// dropped, and `&mut wait` goes on where it was.
     pub fn for_at_least(mut self, duration: Duration) -> Self {
         self.hold = duration;
         self.timer = None;

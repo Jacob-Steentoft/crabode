@@ -202,6 +202,8 @@ response asked of a service without one, and the wording of missing keys.
 | Compressed state `s`, `a`, `c`, `lc`, `lu` (`toState`) | tested | `crabode-runtime/src/cache.rs` `added_state`; `cache::the_snapshot_adds_every_entity`, `times_are_seconds_since_the_epoch_and_lu_defaults_to_lc`, `optional_parts_of_an_addition_may_be_absent` | `lu` absent means `lc`, as in JS. |
 | Context as a bare id string or an object (`toState`, `applyDiff`) | tested | `cache.rs` `merge_context`; `cache::a_context_is_a_bare_id_or_an_object`, `a_context_object_in_a_change_can_clear_a_part` | A bare string in a diff replaces only `id`, as in JS. |
 | `c` diffs: `+` with `s`, `a`, `c`, `lc`, `lu`; `-` with `a` (removed attribute keys) | tested | `cache.rs` `changed_state`; `cache::a_state_change_sets_both_times_and_keeps_the_attributes`, `an_attribute_change_merges_and_only_moves_last_updated`, `removed_attributes_are_removed`, `a_new_last_changed_without_a_new_state_moves_both_times` | `lc` sets both times; else `lu` sets last updated (JS `applyDiff`). |
+| A key that is in `+.a` and in `-.a` of one change (`updateAttributes`: the removed keys are skipped when the added ones are copied too) | tested | `cache.rs` `changed_state`; `cache::an_attribute_that_is_added_and_removed_in_one_change_is_gone` | Gone, as in JS. |
+| `lc` or `lu` of `0` in a diff (`if (toAdd.lc)` is false for 0 in JS, so the time is not moved) | partial | `cache.rs` `changed_state` | Here `0` is the time 1970-01-01, and moves it. Home Assistant never sends it; not changed. |
 | `r`: removed entities | tested | `cache::removed_entities_are_removed` | |
 | Order within one event: `a`, then `r`, then `c` (`applyUpdates`) | tested | `cache::one_event_can_add_remove_and_change` | |
 | A `c` entry for an unknown entity is skipped (`console.warn` in JS) | tested | `cache::a_change_for_an_entity_the_cache_does_not_have_is_skipped`; `live::a_change_for_an_entity_that_is_not_in_the_cache_does_not_end_the_feed` | Counted and listed (`skipped_entities`). |
@@ -219,6 +221,8 @@ response asked of a service without one, and the wording of missing keys.
 ## 3. Entity docs per domain
 
 The runtime reads states (`crabode-runtime/src/state.rs`, handles in `entity.rs`); it does not write them. Tests are in `crabode-runtime/tests/typed.rs`.
+
+The state values of climate (modes and actions), lock, vacuum, media_player and cover were compared with the entity docs on `developers.home-assistant.io` `master` on 2026-12-18: every documented value has its variant, and `media_player` has `standby` besides.
 
 | Spec item | Status | Where | Note |
 |---|---|---|---|
@@ -406,7 +410,7 @@ the delivery after a `SUBSCRIBE`) are pinned too.
 |---|---|---|---|
 | [WebSocket proxy](https://developers.home-assistant.io/docs/add-ons/communication#home-assistant-core) `ws://supervisor/core/websocket` | tested | `crabode-client/src/url.rs`; `Client::connect_to_supervisor`; `url::tests::every_form_of_the_supervisor_proxy_reaches_a_path_it_serves` | The four paths the Supervisor routes (`/core/websocket`, `/core/api/websocket`, `/homeassistant/websocket`, `/homeassistant/api/websocket`) are kept; `http://supervisor/core` and `.../core/api` reach `/core/api/websocket`. Not tried against a real Supervisor. |
 | `SUPERVISOR_TOKEN` as the access token | tested | `url.rs` `supervisor_token`; `Client::connect_to_supervisor`; `url::tests::the_supervisor_token_comes_from_its_variable` | Read from the environment and trimmed; missing or empty is `ConnectError::NoSupervisorToken`. Not tried against a real Supervisor. |
-| Runtime: `RuntimeBuilder::connect_to_supervisor`, `connect_from_env` (`SUPERVISOR_TOKEN` first, else `HASS_SERVER` with `HASS_TOKEN` or `HASS_TOKEN_FILE`), `mqtt_from_supervisor`, `mqtt_from_env` | tested | `crabode-runtime/src/env.rs` tests; `tests/builder.rs`; `tests/mqtt.rs` | The Supervisor wins when `SUPERVISOR_TOKEN` is set and not empty. A missing token is `BuildError::NoSupervisorToken`, which the supervisor does not retry. A failing MQTT setup is `RunError::MqttSetup`, or a log line with `MqttPolicy::Optional`. Not tried against a real Supervisor. |
+| Runtime: `RuntimeBuilder::connect_to_supervisor`, `connect_from_env` (`HASS_SERVER` with `HASS_TOKEN` or `HASS_TOKEN_FILE` first, else `SUPERVISOR_TOKEN`), `mqtt_from_supervisor`, `mqtt_from_env` | tested | `crabode-runtime/src/env.rs` tests; `tests/builder.rs`; `tests/mqtt.rs` | An address that is set wins over `SUPERVISOR_TOKEN`; the choice is logged at info (never the token). `mqtt_from_env`: `MQTT_HOST` wins likewise. A missing token is `BuildError::NoSupervisorToken`, which the supervisor does not retry. Transient MQTT setup failures (I/O, timeout, 5xx, "Service not enabled") are retried with the reconnect backoff; the rest is final. A failing MQTT setup is `RunError::MqttSetup`, or a log line with `MqttPolicy::Optional`. Not tried against a real Supervisor. |
 | Proxy refuses `supervisor/*` and `hassio/*` commands with `unauthorized` | not applicable | | No such command is sent. |
 | Proxy WebSocket heartbeat (WebSocket ping frames every 30 s) | untested | tungstenite answers pings | |
 | Proxy over a Unix socket (Supervisor `api/sockets.py`) | missing | | Not in the add-on docs; only TCP and `connect_over`. |

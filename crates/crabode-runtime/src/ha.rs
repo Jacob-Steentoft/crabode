@@ -351,6 +351,37 @@ impl Ha {
     /// again (`&mut wait`) goes on where it was, and a dropped one takes nothing from the
     /// states. What it loses is a hold in progress (see [`for_at_least`](Wait::for_at_least)),
     /// which starts over in a new wait.
+    ///
+    /// # Examples
+    ///
+    /// ```
+    /// # #[tokio::main(flavor = "current_thread", start_paused = true)] async fn main() {
+    /// use std::time::Duration;
+    ///
+    /// use crabode::entity::BinarySensor;
+    /// use crabode::testing::FakeHa;
+    /// use serde_json::json;
+    ///
+    /// const PORCH_MOTION: BinarySensor = BinarySensor::new("binary_sensor.porch_motion");
+    ///
+    /// let fake = FakeHa::new();
+    /// fake.set_state(PORCH_MOTION, "on", json!({}));
+    /// let waited = fake
+    ///     .run_automation(|ha| async move {
+    ///         // Returns at once: there is motion already. Then: no motion for two minutes.
+    ///         ha.wait_until(PORCH_MOTION.on()).await;
+    ///         let began = tokio::time::Instant::now();
+    ///         let ha_for_hold = ha.clone();
+    ///         let hold = ha_for_hold
+    ///             .wait_until(PORCH_MOTION.on())
+    ///             .for_at_least(Duration::from_secs(120));
+    ///         hold.await;
+    ///         began.elapsed()
+    ///     })
+    ///     .await;
+    /// assert!(waited >= Duration::from_secs(120));
+    /// # }
+    /// ```
     pub fn wait_until(&self, condition: Condition) -> Wait<OrNever> {
         self.states().wait_until(condition).or_never()
     }
@@ -367,6 +398,36 @@ impl Ha {
     /// Cancel safe, but only what happens while the wait exists counts: a wait that is dropped
     /// and made again does not see a change in between. Await `&mut wait` in a `select!` to keep
     /// it. A hold in progress is lost with the wait.
+    ///
+    /// # Examples
+    ///
+    /// ```
+    /// # #[tokio::main(flavor = "current_thread", start_paused = true)] async fn main() {
+    /// use crabode::entity::BinarySensor;
+    /// use crabode::testing::FakeHa;
+    /// use serde_json::json;
+    ///
+    /// const DOORBELL: BinarySensor = BinarySensor::new("binary_sensor.doorbell");
+    ///
+    /// let fake = FakeHa::new();
+    /// fake.set_state(DOORBELL, "off", json!({}));
+    /// let pressed = tokio::spawn({
+    ///     let fake = fake.clone();
+    ///     async move {
+    ///         fake.run_automation(|ha| async move {
+    ///             // Not at once, even when the bell is already pressed: the next press.
+    ///             ha.wait_until_next(DOORBELL.on()).await;
+    ///             "ring"
+    ///         })
+    ///         .await
+    ///     }
+    /// });
+    /// fake.wait_until_subscribed().await;
+    /// fake.settle().await;
+    /// fake.set_state(DOORBELL, "on", json!({}));
+    /// assert_eq!(pressed.await.unwrap(), "ring");
+    /// # }
+    /// ```
     pub fn wait_until_next(&self, condition: Condition) -> Wait<OrNever> {
         self.states().wait_until_next(condition).or_never()
     }
@@ -438,8 +499,7 @@ impl Ha {
     /// [`ServiceErrorKind::RateLimited`](crate::call::ServiceErrorKind::RateLimited):
     /// the call is not sent, and not delayed.
     ///
-    /// The call is made when this method is called, and the returned future waits for the
-    /// answer.
+    /// Nothing is sent until the returned future is first polled, and it waits for the answer.
     ///
     /// # Errors
     ///
@@ -447,12 +507,16 @@ impl Ha {
     /// target, a field that is `null`), the connection failed, or Home Assistant refused
     /// it. [`ServiceError::delivery`] says whether it can be sent again.
     ///
+    /// # Panics
+    ///
+    /// If the future is polled outside a Tokio runtime.
+    ///
     /// # Cancel safety
     ///
-    /// Cancel safe, and the call is not undone: it is sent when `call` is called, so
-    /// dropping the future only gives up the answer. Whether Home Assistant carried it out is
-    /// then unknown, and what it caused is still this program's own
-    /// ([`is_own`](Self::is_own)).
+    /// Cancel safe, and the call is not undone once sent: it is sent on the first poll. Dropped
+    /// before that, nothing is sent; after it, dropping the future gives up only the answer, and
+    /// whether Home Assistant carried it out is then unknown. What it caused is still this
+    /// program's own ([`is_own`](Self::is_own)).
     ///
     /// # Examples
     ///
@@ -487,10 +551,14 @@ impl Ha {
     /// As for [`call`](Self::call), and [`ServiceErrorKind::DryRun`](crate::call::ServiceErrorKind::DryRun)
     /// in dry-run mode.
     ///
+    /// # Panics
+    ///
+    /// If the future is polled outside a Tokio runtime.
+    ///
     /// # Cancel safety
     ///
-    /// As for [`call`](Self::call): the call is sent at once, and dropping the future gives
-    /// up the data only.
+    /// As for [`call`](Self::call): the call is sent on the first poll, and dropping the future
+    /// after that gives up only the data.
     ///
     /// ```
     /// # #[tokio::main(flavor = "current_thread", start_paused = true)] async fn main() {
@@ -524,10 +592,14 @@ impl Ha {
     ///
     /// As for [`call`](Self::call), except that dry-run mode is no error.
     ///
+    /// # Panics
+    ///
+    /// If the future is polled outside a Tokio runtime.
+    ///
     /// # Cancel safety
     ///
-    /// As for [`call`](Self::call): the call is sent at once, and dropping the future gives
-    /// up the data only.
+    /// As for [`call`](Self::call): the call is sent on the first poll, and dropping the future
+    /// after that gives up only the data.
     pub fn query<C: ToServiceCall + ?Sized>(
         &self,
         call: &C,
@@ -574,10 +646,18 @@ impl Ha {
     /// [`CommandError`]: over the call limit, the connection failed, or Home Assistant refused
     /// the command ([`CommandError::delivery`] says whether it can be sent again).
     ///
+    /// `unknown_command` ([`ErrorCode::UnknownCommand`](crabode_client::ErrorCode::UnknownCommand)) is what a
+    /// release that is older than the command answers: the documentation of each command says from
+    /// which release it is ([supported releases](https://github.com/Jacob-Steentoft/crabode/blob/main/docs/compliance.md#supported-releases)).
+    ///
+    /// # Panics
+    ///
+    /// If the future is polled outside a Tokio runtime.
+    ///
     /// # Cancel safety
     ///
-    /// Cancel safe: the command is sent when `command` is called, and dropping the future gives
-    /// up the result only.
+    /// Cancel safe: the command is sent on the first poll. Dropped before that, nothing is
+    /// sent; after it, dropping the future gives up only the result.
     ///
     /// # Examples
     ///
@@ -629,11 +709,19 @@ impl Ha {
     /// the command. In dry-run mode there is no error: the command is logged and
     /// [`CommandOutcome::DryRun`] is returned.
     ///
+    /// `unknown_command` ([`ErrorCode::UnknownCommand`](crabode_client::ErrorCode::UnknownCommand)) is what a
+    /// release that is older than the command answers: the documentation of each command says from
+    /// which release it is ([supported releases](https://github.com/Jacob-Steentoft/crabode/blob/main/docs/compliance.md#supported-releases)).
+    ///
+    /// # Panics
+    ///
+    /// If the future is polled outside a Tokio runtime.
+    ///
     /// # Cancel safety
     ///
-    /// Cancel safe, and the command is not undone: it is sent when `act` is called, and
-    /// dropping the future gives up the result only. Whether Home Assistant carried it out is
-    /// then unknown.
+    /// Cancel safe, and the command is not undone once sent: it is sent on the first poll.
+    /// Dropped before that, nothing is sent; after it, dropping the future gives up only the
+    /// result, and whether Home Assistant carried it out is then unknown.
     pub fn act<C: Acts + ?Sized + 'static>(
         &self,
         command: &C,
@@ -974,6 +1062,10 @@ impl Ha {
     /// # let _ = moment;
     /// # }
     /// ```
+    ///
+    /// # Cancel safety
+    ///
+    /// Awaiting the wait is cancel safe: it only waits, and dropping it changes nothing.
     pub fn wait_for_sunrise(&self) -> SunWait<'_> {
         SunWait::new(self, SunEvent::Rising)
     }
@@ -989,6 +1081,10 @@ impl Ha {
     /// # let _ = moment;
     /// # }
     /// ```
+    ///
+    /// # Cancel safety
+    ///
+    /// Awaiting the wait is cancel safe: it only waits, and dropping it changes nothing.
     pub fn wait_for_sunset(&self) -> SunWait<'_> {
         SunWait::new(self, SunEvent::Setting)
     }
@@ -1022,7 +1118,9 @@ impl Ha {
     /// waits (a long computation, blocking I/O) cannot be cancelled and holds up the
     /// reconnect.
     ///
-    /// Must be called from within a Tokio runtime.
+    /// # Panics
+    ///
+    /// If called outside a Tokio runtime.
     ///
     /// # Examples
     ///
@@ -1084,20 +1182,25 @@ impl Ha {
     /// and then this never returns, until one fails. It returns `Ok(())` when every task has
     /// finished without an error. A task that panics counts as failed ([`TaskLost`]).
     ///
-    /// Tasks are [`spawn`](Self::spawn)ed, so they are cancelled with the generation and with
-    /// a restart of the automation, and not before: when this returns an error the other
-    /// tasks are still running until the automation is restarted, or has returned.
+    /// Tasks are [`spawn`](Self::spawn)ed, so they are also cancelled with the generation and
+    /// with a restart of the automation. The first error cancels every other task of this call
+    /// before it is returned, and so does dropping the future: a task of this call never
+    /// outlives it. An empty `items` starts nothing and returns `Ok(())` at once.
     ///
     /// # Errors
     ///
     /// The error of the first task that fails, or [`TaskLost`] for one that panicked or was
     /// cancelled (a handle that is no longer current starts nothing, and every task is lost).
     ///
+    /// # Panics
+    ///
+    /// If called outside a Tokio runtime (it spawns tasks).
+    ///
     /// # Cancel safety
     ///
-    /// Cancel safe, in the sense that nothing is lost that was not already out of anyone's
-    /// hands: the tasks are started when the future is first polled and keep running when it is
-    /// dropped, and what happens to their results is not seen by anyone then.
+    /// Cancel safe: the tasks are started when the future is first polled, and dropping it
+    /// cancels them all. Dropped before the first poll, nothing is started. A task cancelled
+    /// that way stops when it next waits for something.
     ///
     /// # Examples
     ///
@@ -1131,10 +1234,13 @@ impl Ha {
         Fut: Future<Output = Result<(), E>> + Send + 'static,
         E: Into<BoxError> + Send + 'static,
     {
-        let mut running: FuturesUnordered<_> = items
-            .into_iter()
-            .map(|item| self.spawn(each(self.clone(), item)).join())
-            .collect();
+        let mut cancel = CancelOnDrop(Vec::new());
+        let mut running = FuturesUnordered::new();
+        for item in items {
+            let task = self.spawn(each(self.clone(), item));
+            cancel.0.extend(task.abort.clone());
+            running.push(task.join());
+        }
         while let Some(ended) = running.next().await {
             match ended {
                 Some(Ok(())) => {}
@@ -1156,6 +1262,16 @@ impl fmt::Debug for Ha {
     }
 }
 
+/// Cancels the tasks of a [`Ha::spawn_each`] when it ends, whichever way.
+struct CancelOnDrop(Vec<AbortHandle>);
+
+impl Drop for CancelOnDrop {
+    fn drop(&mut self) {
+        for abort in &self.0 {
+            abort.abort();
+        }
+    }
+}
 /// A task started with [`Ha::spawn`].
 ///
 /// Dropping this does not cancel the task: it runs until it finishes or the runtime cancels
