@@ -63,7 +63,7 @@ None is on by default.
   (selects, sensors, switches, thermostats, …) over MQTT discovery.
 - `testing`: `crabode::testing::FakeHa`, a fake Home Assistant. Tests of automations use
   `crabode-testkit`, which builds on it.
-- `rustls`: `https://` and `wss://` addresses.
+- `rustls`: `https://` and `wss://` addresses, and MQTT over TLS (`crabode::mqtt::Tls`).
 
 ## The other crates
 

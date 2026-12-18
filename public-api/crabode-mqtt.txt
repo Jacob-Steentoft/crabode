@@ -1,5 +1,6 @@
 pub mod crabode_mqtt
 pub use crabode_mqtt::Lagged
+pub use crabode_mqtt::rustls
 pub mod crabode_mqtt::entities
 #[non_exhaustive] pub enum crabode_mqtt::entities::AvailabilityMode
 pub crabode_mqtt::entities::AvailabilityMode::All
@@ -481,6 +482,33 @@ pub fn crabode_mqtt::entities::TextBuilder::state_topic(self, impl core::convert
 pub fn crabode_mqtt::entities::TextBuilder::unique_id(self, impl core::convert::Into<alloc::string::String>) -> Self
 pub fn crabode_mqtt::entities::TextBuilder::unnamed(self) -> Self
 pub fn crabode_mqtt::entities::TextBuilder::without_config(self, impl core::convert::Into<alloc::string::String>) -> Self
+pub mod crabode_mqtt::supervisor
+#[non_exhaustive] pub enum crabode_mqtt::supervisor::ServiceError
+pub crabode_mqtt::supervisor::ServiceError::InvalidAnswer(alloc::string::String)
+pub crabode_mqtt::supervisor::ServiceError::Io(core::io::error::Error)
+pub crabode_mqtt::supervisor::ServiceError::NoSupervisorToken
+pub crabode_mqtt::supervisor::ServiceError::Refused
+pub crabode_mqtt::supervisor::ServiceError::Refused::message: core::option::Option<alloc::string::String>
+pub crabode_mqtt::supervisor::ServiceError::Refused::status: u16
+pub crabode_mqtt::supervisor::ServiceError::Timeout
+pub crabode_mqtt::supervisor::ServiceError::Tls(crabode_mqtt::TlsError)
+pub crabode_mqtt::supervisor::ServiceError::TlsNotEnabled
+#[non_exhaustive] pub struct crabode_mqtt::supervisor::MqttService
+pub crabode_mqtt::supervisor::MqttService::app: core::option::Option<alloc::string::String>
+pub crabode_mqtt::supervisor::MqttService::host: alloc::string::String
+pub crabode_mqtt::supervisor::MqttService::password: core::option::Option<alloc::string::String>
+pub crabode_mqtt::supervisor::MqttService::port: u16
+pub crabode_mqtt::supervisor::MqttService::protocol: alloc::string::String
+pub crabode_mqtt::supervisor::MqttService::ssl: bool
+pub crabode_mqtt::supervisor::MqttService::username: core::option::Option<alloc::string::String>
+impl crabode_mqtt::supervisor::MqttService
+pub fn crabode_mqtt::supervisor::MqttService::address(&self) -> alloc::string::String
+pub fn crabode_mqtt::supervisor::MqttService::connector(&self) -> core::result::Result<alloc::boxed::Box<dyn crabode_mqtt::Connect>, crabode_mqtt::supervisor::ServiceError>
+pub async fn crabode_mqtt::supervisor::MqttService::fetch() -> core::result::Result<Self, crabode_mqtt::supervisor::ServiceError>
+pub async fn crabode_mqtt::supervisor::MqttService::fetch_from(&str, &str) -> core::result::Result<Self, crabode_mqtt::supervisor::ServiceError>
+pub fn crabode_mqtt::supervisor::MqttService::options(&self, impl core::convert::Into<alloc::string::String>) -> crabode_mqtt::Options
+impl core::fmt::Debug for crabode_mqtt::supervisor::MqttService
+pub fn crabode_mqtt::supervisor::MqttService::fmt(&self, &mut core::fmt::Formatter<'_>) -> core::fmt::Result
 pub mod crabode_mqtt::testing
 pub struct crabode_mqtt::testing::ConnectRecord
 pub crabode_mqtt::testing::ConnectRecord::accepted: bool
@@ -587,6 +615,16 @@ pub fn crabode_mqtt::Refusal::is_permanent(self) -> bool
 pub crabode_mqtt::SubscribeError::Closed
 pub crabode_mqtt::SubscribeError::InvalidFilter
 pub crabode_mqtt::SubscribeError::Refused
+#[non_exhaustive] pub enum crabode_mqtt::TlsError
+pub crabode_mqtt::TlsError::InvalidAddress
+pub crabode_mqtt::TlsError::InvalidAddress::address: alloc::string::String
+pub crabode_mqtt::TlsError::InvalidAuthority(alloc::string::String)
+pub crabode_mqtt::TlsError::InvalidServerName
+pub crabode_mqtt::TlsError::InvalidServerName::name: alloc::string::String
+pub crabode_mqtt::TlsError::NoCertificate
+pub crabode_mqtt::TlsError::NoSystemAuthorities
+pub crabode_mqtt::TlsError::NoSystemAuthorities::errors: usize
+pub crabode_mqtt::TlsError::Rustls(rustls::error::Error)
 pub struct crabode_mqtt::Client
 impl crabode_mqtt::Client
 pub fn crabode_mqtt::Client::on_connect(&self, impl core::ops::function::Fn(&crabode_mqtt::ConnectInfo) -> alloc::vec::Vec<crabode_mqtt::Publish> + core::marker::Send + core::marker::Sync + 'static)
@@ -644,12 +682,28 @@ impl crabode_mqtt::Tcp
 pub fn crabode_mqtt::Tcp::new(impl core::convert::Into<alloc::string::String>) -> Self
 impl crabode_mqtt::Connect for crabode_mqtt::Tcp
 pub fn crabode_mqtt::Tcp::connect(&self) -> crabode_mqtt::ConnectFuture<'_>
+pub struct crabode_mqtt::Tls
+impl crabode_mqtt::Tls
+pub fn crabode_mqtt::Tls::new(impl core::convert::Into<alloc::string::String>) -> core::result::Result<Self, crabode_mqtt::TlsError>
+pub fn crabode_mqtt::Tls::server_name(self, &str) -> core::result::Result<Self, crabode_mqtt::TlsError>
+pub fn crabode_mqtt::Tls::with_ca_pem(impl core::convert::Into<alloc::string::String>, &[u8]) -> core::result::Result<Self, crabode_mqtt::TlsError>
+pub fn crabode_mqtt::Tls::with_config(impl core::convert::Into<alloc::string::String>, alloc::rcs::arc::Arc<rustls::client::client_conn::ClientConfig>) -> core::result::Result<Self, crabode_mqtt::TlsError>
+impl core::fmt::Debug for crabode_mqtt::Tls
+pub fn crabode_mqtt::Tls::fmt(&self, &mut core::fmt::Formatter<'_>) -> core::fmt::Result
+impl crabode_mqtt::Connect for crabode_mqtt::Tls
+pub fn crabode_mqtt::Tls::connect(&self) -> crabode_mqtt::ConnectFuture<'_>
 pub trait crabode_mqtt::Connect: core::marker::Send + core::marker::Sync + 'static
 pub fn crabode_mqtt::Connect::connect(&self) -> crabode_mqtt::ConnectFuture<'_>
 impl crabode_mqtt::Connect for crabode_mqtt::Tcp
 pub fn crabode_mqtt::Tcp::connect(&self) -> crabode_mqtt::ConnectFuture<'_>
+impl crabode_mqtt::Connect for crabode_mqtt::Tls
+pub fn crabode_mqtt::Tls::connect(&self) -> crabode_mqtt::ConnectFuture<'_>
 impl crabode_mqtt::Connect for crabode_mqtt::testing::FakeConnector
 pub fn crabode_mqtt::testing::FakeConnector::connect(&self) -> crabode_mqtt::ConnectFuture<'_>
+impl<C: crabode_mqtt::Connect + ?core::marker::Sized> crabode_mqtt::Connect for alloc::boxed::Box<C>
+pub fn alloc::boxed::Box<C>::connect(&self) -> crabode_mqtt::ConnectFuture<'_>
+impl<C: crabode_mqtt::Connect + ?core::marker::Sized> crabode_mqtt::Connect for alloc::rcs::arc::Arc<C>
+pub fn alloc::rcs::arc::Arc<C>::connect(&self) -> crabode_mqtt::ConnectFuture<'_>
 pub trait crabode_mqtt::Stream: tokio::io::async_read::AsyncRead + tokio::io::async_write::AsyncWrite + core::marker::Send + core::marker::Unpin + 'static
 impl<T: tokio::io::async_read::AsyncRead + tokio::io::async_write::AsyncWrite + core::marker::Send + core::marker::Unpin + 'static> crabode_mqtt::Stream for T
 pub type crabode_mqtt::ConnectFuture<'a> = core::pin::Pin<alloc::boxed::Box<(dyn core::future::future::Future<Output = core::io::error::Result<alloc::boxed::Box<dyn crabode_mqtt::Stream>>> + core::marker::Send + 'a)>>

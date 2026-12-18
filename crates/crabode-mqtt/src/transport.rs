@@ -22,10 +22,13 @@ pub type ConnectFuture<'a> = Pin<Box<dyn Future<Output = io::Result<Box<dyn Stre
 /// This is the one place where the transport is chosen:
 ///
 /// - [`Tcp`] is a plain TCP connection;
+/// - `Tls` (cargo feature `rustls`) is a TLS connection through rustls;
 /// - [`FakeBroker::connector`](crate::testing::FakeBroker::connector) is an in-memory pipe;
-/// - TLS is not built in, and nothing stands in its way: implement `Connect` so that it opens
-///   a TCP connection, runs the TLS handshake with the library of your choice, and returns the
-///   encrypted stream.
+/// - anything else (another TLS library, a WebSocket, a proxy): implement `Connect` so that it
+///   opens the connection and returns the stream.
+///
+/// A `Box<dyn Connect>` and an `Arc` of a connector are connectors too, for a program that
+/// chooses at run time.
 ///
 /// There is no timeout here; the client applies
 /// [`Options::connect_timeout`](crate::Options::connect_timeout) to the whole attempt.
@@ -59,5 +62,17 @@ impl Connect for Tcp {
             stream.set_nodelay(true)?;
             Ok(Box::new(stream) as Box<dyn Stream>)
         })
+    }
+}
+
+impl<C: Connect + ?Sized> Connect for Box<C> {
+    fn connect(&self) -> ConnectFuture<'_> {
+        (**self).connect()
+    }
+}
+
+impl<C: Connect + ?Sized> Connect for std::sync::Arc<C> {
+    fn connect(&self) -> ConnectFuture<'_> {
+        (**self).connect()
     }
 }

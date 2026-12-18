@@ -27,6 +27,12 @@ Nothing is published yet.
   Home Assistant and `generate` writes typed Rust for its entities, areas and services.
 - `crabode-mqtt`: an MQTT 3.1.1 connection that survives reconnects, the program's own entities over MQTT
   discovery, and the `testing` feature with `FakeBroker`.
+- `crabode-mqtt`: MQTT over TLS (`Tls`, cargo feature `rustls`, forwarded by `crabode`'s `rustls`): rustls with
+  the `aws-lc-rs` provider, checked against the operating system's certificate authorities, your own
+  (`Tls::with_ca_pem`) or a rustls `ClientConfig` (`Tls::with_config`; `rustls` is re-exported).
+  `Box<dyn Connect>` and `Arc<C>` are connectors.
+- `crabode-mqtt`: `supervisor::MqttService`, the broker the Supervisor's Services API gives an app
+  (`GET http://supervisor/services/mqtt`), with its connector (TLS when it says `ssl`) and `Options`.
 - `crabode-testkit`: a test kit for automations: scenarios, time that moves only by `advance`, exact
   expectations on service calls.
 - Licence `MIT OR Apache-2.0`, package metadata, a minimum supported Rust version (1.89), continuous

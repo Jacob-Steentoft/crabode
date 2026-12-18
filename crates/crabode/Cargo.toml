@@ -23,8 +23,8 @@ workspace = true
 mqtt = ["dep:crabode-mqtt", "crabode-runtime/mqtt"]
 # `crabode::testing`: `FakeHa`, a fake Home Assistant for tests on Tokio's paused clock.
 testing = ["crabode-runtime/testing", "crabode-mqtt?/testing"]
-# `https://` and `wss://` addresses.
-rustls = ["crabode-client/rustls"]
+# `https://` and `wss://` addresses, and MQTT over TLS (`crabode::mqtt::Tls`).
+rustls = ["crabode-client/rustls", "crabode-mqtt?/rustls"]
 
 [dependencies]
 crabode-client = { version = "=0.0.0", path = "../crabode-client" }
