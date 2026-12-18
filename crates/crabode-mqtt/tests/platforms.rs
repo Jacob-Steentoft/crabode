@@ -13,8 +13,10 @@ use std::time::Duration;
 
 use crabode_mqtt::entities::{
     AlarmAction, AlarmCode, AlarmState, ColorMode, CoverCommand, CoverState, DeclareError, Device,
-    DeviceEntities, Entities, EntitiesOwner, FanCommand, FanDirection, LightColor, LightCommand,
-    LightState, LockAction, LockState, SirenState, ValveCommand, ValveState,
+    DeviceEntities, Entities, EntitiesOwner, FanCommand, FanDirection, HumidifierAction,
+    HumidifierClass, HumidifierCommand, LightColor, LightCommand, LightState, LockAction,
+    LockState, SirenState, UpdateState, ValveCommand, ValveState, WaterHeaterCommand,
+    WaterHeaterMode,
 };
 use crabode_mqtt::testing::FakeBroker;
 use crabode_mqtt::{Options, Publish, PublishError, QoS};
@@ -74,6 +76,12 @@ async fn next<C>(commands: &crabode_mqtt::entities::Commands<C>) -> C {
         .await
         .expect("the stream is open")
         .expect("not lagged")
+}
+
+/// No further command arrives.
+async fn nothing_more<C>(commands: &crabode_mqtt::entities::Commands<C>) {
+    let next = tokio::time::timeout(Duration::from_secs(60), commands.next()).await;
+    assert!(next.is_err(), "another command arrived");
 }
 
 fn send(broker: &FakeBroker, topic: &str, payload: &str) {
@@ -1099,4 +1107,435 @@ async fn the_config_state_and_commands_of_an_alarm_control_panel() {
     let command = next(&commands).await;
     assert_eq!(command.action, AlarmAction::Trigger);
     assert_eq!(command.code, None);
+}
+
+// ---------------------------------------------------------------------------------------
+// Humidifier
+
+#[tokio::test(start_paused = true)]
+async fn the_config_state_and_commands_of_a_humidifier() {
+    let (broker, entities) = start().await;
+    let dryer = entities
+        .humidifier("dryer")
+        .device_class(HumidifierClass::Dehumidifier)
+        .modes(["normal", "boost"])
+        .current_humidity(true)
+        .action(true)
+        .min_humidity(30)
+        .max_humidity(80)
+        .declare()
+        .await
+        .unwrap();
+    assert_eq!(
+        own_keys(&broker, "homeassistant/humidifier/dryer/config"),
+        json!({
+            "state_topic": "porch-automations/dryer/state",
+            "command_topic": "porch-automations/dryer/set",
+            "target_humidity_state_topic": "porch-automations/dryer/target_humidity",
+            "target_humidity_command_topic": "porch-automations/dryer/target_humidity/set",
+            "mode_state_topic": "porch-automations/dryer/mode",
+            "mode_command_topic": "porch-automations/dryer/mode/set",
+            "modes": ["normal", "boost"],
+            "current_humidity_topic": "porch-automations/dryer/current_humidity",
+            "action_topic": "porch-automations/dryer/action",
+            "device_class": "dehumidifier",
+            "min_humidity": 30,
+            "max_humidity": 80,
+        })
+    );
+
+    dryer.set_on(true).await.unwrap();
+    dryer.set_target_humidity(Some(55)).await.unwrap();
+    dryer.set_current_humidity(Some(61.5)).await.unwrap();
+    dryer.set_mode(Some("boost")).await.unwrap();
+    dryer.set_action(HumidifierAction::Drying).await.unwrap();
+    within(broker.settle()).await;
+    for (topic, payload) in [
+        ("state", "ON"),
+        ("target_humidity", "55"),
+        ("current_humidity", "61.5"),
+        ("mode", "boost"),
+        ("action", "drying"),
+    ] {
+        assert_eq!(
+            state(&broker, &format!("porch-automations/dryer/{topic}")),
+            payload
+        );
+    }
+    dryer.set_mode(None).await.unwrap();
+    dryer.set_target_humidity(None).await.unwrap();
+    assert_eq!(state(&broker, "porch-automations/dryer/mode"), "None");
+    assert_eq!(
+        state(&broker, "porch-automations/dryer/target_humidity"),
+        "None"
+    );
+    for result in [
+        dryer.set_target_humidity(Some(90)).await,
+        dryer.set_current_humidity(Some(101.0)).await,
+        dryer.set_mode(Some("eco")).await,
+    ] {
+        assert!(matches!(result, Err(PublishError::Invalid(_))));
+    }
+
+    let commands = dryer.commands();
+    for (topic, payload) in [
+        ("set", "ON"),
+        ("target_humidity/set", "x"),
+        ("target_humidity/set", "45"),
+        ("mode/set", "eco"),
+        ("mode/set", "normal"),
+        ("set", "OFF"),
+    ] {
+        send(
+            &broker,
+            &format!("porch-automations/dryer/{topic}"),
+            payload,
+        );
+        within(broker.settle()).await;
+    }
+    for expected in [
+        HumidifierCommand::TurnOn,
+        HumidifierCommand::SetHumidity(45),
+        HumidifierCommand::SetMode("normal".into()),
+        HumidifierCommand::TurnOff,
+    ] {
+        assert_eq!(next(&commands).await, expected);
+    }
+
+    let plain = entities.humidifier("plain").declare().await.unwrap();
+    assert_eq!(
+        own_keys(&broker, "homeassistant/humidifier/plain/config"),
+        json!({
+            "state_topic": "porch-automations/plain/state",
+            "command_topic": "porch-automations/plain/set",
+            "target_humidity_state_topic": "porch-automations/plain/target_humidity",
+            "target_humidity_command_topic": "porch-automations/plain/target_humidity/set",
+        })
+    );
+    assert!(matches!(
+        plain.set_mode(Some("normal")).await,
+        Err(PublishError::Invalid(_))
+    ));
+    for builder in [
+        entities.humidifier("a").modes(["None"]),
+        entities.humidifier("b").max_humidity(101),
+        entities.humidifier("c").min_humidity(60).max_humidity(60),
+    ] {
+        assert!(matches!(
+            builder.declare().await,
+            Err(DeclareError::Invalid(_))
+        ));
+    }
+}
+
+#[tokio::test(start_paused = true)]
+async fn a_humidifier_restores_and_is_a_component_of_a_device() {
+    let broker = FakeBroker::new();
+    for (topic, payload) in [
+        ("state", "OFF"),
+        ("target_humidity", "50"),
+        ("current_humidity", "48.2"),
+        ("mode", "gone"),
+    ] {
+        broker.publish(retained_msg(
+            &format!("porch-automations/porch/humid/{topic}"),
+            payload,
+        ));
+    }
+    let entities = Entities::builder("porch-automations")
+        .start(broker.connector(), Options::new("porch-automations"))
+        .unwrap();
+    let humidifier = porch(&entities)
+        .humidifier("humid")
+        .modes(["normal"])
+        .current_humidity(true)
+        .declare()
+        .await
+        .unwrap();
+    let restored = humidifier.restored();
+    assert_eq!(restored.on, Some(false));
+    assert_eq!(restored.target_humidity, Some(50));
+    assert_eq!(restored.current_humidity, Some(48.2));
+    assert_eq!(restored.mode, None);
+    assert_eq!(restored.action, None);
+    let config = broker
+        .retained_json("homeassistant/device/porch/config")
+        .unwrap();
+    assert_eq!(config["components"]["humid"]["platform"], "humidifier");
+}
+
+// ---------------------------------------------------------------------------------------
+// Water heater
+
+#[tokio::test(start_paused = true)]
+async fn the_config_state_and_commands_of_a_water_heater() {
+    let (broker, entities) = start().await;
+    let boiler = entities
+        .water_heater("boiler")
+        .modes([
+            WaterHeaterMode::Eco,
+            WaterHeaterMode::Performance,
+            WaterHeaterMode::Off,
+        ])
+        .power(true)
+        .min_temp(40.0)
+        .max_temp(70.0)
+        .precision(0.5)
+        .temperature_unit("C")
+        .declare()
+        .await
+        .unwrap();
+    assert_eq!(
+        own_keys(&broker, "homeassistant/water_heater/boiler/config"),
+        json!({
+            "current_temperature_topic": "porch-automations/boiler/current_temperature",
+            "temperature_state_topic": "porch-automations/boiler/target_temperature",
+            "temperature_command_topic": "porch-automations/boiler/target_temperature/set",
+            "mode_state_topic": "porch-automations/boiler/mode",
+            "mode_command_topic": "porch-automations/boiler/mode/set",
+            "power_command_topic": "porch-automations/boiler/power/set",
+            "modes": ["eco", "performance", "off"],
+            "min_temp": 40.0,
+            "max_temp": 70.0,
+            "precision": 0.5,
+            "temperature_unit": "C",
+        })
+    );
+    boiler.set_current_temperature(51.5).await.unwrap();
+    boiler.set_target_temperature(55.0).await.unwrap();
+    boiler.set_mode(WaterHeaterMode::Eco).await.unwrap();
+    within(broker.settle()).await;
+    assert_eq!(
+        state(&broker, "porch-automations/boiler/current_temperature"),
+        "51.5"
+    );
+    assert_eq!(
+        state(&broker, "porch-automations/boiler/target_temperature"),
+        "55"
+    );
+    assert_eq!(state(&broker, "porch-automations/boiler/mode"), "eco");
+    assert!(matches!(
+        boiler.set_mode(WaterHeaterMode::Gas).await,
+        Err(PublishError::Invalid(_))
+    ));
+
+    let commands = boiler.commands();
+    for (topic, payload) in [
+        ("mode/set", "gas"),
+        ("mode/set", "performance"),
+        ("target_temperature/set", "60.0"),
+        ("power/set", "OFF"),
+        ("power/set", "ON"),
+    ] {
+        send(
+            &broker,
+            &format!("porch-automations/boiler/{topic}"),
+            payload,
+        );
+        within(broker.settle()).await;
+    }
+    for expected in [
+        WaterHeaterCommand::SetMode(WaterHeaterMode::Performance),
+        WaterHeaterCommand::SetTemperature(60.0),
+        WaterHeaterCommand::TurnOff,
+        WaterHeaterCommand::TurnOn,
+    ] {
+        assert_eq!(next(&commands).await, expected);
+    }
+
+    entities.water_heater("plain").declare().await.unwrap();
+    let config = own_keys(&broker, "homeassistant/water_heater/plain/config");
+    assert_eq!(
+        config["modes"],
+        json!([
+            "eco",
+            "electric",
+            "gas",
+            "heat_pump",
+            "high_demand",
+            "performance",
+            "off"
+        ])
+    );
+    assert!(config.get("power_command_topic").is_none());
+    for builder in [
+        entities.water_heater("a").modes([]),
+        entities.water_heater("b").precision(0.2),
+        entities.water_heater("c").max_temp(f64::NAN),
+    ] {
+        assert!(matches!(
+            builder.declare().await,
+            Err(DeclareError::Invalid(_))
+        ));
+    }
+}
+
+#[tokio::test(start_paused = true)]
+async fn a_water_heater_restores_and_is_a_component_of_a_device() {
+    let broker = FakeBroker::new();
+    for (topic, payload) in [
+        ("current_temperature", "47"),
+        ("target_temperature", "50.5"),
+        ("mode", "heat_pump"),
+    ] {
+        broker.publish(retained_msg(
+            &format!("porch-automations/porch/tank/{topic}"),
+            payload,
+        ));
+    }
+    let entities = Entities::builder("porch-automations")
+        .start(broker.connector(), Options::new("porch-automations"))
+        .unwrap();
+    let tank = porch(&entities)
+        .water_heater("tank")
+        .declare()
+        .await
+        .unwrap();
+    let restored = tank.restored();
+    assert_eq!(restored.current_temperature, Some(47.0));
+    assert_eq!(restored.target_temperature, Some(50.5));
+    assert_eq!(restored.mode, Some(WaterHeaterMode::HeatPump));
+    let config = broker
+        .retained_json("homeassistant/device/porch/config")
+        .unwrap();
+    assert_eq!(config["components"]["tank"]["platform"], "water_heater");
+}
+
+// ---------------------------------------------------------------------------------------
+// Scene
+
+#[tokio::test(start_paused = true)]
+async fn a_scene_is_activated() {
+    let (broker, entities) = start().await;
+    let scene = entities.scene("evening").declare().await.unwrap();
+    assert_eq!(
+        own_keys(&broker, "homeassistant/scene/evening/config"),
+        json!({ "command_topic": "porch-automations/evening/activate" })
+    );
+    let custom = porch(&entities)
+        .scene("night")
+        .payload_on("GO")
+        .declare()
+        .await
+        .unwrap();
+    let config = broker
+        .retained_json("homeassistant/device/porch/config")
+        .unwrap();
+    assert_eq!(config["components"]["night"]["platform"], "scene");
+    assert_eq!(config["components"]["night"]["payload_on"], "GO");
+
+    let (activations, others) = (scene.commands(), custom.commands());
+    send(&broker, "porch-automations/evening/activate", "OFF");
+    send(&broker, "porch-automations/evening/activate", "ON");
+    send(&broker, "porch-automations/porch/night/activate", "ON");
+    send(&broker, "porch-automations/porch/night/activate", "GO");
+    within(broker.settle()).await;
+    next(&activations).await;
+    next(&others).await;
+    nothing_more(&activations).await;
+    nothing_more(&others).await;
+    assert!(matches!(
+        entities.scene("empty").payload_on("").declare().await,
+        Err(DeclareError::Invalid(_))
+    ));
+}
+
+// ---------------------------------------------------------------------------------------
+// Update
+
+#[tokio::test(start_paused = true)]
+async fn the_config_state_and_install_of_an_update() {
+    let (broker, entities) = start().await;
+    let update = entities
+        .update("firmware")
+        .firmware(true)
+        .install(true)
+        .display_precision(1)
+        .declare()
+        .await
+        .unwrap();
+    assert_eq!(
+        own_keys(&broker, "homeassistant/update/firmware/config"),
+        json!({
+            "state_topic": "porch-automations/firmware/state",
+            "command_topic": "porch-automations/firmware/install",
+            "payload_install": "install",
+            "device_class": "firmware",
+            "display_precision": 1,
+        })
+    );
+    update
+        .set(
+            &UpdateState::available("1.0.0", "1.1.0")
+                .title("Porch firmware")
+                .release_summary("Fixes")
+                .release_url("https://example.org/notes"),
+        )
+        .await
+        .unwrap();
+    within(broker.settle()).await;
+    assert_eq!(
+        broker
+            .retained_json("porch-automations/firmware/state")
+            .unwrap(),
+        json!({
+            "installed_version": "1.0.0",
+            "latest_version": "1.1.0",
+            "title": "Porch firmware",
+            "release_summary": "Fixes",
+            "release_url": "https://example.org/notes",
+            "update_percentage": null,
+            "in_progress": false,
+        })
+    );
+    update
+        .set(&UpdateState::available("1.0.0", "1.1.0").installing(Some(42.5)))
+        .await
+        .unwrap();
+    within(broker.settle()).await;
+    let state = broker
+        .retained_json("porch-automations/firmware/state")
+        .unwrap();
+    assert_eq!(state["in_progress"], true);
+    assert_eq!(state["update_percentage"], 42.5);
+    assert!(matches!(
+        update
+            .set(&UpdateState::current("1").installing(Some(120.0)))
+            .await,
+        Err(PublishError::Invalid(_))
+    ));
+
+    let commands = update.commands();
+    send(&broker, "porch-automations/firmware/install", "now");
+    send(&broker, "porch-automations/firmware/install", "install");
+    within(broker.settle()).await;
+    next(&commands).await;
+    nothing_more(&commands).await;
+
+    entities.update("plain").declare().await.unwrap();
+    assert_eq!(
+        own_keys(&broker, "homeassistant/update/plain/config"),
+        json!({ "state_topic": "porch-automations/plain/state" })
+    );
+}
+
+#[tokio::test(start_paused = true)]
+async fn an_update_restores_and_is_a_component_of_a_device() {
+    let broker = FakeBroker::new();
+    broker.publish(retained_msg(
+        "porch-automations/porch/app/state",
+        r#"{"installed_version":"2.0","latest_version":"2.1","in_progress":false}"#,
+    ));
+    let entities = Entities::builder("porch-automations")
+        .start(broker.connector(), Options::new("porch-automations"))
+        .unwrap();
+    let update = porch(&entities).update("app").declare().await.unwrap();
+    assert_eq!(
+        update.restored(),
+        Some(UpdateState::available("2.0", "2.1"))
+    );
+    let config = broker
+        .retained_json("homeassistant/device/porch/config")
+        .unwrap();
+    assert_eq!(config["components"]["app"]["platform"], "update");
 }

@@ -26,8 +26,9 @@ use std::time::Duration;
 use crabode_client::Client as HaClient;
 use crabode_mqtt::entities::{
     AlarmAction, AlarmCode, AlarmState, ColorMode, Commands, CoverCommand, CoverState, Device,
-    Entities, EntitiesOwner, FanCommand, FanDirection, LightColor, LightState, LockAction,
-    LockState, SirenState, ValveCommand, ValveState,
+    Entities, EntitiesOwner, FanCommand, FanDirection, HumidifierAction, HumidifierClass,
+    HumidifierCommand, LightColor, LightState, LockAction, LockState, SirenState, UpdateState,
+    ValveCommand, ValveState, WaterHeaterCommand, WaterHeaterMode,
 };
 use crabode_mqtt::{Client as MqttClient, Options, Publish, QoS, Tcp};
 use serde_json::{Value, json};
@@ -1138,5 +1139,259 @@ async fn alarm_control_panel() {
             .all(|complaint| complaint.contains("code")),
         "{complaints:?}"
     );
+    rig.finish(&entities).await;
+}
+
+#[tokio::test]
+#[ignore = "needs a throwaway Home Assistant and broker, see the module documentation"]
+async fn humidifier() {
+    let Some(rig) = Rig::new().await else { return };
+    let entities = rig.owner().await;
+    let dryer = entities
+        .humidifier(rig.oid("dryer"))
+        .device(rig.device())
+        .device_class(HumidifierClass::Dehumidifier)
+        .modes(["normal", "boost"])
+        .current_humidity(true)
+        .action(true)
+        .min_humidity(30)
+        .max_humidity(80)
+        .declare()
+        .await
+        .expect("declared");
+    rig.find(dryer.unique_id()).await;
+    let id = rig.id("humidifier", "dryer");
+    let commands = dryer.commands();
+
+    dryer.set_on(true).await.expect("set");
+    dryer.set_target_humidity(Some(55)).await.expect("set");
+    dryer.set_current_humidity(Some(61.4)).await.expect("set");
+    dryer.set_mode(Some("boost")).await.expect("set");
+    dryer
+        .set_action(HumidifierAction::Drying)
+        .await
+        .expect("set");
+    let state = rig
+        .state_where(&id, |state| {
+            state["state"] == "on" && state["attributes"]["action"] == "drying"
+        })
+        .await;
+    let attributes = &state["attributes"];
+    assert_eq!(attributes["device_class"], "dehumidifier");
+    assert_eq!(attributes["humidity"], 55);
+    assert_eq!(attributes["current_humidity"], 61);
+    assert_eq!(attributes["mode"], "boost");
+    assert_eq!(strings(&attributes["available_modes"]), ["normal", "boost"]);
+    assert_eq!(attributes["min_humidity"], 30.0);
+    assert_eq!(attributes["max_humidity"], 80.0);
+    dryer.set_mode(None).await.expect("set");
+    dryer.set_target_humidity(None).await.expect("set");
+    rig.state_where(&id, |state| {
+        state["attributes"]["mode"].is_null() && state["attributes"]["humidity"].is_null()
+    })
+    .await;
+
+    rig.service("humidifier", "set_humidity", &id, json!({"humidity": 45}))
+        .await;
+    assert_eq!(next(&commands).await, HumidifierCommand::SetHumidity(45));
+    rig.service("humidifier", "set_mode", &id, json!({"mode": "normal"}))
+        .await;
+    assert_eq!(
+        next(&commands).await,
+        HumidifierCommand::SetMode("normal".into())
+    );
+    rig.service("humidifier", "turn_off", &id, json!({})).await;
+    assert_eq!(next(&commands).await, HumidifierCommand::TurnOff);
+    rig.service("humidifier", "turn_on", &id, json!({})).await;
+    assert_eq!(next(&commands).await, HumidifierCommand::TurnOn);
+    no_command(&commands).await;
+
+    drop(commands);
+    dryer.remove().await.expect("remove");
+    rig.gone(&id).await;
+    assert_eq!(rig.complaints().await, [] as [String; 0]);
+    rig.finish(&entities).await;
+}
+
+#[tokio::test]
+#[ignore = "needs a throwaway Home Assistant and broker, see the module documentation"]
+async fn water_heater() {
+    let Some(rig) = Rig::new().await else { return };
+    let entities = rig.owner().await;
+    let boiler = entities
+        .water_heater(rig.oid("boiler"))
+        .device(rig.device())
+        .modes([
+            WaterHeaterMode::Eco,
+            WaterHeaterMode::Performance,
+            WaterHeaterMode::Off,
+        ])
+        .power(true)
+        .min_temp(40.0)
+        .max_temp(70.0)
+        .precision(0.5)
+        .temperature_unit("C")
+        .declare()
+        .await
+        .expect("declared");
+    rig.find(boiler.unique_id()).await;
+    let id = rig.id("water_heater", "boiler");
+    let commands = boiler.commands();
+
+    boiler.set_current_temperature(51.5).await.expect("set");
+    boiler.set_target_temperature(55.0).await.expect("set");
+    boiler.set_mode(WaterHeaterMode::Eco).await.expect("set");
+    let state = rig
+        .state_where(&id, |state| {
+            state["state"] == "eco" && state["attributes"]["temperature"] == 55.0
+        })
+        .await;
+    let attributes = &state["attributes"];
+    assert_eq!(attributes["current_temperature"], 51.5);
+    assert_eq!(
+        strings(&attributes["operation_list"]),
+        ["eco", "performance", "off"]
+    );
+    assert_eq!(attributes["min_temp"], 40.0);
+    assert_eq!(attributes["max_temp"], 70.0);
+    assert_eq!(attributes["supported_features"], 1 | 2 | 8);
+
+    rig.service(
+        "water_heater",
+        "set_temperature",
+        &id,
+        json!({"temperature": 60, "operation_mode": "performance"}),
+    )
+    .await;
+    assert_eq!(
+        next(&commands).await,
+        WaterHeaterCommand::SetMode(WaterHeaterMode::Performance)
+    );
+    assert_eq!(
+        next(&commands).await,
+        WaterHeaterCommand::SetTemperature(60.0)
+    );
+    rig.service(
+        "water_heater",
+        "set_operation_mode",
+        &id,
+        json!({"operation_mode": "off"}),
+    )
+    .await;
+    assert_eq!(
+        next(&commands).await,
+        WaterHeaterCommand::SetMode(WaterHeaterMode::Off)
+    );
+    rig.service("water_heater", "turn_off", &id, json!({}))
+        .await;
+    assert_eq!(next(&commands).await, WaterHeaterCommand::TurnOff);
+    rig.service("water_heater", "turn_on", &id, json!({})).await;
+    assert_eq!(next(&commands).await, WaterHeaterCommand::TurnOn);
+    no_command(&commands).await;
+
+    drop(commands);
+    boiler.remove().await.expect("remove");
+    rig.gone(&id).await;
+    assert_eq!(rig.complaints().await, [] as [String; 0]);
+    rig.finish(&entities).await;
+}
+
+#[tokio::test]
+#[ignore = "needs a throwaway Home Assistant and broker, see the module documentation"]
+async fn scene() {
+    let Some(rig) = Rig::new().await else { return };
+    let entities = rig.owner().await;
+    let evening = entities
+        .scene(rig.oid("evening"))
+        .device(rig.device())
+        .payload_on("GO")
+        .declare()
+        .await
+        .expect("declared");
+    rig.find(evening.unique_id()).await;
+    let id = rig.id("scene", "evening");
+    let commands = evening.commands();
+    rig.service("scene", "turn_on", &id, json!({})).await;
+    next(&commands).await;
+    rig.service("scene", "turn_on", &id, json!({})).await;
+    next(&commands).await;
+    no_command(&commands).await;
+    let state = rig.state(&id).await.expect("a state");
+    assert_ne!(state["state"], "unknown");
+
+    drop(commands);
+    evening.remove().await.expect("remove");
+    rig.gone(&id).await;
+    assert_eq!(rig.complaints().await, [] as [String; 0]);
+    rig.finish(&entities).await;
+}
+
+#[tokio::test]
+#[ignore = "needs a throwaway Home Assistant and broker, see the module documentation"]
+async fn update() {
+    let Some(rig) = Rig::new().await else { return };
+    let entities = rig.owner().await;
+    let firmware = entities
+        .update(rig.oid("firmware"))
+        .device(rig.device())
+        .firmware(true)
+        .install(true)
+        .declare()
+        .await
+        .expect("declared");
+    rig.find(firmware.unique_id()).await;
+    let id = rig.id("update", "firmware");
+    let commands = firmware.commands();
+
+    firmware
+        .set(&UpdateState::current("1.0.0").title("Firmware"))
+        .await
+        .expect("set");
+    let state = rig.expect_state(&id, "off").await;
+    assert_eq!(state["attributes"]["installed_version"], "1.0.0");
+    assert_eq!(state["attributes"]["title"], "Firmware");
+    assert_eq!(state["attributes"]["device_class"], "firmware");
+    firmware
+        .set(
+            &UpdateState::available("1.0.0", "1.1.0")
+                .release_summary("Fixes")
+                .release_url("https://example.org/notes"),
+        )
+        .await
+        .expect("set");
+    let state = rig.expect_state(&id, "on").await;
+    let attributes = &state["attributes"];
+    assert_eq!(attributes["latest_version"], "1.1.0");
+    assert_eq!(attributes["release_summary"], "Fixes");
+    assert_eq!(attributes["release_url"], "https://example.org/notes");
+    assert_eq!(attributes["title"], "Firmware");
+    assert_eq!(attributes["in_progress"], false);
+
+    rig.service("update", "install", &id, json!({})).await;
+    next(&commands).await;
+    firmware
+        .set(&UpdateState::available("1.0.0", "1.1.0").installing(Some(40.0)))
+        .await
+        .expect("set");
+    let state = rig
+        .state_where(&id, |state| state["attributes"]["in_progress"] == true)
+        .await;
+    assert_eq!(state["attributes"]["update_percentage"], 40.0);
+    firmware
+        .set(&UpdateState::current("1.1.0"))
+        .await
+        .expect("set");
+    let state = rig
+        .state_where(&id, |state| {
+            state["state"] == "off" && state["attributes"]["in_progress"] == false
+        })
+        .await;
+    assert!(state["attributes"]["update_percentage"].is_null());
+    no_command(&commands).await;
+
+    drop(commands);
+    firmware.remove().await.expect("remove");
+    rig.gone(&id).await;
+    assert_eq!(rig.complaints().await, [] as [String; 0]);
     rig.finish(&entities).await;
 }
