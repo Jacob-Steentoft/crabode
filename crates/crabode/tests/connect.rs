@@ -1,64 +1,38 @@
-//! The `connect` example: its settings, and its automation tested with the kit.
+//! The `connect` example: which automations are live, and its automation tested with the kit.
 
 #[allow(dead_code)]
 #[path = "../examples/connect.rs"]
 mod connect;
 
-use std::collections::HashMap;
 use std::time::Duration;
 
-use connect::{PORCH, Settings, SettingsError, lights_out, turn_off};
+use connect::{PORCH, lights_out, live_automations, runtime, turn_off};
+use crabode::runtime::{BuildError, Runtime};
+use crabode::testing::FakeHa;
 use crabode_testkit::{Scenario, off, on};
 
-fn settings(pairs: &[(&str, &str)]) -> Result<Settings, SettingsError> {
-    let map: HashMap<String, String> = pairs
-        .iter()
-        .map(|(name, value)| ((*name).to_owned(), (*value).to_owned()))
-        .collect();
-    Settings::from_lookup(|name| map.get(name).cloned())
-}
-
 #[test]
-fn the_address_and_the_token_are_read_and_dry_run_is_the_default() {
-    let settings = settings(&[("HA_URL", "http://ha.test:8123"), ("HA_TOKEN", "secret")]).unwrap();
-    assert_eq!(settings.url, "http://ha.test:8123");
-    assert_eq!(settings.token, "secret");
-    assert!(settings.dry_run);
-
-    let live = self::settings(&[
-        ("HA_URL", "http://ha.test:8123"),
-        ("HA_TOKEN", "secret"),
-        ("DRY_RUN", "false"),
-    ])
-    .unwrap();
-    assert!(!live.dry_run);
-}
-
-#[test]
-fn a_missing_setting_is_an_error_that_says_what_to_do() {
-    let error = settings(&[("HA_TOKEN", "secret")]).unwrap_err();
-    assert_eq!(error, SettingsError::Missing("HA_URL"));
+fn live_automations_are_a_comma_separated_list() {
+    assert_eq!(live_automations(None), Vec::<String>::new());
+    assert_eq!(live_automations(Some("  ")), Vec::<String>::new());
     assert_eq!(
-        error.to_string(),
-        "HA_URL is not set: give the address of Home Assistant, \
-         for example http://homeassistant.local:8123"
+        live_automations(Some("lights_out, porch_light,")),
+        ["lights_out", "porch_light"]
     );
+}
 
-    let error = settings(&[("HA_URL", "http://ha.test:8123"), ("HA_TOKEN", "  ")]).unwrap_err();
-    assert_eq!(error, SettingsError::Missing("HA_TOKEN"));
-    assert!(
-        error
-            .to_string()
-            .starts_with("HA_TOKEN is not set: make a long-lived access token")
-    );
+#[test]
+fn a_live_automation_that_does_not_exist_is_refused_with_the_names_there_are() {
+    let builder = Runtime::builder().connector(FakeHa::new().connector());
+    let error = runtime(builder, vec!["lights_off".to_owned()]).unwrap_err();
+    assert!(matches!(
+        error,
+        BuildError::UnknownAutomation { name, known, .. }
+            if name == "lights_off" && known == ["lights_out"]
+    ));
 
-    let error = settings(&[
-        ("HA_URL", "http://ha.test:8123"),
-        ("HA_TOKEN", "secret"),
-        ("DRY_RUN", "maybe"),
-    ])
-    .unwrap_err();
-    assert_eq!(error.to_string(), "DRY_RUN is \"maybe\": use true or false");
+    let builder = Runtime::builder().connector(FakeHa::new().connector());
+    assert!(runtime(builder, vec!["lights_out".to_owned()]).is_ok());
 }
 
 #[tokio::test(start_paused = true)]

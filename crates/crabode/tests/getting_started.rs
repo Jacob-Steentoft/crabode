@@ -1,7 +1,13 @@
 //! The code of `docs/getting-started.md`, compiled and run against the generator's fixture home,
 //! and a check that the document shows exactly this code.
 
-#![allow(dead_code, clippy::print_stderr, clippy::unwrap_used, clippy::panic)]
+#![allow(
+    dead_code,
+    clippy::expect_used,
+    clippy::print_stderr,
+    clippy::unwrap_used,
+    clippy::panic
+)]
 
 #[path = "../../crabode-codegen/tests/fixtures/generated/mod.rs"]
 mod generated;
@@ -33,16 +39,12 @@ async fn main() {
     }
 }
 
-fn setting(name: &str) -> Result<String, BoxError> {
-    std::env::var(name)
-        .map_err(|_| BoxError::from(format!("{name} is not set: see step 2 of the guide")))
-}
-
 async fn run() -> Result<(), BoxError> {
+    let live = std::env::var("LIVE_AUTOMATIONS").unwrap_or_default();
     Runtime::builder()
-        .connect_to(setting("HA_URL")?, setting("HA_TOKEN")?)
+        .connect_from_env()?
         .automation("porch_light", porch_light)
-        .dry_run(std::env::var("DRY_RUN").as_deref() != Ok("false"))
+        .dry_run_except(live.split(',').filter(|name| !name.is_empty()))
         .build()?
         .run()
         .await?;
@@ -76,41 +78,116 @@ mod tests {
     }
 }
 
-/// The lines of the `rust,ignore` blocks of the document are lines of this file, in the same order,
-/// so what the document shows is what compiled above.
-#[test]
-fn the_document_shows_the_code_that_is_tested() {
-    let document = include_str!("../../../docs/getting-started.md");
-    let this_file: Vec<&str> = include_str!("getting_started.rs")
+const NOTE: &str = "<!-- The code of this block is `crates/crabode/tests/getting_started.rs`, compiled and run there. -->";
+
+/// This file without its `#[path]` line, the one difference the document has: it has the
+/// generated code next to it.
+fn this_file() -> Vec<&'static str> {
+    include_str!("getting_started.rs")
         .lines()
         .map(str::trim_end)
-        .collect();
+        .filter(|line| !line.starts_with("#[path = "))
+        .collect()
+}
 
-    let mut blocks = 0;
-    let mut inside = false;
-    let mut next = 0;
+/// The `rust` blocks of the document, each with the line above it.
+fn blocks_of(document: &str) -> Vec<(String, Vec<String>)> {
+    let mut blocks = Vec::new();
+    let mut previous = "";
+    let mut open: Option<(String, Vec<String>)> = None;
     for line in document.lines() {
-        if line == "```rust,ignore" {
-            inside = true;
-            blocks += 1;
-        } else if line == "```" {
-            inside = false;
-        } else if inside && !line.is_empty() {
-            let found = this_file[next..]
-                .iter()
-                .position(|candidate| *candidate == line.trim_end());
-            let Some(found) = found else {
-                panic!("the document shows a line that is not tested, or out of order: {line:?}");
-            };
-            next += found + 1;
+        match (&mut open, line) {
+            (None, "```rust") => open = Some((previous.to_owned(), Vec::new())),
+            (Some(_), "```") => blocks.extend(open.take()),
+            (Some((_, lines)), _) => lines.push(line.trim_end().to_owned()),
+            (None, _) => {}
         }
+        previous = line;
     }
-    assert_eq!(blocks, 2);
+    blocks
+}
+
+/// The code of this file that the document shows: from `mod generated;` to the end of the
+/// tests, without the `#[path]` line.
+fn tested_code() -> Vec<String> {
+    let file = this_file();
+    let start = file
+        .iter()
+        .position(|line| *line == "mod generated;")
+        .expect("the generated module");
+    let tests = file
+        .iter()
+        .position(|line| *line == "#[cfg(test)]")
+        .expect("the tests");
+    let end = tests
+        + file[tests..]
+            .iter()
+            .position(|line| *line == "}")
+            .expect("the end of the tests");
+    file[start..=end]
+        .iter()
+        .map(|line| (*line).to_owned())
+        .collect()
+}
+
+/// What the document shows: its `rust` blocks, one after the other with a blank line between.
+fn shown(blocks: &[(String, Vec<String>)]) -> Vec<String> {
+    let mut lines = Vec::new();
+    for (_, block) in blocks {
+        if !lines.is_empty() {
+            lines.push(String::new());
+        }
+        lines.extend(block.iter().cloned());
+    }
+    lines
+}
+
+/// The `rust` blocks of the document are this file's code from `mod generated;` to the end of
+/// the tests, line for line (the file has one more line, the `#[path]` that points at the
+/// generated code next to it). So what the document shows is what compiled above, with
+/// nothing left out in between or at either end. Each block says so in a comment above it.
+#[test]
+fn the_document_shows_the_code_that_is_tested() {
+    let blocks = blocks_of(include_str!("../../../docs/getting-started.md"));
+    assert_eq!(blocks.len(), 2);
+    for (note, _) in &blocks {
+        assert_eq!(
+            note, NOTE,
+            "a block of Rust in the document says that this file tests it"
+        );
+    }
+    assert_eq!(
+        shown(&blocks),
+        tested_code(),
+        "the document and this file differ"
+    );
+}
+
+/// The comparison above notices a document that leaves out a line, adds one or changes one.
+#[test]
+fn a_changed_document_is_not_the_tested_code() {
+    let code = tested_code();
+    let blocks = blocks_of(include_str!("../../../docs/getting-started.md"));
+    let lines = shown(&blocks);
+    assert_eq!(lines, code);
+
+    for index in (0..lines.len()).filter(|index| !lines[*index].is_empty()) {
+        let mut without = lines.clone();
+        without.remove(index);
+        assert_ne!(without, code, "dropping {:?} goes unnoticed", lines[index]);
+
+        let mut changed = lines.clone();
+        changed[index].push_str(" // changed");
+        assert_ne!(changed, code, "changing {:?} goes unnoticed", lines[index]);
+    }
+    let mut extra = lines.clone();
+    extra.insert(3, "use std::fmt::Debug;".to_owned());
+    assert_ne!(extra, code);
 }
 
 /// The dependencies of step 1 are the ones this crate's tests are built with: `tokio` with
-/// `macros` and `rt-multi-thread` (`#[tokio::main]`) and `test-util` (`start_paused`),
-/// `tracing-subscriber` and `crabode-testkit`.
+/// `macros` and `rt-multi-thread` (`#[tokio::main]`), `tracing-subscriber` and `crabode-testkit`,
+/// which supplies `test-util` (`start_paused`) by itself.
 #[test]
 fn the_dependencies_of_the_document_are_the_ones_used_here() {
     let document = include_str!("../../../docs/getting-started.md");
@@ -132,7 +209,6 @@ fn the_dependencies_of_the_document_are_the_ones_used_here() {
             "tracing-subscriber = \"0.3\"".to_owned(),
             "[dev-dependencies]".to_owned(),
             format!("crabode-testkit = {git}"),
-            "tokio = { version = \"1\", features = [\"test-util\"] }".to_owned(),
         ]
     );
 }

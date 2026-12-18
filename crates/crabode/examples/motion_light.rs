@@ -5,8 +5,8 @@
 //! `crabode-codegen`, and the calls become typed: `PORCH.turn_on().brightness_pct(80)`.
 //!
 //! This program only logs what it would do (`dry_run(true)`). Run it with
-//! `HA_URL=http://homeassistant.local:8123 HA_TOKEN=... cargo run -p crabode --example motion_light`;
-//! `connect.rs` shows how to read the settings and switch dry run off.
+//! `HASS_SERVER=http://homeassistant.local:8123 HASS_TOKEN=... cargo run -p crabode --example motion_light`;
+//! `connect.rs` shows where Home Assistant comes from and how to switch dry run off.
 
 use crabode::prelude::*;
 
@@ -37,7 +37,7 @@ pub(crate) async fn motion_light(ha: Ha) -> AutomationResult {
 #[tokio::main]
 async fn main() -> Result<(), BoxError> {
     Runtime::builder()
-        .connect_to(std::env::var("HA_URL")?, std::env::var("HA_TOKEN")?)
+        .connect_from_env()?
         .automation("motion_light", motion_light)
         .dry_run(true)
         .build()?

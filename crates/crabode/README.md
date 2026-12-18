@@ -1,18 +1,19 @@
 # crabode
 
-Write Home Assistant automations in Rust. This is the crate most programs depend on: one
-dependency and one import give you the runtime, and the generated code, the examples and the
-tests all name this crate.
+Write Home Assistant automations in Rust: this is the crate most programs depend on, with one
+dependency and one import for the runtime, and the generated code, the examples and the tests all
+name it.
 
-- **Typed**: `crabode-codegen` reads your Home Assistant's entities, areas and services and writes
+- **Typed**: [`crabode-codegen`] reads your Home Assistant's entities, areas and services and writes
   Rust for them, so a misspelled entity or a wrong service field is a compile error.
 - **Live**: the runtime keeps a local copy of all states, waits for conditions ("off for at least
   two minutes"), calls services, and starts the automations again when Home Assistant reconnects.
-- **Testable**: `crabode-testkit` runs an automation on a paused clock against a fake Home
+- **Testable**: [`crabode-testkit`] runs an automation on a paused clock against a fake Home
   Assistant, so a test of "off after two minutes" takes no time and needs no server.
 
-```rust,no_run
+```rust
 use crabode::prelude::*;
+use crabode_testkit::{Scenario, off, on};
 
 // Written by hand here; a real project generates one constant per entity.
 const PORCH: Light = Light::new("light.porch");
@@ -29,53 +30,114 @@ async fn porch_light(ha: Ha) -> AutomationResult {
     }
 }
 
-#[tokio::main]
-async fn main() -> Result<(), BoxError> {
-    Runtime::builder()
-        .connect_to("http://homeassistant.local:8123", "a long-lived access token")
+// In a program: `Runtime::builder().connect_from_env()?.automation("porch_light", porch_light).build()?.run().await?`
+#[tokio::main(flavor = "current_thread", start_paused = true)]
+async fn main() {
+    let run = Scenario::new()
+        .state(PORCH_MOTION, off())
         .automation("porch_light", porch_light)
-        .dry_run(true)
-        .build()?
-        .run()
-        .await?;
-    Ok(())
+        .start()
+        .await;
+    run.set(PORCH_MOTION, on()).await;
+    run.expect_call(&ServiceCall::new("light", "turn_on").target(PORCH));
+    run.set(PORCH_MOTION, off()).await;
+    run.expect_nothing_for(Duration::from_secs(119)).await;
+    run.advance(Duration::from_secs(2)).await;
+    run.expect_call(&ServiceCall::new("light", "turn_off").target(PORCH));
+    run.finish().await;
 }
 ```
 
-Start with [Getting started](https://github.com/Jacob-Steentoft/crabode/blob/main/docs/getting-started.md):
-it goes from an empty project to a tested automation that runs in dry-run mode.
+Start with [Getting started]: it goes from an empty project to a tested automation that runs in
+dry-run mode.
 
 crabode follows Home Assistant's official APIs and supports a year of its monthly releases, tested in CI
-against the oldest and the newest: see [Goals](https://github.com/Jacob-Steentoft/crabode#goals).
+against the oldest and the newest: see [Goals].
 
 ## What is in it
 
-`crabode` re-exports `crabode-runtime`, so its modules are here under the same names
-(`crabode::entity`, `crabode::service`, `crabode::condition`, `crabode::runtime`, …), and adds:
+`crabode` re-exports [`crabode-runtime`], so its modules are here under the same names, and adds a
+prelude and the two other parts of the framework.
 
-- `crabode::prelude`: what nearly every automation needs. `use crabode::prelude::*;`
-- `crabode::client`: `crabode-client`, the WebSocket client the runtime is built on.
-- `crabode::mqtt` (feature `mqtt`): `crabode-mqtt`, for entities that the program owns.
-- `crabode::AutomationResult`: `Result<(), BoxError>`, what an automation returns (defined in `crabode-runtime`, re-exported here).
-- `crabode::env`: where Home Assistant is, from `SUPERVISOR_TOKEN` or `HASS_SERVER` and `HASS_TOKEN` (see `RuntimeBuilder::connect_from_env`).
+| Where | What |
+|---|---|
+| [`crabode::prelude`] | What nearly every automation needs: `use crabode::prelude::*;` |
+| [`Ha`] | What an automation is given: states, waits, service calls, a store, tasks. Start reading there. |
+| [`Runtime`] | Connects, runs the automations, starts them again after a reconnect. [`connect_from_env`] reads where Home Assistant is from the environment (`HASS_SERVER` and `HASS_TOKEN`, or `SUPERVISOR_TOKEN` as an app). |
+| [`entity`], [`condition`], [`state`] | Handle types per domain, conditions on them, and typed states. |
+| [`service`], [`call`] | Service calls as data, and sending them (dry-run mode included). |
+| [`wait`], [`clock`], [`sun`], [`cooldown`], [`trigger`] | Waits on conditions, the wall clock, sunrise and sunset, a cooldown, Home Assistant's own triggers. |
+| [`store`] | A small file store for what must survive a restart. |
+| [`crabode::client`] | [`crabode-client`], the WebSocket client the runtime is built on. |
+| [`crabode::mqtt`] | [`crabode-mqtt`] (feature `mqtt`), for entities that the program owns, and [`Tls`] (feature `rustls`) for a broker with TLS. |
+| [`crabode::testing`] | [`FakeHa`] (feature `testing`), a fake Home Assistant on Tokio's paused clock. |
 
 ## Cargo features
 
-None is on by default.
+None is on by default. Features are additive.
 
-- `mqtt`: `Ha::mqtt`, `RuntimeBuilder::mqtt` and `crabode::mqtt`: entities of the program's own
-  (selects, sensors, switches, thermostats, …) over MQTT discovery.
-- `testing`: `crabode::testing::FakeHa`, a fake Home Assistant. Tests of automations use
-  `crabode-testkit`, which builds on it.
-- `rustls`: `https://` and `wss://` addresses, and MQTT over TLS (`crabode::mqtt::Tls`).
+| Feature | What it adds |
+|---|---|
+| `mqtt` | [`Ha::mqtt`], [`RuntimeBuilder::mqtt`] and [`crabode::mqtt`]: entities of the program's own (selects, sensors, switches, thermostats, ...) over MQTT discovery. |
+| `testing` | [`crabode::testing::FakeHa`][`FakeHa`]. Tests of automations use [`crabode-testkit`], which builds on it. |
+| `rustls` | `https://` and `wss://` addresses, and MQTT over TLS ([`crabode::mqtt::Tls`][`Tls`]). |
+
+## Examples
+
+Each starts with what it shows and how to run it, and has a test in [`tests/`].
+
+| Example | Shows | Needs |
+|---|---|---|
+| [`motion_light`] | wait for motion, turn the light on, off after two minutes without it | |
+| [`morning_routine`] | a time of day on the wall clock, with daylight saving right | |
+| [`connect`] | where Home Assistant is (`connect_from_env`, the Supervisor), and which automations are live | |
+| [`mode_select`] | a select that the program owns over MQTT, restored after a restart | feature `mqtt` |
+| [`tested_automation`] | a test of an automation with `crabode-testkit` | |
 
 ## The other crates
 
 | Crate | Use it for |
 |---|---|
-| `crabode-codegen` | The `crabode-codegen` command: `fetch` a snapshot of your Home Assistant, `generate` Rust from it. Install it, do not depend on it. |
-| `crabode-testkit` | A dev-dependency: scenarios, time that moves only when the test says so, exact expectations on service calls. |
-| `crabode-runtime`, `crabode-client`, `crabode-mqtt` | The parts of this crate. Depend on one of them only if you need just that part. |
+| [`crabode-codegen`] | The `crabode-codegen` command: `fetch` a snapshot of your Home Assistant, `generate` Rust from it. Install it, do not depend on it. |
+| [`crabode-testkit`] | A dev-dependency: scenarios, time that moves only when the test says so, exact expectations on service calls. |
+| [`crabode-runtime`], [`crabode-client`], [`crabode-mqtt`] | The parts of this crate. Depend on one of them only if you need just that part. |
 
-Design notes: [docs/design.md](https://github.com/Jacob-Steentoft/crabode/blob/main/docs/design.md).
-Licensed under either of MIT or Apache-2.0, at your option.
+More: the [design notes], the [CHANGELOG]. Licensed under either of MIT or Apache-2.0, at your option.
+
+[Getting started]: https://github.com/Jacob-Steentoft/crabode/blob/main/docs/getting-started.md
+[Goals]: https://github.com/Jacob-Steentoft/crabode#goals
+[design notes]: https://github.com/Jacob-Steentoft/crabode/blob/main/docs/design.md
+[CHANGELOG]: https://github.com/Jacob-Steentoft/crabode/blob/main/CHANGELOG.md
+[`tests/`]: https://github.com/Jacob-Steentoft/crabode/tree/main/crates/crabode/tests
+[`motion_light`]: https://github.com/Jacob-Steentoft/crabode/blob/main/crates/crabode/examples/motion_light.rs
+[`morning_routine`]: https://github.com/Jacob-Steentoft/crabode/blob/main/crates/crabode/examples/morning_routine.rs
+[`connect`]: https://github.com/Jacob-Steentoft/crabode/blob/main/crates/crabode/examples/connect.rs
+[`mode_select`]: https://github.com/Jacob-Steentoft/crabode/blob/main/crates/crabode/examples/mode_select.rs
+[`tested_automation`]: https://github.com/Jacob-Steentoft/crabode/blob/main/crates/crabode/examples/tested_automation.rs
+[`crabode-codegen`]: https://docs.rs/crabode-codegen/latest/crabode_codegen/
+[`crabode-testkit`]: https://docs.rs/crabode-testkit/latest/crabode_testkit/
+[`crabode-runtime`]: https://docs.rs/crabode-runtime/latest/crabode_runtime/
+[`crabode-client`]: https://docs.rs/crabode-client/latest/crabode_client/
+[`crabode-mqtt`]: https://docs.rs/crabode-mqtt/latest/crabode_mqtt/
+[`crabode::prelude`]: https://docs.rs/crabode/latest/crabode/prelude/index.html
+[`crabode::client`]: https://docs.rs/crabode/latest/crabode/client/index.html
+[`crabode::mqtt`]: https://docs.rs/crabode/latest/crabode/mqtt/index.html
+[`crabode::testing`]: https://docs.rs/crabode/latest/crabode/testing/index.html
+[`Ha`]: https://docs.rs/crabode/latest/crabode/struct.Ha.html
+[`Ha::mqtt`]: https://docs.rs/crabode/latest/crabode/struct.Ha.html#method.mqtt
+[`Runtime`]: https://docs.rs/crabode/latest/crabode/struct.Runtime.html
+[`RuntimeBuilder::mqtt`]: https://docs.rs/crabode/latest/crabode/runtime/struct.RuntimeBuilder.html#method.mqtt
+[`connect_from_env`]: https://docs.rs/crabode/latest/crabode/runtime/struct.RuntimeBuilder.html#method.connect_from_env
+[`FakeHa`]: https://docs.rs/crabode/latest/crabode/testing/struct.FakeHa.html
+[`Tls`]: https://docs.rs/crabode/latest/crabode/mqtt/struct.Tls.html
+[`entity`]: https://docs.rs/crabode/latest/crabode/entity/index.html
+[`condition`]: https://docs.rs/crabode/latest/crabode/condition/index.html
+[`state`]: https://docs.rs/crabode/latest/crabode/state/index.html
+[`service`]: https://docs.rs/crabode/latest/crabode/service/index.html
+[`call`]: https://docs.rs/crabode/latest/crabode/call/index.html
+[`wait`]: https://docs.rs/crabode/latest/crabode/wait/index.html
+[`clock`]: https://docs.rs/crabode/latest/crabode/clock/index.html
+[`sun`]: https://docs.rs/crabode/latest/crabode/sun/index.html
+[`cooldown`]: https://docs.rs/crabode/latest/crabode/cooldown/index.html
+[`trigger`]: https://docs.rs/crabode/latest/crabode/trigger/index.html
+[`store`]: https://docs.rs/crabode/latest/crabode/store/index.html

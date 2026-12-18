@@ -6,7 +6,7 @@
 //! `crabode-codegen`.
 //!
 //! This program only logs what it would do. Run it with
-//! `HA_URL=http://homeassistant.local:8123 HA_TOKEN=... cargo run -p crabode --example morning_routine`.
+//! `HASS_SERVER=http://homeassistant.local:8123 HASS_TOKEN=... cargo run -p crabode --example morning_routine`.
 
 use crabode::jiff::civil::{Weekday, time};
 use crabode::prelude::*;
@@ -42,7 +42,7 @@ pub(crate) async fn morning_routine(ha: Ha) -> AutomationResult {
 #[tokio::main]
 async fn main() -> Result<(), BoxError> {
     Runtime::builder()
-        .connect_to(std::env::var("HA_URL")?, std::env::var("HA_TOKEN")?)
+        .connect_from_env()?
         .automation("morning_routine", morning_routine)
         .dry_run(true)
         .build()?

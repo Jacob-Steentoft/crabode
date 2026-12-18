@@ -1,218 +1,760 @@
 pub mod crabode_testkit
 pub use crabode_testkit::Level
+pub use crabode_testkit::MqttPolicy
 pub use crabode_testkit::Toggles
+pub mod crabode_testkit::expect
+pub fn crabode_testkit::expect::call(&impl crabode_runtime::call::ToServiceCall) -> crabode_runtime::service::ServiceCall
+pub mod crabode_testkit::home
+pub struct crabode_testkit::home::Changes<'a, 'b>
+impl crabode_testkit::home::Changes<'_, '_>
+pub fn crabode_testkit::home::Changes<'_, '_>::set<E: crabode_runtime::entity::Entity>(&mut self, E, impl crabode_testkit::show::Show<E>) -> &mut Self
+pub fn crabode_testkit::home::Changes<'_, '_>::set_all<E: crabode_runtime::entity::Entity, S: crabode_testkit::show::Show<E>>(&mut self, impl core::iter::traits::collect::IntoIterator<Item = (E, S)>) -> &mut Self
+impl core::fmt::Debug for crabode_testkit::home::Changes<'_, '_>
+pub fn crabode_testkit::home::Changes<'_, '_>::fmt(&self, &mut core::fmt::Formatter<'_>) -> core::fmt::Result
+pub mod crabode_testkit::log
+#[non_exhaustive] pub struct crabode_testkit::log::Line
+pub crabode_testkit::log::Line::at: core::time::Duration
+pub crabode_testkit::log::Line::fields: alloc::vec::Vec<(alloc::string::String, alloc::string::String)>
+pub crabode_testkit::log::Line::level: tracing_core::metadata::Level
+pub crabode_testkit::log::Line::message: alloc::string::String
+pub crabode_testkit::log::Line::target: alloc::string::String
+impl crabode_testkit::log::Line
+pub fn crabode_testkit::log::Line::contains(&self, impl crabode_testkit::log::Words) -> bool
+pub fn crabode_testkit::log::Line::field(&self, &str) -> core::option::Option<&str>
+pub fn crabode_testkit::log::Line::text(&self) -> alloc::string::String
+impl core::fmt::Display for crabode_testkit::log::Line
+pub fn crabode_testkit::log::Line::fmt(&self, &mut core::fmt::Formatter<'_>) -> core::fmt::Result
+pub struct crabode_testkit::log::LogCapture
+impl crabode_testkit::log::LogCapture
+pub fn crabode_testkit::log::LogCapture::count(&self, tracing_core::metadata::Level, impl crabode_testkit::log::Words) -> usize
+pub fn crabode_testkit::log::LogCapture::lines(&self) -> alloc::vec::Vec<crabode_testkit::log::Line>
+pub fn crabode_testkit::log::LogCapture::lines_with(&self, impl crabode_testkit::log::Words) -> alloc::vec::Vec<crabode_testkit::log::Line>
+impl core::ops::drop::Drop for crabode_testkit::log::LogCapture
+pub fn crabode_testkit::log::LogCapture::drop(&mut self)
+pub trait crabode_testkit::log::Words
+pub fn crabode_testkit::log::Words::describe(&self) -> alloc::string::String
+pub fn crabode_testkit::log::Words::found_in(&self, &str) -> bool
+impl crabode_testkit::log::Words for alloc::string::String
+pub fn alloc::string::String::describe(&self) -> alloc::string::String
+pub fn alloc::string::String::found_in(&self, &str) -> bool
+impl crabode_testkit::log::Words for str
+pub fn str::describe(&self) -> alloc::string::String
+pub fn str::found_in(&self, &str) -> bool
+impl<S: core::convert::AsRef<str>, const N: usize> crabode_testkit::log::Words for [S; N]
+pub fn [S; N]::describe(&self) -> alloc::string::String
+pub fn [S; N]::found_in(&self, &str) -> bool
+impl<S: core::convert::AsRef<str>> crabode_testkit::log::Words for [S]
+pub fn [S]::describe(&self) -> alloc::string::String
+pub fn [S]::found_in(&self, &str) -> bool
+impl<S: core::convert::AsRef<str>> crabode_testkit::log::Words for alloc::vec::Vec<S>
+pub fn alloc::vec::Vec<S>::describe(&self) -> alloc::string::String
+pub fn alloc::vec::Vec<S>::found_in(&self, &str) -> bool
+impl<T: crabode_testkit::log::Words + ?core::marker::Sized> crabode_testkit::log::Words for &T
+pub fn &T::describe(&self) -> alloc::string::String
+pub fn &T::found_in(&self, &str) -> bool
+pub fn crabode_testkit::log::capture_log() -> crabode_testkit::log::LogCapture
+pub mod crabode_testkit::mqtt
+pub enum crabode_testkit::mqtt::Retained
+pub crabode_testkit::mqtt::Retained::Forget
+pub crabode_testkit::mqtt::Retained::Keep
+pub struct crabode_testkit::mqtt::Mqtt<'a>
+impl<'a> crabode_testkit::mqtt::Mqtt<'a>
+pub async fn crabode_testkit::mqtt::Mqtt<'a>::command(&self, &impl crabode_testkit::mqtt::Owned, &str)
+pub fn crabode_testkit::mqtt::Mqtt<'a>::config_of(&self, &impl crabode_testkit::mqtt::Owned) -> core::option::Option<serde_json::value::Value>
+pub fn crabode_testkit::mqtt::Mqtt<'a>::discard_published(&self)
+pub fn crabode_testkit::mqtt::Mqtt<'a>::discovered(&self, &str, &str) -> core::option::Option<serde_json::value::Value>
+pub fn crabode_testkit::mqtt::Mqtt<'a>::expect_no_publish(&self)
+pub fn crabode_testkit::mqtt::Mqtt<'a>::expect_no_publish_under(&self, &str)
+pub fn crabode_testkit::mqtt::Mqtt<'a>::expect_published(&self, &str, &str)
+pub fn crabode_testkit::mqtt::Mqtt<'a>::fake_broker(&self) -> &'a crabode_mqtt::testing::FakeBroker
+pub async fn crabode_testkit::mqtt::Mqtt<'a>::publish(&self, &str, &str)
+pub async fn crabode_testkit::mqtt::Mqtt<'a>::publish_retained(&self, &str, &str)
+pub async fn crabode_testkit::mqtt::Mqtt<'a>::restart_broker(&self, crabode_testkit::mqtt::Retained)
+pub async fn crabode_testkit::mqtt::Mqtt<'a>::restart_home_assistant(&self)
+pub fn crabode_testkit::mqtt::Mqtt<'a>::retained(&self, &str) -> core::option::Option<alloc::string::String>
+pub fn crabode_testkit::mqtt::Mqtt<'a>::retained_json(&self, &str) -> core::option::Option<serde_json::value::Value>
+pub fn crabode_testkit::mqtt::Mqtt<'a>::state_of(&self, &impl crabode_testkit::mqtt::Owned) -> core::option::Option<alloc::string::String>
+pub fn crabode_testkit::mqtt::Mqtt<'a>::take_published_json(&self, &str) -> serde_json::value::Value
+pub trait crabode_testkit::mqtt::Owned
+pub fn crabode_testkit::mqtt::Owned::component(&self) -> &'static str
+pub fn crabode_testkit::mqtt::Owned::discovery_topic(&self) -> &str
+pub fn crabode_testkit::mqtt::Owned::object_id(&self) -> &str
+impl crabode_testkit::mqtt::Owned for crabode_mqtt::entities::alarm::AlarmControlPanel
+pub fn crabode_mqtt::entities::alarm::AlarmControlPanel::component(&self) -> &'static str
+pub fn crabode_mqtt::entities::alarm::AlarmControlPanel::discovery_topic(&self) -> &str
+pub fn crabode_mqtt::entities::alarm::AlarmControlPanel::object_id(&self) -> &str
+impl crabode_testkit::mqtt::Owned for crabode_mqtt::entities::cover::Cover
+pub fn crabode_mqtt::entities::cover::Cover::component(&self) -> &'static str
+pub fn crabode_mqtt::entities::cover::Cover::discovery_topic(&self) -> &str
+pub fn crabode_mqtt::entities::cover::Cover::object_id(&self) -> &str
+impl crabode_testkit::mqtt::Owned for crabode_mqtt::entities::cover::Valve
+pub fn crabode_mqtt::entities::cover::Valve::component(&self) -> &'static str
+pub fn crabode_mqtt::entities::cover::Valve::discovery_topic(&self) -> &str
+pub fn crabode_mqtt::entities::cover::Valve::object_id(&self) -> &str
+impl crabode_testkit::mqtt::Owned for crabode_mqtt::entities::device_tracker::DeviceTracker
+pub fn crabode_mqtt::entities::device_tracker::DeviceTracker::component(&self) -> &'static str
+pub fn crabode_mqtt::entities::device_tracker::DeviceTracker::discovery_topic(&self) -> &str
+pub fn crabode_mqtt::entities::device_tracker::DeviceTracker::object_id(&self) -> &str
+impl crabode_testkit::mqtt::Owned for crabode_mqtt::entities::event::Event
+pub fn crabode_mqtt::entities::event::Event::component(&self) -> &'static str
+pub fn crabode_mqtt::entities::event::Event::discovery_topic(&self) -> &str
+pub fn crabode_mqtt::entities::event::Event::object_id(&self) -> &str
+impl crabode_testkit::mqtt::Owned for crabode_mqtt::entities::fan::Fan
+pub fn crabode_mqtt::entities::fan::Fan::component(&self) -> &'static str
+pub fn crabode_mqtt::entities::fan::Fan::discovery_topic(&self) -> &str
+pub fn crabode_mqtt::entities::fan::Fan::object_id(&self) -> &str
+impl crabode_testkit::mqtt::Owned for crabode_mqtt::entities::humidifier::Humidifier
+pub fn crabode_mqtt::entities::humidifier::Humidifier::component(&self) -> &'static str
+pub fn crabode_mqtt::entities::humidifier::Humidifier::discovery_topic(&self) -> &str
+pub fn crabode_mqtt::entities::humidifier::Humidifier::object_id(&self) -> &str
+impl crabode_testkit::mqtt::Owned for crabode_mqtt::entities::infrared::InfraredEmitter
+pub fn crabode_mqtt::entities::infrared::InfraredEmitter::component(&self) -> &'static str
+pub fn crabode_mqtt::entities::infrared::InfraredEmitter::discovery_topic(&self) -> &str
+pub fn crabode_mqtt::entities::infrared::InfraredEmitter::object_id(&self) -> &str
+impl crabode_testkit::mqtt::Owned for crabode_mqtt::entities::infrared::InfraredReceiver
+pub fn crabode_mqtt::entities::infrared::InfraredReceiver::component(&self) -> &'static str
+pub fn crabode_mqtt::entities::infrared::InfraredReceiver::discovery_topic(&self) -> &str
+pub fn crabode_mqtt::entities::infrared::InfraredReceiver::object_id(&self) -> &str
+impl crabode_testkit::mqtt::Owned for crabode_mqtt::entities::kinds::BinarySensor
+pub fn crabode_mqtt::entities::kinds::BinarySensor::component(&self) -> &'static str
+pub fn crabode_mqtt::entities::kinds::BinarySensor::discovery_topic(&self) -> &str
+pub fn crabode_mqtt::entities::kinds::BinarySensor::object_id(&self) -> &str
+impl crabode_testkit::mqtt::Owned for crabode_mqtt::entities::kinds::Button
+pub fn crabode_mqtt::entities::kinds::Button::component(&self) -> &'static str
+pub fn crabode_mqtt::entities::kinds::Button::discovery_topic(&self) -> &str
+pub fn crabode_mqtt::entities::kinds::Button::object_id(&self) -> &str
+impl crabode_testkit::mqtt::Owned for crabode_mqtt::entities::kinds::Climate
+pub fn crabode_mqtt::entities::kinds::Climate::component(&self) -> &'static str
+pub fn crabode_mqtt::entities::kinds::Climate::discovery_topic(&self) -> &str
+pub fn crabode_mqtt::entities::kinds::Climate::object_id(&self) -> &str
+impl crabode_testkit::mqtt::Owned for crabode_mqtt::entities::kinds::Number
+pub fn crabode_mqtt::entities::kinds::Number::component(&self) -> &'static str
+pub fn crabode_mqtt::entities::kinds::Number::discovery_topic(&self) -> &str
+pub fn crabode_mqtt::entities::kinds::Number::object_id(&self) -> &str
+impl crabode_testkit::mqtt::Owned for crabode_mqtt::entities::kinds::Select
+pub fn crabode_mqtt::entities::kinds::Select::component(&self) -> &'static str
+pub fn crabode_mqtt::entities::kinds::Select::discovery_topic(&self) -> &str
+pub fn crabode_mqtt::entities::kinds::Select::object_id(&self) -> &str
+impl crabode_testkit::mqtt::Owned for crabode_mqtt::entities::kinds::Sensor
+pub fn crabode_mqtt::entities::kinds::Sensor::component(&self) -> &'static str
+pub fn crabode_mqtt::entities::kinds::Sensor::discovery_topic(&self) -> &str
+pub fn crabode_mqtt::entities::kinds::Sensor::object_id(&self) -> &str
+impl crabode_testkit::mqtt::Owned for crabode_mqtt::entities::kinds::Switch
+pub fn crabode_mqtt::entities::kinds::Switch::component(&self) -> &'static str
+pub fn crabode_mqtt::entities::kinds::Switch::discovery_topic(&self) -> &str
+pub fn crabode_mqtt::entities::kinds::Switch::object_id(&self) -> &str
+impl crabode_testkit::mqtt::Owned for crabode_mqtt::entities::kinds::Text
+pub fn crabode_mqtt::entities::kinds::Text::component(&self) -> &'static str
+pub fn crabode_mqtt::entities::kinds::Text::discovery_topic(&self) -> &str
+pub fn crabode_mqtt::entities::kinds::Text::object_id(&self) -> &str
+impl crabode_testkit::mqtt::Owned for crabode_mqtt::entities::lawn_mower::LawnMower
+pub fn crabode_mqtt::entities::lawn_mower::LawnMower::component(&self) -> &'static str
+pub fn crabode_mqtt::entities::lawn_mower::LawnMower::discovery_topic(&self) -> &str
+pub fn crabode_mqtt::entities::lawn_mower::LawnMower::object_id(&self) -> &str
+impl crabode_testkit::mqtt::Owned for crabode_mqtt::entities::light::Light
+pub fn crabode_mqtt::entities::light::Light::component(&self) -> &'static str
+pub fn crabode_mqtt::entities::light::Light::discovery_topic(&self) -> &str
+pub fn crabode_mqtt::entities::light::Light::object_id(&self) -> &str
+impl crabode_testkit::mqtt::Owned for crabode_mqtt::entities::lock::Lock
+pub fn crabode_mqtt::entities::lock::Lock::component(&self) -> &'static str
+pub fn crabode_mqtt::entities::lock::Lock::discovery_topic(&self) -> &str
+pub fn crabode_mqtt::entities::lock::Lock::object_id(&self) -> &str
+impl crabode_testkit::mqtt::Owned for crabode_mqtt::entities::notify::Notify
+pub fn crabode_mqtt::entities::notify::Notify::component(&self) -> &'static str
+pub fn crabode_mqtt::entities::notify::Notify::discovery_topic(&self) -> &str
+pub fn crabode_mqtt::entities::notify::Notify::object_id(&self) -> &str
+impl crabode_testkit::mqtt::Owned for crabode_mqtt::entities::picture::Camera
+pub fn crabode_mqtt::entities::picture::Camera::component(&self) -> &'static str
+pub fn crabode_mqtt::entities::picture::Camera::discovery_topic(&self) -> &str
+pub fn crabode_mqtt::entities::picture::Camera::object_id(&self) -> &str
+impl crabode_testkit::mqtt::Owned for crabode_mqtt::entities::picture::Image
+pub fn crabode_mqtt::entities::picture::Image::component(&self) -> &'static str
+pub fn crabode_mqtt::entities::picture::Image::discovery_topic(&self) -> &str
+pub fn crabode_mqtt::entities::picture::Image::object_id(&self) -> &str
+impl crabode_testkit::mqtt::Owned for crabode_mqtt::entities::scene::Scene
+pub fn crabode_mqtt::entities::scene::Scene::component(&self) -> &'static str
+pub fn crabode_mqtt::entities::scene::Scene::discovery_topic(&self) -> &str
+pub fn crabode_mqtt::entities::scene::Scene::object_id(&self) -> &str
+impl crabode_testkit::mqtt::Owned for crabode_mqtt::entities::siren::Siren
+pub fn crabode_mqtt::entities::siren::Siren::component(&self) -> &'static str
+pub fn crabode_mqtt::entities::siren::Siren::discovery_topic(&self) -> &str
+pub fn crabode_mqtt::entities::siren::Siren::object_id(&self) -> &str
+impl crabode_testkit::mqtt::Owned for crabode_mqtt::entities::update::Update
+pub fn crabode_mqtt::entities::update::Update::component(&self) -> &'static str
+pub fn crabode_mqtt::entities::update::Update::discovery_topic(&self) -> &str
+pub fn crabode_mqtt::entities::update::Update::object_id(&self) -> &str
+impl crabode_testkit::mqtt::Owned for crabode_mqtt::entities::vacuum::Vacuum
+pub fn crabode_mqtt::entities::vacuum::Vacuum::component(&self) -> &'static str
+pub fn crabode_mqtt::entities::vacuum::Vacuum::discovery_topic(&self) -> &str
+pub fn crabode_mqtt::entities::vacuum::Vacuum::object_id(&self) -> &str
+impl crabode_testkit::mqtt::Owned for crabode_mqtt::entities::water_heater::WaterHeater
+pub fn crabode_mqtt::entities::water_heater::WaterHeater::component(&self) -> &'static str
+pub fn crabode_mqtt::entities::water_heater::WaterHeater::discovery_topic(&self) -> &str
+pub fn crabode_mqtt::entities::water_heater::WaterHeater::object_id(&self) -> &str
+pub mod crabode_testkit::run
+pub struct crabode_testkit::run::Run
+impl crabode_testkit::run::Run
+pub async fn crabode_testkit::run::Run::advance(&self, core::time::Duration)
+pub fn crabode_testkit::run::Run::now(&self) -> core::time::Duration
+pub async fn crabode_testkit::run::Run::settle(&self)
+pub fn crabode_testkit::run::Run::timeline(&self) -> alloc::vec::Vec<crabode_testkit::time::Step>
+pub fn crabode_testkit::run::Run::timeline_text(&self) -> alloc::string::String
+impl crabode_testkit::run::Run
+pub fn crabode_testkit::run::Run::attribute<T: serde_core::de::DeserializeOwned>(&self, impl crabode_runtime::entity::Entity, &str) -> core::option::Option<T>
+pub fn crabode_testkit::run::Run::fake_home_assistant(&self) -> &crabode_runtime::testing::FakeHa
+pub async fn crabode_testkit::run::Run::home_assistant_running(&self)
+pub async fn crabode_testkit::run::Run::integration_loaded(&self, impl crabode_runtime::entity::Entity)
+pub async fn crabode_testkit::run::Run::lose_connection(&self)
+pub fn crabode_testkit::run::Run::obey_again(&self, impl crabode_runtime::entity::Entity)
+pub fn crabode_testkit::run::Run::raw_state(&self, impl crabode_runtime::entity::Entity) -> crabode_runtime::state::RawState
+pub fn crabode_testkit::run::Run::remembered<T: serde_core::de::DeserializeOwned>(&self, &str, &str) -> core::option::Option<T>
+pub async fn crabode_testkit::run::Run::restart_home_assistant(&self, impl core::iter::traits::collect::IntoIterator<Item = impl crabode_runtime::entity::Entity>)
+pub async fn crabode_testkit::run::Run::set<E: crabode_runtime::entity::Entity>(&self, E, impl crabode_testkit::show::Show<E>)
+pub async fn crabode_testkit::run::Run::set_together(&self, impl core::ops::function::FnOnce(&mut crabode_testkit::home::Changes<'_, '_>))
+pub fn crabode_testkit::run::Run::state(&self, impl crabode_runtime::entity::Entity) -> alloc::string::String
+pub fn crabode_testkit::run::Run::stop_obeying(&self, impl crabode_runtime::entity::Entity)
+pub fn crabode_testkit::run::Run::store(&self) -> &crabode_runtime::store::Store
+impl crabode_testkit::run::Run
+pub async fn crabode_testkit::run::Run::break_connection(&self)
+pub async fn crabode_testkit::run::Run::fire_event(&self, &str, serde_json::value::Value)
+pub fn crabode_testkit::run::Run::fire_trigger(&self, serde_json::value::Value, serde_json::value::Value) -> impl core::future::future::Future<Output = ()> + '_
+pub fn crabode_testkit::run::Run::fire_trigger_at_all(&self, serde_json::value::Value) -> impl core::future::future::Future<Output = ()> + '_
+pub fn crabode_testkit::run::Run::refuse_next_call(&self)
+pub fn crabode_testkit::run::Run::refuse_next_call_with(&self, &str, &str)
+pub fn crabode_testkit::run::Run::refuse_next_service(&self, &str)
+pub fn crabode_testkit::run::Run::refuse_next_service_with(&self, &str, &str, &str)
+pub async fn crabode_testkit::run::Run::restore_connection(&self)
+pub async fn crabode_testkit::run::Run::set_all<E: crabode_runtime::entity::Entity, S: crabode_testkit::show::Show<E>>(&self, impl core::iter::traits::collect::IntoIterator<Item = (E, S)>)
+impl crabode_testkit::run::Run
+pub fn crabode_testkit::run::Run::expect_call(&self, &impl crabode_runtime::call::ToServiceCall) -> core::time::Duration
+pub fn crabode_testkit::run::Run::expect_calls(&self, impl core::iter::traits::collect::IntoIterator<Item = crabode_runtime::service::ServiceCall>) -> core::time::Duration
+pub fn crabode_testkit::run::Run::expect_calls_in_any_order(&self, impl core::iter::traits::collect::IntoIterator<Item = crabode_runtime::service::ServiceCall>)
+pub fn crabode_testkit::run::Run::expect_dry_call(&self, &impl crabode_runtime::call::ToServiceCall)
+pub fn crabode_testkit::run::Run::expect_dry_calls(&self, impl core::iter::traits::collect::IntoIterator<Item = crabode_runtime::service::ServiceCall>)
+pub fn crabode_testkit::run::Run::expect_fired_event(&self, &str, serde_json::value::Value) -> core::time::Duration
+pub fn crabode_testkit::run::Run::expect_log(&self, tracing_core::metadata::Level, impl crabode_testkit::log::Words) -> crabode_testkit::log::Line
+pub fn crabode_testkit::run::Run::expect_next_call(&self, &impl crabode_runtime::call::ToServiceCall) -> core::time::Duration
+pub fn crabode_testkit::run::Run::expect_no_calls(&self)
+pub fn crabode_testkit::run::Run::expect_no_fired_events(&self)
+pub fn crabode_testkit::run::Run::expect_no_warnings(&self)
+pub async fn crabode_testkit::run::Run::expect_nothing_for(&self, core::time::Duration)
+pub fn crabode_testkit::run::Run::expect_only_dry_calls(&self, impl core::iter::traits::collect::IntoIterator<Item = crabode_runtime::service::ServiceCall>)
+pub fn crabode_testkit::run::Run::expect_warning(&self, impl crabode_testkit::log::Words) -> crabode_testkit::log::Line
+pub fn crabode_testkit::run::Run::log_count(&self, tracing_core::metadata::Level, impl crabode_testkit::log::Words) -> usize
+pub fn crabode_testkit::run::Run::log_lines(&self) -> alloc::vec::Vec<crabode_testkit::log::Line>
+pub fn crabode_testkit::run::Run::log_lines_with(&self, impl crabode_testkit::log::Words) -> alloc::vec::Vec<crabode_testkit::log::Line>
+pub fn crabode_testkit::run::Run::take_next_call(&self) -> crabode_runtime::testing::RecordedCall
+pub fn crabode_testkit::run::Run::take_next_fired_event(&self) -> crabode_runtime::testing::commands::FiredEvent
+pub fn crabode_testkit::run::Run::take_warnings(&self) -> alloc::vec::Vec<crabode_testkit::log::Line>
+impl crabode_testkit::run::Run
+pub async fn crabode_testkit::run::Run::fail_template(&self, &str, &str)
+pub async fn crabode_testkit::run::Run::render_template_as(&self, &str, serde_json::value::Value)
+impl crabode_testkit::run::Run
+pub async fn crabode_testkit::run::Run::finish(self)
+pub async fn crabode_testkit::run::Run::restart_program(&self)
+impl crabode_testkit::run::Run
+pub fn crabode_testkit::run::Run::mqtt(&self) -> crabode_testkit::mqtt::Mqtt<'_>
+impl core::fmt::Debug for crabode_testkit::run::Run
+pub fn crabode_testkit::run::Run::fmt(&self, &mut core::fmt::Formatter<'_>) -> core::fmt::Result
+impl core::ops::drop::Drop for crabode_testkit::run::Run
+pub fn crabode_testkit::run::Run::drop(&mut self)
+pub mod crabode_testkit::scenario
+pub struct crabode_testkit::scenario::Scenario
+impl crabode_testkit::scenario::Scenario
+pub fn crabode_testkit::scenario::Scenario::automation<F, Fut, E>(self, &str, F) -> Self where F: core::ops::function::Fn(crabode_runtime::ha::Ha) -> Fut + core::marker::Send + core::marker::Sync + 'static, Fut: core::future::future::Future<Output = core::result::Result<(), E>> + core::marker::Send + 'static, E: core::convert::Into<crabode_runtime::runtime::BoxError>
+pub fn crabode_testkit::scenario::Scenario::color_modes(self, crabode_runtime::entity::Light, impl core::iter::traits::collect::IntoIterator<Item = crabode_runtime::state::ColorMode>) -> Self
+pub fn crabode_testkit::scenario::Scenario::devices_obey(self) -> Self
+pub fn crabode_testkit::scenario::Scenario::dry_run(self) -> Self
+pub fn crabode_testkit::scenario::Scenario::fake_broker(&self) -> &crabode_mqtt::testing::FakeBroker
+pub fn crabode_testkit::scenario::Scenario::fake_home_assistant(&self) -> &crabode_runtime::testing::FakeHa
+pub fn crabode_testkit::scenario::Scenario::home_reacts(self, impl core::ops::function::FnMut(&crabode_runtime::testing::RecordedCall, &mut crabode_runtime::testing::Batch<'_>) -> crabode_runtime::testing::CallReply + core::marker::Send + 'static) -> Self
+pub fn crabode_testkit::scenario::Scenario::lenient(self) -> Self
+pub fn crabode_testkit::scenario::Scenario::mqtt_policy(self, crabode_runtime::runtime::MqttPolicy) -> Self
+pub fn crabode_testkit::scenario::Scenario::new() -> Self
+pub fn crabode_testkit::scenario::Scenario::not_admin(self) -> Self
+pub fn crabode_testkit::scenario::Scenario::only_services<'a>(self, impl core::iter::traits::collect::IntoIterator<Item = (&'a str, &'a str)>) -> Self
+pub fn crabode_testkit::scenario::Scenario::queue_limit(self, core::num::nonzero::NonZeroUsize) -> Self
+pub fn crabode_testkit::scenario::Scenario::real_time_limit(self, core::time::Duration) -> Self
+pub fn crabode_testkit::scenario::Scenario::remembers<T: serde_core::ser::Serialize + ?core::marker::Sized>(self, &str, &str, &T) -> Self
+pub fn crabode_testkit::scenario::Scenario::renders(self, &str, serde_json::value::Value) -> Self
+pub async fn crabode_testkit::scenario::Scenario::start(self) -> crabode_testkit::run::Run
+pub fn crabode_testkit::scenario::Scenario::starting_at(self, jiff::civil::datetime::DateTime, &str) -> Self
+pub fn crabode_testkit::scenario::Scenario::state<E: crabode_runtime::entity::Entity>(self, E, impl crabode_testkit::show::Show<E>) -> Self
+pub fn crabode_testkit::scenario::Scenario::states<E: crabode_runtime::entity::Entity, S: crabode_testkit::show::Show<E> + core::clone::Clone>(self, impl core::iter::traits::collect::IntoIterator<Item = E>, S) -> Self
+pub fn crabode_testkit::scenario::Scenario::states_from<E: crabode_runtime::entity::Entity, S: crabode_testkit::show::Show<E>>(self, impl core::iter::traits::collect::IntoIterator<Item = (E, S)>) -> Self
+pub fn crabode_testkit::scenario::Scenario::store(self, crabode_runtime::store::Store) -> Self
+pub fn crabode_testkit::scenario::Scenario::supports<E: crabode_runtime::features::HasFeatures>(self, E, <E as crabode_runtime::features::HasFeatures>::Features) -> Self
+pub fn crabode_testkit::scenario::Scenario::waiting_for_triggers(self, usize) -> Self
+pub fn crabode_testkit::scenario::Scenario::with_mqtt(self, &str) -> Self
+impl core::default::Default for crabode_testkit::scenario::Scenario
+pub fn crabode_testkit::scenario::Scenario::default() -> Self
+impl core::fmt::Debug for crabode_testkit::scenario::Scenario
+pub fn crabode_testkit::scenario::Scenario::fmt(&self, &mut core::fmt::Formatter<'_>) -> core::fmt::Result
+pub mod crabode_testkit::show
+pub struct crabode_testkit::show::Media
+impl crabode_testkit::show::Media
+pub fn crabode_testkit::show::Media::attr(self, &str, impl core::convert::Into<serde_json::value::Value>) -> Self
+pub fn crabode_testkit::show::Media::muted(self, bool) -> Self
+pub fn crabode_testkit::show::Media::off() -> Self
+pub fn crabode_testkit::show::Media::on() -> Self
+pub fn crabode_testkit::show::Media::source(self, &str) -> Self
+pub fn crabode_testkit::show::Media::title(self, &str) -> Self
+pub fn crabode_testkit::show::Media::volume(self, f64) -> Self
+impl crabode_testkit::show::Show<crabode_runtime::entity::MediaPlayer> for crabode_testkit::show::Media
+pub fn crabode_testkit::show::Media::into_state(self) -> (alloc::string::String, serde_json::map::Map<alloc::string::String, serde_json::value::Value>)
+pub struct crabode_testkit::show::Moment
+impl crabode_testkit::show::Moment
+pub fn crabode_testkit::show::Moment::attr(self, &str, impl core::convert::Into<serde_json::value::Value>) -> Self
+impl crabode_testkit::show::Show<crabode_runtime::entity::Sensor<jiff::timestamp::Timestamp>> for crabode_testkit::show::Moment
+pub fn crabode_testkit::show::Moment::into_state(self) -> (alloc::string::String, serde_json::map::Map<alloc::string::String, serde_json::value::Value>)
+pub struct crabode_testkit::show::Power
+impl crabode_testkit::show::Power
+pub fn crabode_testkit::show::Power::attr(self, &str, impl core::convert::Into<serde_json::value::Value>) -> Self
+pub fn crabode_testkit::show::Power::brightness_pct(self, u32) -> Self
+impl<E: crabode_runtime::entity::Toggles> crabode_testkit::show::Show<E> for crabode_testkit::show::Power
+pub fn crabode_testkit::show::Power::into_state(self) -> (alloc::string::String, serde_json::map::Map<alloc::string::String, serde_json::value::Value>)
+pub struct crabode_testkit::show::Raw
+impl crabode_testkit::show::Raw
+pub fn crabode_testkit::show::Raw::attr(self, &str, impl core::convert::Into<serde_json::value::Value>) -> Self
+impl<E: crabode_runtime::entity::Entity> crabode_testkit::show::Show<E> for crabode_testkit::show::Raw
+pub fn crabode_testkit::show::Raw::into_state(self) -> (alloc::string::String, serde_json::map::Map<alloc::string::String, serde_json::value::Value>)
+pub struct crabode_testkit::show::Reading
+impl crabode_testkit::show::Reading
+pub fn crabode_testkit::show::Reading::unit(self, &str) -> Self
+impl crabode_testkit::show::Show<crabode_runtime::entity::Sensor<f64>> for crabode_testkit::show::Reading
+pub fn crabode_testkit::show::Reading::into_state(self) -> (alloc::string::String, serde_json::map::Map<alloc::string::String, serde_json::value::Value>)
+pub struct crabode_testkit::show::Thermostat
+impl crabode_testkit::show::Thermostat
+pub fn crabode_testkit::show::Thermostat::current(self, f64) -> Self
+pub fn crabode_testkit::show::Thermostat::target(self, f64) -> Self
+impl crabode_testkit::show::Show<crabode_runtime::entity::Climate> for crabode_testkit::show::Thermostat
+pub fn crabode_testkit::show::Thermostat::into_state(self) -> (alloc::string::String, serde_json::map::Map<alloc::string::String, serde_json::value::Value>)
+pub struct crabode_testkit::show::Unavailable
+impl<E: crabode_runtime::entity::Entity> crabode_testkit::show::Show<E> for crabode_testkit::show::Unavailable
+pub fn crabode_testkit::show::Unavailable::into_state(self) -> (alloc::string::String, serde_json::map::Map<alloc::string::String, serde_json::value::Value>)
+pub struct crabode_testkit::show::Unknown
+impl<E: crabode_runtime::entity::Entity> crabode_testkit::show::Show<E> for crabode_testkit::show::Unknown
+pub fn crabode_testkit::show::Unknown::into_state(self) -> (alloc::string::String, serde_json::map::Map<alloc::string::String, serde_json::value::Value>)
+pub trait crabode_testkit::show::AtMoment
+pub fn crabode_testkit::show::AtMoment::written(&self) -> alloc::string::String
+impl crabode_testkit::show::AtMoment for jiff::timestamp::Timestamp
+pub fn jiff::timestamp::Timestamp::written(&self) -> alloc::string::String
+impl crabode_testkit::show::AtMoment for jiff::zoned::ZonedDateTime
+pub fn jiff::zoned::ZonedDateTime::written(&self) -> alloc::string::String
+impl<T: crabode_testkit::show::AtMoment + ?core::marker::Sized> crabode_testkit::show::AtMoment for &T
+pub fn &T::written(&self) -> alloc::string::String
+pub trait crabode_testkit::show::Show<E: crabode_runtime::entity::Entity>
+pub fn crabode_testkit::show::Show::into_state(self) -> (alloc::string::String, serde_json::map::Map<alloc::string::String, serde_json::value::Value>)
+impl crabode_testkit::show::Show<crabode_runtime::entity::Climate> for crabode_testkit::show::Thermostat
+pub fn crabode_testkit::show::Thermostat::into_state(self) -> (alloc::string::String, serde_json::map::Map<alloc::string::String, serde_json::value::Value>)
+impl crabode_testkit::show::Show<crabode_runtime::entity::MediaPlayer> for crabode_testkit::show::Media
+pub fn crabode_testkit::show::Media::into_state(self) -> (alloc::string::String, serde_json::map::Map<alloc::string::String, serde_json::value::Value>)
+impl crabode_testkit::show::Show<crabode_runtime::entity::Sensor<f64>> for crabode_testkit::show::Reading
+pub fn crabode_testkit::show::Reading::into_state(self) -> (alloc::string::String, serde_json::map::Map<alloc::string::String, serde_json::value::Value>)
+impl crabode_testkit::show::Show<crabode_runtime::entity::Sensor<f64>> for f64
+pub fn f64::into_state(self) -> (alloc::string::String, serde_json::map::Map<alloc::string::String, serde_json::value::Value>)
+impl crabode_testkit::show::Show<crabode_runtime::entity::Sensor<jiff::timestamp::Timestamp>> for crabode_testkit::show::Moment
+pub fn crabode_testkit::show::Moment::into_state(self) -> (alloc::string::String, serde_json::map::Map<alloc::string::String, serde_json::value::Value>)
+impl crabode_testkit::show::Show<crabode_runtime::entity::Sensor> for &str
+pub fn &str::into_state(self) -> (alloc::string::String, serde_json::map::Map<alloc::string::String, serde_json::value::Value>)
+impl<E: crabode_runtime::entity::Entity> crabode_testkit::show::Show<E> for crabode_testkit::show::Raw
+pub fn crabode_testkit::show::Raw::into_state(self) -> (alloc::string::String, serde_json::map::Map<alloc::string::String, serde_json::value::Value>)
+impl<E: crabode_runtime::entity::Entity> crabode_testkit::show::Show<E> for crabode_testkit::show::Unavailable
+pub fn crabode_testkit::show::Unavailable::into_state(self) -> (alloc::string::String, serde_json::map::Map<alloc::string::String, serde_json::value::Value>)
+impl<E: crabode_runtime::entity::Entity> crabode_testkit::show::Show<E> for crabode_testkit::show::Unknown
+pub fn crabode_testkit::show::Unknown::into_state(self) -> (alloc::string::String, serde_json::map::Map<alloc::string::String, serde_json::value::Value>)
+impl<E: crabode_runtime::entity::Toggles> crabode_testkit::show::Show<E> for crabode_testkit::show::Power
+pub fn crabode_testkit::show::Power::into_state(self) -> (alloc::string::String, serde_json::map::Map<alloc::string::String, serde_json::value::Value>)
+pub fn crabode_testkit::show::buffering() -> crabode_testkit::show::Media
+pub fn crabode_testkit::show::idle() -> crabode_testkit::show::Media
+pub fn crabode_testkit::show::off() -> crabode_testkit::show::Power
+pub fn crabode_testkit::show::on() -> crabode_testkit::show::Power
+pub fn crabode_testkit::show::paused() -> crabode_testkit::show::Media
+pub fn crabode_testkit::show::playing() -> crabode_testkit::show::Media
+pub fn crabode_testkit::show::raw_state(&str) -> crabode_testkit::show::Raw
+pub fn crabode_testkit::show::reading(f64) -> crabode_testkit::show::Reading
+pub fn crabode_testkit::show::standby() -> crabode_testkit::show::Media
+pub fn crabode_testkit::show::thermostat(&str) -> crabode_testkit::show::Thermostat
+pub fn crabode_testkit::show::timestamp(impl crabode_testkit::show::AtMoment) -> crabode_testkit::show::Moment
+pub fn crabode_testkit::show::unavailable() -> crabode_testkit::show::Unavailable
+pub fn crabode_testkit::show::unknown() -> crabode_testkit::show::Unknown
+pub mod crabode_testkit::time
+#[non_exhaustive] pub struct crabode_testkit::time::Step
+pub crabode_testkit::time::Step::at: core::time::Duration
+pub crabode_testkit::time::Step::text: alloc::string::String
+impl core::fmt::Display for crabode_testkit::time::Step
+pub fn crabode_testkit::time::Step::fmt(&self, &mut core::fmt::Formatter<'_>) -> core::fmt::Result
 pub enum crabode_testkit::Retained
 pub crabode_testkit::Retained::Forget
 pub crabode_testkit::Retained::Keep
 pub struct crabode_testkit::Changes<'a, 'b>
-impl crabode_testkit::Changes<'_, '_>
-pub fn crabode_testkit::Changes<'_, '_>::set<E: crabode_runtime::entity::Entity>(&mut self, E, impl crabode_testkit::Show<E>) -> &mut Self
-pub fn crabode_testkit::Changes<'_, '_>::set_all<E: crabode_runtime::entity::Entity, S: crabode_testkit::Show<E>>(&mut self, impl core::iter::traits::collect::IntoIterator<Item = (E, S)>) -> &mut Self
-impl core::fmt::Debug for crabode_testkit::Changes<'_, '_>
-pub fn crabode_testkit::Changes<'_, '_>::fmt(&self, &mut core::fmt::Formatter<'_>) -> core::fmt::Result
+impl crabode_testkit::home::Changes<'_, '_>
+pub fn crabode_testkit::home::Changes<'_, '_>::set<E: crabode_runtime::entity::Entity>(&mut self, E, impl crabode_testkit::show::Show<E>) -> &mut Self
+pub fn crabode_testkit::home::Changes<'_, '_>::set_all<E: crabode_runtime::entity::Entity, S: crabode_testkit::show::Show<E>>(&mut self, impl core::iter::traits::collect::IntoIterator<Item = (E, S)>) -> &mut Self
+impl core::fmt::Debug for crabode_testkit::home::Changes<'_, '_>
+pub fn crabode_testkit::home::Changes<'_, '_>::fmt(&self, &mut core::fmt::Formatter<'_>) -> core::fmt::Result
 #[non_exhaustive] pub struct crabode_testkit::Line
 pub crabode_testkit::Line::at: core::time::Duration
 pub crabode_testkit::Line::fields: alloc::vec::Vec<(alloc::string::String, alloc::string::String)>
 pub crabode_testkit::Line::level: tracing_core::metadata::Level
 pub crabode_testkit::Line::message: alloc::string::String
 pub crabode_testkit::Line::target: alloc::string::String
-impl crabode_testkit::Line
-pub fn crabode_testkit::Line::field(&self, &str) -> core::option::Option<&str>
-pub fn crabode_testkit::Line::text(&self) -> alloc::string::String
-impl core::fmt::Display for crabode_testkit::Line
-pub fn crabode_testkit::Line::fmt(&self, &mut core::fmt::Formatter<'_>) -> core::fmt::Result
+impl crabode_testkit::log::Line
+pub fn crabode_testkit::log::Line::contains(&self, impl crabode_testkit::log::Words) -> bool
+pub fn crabode_testkit::log::Line::field(&self, &str) -> core::option::Option<&str>
+pub fn crabode_testkit::log::Line::text(&self) -> alloc::string::String
+impl core::fmt::Display for crabode_testkit::log::Line
+pub fn crabode_testkit::log::Line::fmt(&self, &mut core::fmt::Formatter<'_>) -> core::fmt::Result
+pub struct crabode_testkit::LogCapture
+impl crabode_testkit::log::LogCapture
+pub fn crabode_testkit::log::LogCapture::count(&self, tracing_core::metadata::Level, impl crabode_testkit::log::Words) -> usize
+pub fn crabode_testkit::log::LogCapture::lines(&self) -> alloc::vec::Vec<crabode_testkit::log::Line>
+pub fn crabode_testkit::log::LogCapture::lines_with(&self, impl crabode_testkit::log::Words) -> alloc::vec::Vec<crabode_testkit::log::Line>
+impl core::ops::drop::Drop for crabode_testkit::log::LogCapture
+pub fn crabode_testkit::log::LogCapture::drop(&mut self)
 pub struct crabode_testkit::Media
-impl crabode_testkit::Media
-pub fn crabode_testkit::Media::attr(self, &str, impl core::convert::Into<serde_json::value::Value>) -> Self
-pub fn crabode_testkit::Media::muted(self, bool) -> Self
-pub fn crabode_testkit::Media::off() -> Self
-pub fn crabode_testkit::Media::on() -> Self
-pub fn crabode_testkit::Media::source(self, &str) -> Self
-pub fn crabode_testkit::Media::title(self, &str) -> Self
-pub fn crabode_testkit::Media::volume(self, f64) -> Self
-impl crabode_testkit::Show<crabode_runtime::entity::MediaPlayer> for crabode_testkit::Media
-pub fn crabode_testkit::Media::into_state(self) -> (alloc::string::String, serde_json::map::Map<alloc::string::String, serde_json::value::Value>)
+impl crabode_testkit::show::Media
+pub fn crabode_testkit::show::Media::attr(self, &str, impl core::convert::Into<serde_json::value::Value>) -> Self
+pub fn crabode_testkit::show::Media::muted(self, bool) -> Self
+pub fn crabode_testkit::show::Media::off() -> Self
+pub fn crabode_testkit::show::Media::on() -> Self
+pub fn crabode_testkit::show::Media::source(self, &str) -> Self
+pub fn crabode_testkit::show::Media::title(self, &str) -> Self
+pub fn crabode_testkit::show::Media::volume(self, f64) -> Self
+impl crabode_testkit::show::Show<crabode_runtime::entity::MediaPlayer> for crabode_testkit::show::Media
+pub fn crabode_testkit::show::Media::into_state(self) -> (alloc::string::String, serde_json::map::Map<alloc::string::String, serde_json::value::Value>)
 pub struct crabode_testkit::Moment
-impl crabode_testkit::Moment
-pub fn crabode_testkit::Moment::attr(self, &str, impl core::convert::Into<serde_json::value::Value>) -> Self
-impl crabode_testkit::Show<crabode_runtime::entity::Sensor<jiff::timestamp::Timestamp>> for crabode_testkit::Moment
-pub fn crabode_testkit::Moment::into_state(self) -> (alloc::string::String, serde_json::map::Map<alloc::string::String, serde_json::value::Value>)
+impl crabode_testkit::show::Moment
+pub fn crabode_testkit::show::Moment::attr(self, &str, impl core::convert::Into<serde_json::value::Value>) -> Self
+impl crabode_testkit::show::Show<crabode_runtime::entity::Sensor<jiff::timestamp::Timestamp>> for crabode_testkit::show::Moment
+pub fn crabode_testkit::show::Moment::into_state(self) -> (alloc::string::String, serde_json::map::Map<alloc::string::String, serde_json::value::Value>)
 pub struct crabode_testkit::Mqtt<'a>
-impl crabode_testkit::Mqtt<'_>
-pub fn crabode_testkit::Mqtt<'_>::discard_published(&self)
-pub fn crabode_testkit::Mqtt<'_>::expect_no_publish(&self)
-pub fn crabode_testkit::Mqtt<'_>::expect_no_publish_under(&self, &str)
-pub fn crabode_testkit::Mqtt<'_>::expect_published(&self, &str, &str)
-pub fn crabode_testkit::Mqtt<'_>::fake_broker(&self) -> &crabode_mqtt::testing::FakeBroker
-pub async fn crabode_testkit::Mqtt<'_>::publish(&self, &str, &str)
-pub async fn crabode_testkit::Mqtt<'_>::publish_retained(&self, &str, &str)
-pub async fn crabode_testkit::Mqtt<'_>::restart_broker(&self, crabode_testkit::Retained)
-pub async fn crabode_testkit::Mqtt<'_>::restart_home_assistant(&self)
-pub fn crabode_testkit::Mqtt<'_>::retained(&self, &str) -> core::option::Option<alloc::string::String>
-pub fn crabode_testkit::Mqtt<'_>::retained_json(&self, &str) -> core::option::Option<serde_json::value::Value>
-pub fn crabode_testkit::Mqtt<'_>::take_published_json(&self, &str) -> serde_json::value::Value
+impl<'a> crabode_testkit::mqtt::Mqtt<'a>
+pub async fn crabode_testkit::mqtt::Mqtt<'a>::command(&self, &impl crabode_testkit::mqtt::Owned, &str)
+pub fn crabode_testkit::mqtt::Mqtt<'a>::config_of(&self, &impl crabode_testkit::mqtt::Owned) -> core::option::Option<serde_json::value::Value>
+pub fn crabode_testkit::mqtt::Mqtt<'a>::discard_published(&self)
+pub fn crabode_testkit::mqtt::Mqtt<'a>::discovered(&self, &str, &str) -> core::option::Option<serde_json::value::Value>
+pub fn crabode_testkit::mqtt::Mqtt<'a>::expect_no_publish(&self)
+pub fn crabode_testkit::mqtt::Mqtt<'a>::expect_no_publish_under(&self, &str)
+pub fn crabode_testkit::mqtt::Mqtt<'a>::expect_published(&self, &str, &str)
+pub fn crabode_testkit::mqtt::Mqtt<'a>::fake_broker(&self) -> &'a crabode_mqtt::testing::FakeBroker
+pub async fn crabode_testkit::mqtt::Mqtt<'a>::publish(&self, &str, &str)
+pub async fn crabode_testkit::mqtt::Mqtt<'a>::publish_retained(&self, &str, &str)
+pub async fn crabode_testkit::mqtt::Mqtt<'a>::restart_broker(&self, crabode_testkit::mqtt::Retained)
+pub async fn crabode_testkit::mqtt::Mqtt<'a>::restart_home_assistant(&self)
+pub fn crabode_testkit::mqtt::Mqtt<'a>::retained(&self, &str) -> core::option::Option<alloc::string::String>
+pub fn crabode_testkit::mqtt::Mqtt<'a>::retained_json(&self, &str) -> core::option::Option<serde_json::value::Value>
+pub fn crabode_testkit::mqtt::Mqtt<'a>::state_of(&self, &impl crabode_testkit::mqtt::Owned) -> core::option::Option<alloc::string::String>
+pub fn crabode_testkit::mqtt::Mqtt<'a>::take_published_json(&self, &str) -> serde_json::value::Value
 pub struct crabode_testkit::Power
-impl crabode_testkit::Power
-pub fn crabode_testkit::Power::attr(self, &str, impl core::convert::Into<serde_json::value::Value>) -> Self
-pub fn crabode_testkit::Power::brightness_pct(self, u32) -> Self
-impl<E: crabode_runtime::entity::Toggles> crabode_testkit::Show<E> for crabode_testkit::Power
-pub fn crabode_testkit::Power::into_state(self) -> (alloc::string::String, serde_json::map::Map<alloc::string::String, serde_json::value::Value>)
+impl crabode_testkit::show::Power
+pub fn crabode_testkit::show::Power::attr(self, &str, impl core::convert::Into<serde_json::value::Value>) -> Self
+pub fn crabode_testkit::show::Power::brightness_pct(self, u32) -> Self
+impl<E: crabode_runtime::entity::Toggles> crabode_testkit::show::Show<E> for crabode_testkit::show::Power
+pub fn crabode_testkit::show::Power::into_state(self) -> (alloc::string::String, serde_json::map::Map<alloc::string::String, serde_json::value::Value>)
 pub struct crabode_testkit::Raw
-impl crabode_testkit::Raw
-pub fn crabode_testkit::Raw::attr(self, &str, impl core::convert::Into<serde_json::value::Value>) -> Self
-impl<E: crabode_runtime::entity::Entity> crabode_testkit::Show<E> for crabode_testkit::Raw
-pub fn crabode_testkit::Raw::into_state(self) -> (alloc::string::String, serde_json::map::Map<alloc::string::String, serde_json::value::Value>)
+impl crabode_testkit::show::Raw
+pub fn crabode_testkit::show::Raw::attr(self, &str, impl core::convert::Into<serde_json::value::Value>) -> Self
+impl<E: crabode_runtime::entity::Entity> crabode_testkit::show::Show<E> for crabode_testkit::show::Raw
+pub fn crabode_testkit::show::Raw::into_state(self) -> (alloc::string::String, serde_json::map::Map<alloc::string::String, serde_json::value::Value>)
 pub struct crabode_testkit::Reading
-impl crabode_testkit::Reading
-pub fn crabode_testkit::Reading::unit(self, &str) -> Self
-impl crabode_testkit::Show<crabode_runtime::entity::Sensor<f64>> for crabode_testkit::Reading
-pub fn crabode_testkit::Reading::into_state(self) -> (alloc::string::String, serde_json::map::Map<alloc::string::String, serde_json::value::Value>)
+impl crabode_testkit::show::Reading
+pub fn crabode_testkit::show::Reading::unit(self, &str) -> Self
+impl crabode_testkit::show::Show<crabode_runtime::entity::Sensor<f64>> for crabode_testkit::show::Reading
+pub fn crabode_testkit::show::Reading::into_state(self) -> (alloc::string::String, serde_json::map::Map<alloc::string::String, serde_json::value::Value>)
 pub struct crabode_testkit::Run
-impl crabode_testkit::Run
-pub async fn crabode_testkit::Run::advance(&self, core::time::Duration)
-pub fn crabode_testkit::Run::attribute<T: serde_core::de::DeserializeOwned>(&self, impl crabode_runtime::entity::Entity, &str) -> core::option::Option<T>
-pub fn crabode_testkit::Run::expect_call(&self, &impl crabode_runtime::call::ToServiceCall) -> core::time::Duration
-pub fn crabode_testkit::Run::expect_calls(&self, impl core::iter::traits::collect::IntoIterator<Item = crabode_runtime::service::ServiceCall>) -> core::time::Duration
-pub fn crabode_testkit::Run::expect_calls_in_any_order(&self, impl core::iter::traits::collect::IntoIterator<Item = crabode_runtime::service::ServiceCall>)
-pub fn crabode_testkit::Run::expect_dry_call(&self, &impl crabode_runtime::call::ToServiceCall)
-pub fn crabode_testkit::Run::expect_fired_event(&self, &str, serde_json::value::Value) -> core::time::Duration
-pub fn crabode_testkit::Run::expect_log(&self, tracing_core::metadata::Level, &str) -> crabode_testkit::Line
-pub fn crabode_testkit::Run::expect_next_call(&self, &impl crabode_runtime::call::ToServiceCall) -> core::time::Duration
-pub fn crabode_testkit::Run::expect_no_calls(&self)
-pub fn crabode_testkit::Run::expect_no_fired_events(&self)
-pub async fn crabode_testkit::Run::expect_nothing_for(&self, core::time::Duration)
-pub async fn crabode_testkit::Run::fail_template(&self, &str, &str)
-pub fn crabode_testkit::Run::fake_home_assistant(&self) -> &crabode_runtime::testing::FakeHa
-pub async fn crabode_testkit::Run::finish(self)
-pub async fn crabode_testkit::Run::home_assistant_running(&self)
-pub async fn crabode_testkit::Run::integration_loaded(&self, impl crabode_runtime::entity::Entity)
-pub fn crabode_testkit::Run::log_count(&self, tracing_core::metadata::Level, &str) -> usize
-pub fn crabode_testkit::Run::log_lines(&self) -> alloc::vec::Vec<crabode_testkit::Line>
-pub async fn crabode_testkit::Run::lose_connection(&self)
-pub fn crabode_testkit::Run::mqtt(&self) -> crabode_testkit::Mqtt<'_>
-pub fn crabode_testkit::Run::now(&self) -> core::time::Duration
-pub fn crabode_testkit::Run::obey_again(&self, impl crabode_runtime::entity::Entity)
-pub fn crabode_testkit::Run::raw_state(&self, impl crabode_runtime::entity::Entity) -> crabode_runtime::state::RawState
-pub fn crabode_testkit::Run::remembered<T: serde_core::de::DeserializeOwned>(&self, &str, &str) -> core::option::Option<T>
-pub async fn crabode_testkit::Run::render_template_as(&self, &str, serde_json::value::Value)
-pub async fn crabode_testkit::Run::restart_home_assistant(&self, impl core::iter::traits::collect::IntoIterator<Item = impl crabode_runtime::entity::Entity>)
-pub async fn crabode_testkit::Run::restart_program(&self)
-pub async fn crabode_testkit::Run::set<E: crabode_runtime::entity::Entity>(&self, E, impl crabode_testkit::Show<E>)
-pub async fn crabode_testkit::Run::set_together(&self, impl core::ops::function::FnOnce(&mut crabode_testkit::Changes<'_, '_>))
-pub async fn crabode_testkit::Run::settle(&self)
-pub fn crabode_testkit::Run::state(&self, impl crabode_runtime::entity::Entity) -> alloc::string::String
-pub fn crabode_testkit::Run::stop_obeying(&self, impl crabode_runtime::entity::Entity)
-pub fn crabode_testkit::Run::store(&self) -> &crabode_runtime::store::Store
-pub fn crabode_testkit::Run::take_next_call(&self) -> crabode_runtime::testing::RecordedCall
-pub fn crabode_testkit::Run::take_next_fired_event(&self) -> crabode_runtime::testing::commands::FiredEvent
-pub fn crabode_testkit::Run::timeline(&self) -> alloc::vec::Vec<crabode_testkit::Step>
-pub fn crabode_testkit::Run::timeline_text(&self) -> alloc::string::String
-impl crabode_testkit::Run
-pub async fn crabode_testkit::Run::break_connection(&self)
-pub fn crabode_testkit::Run::expect_no_warnings(&self)
-pub fn crabode_testkit::Run::expect_warning(&self, &str) -> crabode_testkit::Line
-pub async fn crabode_testkit::Run::fire_event(&self, &str, serde_json::value::Value)
-pub fn crabode_testkit::Run::fire_trigger(&self, serde_json::value::Value, serde_json::value::Value) -> impl core::future::future::Future<Output = ()> + '_
-pub fn crabode_testkit::Run::fire_trigger_at_all(&self, serde_json::value::Value) -> impl core::future::future::Future<Output = ()> + '_
-pub fn crabode_testkit::Run::refuse_next_call(&self)
-pub fn crabode_testkit::Run::refuse_next_call_with(&self, &str, &str)
-pub fn crabode_testkit::Run::refuse_next_service(&self, &str)
-pub fn crabode_testkit::Run::refuse_next_service_with(&self, &str, &str, &str)
-pub async fn crabode_testkit::Run::restore_connection(&self)
-pub async fn crabode_testkit::Run::set_all<E: crabode_runtime::entity::Entity, S: crabode_testkit::Show<E>>(&self, impl core::iter::traits::collect::IntoIterator<Item = (E, S)>)
-pub fn crabode_testkit::Run::take_warnings(&self) -> alloc::vec::Vec<crabode_testkit::Line>
-impl core::fmt::Debug for crabode_testkit::Run
-pub fn crabode_testkit::Run::fmt(&self, &mut core::fmt::Formatter<'_>) -> core::fmt::Result
-impl core::ops::drop::Drop for crabode_testkit::Run
-pub fn crabode_testkit::Run::drop(&mut self)
+impl crabode_testkit::run::Run
+pub async fn crabode_testkit::run::Run::advance(&self, core::time::Duration)
+pub fn crabode_testkit::run::Run::now(&self) -> core::time::Duration
+pub async fn crabode_testkit::run::Run::settle(&self)
+pub fn crabode_testkit::run::Run::timeline(&self) -> alloc::vec::Vec<crabode_testkit::time::Step>
+pub fn crabode_testkit::run::Run::timeline_text(&self) -> alloc::string::String
+impl crabode_testkit::run::Run
+pub fn crabode_testkit::run::Run::attribute<T: serde_core::de::DeserializeOwned>(&self, impl crabode_runtime::entity::Entity, &str) -> core::option::Option<T>
+pub fn crabode_testkit::run::Run::fake_home_assistant(&self) -> &crabode_runtime::testing::FakeHa
+pub async fn crabode_testkit::run::Run::home_assistant_running(&self)
+pub async fn crabode_testkit::run::Run::integration_loaded(&self, impl crabode_runtime::entity::Entity)
+pub async fn crabode_testkit::run::Run::lose_connection(&self)
+pub fn crabode_testkit::run::Run::obey_again(&self, impl crabode_runtime::entity::Entity)
+pub fn crabode_testkit::run::Run::raw_state(&self, impl crabode_runtime::entity::Entity) -> crabode_runtime::state::RawState
+pub fn crabode_testkit::run::Run::remembered<T: serde_core::de::DeserializeOwned>(&self, &str, &str) -> core::option::Option<T>
+pub async fn crabode_testkit::run::Run::restart_home_assistant(&self, impl core::iter::traits::collect::IntoIterator<Item = impl crabode_runtime::entity::Entity>)
+pub async fn crabode_testkit::run::Run::set<E: crabode_runtime::entity::Entity>(&self, E, impl crabode_testkit::show::Show<E>)
+pub async fn crabode_testkit::run::Run::set_together(&self, impl core::ops::function::FnOnce(&mut crabode_testkit::home::Changes<'_, '_>))
+pub fn crabode_testkit::run::Run::state(&self, impl crabode_runtime::entity::Entity) -> alloc::string::String
+pub fn crabode_testkit::run::Run::stop_obeying(&self, impl crabode_runtime::entity::Entity)
+pub fn crabode_testkit::run::Run::store(&self) -> &crabode_runtime::store::Store
+impl crabode_testkit::run::Run
+pub async fn crabode_testkit::run::Run::break_connection(&self)
+pub async fn crabode_testkit::run::Run::fire_event(&self, &str, serde_json::value::Value)
+pub fn crabode_testkit::run::Run::fire_trigger(&self, serde_json::value::Value, serde_json::value::Value) -> impl core::future::future::Future<Output = ()> + '_
+pub fn crabode_testkit::run::Run::fire_trigger_at_all(&self, serde_json::value::Value) -> impl core::future::future::Future<Output = ()> + '_
+pub fn crabode_testkit::run::Run::refuse_next_call(&self)
+pub fn crabode_testkit::run::Run::refuse_next_call_with(&self, &str, &str)
+pub fn crabode_testkit::run::Run::refuse_next_service(&self, &str)
+pub fn crabode_testkit::run::Run::refuse_next_service_with(&self, &str, &str, &str)
+pub async fn crabode_testkit::run::Run::restore_connection(&self)
+pub async fn crabode_testkit::run::Run::set_all<E: crabode_runtime::entity::Entity, S: crabode_testkit::show::Show<E>>(&self, impl core::iter::traits::collect::IntoIterator<Item = (E, S)>)
+impl crabode_testkit::run::Run
+pub fn crabode_testkit::run::Run::expect_call(&self, &impl crabode_runtime::call::ToServiceCall) -> core::time::Duration
+pub fn crabode_testkit::run::Run::expect_calls(&self, impl core::iter::traits::collect::IntoIterator<Item = crabode_runtime::service::ServiceCall>) -> core::time::Duration
+pub fn crabode_testkit::run::Run::expect_calls_in_any_order(&self, impl core::iter::traits::collect::IntoIterator<Item = crabode_runtime::service::ServiceCall>)
+pub fn crabode_testkit::run::Run::expect_dry_call(&self, &impl crabode_runtime::call::ToServiceCall)
+pub fn crabode_testkit::run::Run::expect_dry_calls(&self, impl core::iter::traits::collect::IntoIterator<Item = crabode_runtime::service::ServiceCall>)
+pub fn crabode_testkit::run::Run::expect_fired_event(&self, &str, serde_json::value::Value) -> core::time::Duration
+pub fn crabode_testkit::run::Run::expect_log(&self, tracing_core::metadata::Level, impl crabode_testkit::log::Words) -> crabode_testkit::log::Line
+pub fn crabode_testkit::run::Run::expect_next_call(&self, &impl crabode_runtime::call::ToServiceCall) -> core::time::Duration
+pub fn crabode_testkit::run::Run::expect_no_calls(&self)
+pub fn crabode_testkit::run::Run::expect_no_fired_events(&self)
+pub fn crabode_testkit::run::Run::expect_no_warnings(&self)
+pub async fn crabode_testkit::run::Run::expect_nothing_for(&self, core::time::Duration)
+pub fn crabode_testkit::run::Run::expect_only_dry_calls(&self, impl core::iter::traits::collect::IntoIterator<Item = crabode_runtime::service::ServiceCall>)
+pub fn crabode_testkit::run::Run::expect_warning(&self, impl crabode_testkit::log::Words) -> crabode_testkit::log::Line
+pub fn crabode_testkit::run::Run::log_count(&self, tracing_core::metadata::Level, impl crabode_testkit::log::Words) -> usize
+pub fn crabode_testkit::run::Run::log_lines(&self) -> alloc::vec::Vec<crabode_testkit::log::Line>
+pub fn crabode_testkit::run::Run::log_lines_with(&self, impl crabode_testkit::log::Words) -> alloc::vec::Vec<crabode_testkit::log::Line>
+pub fn crabode_testkit::run::Run::take_next_call(&self) -> crabode_runtime::testing::RecordedCall
+pub fn crabode_testkit::run::Run::take_next_fired_event(&self) -> crabode_runtime::testing::commands::FiredEvent
+pub fn crabode_testkit::run::Run::take_warnings(&self) -> alloc::vec::Vec<crabode_testkit::log::Line>
+impl crabode_testkit::run::Run
+pub async fn crabode_testkit::run::Run::fail_template(&self, &str, &str)
+pub async fn crabode_testkit::run::Run::render_template_as(&self, &str, serde_json::value::Value)
+impl crabode_testkit::run::Run
+pub async fn crabode_testkit::run::Run::finish(self)
+pub async fn crabode_testkit::run::Run::restart_program(&self)
+impl crabode_testkit::run::Run
+pub fn crabode_testkit::run::Run::mqtt(&self) -> crabode_testkit::mqtt::Mqtt<'_>
+impl core::fmt::Debug for crabode_testkit::run::Run
+pub fn crabode_testkit::run::Run::fmt(&self, &mut core::fmt::Formatter<'_>) -> core::fmt::Result
+impl core::ops::drop::Drop for crabode_testkit::run::Run
+pub fn crabode_testkit::run::Run::drop(&mut self)
 pub struct crabode_testkit::Scenario
-impl crabode_testkit::Scenario
-pub fn crabode_testkit::Scenario::automation<F, Fut, E>(self, &str, F) -> Self where F: core::ops::function::Fn(crabode_runtime::ha::Ha) -> Fut + core::marker::Send + core::marker::Sync + 'static, Fut: core::future::future::Future<Output = core::result::Result<(), E>> + core::marker::Send + 'static, E: core::convert::Into<crabode_runtime::runtime::BoxError>
-pub fn crabode_testkit::Scenario::color_modes(self, crabode_runtime::entity::Light, impl core::iter::traits::collect::IntoIterator<Item = crabode_runtime::state::ColorMode>) -> Self
-pub fn crabode_testkit::Scenario::devices_obey(self) -> Self
-pub fn crabode_testkit::Scenario::dry_run(self) -> Self
-pub fn crabode_testkit::Scenario::fake_broker(&self) -> &crabode_mqtt::testing::FakeBroker
-pub fn crabode_testkit::Scenario::fake_home_assistant(&self) -> &crabode_runtime::testing::FakeHa
-pub fn crabode_testkit::Scenario::home_reacts(self, impl core::ops::function::FnMut(&crabode_runtime::testing::RecordedCall, &mut crabode_runtime::testing::Batch<'_>) -> crabode_runtime::testing::CallReply + core::marker::Send + 'static) -> Self
-pub fn crabode_testkit::Scenario::lenient(self) -> Self
-pub fn crabode_testkit::Scenario::new() -> Self
-pub fn crabode_testkit::Scenario::not_admin(self) -> Self
-pub fn crabode_testkit::Scenario::only_services<'a>(self, impl core::iter::traits::collect::IntoIterator<Item = (&'a str, &'a str)>) -> Self
-pub fn crabode_testkit::Scenario::queue_limit(self, core::num::nonzero::NonZeroUsize) -> Self
-pub fn crabode_testkit::Scenario::real_time_limit(self, core::time::Duration) -> Self
-pub fn crabode_testkit::Scenario::remembers<T: serde_core::ser::Serialize + ?core::marker::Sized>(self, &str, &str, &T) -> Self
-pub fn crabode_testkit::Scenario::renders(self, &str, serde_json::value::Value) -> Self
-pub async fn crabode_testkit::Scenario::start(self) -> crabode_testkit::Run
-pub fn crabode_testkit::Scenario::starting_at(self, jiff::civil::datetime::DateTime, &str) -> Self
-pub fn crabode_testkit::Scenario::state<E: crabode_runtime::entity::Entity>(self, E, impl crabode_testkit::Show<E>) -> Self
-pub fn crabode_testkit::Scenario::states<E: crabode_runtime::entity::Entity, S: crabode_testkit::Show<E> + core::clone::Clone>(self, impl core::iter::traits::collect::IntoIterator<Item = E>, S) -> Self
-pub fn crabode_testkit::Scenario::states_from<E: crabode_runtime::entity::Entity, S: crabode_testkit::Show<E>>(self, impl core::iter::traits::collect::IntoIterator<Item = (E, S)>) -> Self
-pub fn crabode_testkit::Scenario::store(self, crabode_runtime::store::Store) -> Self
-pub fn crabode_testkit::Scenario::supports<E: crabode_runtime::features::HasFeatures>(self, E, <E as crabode_runtime::features::HasFeatures>::Features) -> Self
-pub fn crabode_testkit::Scenario::waiting_for_triggers(self, usize) -> Self
-pub fn crabode_testkit::Scenario::with_mqtt(self, &str) -> Self
-impl core::default::Default for crabode_testkit::Scenario
-pub fn crabode_testkit::Scenario::default() -> Self
-impl core::fmt::Debug for crabode_testkit::Scenario
-pub fn crabode_testkit::Scenario::fmt(&self, &mut core::fmt::Formatter<'_>) -> core::fmt::Result
+impl crabode_testkit::scenario::Scenario
+pub fn crabode_testkit::scenario::Scenario::automation<F, Fut, E>(self, &str, F) -> Self where F: core::ops::function::Fn(crabode_runtime::ha::Ha) -> Fut + core::marker::Send + core::marker::Sync + 'static, Fut: core::future::future::Future<Output = core::result::Result<(), E>> + core::marker::Send + 'static, E: core::convert::Into<crabode_runtime::runtime::BoxError>
+pub fn crabode_testkit::scenario::Scenario::color_modes(self, crabode_runtime::entity::Light, impl core::iter::traits::collect::IntoIterator<Item = crabode_runtime::state::ColorMode>) -> Self
+pub fn crabode_testkit::scenario::Scenario::devices_obey(self) -> Self
+pub fn crabode_testkit::scenario::Scenario::dry_run(self) -> Self
+pub fn crabode_testkit::scenario::Scenario::fake_broker(&self) -> &crabode_mqtt::testing::FakeBroker
+pub fn crabode_testkit::scenario::Scenario::fake_home_assistant(&self) -> &crabode_runtime::testing::FakeHa
+pub fn crabode_testkit::scenario::Scenario::home_reacts(self, impl core::ops::function::FnMut(&crabode_runtime::testing::RecordedCall, &mut crabode_runtime::testing::Batch<'_>) -> crabode_runtime::testing::CallReply + core::marker::Send + 'static) -> Self
+pub fn crabode_testkit::scenario::Scenario::lenient(self) -> Self
+pub fn crabode_testkit::scenario::Scenario::mqtt_policy(self, crabode_runtime::runtime::MqttPolicy) -> Self
+pub fn crabode_testkit::scenario::Scenario::new() -> Self
+pub fn crabode_testkit::scenario::Scenario::not_admin(self) -> Self
+pub fn crabode_testkit::scenario::Scenario::only_services<'a>(self, impl core::iter::traits::collect::IntoIterator<Item = (&'a str, &'a str)>) -> Self
+pub fn crabode_testkit::scenario::Scenario::queue_limit(self, core::num::nonzero::NonZeroUsize) -> Self
+pub fn crabode_testkit::scenario::Scenario::real_time_limit(self, core::time::Duration) -> Self
+pub fn crabode_testkit::scenario::Scenario::remembers<T: serde_core::ser::Serialize + ?core::marker::Sized>(self, &str, &str, &T) -> Self
+pub fn crabode_testkit::scenario::Scenario::renders(self, &str, serde_json::value::Value) -> Self
+pub async fn crabode_testkit::scenario::Scenario::start(self) -> crabode_testkit::run::Run
+pub fn crabode_testkit::scenario::Scenario::starting_at(self, jiff::civil::datetime::DateTime, &str) -> Self
+pub fn crabode_testkit::scenario::Scenario::state<E: crabode_runtime::entity::Entity>(self, E, impl crabode_testkit::show::Show<E>) -> Self
+pub fn crabode_testkit::scenario::Scenario::states<E: crabode_runtime::entity::Entity, S: crabode_testkit::show::Show<E> + core::clone::Clone>(self, impl core::iter::traits::collect::IntoIterator<Item = E>, S) -> Self
+pub fn crabode_testkit::scenario::Scenario::states_from<E: crabode_runtime::entity::Entity, S: crabode_testkit::show::Show<E>>(self, impl core::iter::traits::collect::IntoIterator<Item = (E, S)>) -> Self
+pub fn crabode_testkit::scenario::Scenario::store(self, crabode_runtime::store::Store) -> Self
+pub fn crabode_testkit::scenario::Scenario::supports<E: crabode_runtime::features::HasFeatures>(self, E, <E as crabode_runtime::features::HasFeatures>::Features) -> Self
+pub fn crabode_testkit::scenario::Scenario::waiting_for_triggers(self, usize) -> Self
+pub fn crabode_testkit::scenario::Scenario::with_mqtt(self, &str) -> Self
+impl core::default::Default for crabode_testkit::scenario::Scenario
+pub fn crabode_testkit::scenario::Scenario::default() -> Self
+impl core::fmt::Debug for crabode_testkit::scenario::Scenario
+pub fn crabode_testkit::scenario::Scenario::fmt(&self, &mut core::fmt::Formatter<'_>) -> core::fmt::Result
 #[non_exhaustive] pub struct crabode_testkit::Step
 pub crabode_testkit::Step::at: core::time::Duration
 pub crabode_testkit::Step::text: alloc::string::String
-impl core::fmt::Display for crabode_testkit::Step
-pub fn crabode_testkit::Step::fmt(&self, &mut core::fmt::Formatter<'_>) -> core::fmt::Result
+impl core::fmt::Display for crabode_testkit::time::Step
+pub fn crabode_testkit::time::Step::fmt(&self, &mut core::fmt::Formatter<'_>) -> core::fmt::Result
 pub struct crabode_testkit::Thermostat
-impl crabode_testkit::Thermostat
-pub fn crabode_testkit::Thermostat::current(self, f64) -> Self
-pub fn crabode_testkit::Thermostat::target(self, f64) -> Self
-impl crabode_testkit::Show<crabode_runtime::entity::Climate> for crabode_testkit::Thermostat
-pub fn crabode_testkit::Thermostat::into_state(self) -> (alloc::string::String, serde_json::map::Map<alloc::string::String, serde_json::value::Value>)
+impl crabode_testkit::show::Thermostat
+pub fn crabode_testkit::show::Thermostat::current(self, f64) -> Self
+pub fn crabode_testkit::show::Thermostat::target(self, f64) -> Self
+impl crabode_testkit::show::Show<crabode_runtime::entity::Climate> for crabode_testkit::show::Thermostat
+pub fn crabode_testkit::show::Thermostat::into_state(self) -> (alloc::string::String, serde_json::map::Map<alloc::string::String, serde_json::value::Value>)
 pub struct crabode_testkit::Unavailable
-impl<E: crabode_runtime::entity::Entity> crabode_testkit::Show<E> for crabode_testkit::Unavailable
-pub fn crabode_testkit::Unavailable::into_state(self) -> (alloc::string::String, serde_json::map::Map<alloc::string::String, serde_json::value::Value>)
+impl<E: crabode_runtime::entity::Entity> crabode_testkit::show::Show<E> for crabode_testkit::show::Unavailable
+pub fn crabode_testkit::show::Unavailable::into_state(self) -> (alloc::string::String, serde_json::map::Map<alloc::string::String, serde_json::value::Value>)
 pub struct crabode_testkit::Unknown
-impl<E: crabode_runtime::entity::Entity> crabode_testkit::Show<E> for crabode_testkit::Unknown
-pub fn crabode_testkit::Unknown::into_state(self) -> (alloc::string::String, serde_json::map::Map<alloc::string::String, serde_json::value::Value>)
+impl<E: crabode_runtime::entity::Entity> crabode_testkit::show::Show<E> for crabode_testkit::show::Unknown
+pub fn crabode_testkit::show::Unknown::into_state(self) -> (alloc::string::String, serde_json::map::Map<alloc::string::String, serde_json::value::Value>)
 pub trait crabode_testkit::AtMoment
 pub fn crabode_testkit::AtMoment::written(&self) -> alloc::string::String
-impl crabode_testkit::AtMoment for jiff::timestamp::Timestamp
+impl crabode_testkit::show::AtMoment for jiff::timestamp::Timestamp
 pub fn jiff::timestamp::Timestamp::written(&self) -> alloc::string::String
-impl crabode_testkit::AtMoment for jiff::zoned::ZonedDateTime
+impl crabode_testkit::show::AtMoment for jiff::zoned::ZonedDateTime
 pub fn jiff::zoned::ZonedDateTime::written(&self) -> alloc::string::String
-impl<T: crabode_testkit::AtMoment + ?core::marker::Sized> crabode_testkit::AtMoment for &T
+impl<T: crabode_testkit::show::AtMoment + ?core::marker::Sized> crabode_testkit::show::AtMoment for &T
 pub fn &T::written(&self) -> alloc::string::String
+pub trait crabode_testkit::Owned
+pub fn crabode_testkit::Owned::component(&self) -> &'static str
+pub fn crabode_testkit::Owned::discovery_topic(&self) -> &str
+pub fn crabode_testkit::Owned::object_id(&self) -> &str
+impl crabode_testkit::mqtt::Owned for crabode_mqtt::entities::alarm::AlarmControlPanel
+pub fn crabode_mqtt::entities::alarm::AlarmControlPanel::component(&self) -> &'static str
+pub fn crabode_mqtt::entities::alarm::AlarmControlPanel::discovery_topic(&self) -> &str
+pub fn crabode_mqtt::entities::alarm::AlarmControlPanel::object_id(&self) -> &str
+impl crabode_testkit::mqtt::Owned for crabode_mqtt::entities::cover::Cover
+pub fn crabode_mqtt::entities::cover::Cover::component(&self) -> &'static str
+pub fn crabode_mqtt::entities::cover::Cover::discovery_topic(&self) -> &str
+pub fn crabode_mqtt::entities::cover::Cover::object_id(&self) -> &str
+impl crabode_testkit::mqtt::Owned for crabode_mqtt::entities::cover::Valve
+pub fn crabode_mqtt::entities::cover::Valve::component(&self) -> &'static str
+pub fn crabode_mqtt::entities::cover::Valve::discovery_topic(&self) -> &str
+pub fn crabode_mqtt::entities::cover::Valve::object_id(&self) -> &str
+impl crabode_testkit::mqtt::Owned for crabode_mqtt::entities::device_tracker::DeviceTracker
+pub fn crabode_mqtt::entities::device_tracker::DeviceTracker::component(&self) -> &'static str
+pub fn crabode_mqtt::entities::device_tracker::DeviceTracker::discovery_topic(&self) -> &str
+pub fn crabode_mqtt::entities::device_tracker::DeviceTracker::object_id(&self) -> &str
+impl crabode_testkit::mqtt::Owned for crabode_mqtt::entities::event::Event
+pub fn crabode_mqtt::entities::event::Event::component(&self) -> &'static str
+pub fn crabode_mqtt::entities::event::Event::discovery_topic(&self) -> &str
+pub fn crabode_mqtt::entities::event::Event::object_id(&self) -> &str
+impl crabode_testkit::mqtt::Owned for crabode_mqtt::entities::fan::Fan
+pub fn crabode_mqtt::entities::fan::Fan::component(&self) -> &'static str
+pub fn crabode_mqtt::entities::fan::Fan::discovery_topic(&self) -> &str
+pub fn crabode_mqtt::entities::fan::Fan::object_id(&self) -> &str
+impl crabode_testkit::mqtt::Owned for crabode_mqtt::entities::humidifier::Humidifier
+pub fn crabode_mqtt::entities::humidifier::Humidifier::component(&self) -> &'static str
+pub fn crabode_mqtt::entities::humidifier::Humidifier::discovery_topic(&self) -> &str
+pub fn crabode_mqtt::entities::humidifier::Humidifier::object_id(&self) -> &str
+impl crabode_testkit::mqtt::Owned for crabode_mqtt::entities::infrared::InfraredEmitter
+pub fn crabode_mqtt::entities::infrared::InfraredEmitter::component(&self) -> &'static str
+pub fn crabode_mqtt::entities::infrared::InfraredEmitter::discovery_topic(&self) -> &str
+pub fn crabode_mqtt::entities::infrared::InfraredEmitter::object_id(&self) -> &str
+impl crabode_testkit::mqtt::Owned for crabode_mqtt::entities::infrared::InfraredReceiver
+pub fn crabode_mqtt::entities::infrared::InfraredReceiver::component(&self) -> &'static str
+pub fn crabode_mqtt::entities::infrared::InfraredReceiver::discovery_topic(&self) -> &str
+pub fn crabode_mqtt::entities::infrared::InfraredReceiver::object_id(&self) -> &str
+impl crabode_testkit::mqtt::Owned for crabode_mqtt::entities::kinds::BinarySensor
+pub fn crabode_mqtt::entities::kinds::BinarySensor::component(&self) -> &'static str
+pub fn crabode_mqtt::entities::kinds::BinarySensor::discovery_topic(&self) -> &str
+pub fn crabode_mqtt::entities::kinds::BinarySensor::object_id(&self) -> &str
+impl crabode_testkit::mqtt::Owned for crabode_mqtt::entities::kinds::Button
+pub fn crabode_mqtt::entities::kinds::Button::component(&self) -> &'static str
+pub fn crabode_mqtt::entities::kinds::Button::discovery_topic(&self) -> &str
+pub fn crabode_mqtt::entities::kinds::Button::object_id(&self) -> &str
+impl crabode_testkit::mqtt::Owned for crabode_mqtt::entities::kinds::Climate
+pub fn crabode_mqtt::entities::kinds::Climate::component(&self) -> &'static str
+pub fn crabode_mqtt::entities::kinds::Climate::discovery_topic(&self) -> &str
+pub fn crabode_mqtt::entities::kinds::Climate::object_id(&self) -> &str
+impl crabode_testkit::mqtt::Owned for crabode_mqtt::entities::kinds::Number
+pub fn crabode_mqtt::entities::kinds::Number::component(&self) -> &'static str
+pub fn crabode_mqtt::entities::kinds::Number::discovery_topic(&self) -> &str
+pub fn crabode_mqtt::entities::kinds::Number::object_id(&self) -> &str
+impl crabode_testkit::mqtt::Owned for crabode_mqtt::entities::kinds::Select
+pub fn crabode_mqtt::entities::kinds::Select::component(&self) -> &'static str
+pub fn crabode_mqtt::entities::kinds::Select::discovery_topic(&self) -> &str
+pub fn crabode_mqtt::entities::kinds::Select::object_id(&self) -> &str
+impl crabode_testkit::mqtt::Owned for crabode_mqtt::entities::kinds::Sensor
+pub fn crabode_mqtt::entities::kinds::Sensor::component(&self) -> &'static str
+pub fn crabode_mqtt::entities::kinds::Sensor::discovery_topic(&self) -> &str
+pub fn crabode_mqtt::entities::kinds::Sensor::object_id(&self) -> &str
+impl crabode_testkit::mqtt::Owned for crabode_mqtt::entities::kinds::Switch
+pub fn crabode_mqtt::entities::kinds::Switch::component(&self) -> &'static str
+pub fn crabode_mqtt::entities::kinds::Switch::discovery_topic(&self) -> &str
+pub fn crabode_mqtt::entities::kinds::Switch::object_id(&self) -> &str
+impl crabode_testkit::mqtt::Owned for crabode_mqtt::entities::kinds::Text
+pub fn crabode_mqtt::entities::kinds::Text::component(&self) -> &'static str
+pub fn crabode_mqtt::entities::kinds::Text::discovery_topic(&self) -> &str
+pub fn crabode_mqtt::entities::kinds::Text::object_id(&self) -> &str
+impl crabode_testkit::mqtt::Owned for crabode_mqtt::entities::lawn_mower::LawnMower
+pub fn crabode_mqtt::entities::lawn_mower::LawnMower::component(&self) -> &'static str
+pub fn crabode_mqtt::entities::lawn_mower::LawnMower::discovery_topic(&self) -> &str
+pub fn crabode_mqtt::entities::lawn_mower::LawnMower::object_id(&self) -> &str
+impl crabode_testkit::mqtt::Owned for crabode_mqtt::entities::light::Light
+pub fn crabode_mqtt::entities::light::Light::component(&self) -> &'static str
+pub fn crabode_mqtt::entities::light::Light::discovery_topic(&self) -> &str
+pub fn crabode_mqtt::entities::light::Light::object_id(&self) -> &str
+impl crabode_testkit::mqtt::Owned for crabode_mqtt::entities::lock::Lock
+pub fn crabode_mqtt::entities::lock::Lock::component(&self) -> &'static str
+pub fn crabode_mqtt::entities::lock::Lock::discovery_topic(&self) -> &str
+pub fn crabode_mqtt::entities::lock::Lock::object_id(&self) -> &str
+impl crabode_testkit::mqtt::Owned for crabode_mqtt::entities::notify::Notify
+pub fn crabode_mqtt::entities::notify::Notify::component(&self) -> &'static str
+pub fn crabode_mqtt::entities::notify::Notify::discovery_topic(&self) -> &str
+pub fn crabode_mqtt::entities::notify::Notify::object_id(&self) -> &str
+impl crabode_testkit::mqtt::Owned for crabode_mqtt::entities::picture::Camera
+pub fn crabode_mqtt::entities::picture::Camera::component(&self) -> &'static str
+pub fn crabode_mqtt::entities::picture::Camera::discovery_topic(&self) -> &str
+pub fn crabode_mqtt::entities::picture::Camera::object_id(&self) -> &str
+impl crabode_testkit::mqtt::Owned for crabode_mqtt::entities::picture::Image
+pub fn crabode_mqtt::entities::picture::Image::component(&self) -> &'static str
+pub fn crabode_mqtt::entities::picture::Image::discovery_topic(&self) -> &str
+pub fn crabode_mqtt::entities::picture::Image::object_id(&self) -> &str
+impl crabode_testkit::mqtt::Owned for crabode_mqtt::entities::scene::Scene
+pub fn crabode_mqtt::entities::scene::Scene::component(&self) -> &'static str
+pub fn crabode_mqtt::entities::scene::Scene::discovery_topic(&self) -> &str
+pub fn crabode_mqtt::entities::scene::Scene::object_id(&self) -> &str
+impl crabode_testkit::mqtt::Owned for crabode_mqtt::entities::siren::Siren
+pub fn crabode_mqtt::entities::siren::Siren::component(&self) -> &'static str
+pub fn crabode_mqtt::entities::siren::Siren::discovery_topic(&self) -> &str
+pub fn crabode_mqtt::entities::siren::Siren::object_id(&self) -> &str
+impl crabode_testkit::mqtt::Owned for crabode_mqtt::entities::update::Update
+pub fn crabode_mqtt::entities::update::Update::component(&self) -> &'static str
+pub fn crabode_mqtt::entities::update::Update::discovery_topic(&self) -> &str
+pub fn crabode_mqtt::entities::update::Update::object_id(&self) -> &str
+impl crabode_testkit::mqtt::Owned for crabode_mqtt::entities::vacuum::Vacuum
+pub fn crabode_mqtt::entities::vacuum::Vacuum::component(&self) -> &'static str
+pub fn crabode_mqtt::entities::vacuum::Vacuum::discovery_topic(&self) -> &str
+pub fn crabode_mqtt::entities::vacuum::Vacuum::object_id(&self) -> &str
+impl crabode_testkit::mqtt::Owned for crabode_mqtt::entities::water_heater::WaterHeater
+pub fn crabode_mqtt::entities::water_heater::WaterHeater::component(&self) -> &'static str
+pub fn crabode_mqtt::entities::water_heater::WaterHeater::discovery_topic(&self) -> &str
+pub fn crabode_mqtt::entities::water_heater::WaterHeater::object_id(&self) -> &str
 pub trait crabode_testkit::Show<E: crabode_runtime::entity::Entity>
 pub fn crabode_testkit::Show::into_state(self) -> (alloc::string::String, serde_json::map::Map<alloc::string::String, serde_json::value::Value>)
-impl crabode_testkit::Show<crabode_runtime::entity::Climate> for crabode_testkit::Thermostat
-pub fn crabode_testkit::Thermostat::into_state(self) -> (alloc::string::String, serde_json::map::Map<alloc::string::String, serde_json::value::Value>)
-impl crabode_testkit::Show<crabode_runtime::entity::MediaPlayer> for crabode_testkit::Media
-pub fn crabode_testkit::Media::into_state(self) -> (alloc::string::String, serde_json::map::Map<alloc::string::String, serde_json::value::Value>)
-impl crabode_testkit::Show<crabode_runtime::entity::Sensor<f64>> for crabode_testkit::Reading
-pub fn crabode_testkit::Reading::into_state(self) -> (alloc::string::String, serde_json::map::Map<alloc::string::String, serde_json::value::Value>)
-impl crabode_testkit::Show<crabode_runtime::entity::Sensor<f64>> for f64
+impl crabode_testkit::show::Show<crabode_runtime::entity::Climate> for crabode_testkit::show::Thermostat
+pub fn crabode_testkit::show::Thermostat::into_state(self) -> (alloc::string::String, serde_json::map::Map<alloc::string::String, serde_json::value::Value>)
+impl crabode_testkit::show::Show<crabode_runtime::entity::MediaPlayer> for crabode_testkit::show::Media
+pub fn crabode_testkit::show::Media::into_state(self) -> (alloc::string::String, serde_json::map::Map<alloc::string::String, serde_json::value::Value>)
+impl crabode_testkit::show::Show<crabode_runtime::entity::Sensor<f64>> for crabode_testkit::show::Reading
+pub fn crabode_testkit::show::Reading::into_state(self) -> (alloc::string::String, serde_json::map::Map<alloc::string::String, serde_json::value::Value>)
+impl crabode_testkit::show::Show<crabode_runtime::entity::Sensor<f64>> for f64
 pub fn f64::into_state(self) -> (alloc::string::String, serde_json::map::Map<alloc::string::String, serde_json::value::Value>)
-impl crabode_testkit::Show<crabode_runtime::entity::Sensor<jiff::timestamp::Timestamp>> for crabode_testkit::Moment
-pub fn crabode_testkit::Moment::into_state(self) -> (alloc::string::String, serde_json::map::Map<alloc::string::String, serde_json::value::Value>)
-impl crabode_testkit::Show<crabode_runtime::entity::Sensor> for &str
+impl crabode_testkit::show::Show<crabode_runtime::entity::Sensor<jiff::timestamp::Timestamp>> for crabode_testkit::show::Moment
+pub fn crabode_testkit::show::Moment::into_state(self) -> (alloc::string::String, serde_json::map::Map<alloc::string::String, serde_json::value::Value>)
+impl crabode_testkit::show::Show<crabode_runtime::entity::Sensor> for &str
 pub fn &str::into_state(self) -> (alloc::string::String, serde_json::map::Map<alloc::string::String, serde_json::value::Value>)
-impl<E: crabode_runtime::entity::Entity> crabode_testkit::Show<E> for crabode_testkit::Raw
-pub fn crabode_testkit::Raw::into_state(self) -> (alloc::string::String, serde_json::map::Map<alloc::string::String, serde_json::value::Value>)
-impl<E: crabode_runtime::entity::Entity> crabode_testkit::Show<E> for crabode_testkit::Unavailable
-pub fn crabode_testkit::Unavailable::into_state(self) -> (alloc::string::String, serde_json::map::Map<alloc::string::String, serde_json::value::Value>)
-impl<E: crabode_runtime::entity::Entity> crabode_testkit::Show<E> for crabode_testkit::Unknown
-pub fn crabode_testkit::Unknown::into_state(self) -> (alloc::string::String, serde_json::map::Map<alloc::string::String, serde_json::value::Value>)
-impl<E: crabode_runtime::entity::Toggles> crabode_testkit::Show<E> for crabode_testkit::Power
-pub fn crabode_testkit::Power::into_state(self) -> (alloc::string::String, serde_json::map::Map<alloc::string::String, serde_json::value::Value>)
-pub fn crabode_testkit::buffering() -> crabode_testkit::Media
+impl<E: crabode_runtime::entity::Entity> crabode_testkit::show::Show<E> for crabode_testkit::show::Raw
+pub fn crabode_testkit::show::Raw::into_state(self) -> (alloc::string::String, serde_json::map::Map<alloc::string::String, serde_json::value::Value>)
+impl<E: crabode_runtime::entity::Entity> crabode_testkit::show::Show<E> for crabode_testkit::show::Unavailable
+pub fn crabode_testkit::show::Unavailable::into_state(self) -> (alloc::string::String, serde_json::map::Map<alloc::string::String, serde_json::value::Value>)
+impl<E: crabode_runtime::entity::Entity> crabode_testkit::show::Show<E> for crabode_testkit::show::Unknown
+pub fn crabode_testkit::show::Unknown::into_state(self) -> (alloc::string::String, serde_json::map::Map<alloc::string::String, serde_json::value::Value>)
+impl<E: crabode_runtime::entity::Toggles> crabode_testkit::show::Show<E> for crabode_testkit::show::Power
+pub fn crabode_testkit::show::Power::into_state(self) -> (alloc::string::String, serde_json::map::Map<alloc::string::String, serde_json::value::Value>)
+pub trait crabode_testkit::Words
+pub fn crabode_testkit::Words::describe(&self) -> alloc::string::String
+pub fn crabode_testkit::Words::found_in(&self, &str) -> bool
+impl crabode_testkit::log::Words for alloc::string::String
+pub fn alloc::string::String::describe(&self) -> alloc::string::String
+pub fn alloc::string::String::found_in(&self, &str) -> bool
+impl crabode_testkit::log::Words for str
+pub fn str::describe(&self) -> alloc::string::String
+pub fn str::found_in(&self, &str) -> bool
+impl<S: core::convert::AsRef<str>, const N: usize> crabode_testkit::log::Words for [S; N]
+pub fn [S; N]::describe(&self) -> alloc::string::String
+pub fn [S; N]::found_in(&self, &str) -> bool
+impl<S: core::convert::AsRef<str>> crabode_testkit::log::Words for [S]
+pub fn [S]::describe(&self) -> alloc::string::String
+pub fn [S]::found_in(&self, &str) -> bool
+impl<S: core::convert::AsRef<str>> crabode_testkit::log::Words for alloc::vec::Vec<S>
+pub fn alloc::vec::Vec<S>::describe(&self) -> alloc::string::String
+pub fn alloc::vec::Vec<S>::found_in(&self, &str) -> bool
+impl<T: crabode_testkit::log::Words + ?core::marker::Sized> crabode_testkit::log::Words for &T
+pub fn &T::describe(&self) -> alloc::string::String
+pub fn &T::found_in(&self, &str) -> bool
+pub fn crabode_testkit::buffering() -> crabode_testkit::show::Media
 pub fn crabode_testkit::call(&impl crabode_runtime::call::ToServiceCall) -> crabode_runtime::service::ServiceCall
-pub fn crabode_testkit::idle() -> crabode_testkit::Media
-pub fn crabode_testkit::off() -> crabode_testkit::Power
-pub fn crabode_testkit::on() -> crabode_testkit::Power
-pub fn crabode_testkit::paused() -> crabode_testkit::Media
-pub fn crabode_testkit::playing() -> crabode_testkit::Media
-pub fn crabode_testkit::raw_state(&str) -> crabode_testkit::Raw
-pub fn crabode_testkit::reading(f64) -> crabode_testkit::Reading
-pub fn crabode_testkit::standby() -> crabode_testkit::Media
-pub fn crabode_testkit::thermostat(&str) -> crabode_testkit::Thermostat
-pub fn crabode_testkit::timestamp(impl crabode_testkit::AtMoment) -> crabode_testkit::Moment
-pub fn crabode_testkit::unavailable() -> crabode_testkit::Unavailable
-pub fn crabode_testkit::unknown() -> crabode_testkit::Unknown
+pub fn crabode_testkit::capture_log() -> crabode_testkit::log::LogCapture
+pub fn crabode_testkit::idle() -> crabode_testkit::show::Media
+pub fn crabode_testkit::off() -> crabode_testkit::show::Power
+pub fn crabode_testkit::on() -> crabode_testkit::show::Power
+pub fn crabode_testkit::paused() -> crabode_testkit::show::Media
+pub fn crabode_testkit::playing() -> crabode_testkit::show::Media
+pub fn crabode_testkit::raw_state(&str) -> crabode_testkit::show::Raw
+pub fn crabode_testkit::reading(f64) -> crabode_testkit::show::Reading
+pub fn crabode_testkit::standby() -> crabode_testkit::show::Media
+pub fn crabode_testkit::thermostat(&str) -> crabode_testkit::show::Thermostat
+pub fn crabode_testkit::timestamp(impl crabode_testkit::show::AtMoment) -> crabode_testkit::show::Moment
+pub fn crabode_testkit::unavailable() -> crabode_testkit::show::Unavailable
+pub fn crabode_testkit::unknown() -> crabode_testkit::show::Unknown

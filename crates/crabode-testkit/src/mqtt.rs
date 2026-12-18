@@ -8,6 +8,47 @@
 //! state. A retained message is state or announcement (the discovery config of an entity,
 //! what it shows, its availability); a test reads it with [`Mqtt::retained`] when it cares and
 //! never has to list the discovery payloads. [`Mqtt::expect_published`] works for both kinds.
+//!
+//! # Addressing the program's entities
+//!
+//! [`Mqtt::command`] sends a command to an entity by its handle, [`Mqtt::state_of`] reads what it
+//! shows, and [`Mqtt::config_of`] its discovery config; the topics come from the config that the
+//! program announced, so a test never writes `"{node}/{id}/set"` by hand. [`Mqtt::publish`] and
+//! [`Mqtt::retained`] are the same by topic, for a message that is not an entity's own, and
+//! [`Mqtt::discovered`] finds a config by platform and object id. A handle is any [`Owned`]
+//! (every handle of `crabode_mqtt::entities`).
+//!
+//! # Restarts
+//!
+//! [`Mqtt::restart_home_assistant`] plays Home Assistant's MQTT integration saying `offline` and then
+//! `online` on `homeassistant/status`; a program that owns entities has to publish its discovery
+//! configs and states again, which a test reads with [`Mqtt::take_published_json`] and
+//! [`Mqtt::expect_published`]. [`Mqtt::restart_broker`] ends every connection, and the retained
+//! messages are kept or forgotten as chosen ([`Retained`]).
+//!
+//! ```
+//! # use crabode_runtime::{Ha, runtime::BoxError};
+//! # use crabode_testkit::Scenario;
+//! # tokio::runtime::Builder::new_current_thread().enable_time().start_paused(true).build().unwrap().block_on(async {
+//! let run = Scenario::new()
+//!     .with_mqtt("hall-automations")
+//!     .automation("hall_mode", |ha: Ha| async move {
+//!         let select = ha.mqtt()?.select("hall_mode", ["Auto", "Off"]).declare().await?;
+//!         select.set("Auto").await?;
+//!         Ok::<(), BoxError>(())
+//!     })
+//!     .start()
+//!     .await;
+//! run.mqtt().discard_published();
+//!
+//! run.mqtt().restart_home_assistant().await;
+//!
+//! let config = run.mqtt().take_published_json("homeassistant/select/hall_mode/config");
+//! assert_eq!(config["options"][1], "Off");
+//! run.mqtt().expect_published("hall-automations/hall_mode/state", "Auto");
+//! run.finish().await;
+//! # });
+//! ```
 
 use std::time::Duration;
 
@@ -16,8 +57,8 @@ use crabode_mqtt::testing::FakeBroker;
 use serde_json::Value;
 
 use crate::Run;
+use crate::expect::numbered;
 use crate::format::elapsed;
-use crate::scenario::numbered;
 
 /// A message the program published, with what the test has done about it.
 #[derive(Debug, Clone)]
@@ -53,6 +94,22 @@ pub enum Retained {
 }
 
 impl Run {
+    /// The broker, from the test's side.
+    ///
+    /// # Panics
+    ///
+    /// If the scenario has no broker ([`Scenario::with_mqtt`](crate::Scenario::with_mqtt)).
+    #[must_use]
+    #[track_caller]
+    #[expect(clippy::expect_used)]
+    pub fn mqtt(&self) -> Mqtt<'_> {
+        let (broker, _) = self
+            .broker
+            .as_ref()
+            .expect("a scenario with `.with_mqtt(..)`");
+        Mqtt { run: self, broker }
+    }
+
     /// Moves what the program published into the inbox.
     pub(crate) fn sync_published(&self) {
         let Some((broker, _)) = &self.broker else {
@@ -90,6 +147,54 @@ impl Run {
     }
 }
 
+/// A handle of an entity that the program owns, as a test addresses it.
+///
+/// By what it is, not by a topic written out: see [`Mqtt::command`]. The entity was declared with
+/// [`Ha::mqtt`](crabode_runtime::Ha::mqtt). Implemented for the handles of `crabode_mqtt::entities`
+/// except [`RawEntity`](crabode_mqtt::entities::RawEntity),
+/// [`DeviceTrigger`](crabode_mqtt::entities::DeviceTrigger) and
+/// [`TagScanner`](crabode_mqtt::entities::TagScanner): they have no state or command topic of
+/// their own to address, so a test reads and sends their topics with [`Mqtt::retained`] and
+/// [`Mqtt::publish`].
+pub trait Owned {
+    /// The discovery platform of the entity: `select`, `sensor`, `switch`, ...
+    fn component(&self) -> &'static str;
+
+    /// The object id the entity was declared with.
+    fn object_id(&self) -> &str;
+
+    /// What the handle's `discovery_topic()` returns: where the broker holds the entity's config.
+    fn discovery_topic(&self) -> &str;
+}
+
+macro_rules! owned {
+    ($($handle:ident => $component:literal),+ $(,)?) => {$(
+        impl Owned for crabode_mqtt::entities::$handle {
+            fn component(&self) -> &'static str {
+                $component
+            }
+
+            fn object_id(&self) -> &str {
+                crabode_mqtt::entities::$handle::object_id(self)
+            }
+
+            fn discovery_topic(&self) -> &str {
+                crabode_mqtt::entities::$handle::discovery_topic(self)
+            }
+        }
+    )+};
+}
+
+owned! {
+    AlarmControlPanel => "alarm_control_panel", BinarySensor => "binary_sensor", Button => "button",
+    Camera => "camera", Climate => "climate", Cover => "cover", DeviceTracker => "device_tracker",
+    Event => "event", Fan => "fan", Humidifier => "humidifier", Image => "image", InfraredEmitter => "infrared", InfraredReceiver => "infrared",
+    LawnMower => "lawn_mower", Light => "light", Lock => "lock", Notify => "notify",
+    Number => "number", Scene => "scene", Select => "select", Sensor => "sensor",
+    Siren => "siren", Switch => "switch", Text => "text", Update => "update",
+    Vacuum => "vacuum", Valve => "valve", WaterHeater => "water_heater",
+}
+
 /// The broker, from the test's side. Get it with [`Run::mqtt`].
 ///
 /// ```
@@ -119,17 +224,134 @@ pub struct Mqtt<'a> {
     pub(crate) broker: &'a FakeBroker,
 }
 
-impl Mqtt<'_> {
+impl<'a> Mqtt<'a> {
     /// Somebody publishes `payload` to `topic` (a command to one of the program's
     /// entities), and everything reacts.
+    ///
+    /// # Cancel safety
+    ///
+    /// Cancel safe. The change is made when the future is first polled, before it waits for
+    /// anything; dropping it only skips the settle, and the next method that looks picks up
+    /// what happened.
     pub async fn publish(&self, topic: &str, payload: &str) {
         self.run.record(format!("mqtt publish {topic} = {payload}"));
         self.broker.publish(Publish::text(topic, payload));
         self.run.settle().await;
     }
 
+    /// The discovery config of the entity `object_id` of `component` (`select`, `sensor`, ...),
+    /// as Home Assistant reads it, or `None` when there is none. See
+    /// [`FakeBroker::discovered`].
+    #[must_use]
+    pub fn discovered(&self, component: &str, object_id: &str) -> Option<Value> {
+        self.broker.discovered(component, object_id)
+    }
+
+    /// The discovery config of this entity, or `None` when the program has not announced it.
+    #[must_use]
+    pub fn config_of(&self, entity: &impl Owned) -> Option<Value> {
+        self.broker.discovered_at(entity.discovery_topic())
+    }
+
+    /// What this entity shows: the retained message on its state topic, as text. `None` when
+    /// nothing was published there yet.
+    ///
+    /// # Panics
+    ///
+    /// If the entity was not announced, or has no single state topic (a climate has several:
+    /// read those with [`retained`](Self::retained)).
+    #[must_use]
+    #[track_caller]
+    pub fn state_of(&self, entity: &impl Owned) -> Option<String> {
+        let topic = self.topic_of(entity, "state_topic");
+        self.retained(&topic)
+    }
+
+    /// Somebody, as Home Assistant does, sends `payload` to the command topic of this entity,
+    /// and everything reacts.
+    ///
+    /// ```
+    /// # use crabode_runtime::{Ha, runtime::BoxError};
+    /// # use crabode_testkit::Scenario;
+    /// # tokio::runtime::Builder::new_current_thread().enable_time().start_paused(true).build().unwrap().block_on(async {
+    /// # use std::sync::{Arc, Mutex};
+    /// # let handle = Arc::new(Mutex::new(None));
+    /// # let slot = Arc::clone(&handle);
+    /// let run = Scenario::new()
+    ///     .with_mqtt("hall-automations")
+    ///     .automation("hall_mode", move |ha: Ha| {
+    ///         let slot = Arc::clone(&slot);
+    ///         async move {
+    ///             let select = ha.mqtt()?.select("hall_mode", ["Auto", "Off"]).declare().await?;
+    ///             select.set("Auto").await?;
+    ///             *slot.lock().unwrap() = Some(select.clone());
+    ///             let chosen = select.commands().next().await.ok_or("MQTT closed")??;
+    ///             select.set(&chosen).await?;
+    ///             Ok::<(), BoxError>(())
+    ///         }
+    ///     })
+    ///     .start()
+    ///     .await;
+    /// # let select = handle.lock().unwrap().take().unwrap();
+    /// run.mqtt().command(&select, "Off").await;
+    /// assert_eq!(run.mqtt().state_of(&select).as_deref(), Some("Off"));
+    /// run.finish().await;
+    /// # });
+    /// ```
+    ///
+    /// # Panics
+    ///
+    /// If the entity was not announced, or has no single command topic (a climate has one per
+    /// setting: use [`publish`](Self::publish)).
+    ///
+    /// # Cancel safety
+    ///
+    /// Cancel safe. The command is sent when the future is first polled, before it waits;
+    /// dropping it only skips the settle.
+    pub async fn command(&self, entity: &impl Owned, payload: &str) {
+        let topic = self.topic_of(entity, "command_topic");
+        self.publish(&topic, payload).await;
+    }
+
+    #[track_caller]
+    fn topic_of(&self, entity: &impl Owned, key: &str) -> String {
+        let (component, object_id) = (entity.component(), entity.object_id());
+        let Some(config) = self.broker.discovered_at(entity.discovery_topic()) else {
+            self.run.fail(
+                "the entity was not announced",
+                vec![
+                    format!("expected: a discovery config for {component} `{object_id}`"),
+                    "happened: the broker has none (the program did not declare it, or is in dry-run mode)".to_owned(),
+                ],
+            );
+        };
+        if let Some(topic) = config.get(key).and_then(Value::as_str) {
+            return topic.to_owned();
+        }
+        let topics: Vec<&str> = config
+            .as_object()
+            .into_iter()
+            .flatten()
+            .filter(|(name, _)| name.ends_with("_topic"))
+            .map(|(name, _)| name.as_str())
+            .collect();
+        self.run.fail(
+            "the entity has no such topic",
+            vec![
+                format!("expected: `{key}` in the config of {component} `{object_id}`"),
+                format!("happened: its topics are {}", topics.join(", ")),
+            ],
+        )
+    }
+
     /// Another client publishes `payload` to `topic` and the broker keeps it (a status or a
     /// last will that another program leaves), and everything reacts.
+    ///
+    /// # Cancel safety
+    ///
+    /// Cancel safe. The change is made when the future is first polled, before it waits for
+    /// anything; dropping it only skips the settle, and the next method that looks picks up
+    /// what happened.
     pub async fn publish_retained(&self, topic: &str, payload: &str) {
         self.run
             .record(format!("mqtt publish {topic} = {payload}  [retained]"));
@@ -261,6 +483,11 @@ impl Mqtt<'_> {
     /// stay. A program that owns entities publishes its configs and states again; read them
     /// with [`take_published_json`](Self::take_published_json) and
     /// [`expect_published`](Self::expect_published). Returns when everything has settled.
+    ///
+    /// # Cancel safety
+    ///
+    /// Cancel safe. Home Assistant's restart is announced when the future is first polled;
+    /// dropping it only skips the settle.
     pub async fn restart_home_assistant(&self) {
         self.run
             .record("Home Assistant restarts (MQTT status: offline, online)".to_owned());
@@ -310,6 +537,12 @@ impl Mqtt<'_> {
     /// The broker restarts: every connection ends, and the program connects again. The
     /// messages that were not retained are gone, and the retained ones are kept or
     /// forgotten as chosen. Returns when the program is connected again and settled.
+    ///
+    /// # Cancel safety
+    ///
+    /// Not cancel safe for the end check. The broker restarts when the future is first polled;
+    /// if it is dropped while waiting, the program still connects again by itself, but the
+    /// warning about the lost connection is not taken for the test.
     pub async fn restart_broker(&self, retained: Retained) {
         self.run.record(format!(
             "the broker restarts ({})",
@@ -335,7 +568,7 @@ impl Mqtt<'_> {
 
     /// The fake broker itself, for what the kit does not cover.
     #[must_use]
-    pub fn fake_broker(&self) -> &FakeBroker {
+    pub fn fake_broker(&self) -> &'a FakeBroker {
         self.broker
     }
 }

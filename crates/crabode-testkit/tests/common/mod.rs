@@ -86,3 +86,11 @@ fn text_of(outcome: std::thread::Result<()>) -> String {
 pub(crate) fn passes(body: impl Future<Output = ()>) {
     paused_runtime().block_on(body);
 }
+
+/// The failure message of a test says this.
+pub(crate) fn has(message: &str, needle: &str) {
+    assert!(
+        message.contains(needle),
+        "the message should contain `{needle}`:\n{message}"
+    );
+}

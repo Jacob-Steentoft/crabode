@@ -6870,6 +6870,7 @@ pub fn crabode_mqtt::testing::FakeBroker::connector(&self) -> crabode_mqtt::test
 pub fn crabode_mqtt::testing::FakeBroker::connects(&self) -> alloc::vec::Vec<crabode_mqtt::testing::ConnectRecord>
 pub fn crabode_mqtt::testing::FakeBroker::delivered_wills(&self) -> alloc::vec::Vec<crabode_mqtt::Publish>
 pub fn crabode_mqtt::testing::FakeBroker::discovered(&self, &str, &str) -> core::option::Option<serde_json::value::Value>
+pub fn crabode_mqtt::testing::FakeBroker::discovered_at(&self, &str) -> core::option::Option<serde_json::value::Value>
 pub fn crabode_mqtt::testing::FakeBroker::drop_connection(&self)
 pub fn crabode_mqtt::testing::FakeBroker::forget_retained(&self)
 pub fn crabode_mqtt::testing::FakeBroker::home_assistant_restarts(&self)

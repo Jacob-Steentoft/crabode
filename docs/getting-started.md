@@ -26,12 +26,12 @@ tracing-subscriber = "0.3"
 
 [dev-dependencies]
 crabode-testkit = { git = "https://github.com/Jacob-Steentoft/crabode" }
-tokio = { version = "1", features = ["test-util"] }
 ```
 
 `crabode` is the only crate of the framework that the program names. `tokio` is the async runtime, and
-`tracing-subscriber` prints the log, which is how a dry run tells you what it would have done. The
-feature `test-util` of tokio, for tests only, is what gives a test a clock that it can pause.
+`tracing-subscriber` prints the log, which is how a dry run tells you what it would have done.
+`crabode-testkit` turns on the `test-util` feature of tokio (the paused clock) and `macros`, so the tests
+need no `tokio` feature line of their own.
 
 ## 2. Generate the typed code
 
@@ -66,7 +66,8 @@ of step. To get the same bytes on Windows too, add `src/generated/*.rs text eol=
 An automation is an async function that is given an `Ha`. This one turns the porch light on with motion, and
 off after two minutes without it. Put it in `src/main.rs`:
 
-```rust,ignore
+<!-- The code of this block is `crates/crabode/tests/getting_started.rs`, compiled and run there. -->
+```rust
 mod generated;
 
 use crabode::prelude::*;
@@ -96,16 +97,12 @@ async fn main() {
     }
 }
 
-fn setting(name: &str) -> Result<String, BoxError> {
-    std::env::var(name)
-        .map_err(|_| BoxError::from(format!("{name} is not set: see step 2 of the guide")))
-}
-
 async fn run() -> Result<(), BoxError> {
+    let live = std::env::var("LIVE_AUTOMATIONS").unwrap_or_default();
     Runtime::builder()
-        .connect_to(setting("HA_URL")?, setting("HA_TOKEN")?)
+        .connect_from_env()?
         .automation("porch_light", porch_light)
-        .dry_run(std::env::var("DRY_RUN").as_deref() != Ok("false"))
+        .dry_run_except(live.split(',').filter(|name| !name.is_empty()))
         .build()?
         .run()
         .await?;
@@ -115,8 +112,9 @@ async fn run() -> Result<(), BoxError> {
 
 `use generated::prelude::*;` is what makes `PORCH.turn_on()` a method. The builder is typed: a field the
 service does not have, or an entity of another domain, does not compile. `wait_until` waits for a
-condition on the live states and `for_at_least` asks it to stay true. The program is in dry-run mode
-unless `DRY_RUN=false` is set.
+condition on the live states and `for_at_least` asks it to stay true. `connect_from_env` reads where
+Home Assistant is from the environment (step 5), and `dry_run_except` makes every automation dry-run
+but those that `LIVE_AUTOMATIONS` names, so a new program starts out harmless.
 
 The code here is for the home of the examples. With your own home, use your own entities from
 `generated::entities`.
@@ -126,7 +124,8 @@ The code here is for the home of the examples. With your own home, use your own 
 A test of an automation needs no Home Assistant and takes no real time: `crabode-testkit` runs it against a
 fake one on a paused clock. Add this to the end of `src/main.rs`:
 
-```rust,ignore
+<!-- The code of this block is `crates/crabode/tests/getting_started.rs`, compiled and run there. -->
+```rust
 #[cfg(test)]
 mod tests {
     use crabode_testkit::{Scenario, off, on};
@@ -166,17 +165,23 @@ built with the same generated builder as the one in the automation. More in the
 cargo test
 ```
 
-Then run the program. It starts in dry-run mode: it connects, reads the states and acts on them, but a
-service call is only logged, as `dry run: service call not sent`, with the service, the target and the data:
+Then run the program. It reads where Home Assistant is from the environment: `HASS_SERVER` and a
+long-lived access token in `HASS_TOKEN` (or in the file named by `HASS_TOKEN_FILE`), the names that Home
+Assistant's own tools use; as an app of the Supervisor, `SUPERVISOR_TOKEN` alone. (The generator of step 2
+has its own `HA_URL` and `HA_TOKEN`.) It starts in dry-run mode: it connects, reads the states and acts on
+them, but a service call is only logged, as `dry run: service call not sent`, with the service, the target and
+the data:
 
 ```sh
+export HASS_SERVER=http://homeassistant.local:8123
+export HASS_TOKEN=...
 cargo run
 ```
 
-Walk past the sensor, and look for that line. When it is what you want, switch to live:
+Walk past the sensor, and look for that line. When it is what you want, name the automation that may act for real:
 
 ```sh
-DRY_RUN=false cargo run
+LIVE_AUTOMATIONS=porch_light cargo run
 ```
 
 The program stops cleanly on Ctrl-C or SIGTERM, and starts the automations again by itself if Home

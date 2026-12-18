@@ -903,3 +903,44 @@ async fn discovered_finds_configs_under_a_prefix_of_several_levels() {
     assert!(broker.discovered("sensor", "together").is_some());
     assert!(broker.discovered("sensor", "other").is_none());
 }
+
+#[tokio::test(start_paused = true)]
+async fn discovered_at_finds_the_entity_of_its_own_key_when_several_share_platform_and_id() {
+    let (broker, entities) = start().await;
+    let in_porch = porch(&entities).sensor("level").declare().await.unwrap();
+    let hall = entities.device("hall", Device::new("hall-device")).unwrap();
+    let in_hall = hall.sensor("level").declare().await.unwrap();
+    let alone = entities.sensor("level").declare().await.unwrap();
+
+    let identifier =
+        |key: &str| broker.discovered_at(key).unwrap()["device"]["identifiers"].clone();
+    assert_ne!(
+        identifier(in_porch.discovery_topic()),
+        identifier(in_hall.discovery_topic())
+    );
+    assert!(
+        broker
+            .discovered_at(alone.discovery_topic())
+            .unwrap()
+            .get("device")
+            .is_none()
+    );
+    assert!(
+        broker
+            .discovered_at("homeassistant/device/porch/config nothing")
+            .is_none()
+    );
+    assert!(
+        broker
+            .discovered_at("homeassistant/sensor/nothing/config")
+            .is_none()
+    );
+
+    let panic = std::panic::catch_unwind(|| broker.discovered("sensor", "level")).unwrap_err();
+    let text = panic.downcast_ref::<String>().cloned().unwrap_or_default();
+    assert!(
+        text.contains("several discovery configs match sensor `level`"),
+        "{text}"
+    );
+    assert!(text.contains("discovered_at"), "{text}");
+}

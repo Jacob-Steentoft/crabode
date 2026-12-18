@@ -14,9 +14,11 @@ pub use crabode_runtime::{
 };
 
 /// The Home Assistant WebSocket API client the runtime is built on: `crabode-client`.
+#[doc(inline)]
 pub use crabode_client as client;
 /// MQTT and the entities that the program owns: `crabode-mqtt`.
 #[cfg(feature = "mqtt")]
+#[doc(inline)]
 pub use crabode_mqtt as mqtt;
 
 pub mod prelude;
