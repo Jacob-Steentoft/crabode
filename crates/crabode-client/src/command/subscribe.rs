@@ -157,9 +157,10 @@ impl FromEvent for TriggerEvent {
 
 // ---- subscribe_entities ----
 
-/// Which entities a [`SubscribeEntities`] or a
-/// [`ListEntitiesForDisplay`](super::ListEntitiesForDisplay) is about: Home Assistant's include /
-/// exclude filter (`helpers/entityfilter.py`). Without any part it lets every entity through.
+/// Which entities a subscription or list is about: Home Assistant's include / exclude filter.
+///
+/// Used by [`SubscribeEntities`] and [`ListEntitiesForDisplay`](super::ListEntitiesForDisplay),
+/// as `helpers/entityfilter.py` in Core. Without any part it lets every entity through.
 ///
 /// How the parts combine is Home Assistant's: with includes only, an entity must match one; with
 /// excludes only, it must match none; with both, an entity listed in `include.entities` is in, one
