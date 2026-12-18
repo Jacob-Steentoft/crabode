@@ -2202,10 +2202,11 @@ pub fn within_real<F: Future>(
     }
 }
 
-/// The real-time half of [`within`] on its own: while it exists, a thread watches the real
-/// clock, and ends the test process (exit code 101, with a message that names the place
-/// that armed it) if it is still alive after the limit. For a harness that wraps a whole
-/// test and cannot wrap each future in `within`.
+/// The real-time half of [`within`] on its own, for a harness that wraps a whole test.
+///
+/// While it exists, a thread watches the real clock, and ends the test process (exit code 101,
+/// with a message that names the place that armed it) if it is still alive after the limit. Use
+/// it where each future cannot be wrapped in `within`.
 #[derive(Debug)]
 pub struct HangGuard {
     _guard: RealTimeGuard,

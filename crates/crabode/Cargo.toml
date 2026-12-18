@@ -14,6 +14,8 @@ exclude = ["/tests"]
 
 [package.metadata.docs.rs]
 all-features = true
+rustdoc-args = ["--cfg", "docsrs", "--generate-link-to-definition"]
+targets = ["x86_64-unknown-linux-gnu"]
 
 [lints]
 workspace = true

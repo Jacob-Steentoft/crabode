@@ -49,3 +49,11 @@ assert!(entities.contains("pub const PORCH: Light = Light::new(\"light.porch\");
 assert!(entities.contains("use ::crabode::entity::Light;"));
 # Ok::<(), crabode_codegen::generate::GenerateError>(())
 ```
+
+## Cargo features
+
+| Feature | On by default | What it adds |
+|---|---|---|
+| `cli` | yes | The `crabode-codegen` command (needs `clap`). Without it the crate is a library only. |
+| `fetch` | yes | `fetch::fetch_raw` and, with `cli`, the `fetch` subcommand. Without it the crate is the snapshot model and the generator, without tokio or the WebSocket client. |
+| `rustls` | no | `https://` and `wss://` addresses for `fetch`. |

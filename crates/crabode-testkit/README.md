@@ -142,7 +142,7 @@ calls in a row are `expect_calls([call(&a), call(&b)])`, or `expect_next_call(&a
 # use crabode::{Ha, runtime::BoxError};
 # use crabode::entity::Light;
 # use crabode::service::ServiceCall;
-# use crabode_testkit::{Scenario, call};
+# use crabode_testkit::{Scenario};
 # const HALL: Light = Light::new("light.hall");
 # const KITCHEN: Light = Light::new("light.kitchen");
 # fn main() {
@@ -179,7 +179,6 @@ not. `stop_obeying(entity)` and `obey_again(entity)` play a lamp that is reachab
 What is the home's own (a group of lamps that follows its members) goes in `home_reacts(..)`.
 
 ```rust
-# use std::time::Duration;
 # use crabode::{Ha, runtime::BoxError, entity::Light, service::ServiceCall};
 # use crabode_testkit::{Scenario, off};
 # const HALL: Light = Light::new("light.hall");
@@ -213,7 +212,7 @@ again against the same Home Assistant, store and broker.
 ```rust
 # use std::time::Duration;
 # use crabode::{Ha, runtime::BoxError, entity::BinarySensor};
-# use crabode_testkit::{Scenario, off, unavailable};
+# use crabode_testkit::{Scenario, off};
 # const MOTION: BinarySensor = BinarySensor::new("binary_sensor.hall_motion");
 # fn main() {
 # tokio::runtime::Builder::new_current_thread().enable_time().start_paused(true).build().unwrap().block_on(async {

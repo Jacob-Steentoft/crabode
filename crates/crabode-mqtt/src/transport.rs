@@ -22,7 +22,7 @@ pub type ConnectFuture<'a> = Pin<Box<dyn Future<Output = io::Result<Box<dyn Stre
 /// This is the one place where the transport is chosen:
 ///
 /// - [`Tcp`] is a plain TCP connection;
-/// - `Tls` (cargo feature `rustls`) is a TLS connection through rustls;
+/// - `Tls` is a TLS connection through rustls;
 /// - [`FakeBroker::connector`](crate::testing::FakeBroker::connector) is an in-memory pipe;
 /// - anything else (another TLS library, a WebSocket, a proxy): implement `Connect` so that it
 ///   opens the connection and returns the stream.

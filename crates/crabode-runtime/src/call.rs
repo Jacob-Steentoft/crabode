@@ -9,7 +9,6 @@
 //! use crabode_runtime::call::{Caller, Mode, Outcome};
 //! use crabode_runtime::entity::{EntityId, Light};
 //! use crabode_runtime::service::ServiceCall;
-//! use serde_json::json;
 //!
 //! # async fn example() -> Result<(), Box<dyn std::error::Error>> {
 //! let client = crabode_client::Client::connect("http://homeassistant.local:8123", "token").await?;

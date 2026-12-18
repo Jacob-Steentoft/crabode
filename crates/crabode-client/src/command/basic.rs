@@ -784,9 +784,10 @@ pub struct IntegrationWaited {
     pub integration_loaded: bool,
 }
 
-/// `integration/descriptions`: the brands and integrations Home Assistant knows, as the frontend
-/// shows them when adding an integration. The result is large and its shape belongs to the
-/// frontend, so it is JSON, by key (`core`, `custom`).
+/// `integration/descriptions`: the brands and integrations Home Assistant knows.
+///
+/// They are as the frontend shows them when adding an integration. The result is large and its
+/// shape belongs to the frontend, so it is JSON, by key (`core`, `custom`).
 ///
 /// Needs an **admin** token.
 #[derive(Debug, Clone, Copy, Default, PartialEq, Eq, Serialize)]

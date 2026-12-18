@@ -10,9 +10,10 @@ const API_PATH: &str = "/api/websocket";
 /// `/homeassistant/api/websocket`).
 const PROXY_PATHS: [&str; 2] = ["/core/websocket", "/homeassistant/websocket"];
 
-/// The URL of the WebSocket API for a program that runs as a Home Assistant app (add-on), through
-/// the Supervisor's proxy. The token is the one in the environment variable `SUPERVISOR_TOKEN`; see
-/// [`Client::connect_to_supervisor`](crate::Client::connect_to_supervisor).
+/// The URL of the WebSocket API for a program that runs as a Home Assistant app (add-on).
+///
+/// It goes through the Supervisor's proxy. The token is the one in the environment variable
+/// `SUPERVISOR_TOKEN`; see [`Client::connect_to_supervisor`](crate::Client::connect_to_supervisor).
 pub const SUPERVISOR_URL: &str = "ws://supervisor/core/websocket";
 
 /// The environment variable that holds the token of an app (add-on) for the Supervisor's proxy.

@@ -280,8 +280,7 @@ pub enum RunError {
     #[error("could not install the signal handlers: {0}")]
     Signals(#[source] std::io::Error),
     /// The MQTT client ended while the runtime was running, most likely because the broker
-    /// refused the credentials (which trying again cannot fix). Only with the cargo feature
-    /// `mqtt`.
+    /// refused the credentials (which trying again cannot fix).
     #[cfg(feature = "mqtt")]
     #[error("the MQTT connection ended: {0}")]
     Mqtt(#[source] crabode_mqtt::CloseReason),
@@ -333,7 +332,6 @@ impl RuntimeBuilder {
     /// Gives the automations entities of their own over MQTT ([`Ha::mqtt`]): the
     /// `EntitiesOwner`, made with `Entities::builder(..).start(..)` (the will of the
     /// availability must be in the client's options when it connects, which `start` does).
-    /// Only with the cargo feature `mqtt`.
     ///
     /// - The MQTT connection is the program's and lives as long as `run` does. A reconnect to
     ///   Home Assistant restarts the automations and does not touch it; an automation that

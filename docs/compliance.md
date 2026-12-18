@@ -19,8 +19,8 @@ How the crates follow the specifications they implement, item by item. Audited a
 
 ## Supported releases
 
-The last 12 monthly releases of Home Assistant: now 2025.12 to 2026.12, the same window as Home Assistant's
-12-month deprecation period for developers. The CI workflow `.github/workflows/real-world.yml` runs every *(real)*
+A year of monthly Home Assistant releases, the newest and the 12 before it: now 2025.12 to 2026.12, the
+same window as Home Assistant's 12-month deprecation period for developers. The CI workflow `.github/workflows/real-world.yml` runs every *(real)*
 test and the conformance comparison against the oldest and the newest of them (2025.12.5 and 2026.12.2), with
 Mosquitto 2, in containers made by `scripts/throwaway.sh`. A command that came after 2025.12 says from which
 release in its documentation; an older release answers it with `unknown_command`.
@@ -45,21 +45,22 @@ The typed WebSocket commands that came after 2025.12 say their release in their 
 
 A pass for every monthly Home Assistant release, once its first patch release (`.1`) is out:
 
-1. **Read what changed** in Core between the newest supported release and the new one, in the components
-   this page lists under Sources: `websocket_api`, `mqtt` and its platforms, the `*EntityFeature` flags and
-   `ColorMode`, `helpers/service.py`, and the error handling in `exceptions.py`. Read the changes to the
-   developer docs, the MQTT integration pages and home-assistant-js-websocket too.
+1. **Read what changed** in every source of the Sources table, between the version read and the new
+   release (for Core: between the newest supported tag and the new one).
 2. **Bring the crates up to date** with every change found, each with its test-kit support: the fakes play
    it and the test kit has a verb or a state for it. A deprecation in Core is followed by a deprecation here.
 3. **Update this page**: the Sources table (commits and tags read), the rows that changed, the Minimum
    versions table, and "Supported releases".
 4. **Move the window**: the newest release goes into the matrix of `.github/workflows/real-world.yml` and
    into `scripts/throwaway.sh`. The oldest becomes the release 12 months before it. Something that only the
-   dropped release needed is removed. Something that now exists in every supported release leaves the
-   Minimum versions table.
-5. **Record again**: run the ignored `record` tests of both conformance suites against both ends of the
-   window and commit the fixtures. Every difference from the last recording is either a change in Home
-   Assistant, handled in step 2, or a gap in a fake, fixed or listed under Gaps.
+   dropped release needed is removed, and so is its recording
+   (`crabode-runtime/tests/fixtures/conformance/home-assistant-<release>.json`). Something that now exists
+   in every supported release leaves the Minimum versions table.
+5. **Record again**: run the ignored `record` test of `crabode-runtime/tests/conformance.rs` against both
+   ends of the window (`CRABODE_HA_VERSION=<release> bash scripts/throwaway.sh up`), and the one of
+   `crabode-mqtt/tests/conformance.rs` once, and commit the fixtures. Every difference from the last
+   recording is either a change in Home Assistant, handled in step 2, or a gap in a fake, fixed or listed
+   under Gaps.
 6. **Release**: one minor release (0.x) carries the pass, with a CHANGELOG entry that names the Home
    Assistant releases it supports.
 

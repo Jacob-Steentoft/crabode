@@ -14,6 +14,7 @@ cargo clippy --workspace --all-targets --all-features -- -D warnings
 cargo clippy --workspace --all-targets --no-default-features -- -D warnings
 cargo test --workspace --all-features
 RUSTDOCFLAGS="-D warnings" cargo doc --workspace --all-features --no-deps
+RUSTDOCFLAGS="--cfg docsrs -Z unstable-options --generate-link-to-definition -D warnings" cargo +nightly-2026-11-26 doc --workspace --all-features --no-deps  # close to docs.rs
 cargo deny check                                           # cargo install cargo-deny
 cargo hack clippy --workspace --each-feature --no-dev-deps -- -D warnings  # cargo install cargo-hack
 cargo +<msrv> test --workspace --all-features --locked     # the toolchain named in rust-version
@@ -40,7 +41,8 @@ bash scripts/public-api.sh check    # what CI runs; prints the diff and fails on
 
 The script needs `cargo install cargo-public-api --version =0.53.0 --locked` and
 `rustup toolchain install nightly-2026-11-26 --profile minimal`. Both versions are pinned in the script
-and in the `public-api` job of `.github/workflows/ci.yml`; change them together, then run `update`.
+and in the `public-api` job of `.github/workflows/ci.yml`; change them together, then run `update`. The
+`docs-rs` job and the fuzz jobs use the same nightly date.
 
 Features must stay additive: turning one on never removes or changes something that works without it.
 That is what the `cargo hack` line checks.
@@ -51,7 +53,8 @@ together. It may rise in a minor 0.x release, never in a patch release.
 ## Rules for this repository
 
 1. Priority: compliance, then ease of use, then performance. All three are wanted; in a conflict the
-   earlier one wins. Compliance means following Home Assistant's documented APIs and the MQTT specification.
+   earlier one wins. Compliance means following Home Assistant's documented APIs and the MQTT specification,
+   and Home Assistant's source code where its documentation says nothing (`docs/compliance.md` names which).
 2. Nothing about any real home: no real entity ids, names, addresses or tokens, in code, tests,
    fixtures, docs or commit messages. Fixtures describe a fictional home.
 3. Public items are documented in full (see "Documentation"); comments inside code are sparse and never
@@ -117,9 +120,8 @@ bash scripts/throwaway.sh down
 ```
 
 The CI workflow `Real world` does the same against the oldest and the newest supported Home Assistant
-(`docs/compliance.md`). A new Home Assistant release is handled by the checklist in
-[docs/compliance.md, "Keeping up"](docs/compliance.md#keeping-up): update the versions there, in
-`scripts/throwaway.sh` and in `.github/workflows/real-world.yml`, and record the conformance cases again: the ignored test `record` in
+(`docs/compliance.md`). A new Home Assistant release follows the checklist in
+[docs/compliance.md, "Keeping up"](docs/compliance.md#keeping-up). The ignored test `record` in
 `crates/crabode-runtime/tests/conformance.rs` and `crates/crabode-mqtt/tests/conformance.rs` writes
 `tests/fixtures/conformance/`, with ids, times, tokens and the address replaced.
 
@@ -190,8 +192,7 @@ about it in the pull request's description.
 
 ## Documentation
 
-A user should understand the API from its documentation alone. These rules follow the practice of
-tokio, serde, reqwest, axum, clap and jiff.
+A user should understand the API from its documentation alone.
 
 1. **Each crate's `README.md` is its crate documentation** (`#![doc = include_str!("../README.md")]`). It
    opens with one sentence on what the crate is and a quick example. Then it gives a map of the modules,
@@ -215,7 +216,7 @@ tokio, serde, reqwest, axum, clap and jiff.
    fakes instead (`FakeHa`, `FakeBroker`), and one comment line shows what a program writes instead
    (`// In a program: .connect_to(url, token)`).
 5. **Hide the setup, never the point.** Lines hidden with `# ` hold only imports, the runtime wrapper and
-   the final `Ok(())`. They come only at the start and the end of a block, because GitHub shows them.
+   the final `Ok(())`, and come only at the start and the end of a block.
 6. **Every promise the compiler keeps has a `compile_fail` doctest,** next to a twin that compiles. The
    twin shows that it is the promised mistake that fails, not something else.
 7. **Feature-gated items carry their feature on docs.rs** through `doc(cfg)`, not through prose.

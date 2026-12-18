@@ -337,9 +337,10 @@ pub(crate) fn glob_matches(glob: &str, text: &str) -> bool {
     matches(&glob, &text)
 }
 
-/// `subscribe_entities`: the states of the entities, as one snapshot and then as differences, in
-/// the compressed form of `home-assistant-js-websocket`. Each event is JSON with the keys `a`
-/// (added), `c` (changed) and `r` (removed); `crabode_runtime`'s state cache reads them.
+/// `subscribe_entities`: the states of the entities, as one snapshot and then as differences.
+///
+/// The form is the compressed one of `home-assistant-js-websocket`. Each event is JSON with the
+/// keys `a` (added), `c` (changed) and `r` (removed); `crabode_runtime`'s state cache reads them.
 ///
 /// Not on the documentation's page; Home Assistant has it from 2022.4, with `entity_ids` and the
 /// [filter](EntityFilter).

@@ -26,7 +26,7 @@
 //! ```
 //! use crabode_runtime::entity::{EntityId, Light, Switch};
 //! use crabode_runtime::service::{
-//!     Accepts, IntoTarget, Map, ResponseKind, Service, ServiceCall, Target, TargetFor, Value,
+//!     Accepts, Map, ResponseKind, Service, ServiceCall, Target, TargetFor, Value,
 //! };
 //! use crabode_runtime::AreaId;
 //! use serde_json::json;

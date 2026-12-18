@@ -45,7 +45,7 @@ async fn main() -> Result<(), BoxError> {
 Start with [Getting started](https://github.com/Jacob-Steentoft/crabode/blob/main/docs/getting-started.md):
 it goes from an empty project to a tested automation that runs in dry-run mode.
 
-crabode follows Home Assistant's official APIs and supports its last 12 monthly releases, tested in CI
+crabode follows Home Assistant's official APIs and supports a year of its monthly releases, tested in CI
 against the oldest and the newest: see [Goals](https://github.com/Jacob-Steentoft/crabode#goals).
 
 ## What is in it
