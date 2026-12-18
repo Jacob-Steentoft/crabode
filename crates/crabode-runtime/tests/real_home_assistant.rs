@@ -1352,7 +1352,13 @@ async fn dry_run_publishes_nothing_but_still_hears_commands() {
     sensor.remove().await.unwrap();
     raw.remove().await.unwrap();
 
-    let seen = spy.drain(Duration::from_secs(1)).await;
+    let fence = format!("{}-owner/fence", rig.run);
+    let seen: Vec<_> = spy
+        .drain(Duration::from_secs(1))
+        .await
+        .into_iter()
+        .filter(|(topic, _)| *topic != fence)
+        .collect();
     // Only the command that the test itself sent.
     assert_eq!(
         seen,

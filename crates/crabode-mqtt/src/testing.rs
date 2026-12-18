@@ -55,7 +55,13 @@
 //! its connection ends without `DISCONNECT`, drops a client that is silent for one and a half
 //! keep-alive periods (it answers `PINGREQ`s and [counts](FakeBroker::pings) them), and disconnects an older connection that has the same client id as a
 //! new one. It has no sessions that outlive a connection (the client always asks for a clean
-//! session), does not retransmit, and does not look at the `PUBACK`s of its own deliveries.
+//! session), does not retransmit, and does not look at the `PUBACK`s of its own deliveries
+//! (unless [`limit_in_flight`](FakeBroker::limit_in_flight) says to).
+//!
+//! A client marks where the retained messages of a subscription end with markers that it
+//! publishes to its own topic `<client id>/fence`. The broker carries them like any message,
+//! but leaves them out of what it reports: [`published`](FakeBroker::published) and the like
+//! never have them, and [`subscriptions`](FakeBroker::subscriptions) never has that topic.
 
 use std::collections::{BTreeMap, BTreeSet, HashMap, VecDeque};
 use std::io;
@@ -105,6 +111,9 @@ struct Conn {
     will: Option<Publish>,
     subscriptions: BTreeMap<String, QoS>,
     next_pkid: u16,
+    /// QoS 1 messages sent to the client and not acknowledged, and those held back.
+    in_flight: usize,
+    held: VecDeque<Packet>,
 }
 
 struct State {
@@ -112,6 +121,7 @@ struct State {
     refusal: Option<Refusal>,
     refusing: bool,
     refused_filters: BTreeSet<String>,
+    swallowed_topics: BTreeSet<String>,
     retained: BTreeMap<String, Publish>,
     conns: HashMap<u64, Conn>,
     next_conn: u64,
@@ -122,6 +132,7 @@ struct State {
     connects: Vec<ConnectRecord>,
     published: VecDeque<Publish>,
     wills: Vec<Publish>,
+    in_flight_limit: Option<usize>,
 }
 
 struct Inner {
@@ -162,6 +173,7 @@ impl FakeBroker {
                     refusal: None,
                     refusing: false,
                     refused_filters: BTreeSet::new(),
+                    swallowed_topics: BTreeSet::new(),
                     retained: BTreeMap::new(),
                     conns: HashMap::new(),
                     next_conn: 0,
@@ -172,6 +184,7 @@ impl FakeBroker {
                     connects: Vec::new(),
                     published: VecDeque::new(),
                     wills: Vec::new(),
+                    in_flight_limit: None,
                 }),
                 activity: watch::Sender::new(()),
                 silent: watch::Sender::new(false),
@@ -243,6 +256,8 @@ impl FakeBroker {
                     will: None,
                     subscriptions: BTreeMap::new(),
                     next_pkid: 0,
+                    in_flight: 0,
+                    held: VecDeque::new(),
                 },
             );
             id
@@ -270,6 +285,23 @@ impl FakeBroker {
     /// [`refuse_logins_with`](Self::refuse_logins_with) can still send).
     pub fn require_credentials(&self, username: &str, password: &str) {
         self.step(|state| state.credentials = Some((username.to_owned(), password.to_owned())));
+    }
+
+    /// Makes the broker acknowledge a publish to exactly this topic and then drop it: it is not
+    /// kept, forwarded or recorded. Mosquitto does that with a publish that its access rules
+    /// forbid.
+    pub fn swallow_publishes_to(&self, topic: &str) {
+        self.step(|state| {
+            state.swallowed_topics.insert(topic.to_owned());
+        });
+    }
+
+    /// Makes the broker send each client at most `limit` QoS 1 messages that it has not
+    /// acknowledged and hold the rest back until it does, as Mosquitto does
+    /// (`max_inflight_messages`, 20 by default). Its other answers, a ping's among them, are not
+    /// held back. Without it the broker sends everything at once.
+    pub fn limit_in_flight(&self, limit: usize) {
+        self.step(|state| state.in_flight_limit = Some(limit));
     }
 
     /// Makes the broker refuse `SUBSCRIBE` to exactly this filter (the `SUBACK` says `0x80`),
@@ -459,7 +491,12 @@ impl FakeBroker {
         let filters: BTreeSet<&String> = state
             .conns
             .values()
-            .flat_map(|conn| conn.subscriptions.keys())
+            .flat_map(|conn| {
+                let fence = fence_of(&conn.client_id);
+                conn.subscriptions
+                    .keys()
+                    .filter(move |filter| **filter != fence)
+            })
             .collect();
         filters.into_iter().cloned().collect()
     }
@@ -597,8 +634,16 @@ impl FakeBroker {
                         qos: publish.qos,
                         retain: publish.retain,
                     };
-                    state.published.push_back(message.clone());
-                    route(state, &message);
+                    let own_fence = state
+                        .conns
+                        .get(&id)
+                        .is_some_and(|conn| message.topic == fence_of(&conn.client_id));
+                    if !state.swallowed_topics.contains(&message.topic) {
+                        if !own_fence {
+                            state.published.push_back(message.clone());
+                        }
+                        route(state, &message);
+                    }
                     if let Some(pkid) = publish.pkid {
                         send(state, Packet::PubAck(pkid));
                     }
@@ -646,7 +691,18 @@ impl FakeBroker {
                     state.pings += 1;
                     send(state, Packet::PingResp);
                 }
-                Packet::PubAck(_) => {}
+                Packet::PubAck(_) => {
+                    let limit = state.in_flight_limit;
+                    if let Some(conn) = state.conns.get_mut(&id) {
+                        conn.in_flight = conn.in_flight.saturating_sub(1);
+                        while limit.is_none_or(|limit| conn.in_flight < limit)
+                            && let Some(packet) = conn.held.pop_front()
+                        {
+                            conn.in_flight += 1;
+                            drop(conn.outgoing.send(packet));
+                        }
+                    }
+                }
                 Packet::Disconnect => {
                     if let Some(conn) = state.conns.get_mut(&id) {
                         conn.clean = true;
@@ -665,6 +721,11 @@ enum Action {
     Continue,
     LoggedIn,
     Close,
+}
+
+/// A client's own topic for the markers of the end of retained messages.
+fn fence_of(client_id: &str) -> String {
+    format!("{client_id}/fence")
 }
 
 fn qos_code(qos: QoS) -> u8 {
@@ -789,6 +850,7 @@ fn route(state: &mut State, message: &Publish) {
 }
 
 fn deliver(state: &mut State, id: u64, message: &Publish, qos: QoS, retain: bool) {
+    let limit = state.in_flight_limit;
     let Some(conn) = state.conns.get_mut(&id) else {
         return;
     };
@@ -799,14 +861,22 @@ fn deliver(state: &mut State, id: u64, message: &Publish, qos: QoS, retain: bool
             Some(conn.next_pkid)
         }
     };
-    drop(conn.outgoing.send(Packet::Publish(PublishPacket {
+    let packet = Packet::Publish(PublishPacket {
         dup: false,
         qos,
         retain,
         topic: message.topic.clone(),
         pkid,
         payload: message.payload.clone(),
-    })));
+    });
+    if pkid.is_some() {
+        if limit.is_some_and(|limit| conn.in_flight >= limit) || !conn.held.is_empty() {
+            conn.held.push_back(packet);
+            return;
+        }
+        conn.in_flight += 1;
+    }
+    drop(conn.outgoing.send(packet));
 }
 
 /// Connects a [`Client`](crate::Client) to a [`FakeBroker`]. From

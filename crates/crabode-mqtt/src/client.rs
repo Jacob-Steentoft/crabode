@@ -409,9 +409,14 @@ impl Subscription {
     /// before it started: the retained state of an entity it owns, for example.
     ///
     /// The broker sends the retained messages right after it accepts the subscription and
-    /// says nothing when it is done; the client finds the end by pinging, because the broker
-    /// answers in order. So the answer is complete, also when there is nothing retained (an
-    /// empty list).
+    /// says nothing when it is done. The client finds the end with a QoS 1 marker that it
+    /// publishes to its own topic `<client id>/fence` and is subscribed to: the broker queues it
+    /// behind them. So the answer is complete, also when there is nothing retained (an empty
+    /// list) and when the broker holds messages back (Mosquitto sends at most 20 that are not
+    /// acknowledged). The client's access to that topic is needed for this: a broker that
+    /// refuses the subscription, or drops the marker (and so 10 s pass), makes the client fall
+    /// back to a ping, logged as a warning; the broker answers a ping at once, so the list can
+    /// then miss messages that it held back.
     ///
     /// Call it first, right after [`Client::subscribe`]. Messages that were published live in
     /// the meantime are not lost: [`next`](Self::next) returns them afterwards. When the

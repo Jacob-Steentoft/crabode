@@ -27,6 +27,8 @@ const BACKOFF_MAX: Duration = Duration::from_secs(60);
 const STABLE: Duration = Duration::from_secs(60);
 /// How long [`Client::shutdown`](crate::Client::shutdown) waits for its farewell.
 const FAREWELL_TIMEOUT: Duration = Duration::from_secs(5);
+/// How long a fence marker may take to come back before the session marks with pings.
+const MARKER_WAIT: Duration = Duration::from_secs(10);
 
 pub(crate) type Hook = Arc<dyn Fn(&ConnectInfo) -> Vec<Publish> + Send + Sync>;
 type PublishReply = oneshot::Sender<Result<(), PublishError>>;
@@ -100,16 +102,31 @@ enum Served {
 
 /// Whether a stream still takes retained messages. The broker sends the retained messages
 /// of a subscription right after it, and tells nothing that marks their end; the client
-/// marks it with a ping (see `Session::handle_packet`).
+/// marks it (see [`FenceMode`]).
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 enum Retained {
     /// The subscription is new (or renewed): retained messages are for this stream.
     Accepting,
     /// The broker has accepted the subscription; the retained messages are all queued
-    /// before the answer to the next ping.
-    Fenced,
+    /// before this marker, or (`None`) before the answer to the next ping.
+    Fenced(Option<u64>),
     /// Retained messages are not for this stream, they were not asked for by it.
     Done,
+}
+
+/// How the end of the retained messages of a subscription is marked. The session subscribes to
+/// a topic of its own, `<client id>/fence`, and after the broker accepts a subscription it
+/// publishes a numbered marker there at QoS 1. The broker queues the marker behind the retained
+/// messages that the subscription brought, so when the marker is back, they are all delivered.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+enum FenceMode {
+    /// The broker has not answered the subscription to the fence topic yet.
+    Subscribing,
+    Markers,
+    /// The answer to a ping marks the end instead: the broker refused the fence topic, a
+    /// marker did not come back, or the client id makes no topic. A broker that holds
+    /// messages back (Mosquitto, beyond 20 unacknowledged ones) answers the ping first.
+    Pings,
 }
 
 struct StreamEntry {
@@ -144,6 +161,8 @@ struct SubscribePending {
     filter: String,
     /// The streams this subscription is for.
     covered: Vec<u64>,
+    /// It is the subscription to the fence topic.
+    fence: bool,
 }
 
 struct Flush {
@@ -175,6 +194,11 @@ struct Link {
     flushes: VecDeque<Flush>,
     subacks: HashMap<u16, SubscribePending>,
     unsubacks: Vec<u16>,
+    fence: FenceMode,
+    /// The last marker published.
+    markers: u64,
+    /// Since when a marker has been waited for, while one is.
+    marker_wait: Option<Instant>,
 }
 
 impl Link {
@@ -319,6 +343,8 @@ pub(crate) struct Session {
     connections: u64,
     trigger: Option<Trigger>,
     rerun_hooks: bool,
+    /// `<client id>/fence`, unless that is no topic.
+    fence_topic: Option<String>,
 }
 
 impl Session {
@@ -328,6 +354,8 @@ impl Session {
         commands: mpsc::UnboundedReceiver<Command>,
         state: watch::Sender<ConnectionState>,
     ) -> Self {
+        let fence_topic = Some(format!("{}/fence", options.client_id))
+            .filter(|topic| !options.client_id.is_empty() && topic::is_valid_topic(topic));
         Self {
             connector,
             options: Arc::new(options),
@@ -339,6 +367,7 @@ impl Session {
             connections: 0,
             trigger: None,
             rerun_hooks: false,
+            fence_topic,
         }
     }
 
@@ -535,6 +564,7 @@ impl Session {
     /// needs it.
     fn release_filter(&mut self, link: Option<&mut Link>, filter: String) {
         if self.streams.values().any(|other| other.filter == filter)
+            || self.fence_topic.as_ref() == Some(&filter)
             || self
                 .trigger
                 .as_ref()
@@ -553,9 +583,16 @@ impl Session {
         }
     }
 
-    /// The first things on a new connection, in this order: the hooks, subscribing again,
-    /// the publishes that waited.
+    /// The first things on a new connection, in this order: the fence topic, the hooks,
+    /// subscribing again, the publishes that waited.
     fn on_connected(&mut self, link: &mut Link) {
+        match &self.fence_topic {
+            Some(fence) => {
+                link.fence = FenceMode::Subscribing;
+                send_subscribe_to(link, fence.clone(), Vec::new(), true);
+            }
+            None => link.fence = FenceMode::Pings,
+        }
         let info = ConnectInfo {
             connections: self.connections,
         };
@@ -599,6 +636,7 @@ impl Session {
             let silent_at = link.waiting_since.max(link.last_received) + keep_alive / 2;
             let timers = !keep_alive.is_zero();
             let deadline = closing.as_ref().map(|closing| closing.deadline);
+            let marker_due = link.marker_wait.map(|since| since + MARKER_WAIT);
             tokio::select! {
                 read = link.reader.read_buf(&mut link.inbuf) => match read {
                     Ok(0) => break LinkError::PeerClosed,
@@ -656,6 +694,11 @@ impl Session {
                     }
                 }
                 () = sleep_until(ping_at), if timers => link.ping(),
+                () = sleep_until(marker_due.unwrap_or_else(Instant::now)), if marker_due.is_some() => {
+                    tracing::warn!(topic = ?self.fence_topic, "the MQTT broker did not send back the client's marker on its own fence topic within 10 s (may the client publish there?): the end of the retained messages of a subscription is now the answer to a ping, which can come before all of them");
+                    link.fence = FenceMode::Pings;
+                    self.end_retained(&mut link, u64::MAX);
+                }
                 () = sleep_until(silent_at), if timers && waiting => break LinkError::KeepAliveTimeout,
                 result = async {
                     match closing.as_mut().and_then(|closing| closing.done.as_mut()) {
@@ -771,7 +814,7 @@ impl Session {
                 // Every retained message that the broker queued before this answer has been
                 // delivered: the streams that were waiting for them are complete.
                 for stream in self.streams.values_mut() {
-                    if stream.retained == Retained::Fenced {
+                    if stream.retained == Retained::Fenced(None) {
                         stream.retained = Retained::Done;
                         // A stream that is gone does not need the mark.
                         let _ = stream.events.send_unlimited(Event::EndOfRetained);
@@ -794,6 +837,16 @@ impl Session {
 
     /// The broker answered a `SUBSCRIBE`.
     fn subscribed(&mut self, link: &mut Link, pending: SubscribePending, refused: bool) {
+        if pending.fence {
+            link.fence = if refused {
+                tracing::warn!(topic = %pending.filter, "the MQTT broker refused the subscription to the client's own fence topic: the end of the retained messages of a subscription is now the answer to a ping, which can come before all of them");
+                FenceMode::Pings
+            } else {
+                FenceMode::Markers
+            };
+            return;
+        }
+        let marker = (link.fence == FenceMode::Markers).then(|| link.markers + 1);
         if refused
             && pending.covered.is_empty()
             && self
@@ -825,20 +878,57 @@ impl Session {
                     drop(join.send(Ok(())));
                 }
                 if stream.retained == Retained::Accepting {
-                    stream.retained = Retained::Fenced;
+                    stream.retained = Retained::Fenced(marker);
                     fenced = true;
                 }
             }
         }
         if fenced {
-            // The broker answers pings in order, so its answer marks the end of the retained
-            // messages that this subscription brought.
-            link.ping();
+            match (marker, &self.fence_topic) {
+                (Some(marker), Some(fence)) => {
+                    link.markers = marker;
+                    link.publish(
+                        &Publish::new(fence.clone(), marker.to_string()).qos(QoS::AtLeastOnce),
+                        None,
+                    );
+                    link.marker_wait.get_or_insert_with(Instant::now);
+                }
+                _ => link.ping(),
+            }
         }
+    }
+
+    /// The marker `up_to` is back: the streams fenced by it or an earlier one have all their
+    /// retained messages.
+    fn end_retained(&mut self, link: &mut Link, up_to: u64) {
+        let mut waiting = false;
+        for stream in self.streams.values_mut() {
+            if let Retained::Fenced(Some(marker)) = stream.retained {
+                if marker <= up_to {
+                    stream.retained = Retained::Done;
+                    let _ = stream.events.send_unlimited(Event::EndOfRetained);
+                } else {
+                    waiting = true;
+                }
+            }
+        }
+        link.marker_wait = waiting.then(Instant::now);
     }
 
     /// A message from the broker goes to every stream whose filter matches.
     fn deliver(&mut self, link: &mut Link, publish: PublishPacket) {
+        if self.fence_topic.as_deref() == Some(publish.topic.as_str()) {
+            if let Some(pkid) = publish.pkid {
+                drop(link.send(&Packet::PubAck(pkid)));
+            }
+            let marker = std::str::from_utf8(&publish.payload)
+                .ok()
+                .and_then(|text| text.parse::<u64>().ok());
+            if let Some(marker) = marker {
+                self.end_retained(link, marker);
+            }
+            return;
+        }
         let message = Message {
             topic: publish.topic,
             payload: publish.payload,
@@ -905,6 +995,10 @@ fn read_ready(link: &mut Link) -> Option<LinkError> {
 }
 
 fn send_subscribe(link: &mut Link, filter: String, covered: Vec<u64>) {
+    send_subscribe_to(link, filter, covered, false);
+}
+
+fn send_subscribe_to(link: &mut Link, filter: String, covered: Vec<u64>, fence: bool) {
     let Some(pkid) = link.alloc_pkid() else {
         // 65535 requests in flight: the connection is broken in some other way.
         return;
@@ -913,8 +1007,14 @@ fn send_subscribe(link: &mut Link, filter: String, covered: Vec<u64>) {
         pkid,
         filters: vec![(filter.clone(), QoS::AtLeastOnce)],
     }));
-    link.subacks
-        .insert(pkid, SubscribePending { filter, covered });
+    link.subacks.insert(
+        pkid,
+        SubscribePending {
+            filter,
+            covered,
+            fence,
+        },
+    );
 }
 
 fn run_hook(link: &mut Link, hook: &Hook, info: ConnectInfo) {
@@ -1016,5 +1116,8 @@ async fn handshake_inner(connector: &dyn Connect, options: &Options) -> Result<L
         flushes: VecDeque::new(),
         subacks: HashMap::new(),
         unsubacks: Vec::new(),
+        fence: FenceMode::Pings,
+        markers: 0,
+        marker_wait: None,
     })
 }

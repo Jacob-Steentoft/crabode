@@ -90,10 +90,12 @@ options)`; the task that owns the socket starts at once, `wait_connected` waits 
   the client. `subscribe` returns when the broker has accepted (or refused: `SubscribeError::Refused`).
   Retained messages go to the stream that asked: a stream added to a filter that is already subscribed gets
   the retained messages (the client subscribes again, which makes the broker resend them) and the older
-  streams do not get them twice; the client knows where the retained messages end because the broker answers
-  a ping after them. After a reconnect every stream gets them once more, with `Message::retain` set, which is
-  how to tell state from news. Each stream whose filter matches gets a message once; a broker may send an
-  overlapping subscription twice, which is documented.
+  streams do not get them twice; the client knows where the retained messages end with a QoS 1 marker that it
+  publishes to its own topic `<client id>/fence`, which the broker queues behind them (a ping would not do:
+  Mosquitto answers it before the messages it holds back beyond 20 unacknowledged ones). Without access to
+  that topic, it falls back to the ping and warns. After a reconnect every stream gets them once more, with
+  `Message::retain` set, which is how to tell state from news. Each stream whose filter matches gets a message
+  once; a broker may send an overlapping subscription twice, which is documented.
 - **A publish while disconnected.** One rule that is easy to hold in the head: *retained QoS 1 publishes (state)
   wait for the connection and the latest per topic wins* (the older call returns `Superseded`, the queue holds
   one message per topic so it cannot grow); *every other publish fails at once with `NotConnected`*. State is
@@ -168,8 +170,8 @@ bridge), and they must show as unavailable when the program is down.
   Nothing is echoed: the program decides what a command means and calls `set`; `accept_commands().await` is
   the one-line "take whatever is commanded". Clones of `Commands` share one stream.
 - *Restoring.* `declare` subscribes to the state topic and reads what was retained *before* the declaration
-  (`Subscription::retained()`: the client tells where the retained messages end, with the ping that the broker
-  answers after them), and the handle's `restored()` returns it typed (`Option<String>` for a select, which is
+  (`Subscription::retained()`: the client tells where the retained messages end, with a marker of its own that
+  the broker queues after them), and the handle's `restored()` returns it typed (`Option<String>` for a select, which is
   `None` if the option is gone from the list; `ClimateRestored` for a thermostat). The retained state is the
   program's memory, so this needs a broker that kept its retained messages. The restored value counts as the
   last published, so setting the same one sends nothing.
@@ -194,7 +196,8 @@ bridge), and they must show as unavailable when the program is down.
   removal) at info level with topic and payload, and sends nothing; subscriptions and restored state still work, and
   `set` behaves as if it had worked. Live and dry-run entities are kept apart (a dry-run entity is not republished
   after a reconnect, and an entity may be declared in both). Dry run is one way: `with_dry_run(false)` on a dry-run view stays dry, and `Ha::mqtt` does not hand out the client. The program's own availability is exempt: it belongs
-  to the connection and not to an automation, so a program that is wholly a dry-run twin needs a base topic and a
+  to the connection and not to an automation (so are the client's markers on its own `<client id>/fence`, which
+  only it reads), so a program that is wholly a dry-run twin needs a base topic and a
   client id of its own.
 - *No rate limit.* Unlike service calls, publishing has none. The protection is that an unchanged state is not
   sent again.

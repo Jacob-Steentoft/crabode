@@ -4433,6 +4433,7 @@ pub fn crabode_mqtt::testing::FakeBroker::forget_retained(&self)
 pub fn crabode_mqtt::testing::FakeBroker::home_assistant_restarts(&self)
 pub fn crabode_mqtt::testing::FakeBroker::home_assistant_restarts_with_prefix(&self, &str)
 pub fn crabode_mqtt::testing::FakeBroker::home_assistant_status(&self, &str, &str)
+pub fn crabode_mqtt::testing::FakeBroker::limit_in_flight(&self, usize)
 pub fn crabode_mqtt::testing::FakeBroker::new() -> Self
 pub async fn crabode_mqtt::testing::FakeBroker::next_published(&self) -> crabode_mqtt::Publish
 pub fn crabode_mqtt::testing::FakeBroker::open_stream(&self) -> tokio::io::util::mem::DuplexStream
@@ -4450,6 +4451,7 @@ pub fn crabode_mqtt::testing::FakeBroker::retained_json(&self, &str) -> core::op
 pub async fn crabode_mqtt::testing::FakeBroker::settle(&self)
 pub fn crabode_mqtt::testing::FakeBroker::stop_answering(&self)
 pub fn crabode_mqtt::testing::FakeBroker::subscriptions(&self) -> alloc::vec::Vec<alloc::string::String>
+pub fn crabode_mqtt::testing::FakeBroker::swallow_publishes_to(&self, &str)
 pub fn crabode_mqtt::testing::FakeBroker::take_published(&self) -> alloc::vec::Vec<crabode_mqtt::Publish>
 pub async fn crabode_mqtt::testing::FakeBroker::wait_until_connected(&self)
 pub async fn crabode_mqtt::testing::FakeBroker::wait_until_disconnected(&self)

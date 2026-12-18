@@ -1335,6 +1335,83 @@ async fn retained_returns_what_was_retained_and_nothing_else() {
 }
 
 #[tokio::test(start_paused = true)]
+async fn retained_gives_all_also_when_the_broker_holds_messages_back() {
+    let broker = FakeBroker::new();
+    broker.limit_in_flight(20);
+    for i in 0..200 {
+        broker.publish(retained_state(&format!("many/{i}"), "x"));
+    }
+    broker.publish(retained_state("single", "kept"));
+    let client = connected(&broker).await;
+    let mut many = within(client.subscribe("many/#")).await.unwrap();
+    let mut one = within(client.subscribe("single")).await.unwrap();
+    let found = within(one.retained()).await;
+    assert_eq!(within(many.retained()).await.len(), 200);
+    assert_eq!(
+        found.iter().map(|m| m.payload_str()).collect::<Vec<_>>(),
+        [Some("kept")]
+    );
+}
+
+#[tokio::test(start_paused = true)]
+async fn without_its_fence_topic_the_client_marks_the_end_with_a_ping() {
+    let broker = FakeBroker::new();
+    broker.refuse_subscriptions_to("test-client/fence");
+    broker.publish(retained_state("r/1", "old"));
+    let client = connected(&broker).await;
+    let mut sub = within(client.subscribe("r/#")).await.unwrap();
+    let batch = within(sub.retained()).await;
+    assert_eq!(batch.len(), 1);
+    assert!(broker.pings() > 0);
+}
+
+#[tokio::test(start_paused = true)]
+async fn a_marker_that_does_not_come_back_is_waited_for_ten_seconds() {
+    let broker = FakeBroker::new();
+    broker.swallow_publishes_to("test-client/fence");
+    broker.publish(retained_state("r/1", "old"));
+    let client = connected(&broker).await;
+    let mut sub = within(client.subscribe("r/#")).await.unwrap();
+    let start = Instant::now();
+    let batch = within(sub.retained()).await;
+    assert_eq!(batch.len(), 1);
+    assert_eq!(start.elapsed(), Duration::from_secs(10));
+    // From then on, on this connection, the end is the answer to a ping: at once.
+    let mut other = within(client.subscribe("r/1")).await.unwrap();
+    let start = Instant::now();
+    assert_eq!(within(other.retained()).await.len(), 1);
+    assert!(start.elapsed() < Duration::from_secs(1));
+}
+
+#[tokio::test(start_paused = true)]
+async fn the_markers_reach_no_stream() {
+    let broker = FakeBroker::new();
+    broker.publish(retained_state("r/1", "old"));
+    let client = connected(&broker).await;
+    let mut all = within(client.subscribe("#")).await.unwrap();
+    let mut own = within(client.subscribe("test-client/#")).await.unwrap();
+    let batch = within(all.retained()).await;
+    assert_eq!(
+        batch.iter().map(|m| m.topic.as_str()).collect::<Vec<_>>(),
+        ["r/1"]
+    );
+    assert_eq!(
+        within(own.retained()).await,
+        [] as [crabode_mqtt::Message; 0]
+    );
+    within(client.subscribe("r/1")).await.unwrap();
+    broker.publish(Publish::text("r/2", "live"));
+    let next = within(all.next()).await.unwrap().unwrap();
+    assert_eq!(next.topic, "r/2");
+    assert!(
+        broker
+            .subscriptions()
+            .iter()
+            .all(|f| f != "test-client/fence")
+    );
+}
+
+#[tokio::test(start_paused = true)]
 async fn retained_is_empty_when_nothing_is_retained() {
     let broker = FakeBroker::new();
     let client = connected(&broker).await;
@@ -1418,11 +1495,17 @@ mod wire {
         (first, body)
     }
 
+    /// A connection that has said `CONNACK` and has read the client's `SUBSCRIBE` to its fence
+    /// topic, which it does not answer.
     pub(super) async fn accept(wires: &mut mpsc::UnboundedReceiver<DuplexStream>) -> DuplexStream {
         let mut server = within(wires.recv()).await.unwrap();
         let (first, _) = read_packet(&mut server).await;
         assert_eq!(first, 0x10, "CONNECT first");
         server.write_all(&[0x20, 0x02, 0x00, 0x00]).await.unwrap();
+        let (first, body) = read_packet(&mut server).await;
+        assert_eq!(first, 0x82, "SUBSCRIBE to the fence topic next");
+        let fence = b"test-client/fence";
+        assert!(body.windows(fence.len()).any(|w| w == fence));
         server
     }
 

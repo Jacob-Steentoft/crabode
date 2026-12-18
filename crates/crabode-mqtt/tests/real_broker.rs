@@ -377,6 +377,49 @@ async fn retained_messages_reach_late_subscribers_and_can_be_cleared() {
 
 #[tokio::test]
 #[ignore = "needs a throwaway broker: see the module documentation"]
+async fn retained_gives_all_retained_messages_also_behind_a_full_queue() {
+    // Mosquitto sends at most 20 QoS 1 messages before their acknowledgements and queues the
+    // rest; it answers a ping at once.
+    let Some(env) = env() else { return };
+    let prefix = unique("crabode-mqtt-test/many");
+    let single = unique("crabode-mqtt-test/single");
+    let client = connect(&env, &unique("crabode-mqtt-test-many")).await;
+    for i in 0..200 {
+        client
+            .publish(qos1(&format!("{prefix}/{i}"), format!("{i}")).retain(true))
+            .await
+            .unwrap();
+    }
+    client
+        .publish(qos1(&single, "kept").retain(true))
+        .await
+        .unwrap();
+
+    let mut many = client.subscribe(format!("{prefix}/#")).await.unwrap();
+    let mut one = client.subscribe(single.clone()).await.unwrap();
+    let found = one.retained().await;
+    let all = many.retained().await;
+
+    for i in 0..200 {
+        client
+            .publish(qos1(&format!("{prefix}/{i}"), "").retain(true))
+            .await
+            .unwrap();
+    }
+    client
+        .publish(qos1(&single, "").retain(true))
+        .await
+        .unwrap();
+    client.shutdown(None).await.unwrap();
+    assert_eq!(all.len(), 200);
+    assert_eq!(
+        found.iter().map(Message::payload_str).collect::<Vec<_>>(),
+        [Some("kept")]
+    );
+}
+
+#[tokio::test]
+#[ignore = "needs a throwaway broker: see the module documentation"]
 async fn large_payloads_and_length_boundaries() {
     let Some(env) = env() else { return };
     let topic = unique("crabode-mqtt-test/big");

@@ -107,7 +107,9 @@
 //!   only says where to look); if the config there has the same unique id, it publishes
 //!   Home Assistant's `{"migrate_discovery": true}` there, then the device's config, then the
 //!   empty config on the old topic. Without that, Home Assistant would keep the old entity and
-//!   refuse the new one.
+//!   refuse the new one. So a component keeps the object id it had as an entity of its own.
+//!   The old topic is also only found when the client can read retained messages to the end
+//!   (see [`Subscription::retained`](crate::Subscription::retained)).
 //! - A component that is no longer declared stays in Home Assistant until it is removed, as an
 //!   entity of its own does: declare it and `remove()` it, or remove the device.
 //! - Not supported: child devices in a device's config (`child_devices`), and options that the

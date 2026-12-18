@@ -75,6 +75,13 @@ Nothing is published yet.
 
 ### Fixed
 
+- `crabode-mqtt`: `Subscription::retained` missed retained messages behind a full queue: Mosquitto sends a client
+  at most 20 QoS 1 messages before their acknowledgements and answers a ping at once, so a ping did not mark
+  their end (20 of 200 came). The client now marks it with a marker on its own topic `<client id>/fence`, and
+  falls back to the ping, with a warning, when it may not use that topic. This also made the move of an entity
+  into its device miss the old config when many retained messages were on their way.
+- `crabode-mqtt`: `FakeBroker::limit_in_flight` holds QoS 1 messages back as Mosquitto does, and
+  `swallow_publishes_to` drops a publish after acknowledging it.
 - `crabode-mqtt`: a client that only published was disconnected every 1.5 × keep-alive; it now pings after a
   keep-alive of sending or hearing nothing (MQTT-3.1.2-23).
 - `crabode-client`: the Supervisor's proxy URL `ws://supervisor/core/websocket` is kept as given; `/api/websocket`
