@@ -1,5 +1,6 @@
 pub mod crabode_mqtt
 pub use crabode_mqtt::Lagged
+pub use crabode_mqtt::SkipLagged
 pub use crabode_mqtt::rustls
 pub mod crabode_mqtt::entities
 #[non_exhaustive] pub enum crabode_mqtt::entities::AlarmAction
