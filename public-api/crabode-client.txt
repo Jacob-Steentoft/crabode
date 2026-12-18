@@ -674,8 +674,6 @@ pub crabode_client::CloseReason::Io(alloc::string::String)
 pub crabode_client::CloseReason::PeerClosed
 pub crabode_client::CloseReason::Protocol(alloc::string::String)
 pub crabode_client::CloseReason::Requested
-impl core::convert::From<tungstenite::error::Error> for crabode_client::CloseReason
-pub fn crabode_client::CloseReason::from(tungstenite::error::Error) -> Self
 #[non_exhaustive] pub enum crabode_client::ConnectError
 pub crabode_client::ConnectError::AuthInvalid
 pub crabode_client::ConnectError::AuthInvalid::message: alloc::string::String
@@ -690,8 +688,6 @@ pub crabode_client::ConnectError::Protocol(alloc::string::String)
 pub crabode_client::ConnectError::TlsNotEnabled
 pub crabode_client::ConnectError::TlsNotEnabled::url: alloc::string::String
 pub crabode_client::ConnectError::Transport(crabode_client::TransportError)
-impl core::convert::From<tungstenite::error::Error> for crabode_client::ConnectError
-pub fn crabode_client::ConnectError::from(tungstenite::error::Error) -> Self
 #[non_exhaustive] pub enum crabode_client::Delivery
 pub crabode_client::Delivery::Done
 pub crabode_client::Delivery::NotSent
@@ -788,7 +784,5 @@ impl crabode_client::Translation
 pub fn crabode_client::Translation::new(impl core::convert::Into<alloc::string::String>, impl core::convert::Into<alloc::string::String>) -> Self
 pub fn crabode_client::Translation::placeholder(self, impl core::convert::Into<alloc::string::String>, impl core::convert::Into<serde_json::value::Value>) -> Self
 pub struct crabode_client::TransportError(_)
-impl core::convert::From<tungstenite::error::Error> for crabode_client::TransportError
-pub fn crabode_client::TransportError::from(tungstenite::error::Error) -> Self
 pub const crabode_client::SUPERVISOR_TOKEN_VARIABLE: &str
 pub const crabode_client::SUPERVISOR_URL: &str

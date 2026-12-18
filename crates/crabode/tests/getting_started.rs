@@ -199,16 +199,15 @@ fn the_dependencies_of_the_document_are_the_ones_used_here() {
         .lines()
         .filter(|line| !line.is_empty())
         .collect();
-    let git = "{ git = \"https://github.com/Jacob-Steentoft/crabode\" }";
     assert_eq!(
         block,
         [
             "[dependencies]".to_owned(),
-            format!("crabode = {git}"),
+            "crabode = \"0.1\"".to_owned(),
             "tokio = { version = \"1\", features = [\"macros\", \"rt-multi-thread\"] }".to_owned(),
             "tracing-subscriber = \"0.3\"".to_owned(),
             "[dev-dependencies]".to_owned(),
-            format!("crabode-testkit = {git}"),
+            "crabode-testkit = \"0.1\"".to_owned(),
         ]
     );
 }

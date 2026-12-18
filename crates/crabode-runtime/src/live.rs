@@ -38,7 +38,7 @@ pub enum FeedEnd {
     /// ([`ClientOptions::queue_limit`](crabode_client::ClientOptions::queue_limit)). The
     /// cache stopped at the state before the gap: it cannot be brought up to date from what
     /// is left, only by reading every state again, which a new connection does.
-    #[error("the state feed fell behind and {} events were dropped", .0.missed)]
+    #[error("the state feed fell behind and {} {} dropped", .0.missed, if .0.missed == 1 { "event was" } else { "events were" })]
     Lagged(#[source] Lagged),
 }
 

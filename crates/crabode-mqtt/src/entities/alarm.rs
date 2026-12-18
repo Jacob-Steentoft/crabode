@@ -13,7 +13,6 @@ use crate::PublishError;
 
 text_enum! {
     /// The state of an alarm control panel.
-    #[non_exhaustive]
     AlarmState {
         /// Disarmed.
         Disarmed = "disarmed",
@@ -41,7 +40,6 @@ text_enum! {
 text_enum! {
     /// What Home Assistant asks an alarm control panel to do, and the features that allow it
     /// (`supported_features`); [`Disarm`](Self::Disarm) is always allowed.
-    #[non_exhaustive]
     AlarmAction {
         /// Disarm.
         Disarm = "DISARM",

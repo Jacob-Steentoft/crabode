@@ -22,7 +22,7 @@ change. In order of priority:
 
 When two goals conflict, the earlier one wins.
 
-**Supported Home Assistant releases:** a year of monthly releases (the newest and the 12 before it), the
+**Supported Home Assistant releases:** Home Assistant 2025.12 or newer: a year of monthly releases (the newest and the 12 before it), the
 window of Home Assistant's deprecation period for developers. CI runs the tests against a real Home
 Assistant and a real Mosquitto, for the oldest and the newest release in the window. Every monthly release
 gets the
@@ -73,7 +73,11 @@ How the parts work and why: [docs/design.md](docs/design.md).
 
 ## Status
 
-Before its first release: not on crates.io yet, and the API may still change in any 0.x release.
+Version 0.1, on crates.io. The crates are 0.x: a minor release (0.1 to 0.2) may break the API and says so in the [CHANGELOG](CHANGELOG.md); a patch release (0.1.0 to 0.1.1) does not. Depend on `crabode = "0.1"`, with features as needed:
+
+```toml
+crabode = { version = "0.1", features = ["mqtt", "testing"] }
+```
 Everything above is tested against the test kit's fakes and, in CI, against real Home Assistant releases
 and Mosquitto. Not yet tried: running as a Home Assistant add-on under a real Supervisor.
 

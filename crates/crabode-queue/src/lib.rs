@@ -23,7 +23,7 @@ pub const DEFAULT_LIMIT: NonZeroUsize = match NonZeroUsize::new(4096) {
 /// The reader fell behind by the queue's limit, and `missed` items were dropped at this
 /// point of the stream. The items before it and after it are complete and in order.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, thiserror::Error)]
-#[error("the reader fell behind and {missed} items were dropped")]
+#[error("the reader fell behind and {missed} {} dropped", if *missed == 1 { "item was" } else { "items were" })]
 pub struct Lagged {
     /// How many items were dropped. At least one.
     pub missed: u64,

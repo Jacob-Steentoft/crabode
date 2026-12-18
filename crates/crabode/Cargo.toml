@@ -3,14 +3,14 @@ name = "crabode"
 description = "Write Home Assistant automations in Rust: typed entities, waits, service calls and a runtime that keeps them running"
 edition.workspace = true
 version.workspace = true
-publish.workspace = true
+documentation = "https://docs.rs/crabode"
 readme = "README.md"
 license.workspace = true
 repository.workspace = true
 rust-version.workspace = true
 keywords.workspace = true
 categories.workspace = true
-exclude = ["/tests"]
+exclude = ["/tests", "/examples/tested_automation.rs"]
 
 [package.metadata.docs.rs]
 all-features = true
@@ -29,9 +29,9 @@ testing = ["crabode-runtime/testing", "crabode-mqtt?/testing"]
 rustls = ["crabode-client/rustls", "crabode-mqtt?/rustls"]
 
 [dependencies]
-crabode-client = { version = "=0.0.0", path = "../crabode-client" }
-crabode-mqtt = { version = "=0.0.0", path = "../crabode-mqtt", optional = true }
-crabode-runtime = { version = "=0.0.0", path = "../crabode-runtime" }
+crabode-client = { version = "0.1.0", path = "../crabode-client" }
+crabode-mqtt = { version = "0.1.0", path = "../crabode-mqtt", optional = true }
+crabode-runtime = { version = "0.1.0", path = "../crabode-runtime" }
 
 [dev-dependencies]
 crabode-testkit = { path = "../crabode-testkit" }

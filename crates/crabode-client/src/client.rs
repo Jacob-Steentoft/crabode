@@ -340,7 +340,7 @@ impl Client {
         #[cfg(not(feature = "rustls"))]
         let connected =
             tokio_tungstenite::connect_async_with_config(request, config, no_nagle).await;
-        let (ws, _response) = connected?;
+        let (ws, _response) = connected.map_err(ConnectError::from_websocket)?;
         Self::start(ws, token, options).await
     }
 
@@ -416,7 +416,8 @@ impl Client {
             stream,
             Some(options.websocket_config()),
         )
-        .await?;
+        .await
+        .map_err(ConnectError::from_websocket)?;
         Self::start(ws, token, options).await
     }
 

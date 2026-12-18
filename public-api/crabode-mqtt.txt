@@ -62,7 +62,7 @@ pub crabode_mqtt::entities::CoverCommand::SetPosition(u8)
 pub crabode_mqtt::entities::CoverCommand::SetTilt(u8)
 pub crabode_mqtt::entities::CoverCommand::Stop
 pub crabode_mqtt::entities::CoverCommand::StopTilt
-pub enum crabode_mqtt::entities::CoverState
+#[non_exhaustive] pub enum crabode_mqtt::entities::CoverState
 pub crabode_mqtt::entities::CoverState::Closed
 pub crabode_mqtt::entities::CoverState::Closing
 pub crabode_mqtt::entities::CoverState::Open
@@ -90,14 +90,14 @@ pub crabode_mqtt::entities::FanCommand::SetPercentage(u8)
 pub crabode_mqtt::entities::FanCommand::SetPreset(alloc::string::String)
 pub crabode_mqtt::entities::FanCommand::TurnOff
 pub crabode_mqtt::entities::FanCommand::TurnOn
-pub enum crabode_mqtt::entities::FanDirection
+#[non_exhaustive] pub enum crabode_mqtt::entities::FanDirection
 pub crabode_mqtt::entities::FanDirection::Forward
 pub crabode_mqtt::entities::FanDirection::Reverse
 impl crabode_mqtt::entities::FanDirection
 pub fn crabode_mqtt::entities::FanDirection::as_str(self) -> &'static str
 impl core::fmt::Display for crabode_mqtt::entities::FanDirection
 pub fn crabode_mqtt::entities::FanDirection::fmt(&self, &mut core::fmt::Formatter<'_>) -> core::fmt::Result
-pub enum crabode_mqtt::entities::HumidifierAction
+#[non_exhaustive] pub enum crabode_mqtt::entities::HumidifierAction
 pub crabode_mqtt::entities::HumidifierAction::Drying
 pub crabode_mqtt::entities::HumidifierAction::Humidifying
 pub crabode_mqtt::entities::HumidifierAction::Idle
@@ -106,7 +106,7 @@ impl crabode_mqtt::entities::HumidifierAction
 pub fn crabode_mqtt::entities::HumidifierAction::as_str(self) -> &'static str
 impl core::fmt::Display for crabode_mqtt::entities::HumidifierAction
 pub fn crabode_mqtt::entities::HumidifierAction::fmt(&self, &mut core::fmt::Formatter<'_>) -> core::fmt::Result
-pub enum crabode_mqtt::entities::HumidifierClass
+#[non_exhaustive] pub enum crabode_mqtt::entities::HumidifierClass
 pub crabode_mqtt::entities::HumidifierClass::Dehumidifier
 pub crabode_mqtt::entities::HumidifierClass::Humidifier
 impl crabode_mqtt::entities::HumidifierClass
@@ -118,7 +118,7 @@ pub crabode_mqtt::entities::HumidifierCommand::SetHumidity(u8)
 pub crabode_mqtt::entities::HumidifierCommand::SetMode(alloc::string::String)
 pub crabode_mqtt::entities::HumidifierCommand::TurnOff
 pub crabode_mqtt::entities::HumidifierCommand::TurnOn
-pub enum crabode_mqtt::entities::HvacAction
+#[non_exhaustive] pub enum crabode_mqtt::entities::HvacAction
 pub crabode_mqtt::entities::HvacAction::Cooling
 pub crabode_mqtt::entities::HvacAction::Defrosting
 pub crabode_mqtt::entities::HvacAction::Drying
@@ -131,7 +131,7 @@ impl crabode_mqtt::entities::HvacAction
 pub fn crabode_mqtt::entities::HvacAction::as_str(self) -> &'static str
 impl core::fmt::Display for crabode_mqtt::entities::HvacAction
 pub fn crabode_mqtt::entities::HvacAction::fmt(&self, &mut core::fmt::Formatter<'_>) -> core::fmt::Result
-pub enum crabode_mqtt::entities::HvacMode
+#[non_exhaustive] pub enum crabode_mqtt::entities::HvacMode
 pub crabode_mqtt::entities::HvacMode::Auto
 pub crabode_mqtt::entities::HvacMode::Cool
 pub crabode_mqtt::entities::HvacMode::Dry
@@ -143,7 +143,7 @@ impl crabode_mqtt::entities::HvacMode
 pub fn crabode_mqtt::entities::HvacMode::as_str(self) -> &'static str
 impl core::fmt::Display for crabode_mqtt::entities::HvacMode
 pub fn crabode_mqtt::entities::HvacMode::fmt(&self, &mut core::fmt::Formatter<'_>) -> core::fmt::Result
-pub enum crabode_mqtt::entities::LawnMowerActivity
+#[non_exhaustive] pub enum crabode_mqtt::entities::LawnMowerActivity
 pub crabode_mqtt::entities::LawnMowerActivity::Docked
 pub crabode_mqtt::entities::LawnMowerActivity::Error
 pub crabode_mqtt::entities::LawnMowerActivity::Idle
@@ -154,7 +154,7 @@ impl crabode_mqtt::entities::LawnMowerActivity
 pub fn crabode_mqtt::entities::LawnMowerActivity::as_str(self) -> &'static str
 impl core::fmt::Display for crabode_mqtt::entities::LawnMowerActivity
 pub fn crabode_mqtt::entities::LawnMowerActivity::fmt(&self, &mut core::fmt::Formatter<'_>) -> core::fmt::Result
-pub enum crabode_mqtt::entities::LawnMowerCommand
+#[non_exhaustive] pub enum crabode_mqtt::entities::LawnMowerCommand
 pub crabode_mqtt::entities::LawnMowerCommand::Dock
 pub crabode_mqtt::entities::LawnMowerCommand::Pause
 pub crabode_mqtt::entities::LawnMowerCommand::StartMowing
@@ -175,7 +175,7 @@ pub crabode_mqtt::entities::LightColor::White
 pub crabode_mqtt::entities::LightColor::Xy(f64, f64)
 impl crabode_mqtt::entities::LightColor
 pub fn crabode_mqtt::entities::LightColor::mode(&self) -> crabode_mqtt::entities::ColorMode
-pub enum crabode_mqtt::entities::LockAction
+#[non_exhaustive] pub enum crabode_mqtt::entities::LockAction
 pub crabode_mqtt::entities::LockAction::Lock
 pub crabode_mqtt::entities::LockAction::Open
 pub crabode_mqtt::entities::LockAction::Unlock
@@ -183,7 +183,7 @@ impl crabode_mqtt::entities::LockAction
 pub fn crabode_mqtt::entities::LockAction::as_str(self) -> &'static str
 impl core::fmt::Display for crabode_mqtt::entities::LockAction
 pub fn crabode_mqtt::entities::LockAction::fmt(&self, &mut core::fmt::Formatter<'_>) -> core::fmt::Result
-pub enum crabode_mqtt::entities::LockState
+#[non_exhaustive] pub enum crabode_mqtt::entities::LockState
 pub crabode_mqtt::entities::LockState::Jammed
 pub crabode_mqtt::entities::LockState::Locked
 pub crabode_mqtt::entities::LockState::Locking
@@ -199,7 +199,7 @@ pub enum crabode_mqtt::entities::NumberMode
 pub crabode_mqtt::entities::NumberMode::Auto
 pub crabode_mqtt::entities::NumberMode::Box
 pub crabode_mqtt::entities::NumberMode::Slider
-pub enum crabode_mqtt::entities::SourceType
+#[non_exhaustive] pub enum crabode_mqtt::entities::SourceType
 pub crabode_mqtt::entities::SourceType::Bluetooth
 pub crabode_mqtt::entities::SourceType::BluetoothLe
 pub crabode_mqtt::entities::SourceType::Gps
@@ -208,7 +208,7 @@ impl crabode_mqtt::entities::SourceType
 pub fn crabode_mqtt::entities::SourceType::as_str(self) -> &'static str
 impl core::fmt::Display for crabode_mqtt::entities::SourceType
 pub fn crabode_mqtt::entities::SourceType::fmt(&self, &mut core::fmt::Formatter<'_>) -> core::fmt::Result
-pub enum crabode_mqtt::entities::StateClass
+#[non_exhaustive] pub enum crabode_mqtt::entities::StateClass
 pub crabode_mqtt::entities::StateClass::Measurement
 pub crabode_mqtt::entities::StateClass::Total
 pub crabode_mqtt::entities::StateClass::TotalIncreasing
@@ -219,7 +219,7 @@ pub crabode_mqtt::entities::TextMode::Text
 pub crabode_mqtt::entities::TrackerLocation::Home
 pub crabode_mqtt::entities::TrackerLocation::NotHome
 pub crabode_mqtt::entities::TrackerLocation::Zone(alloc::string::String)
-pub enum crabode_mqtt::entities::VacuumAction
+#[non_exhaustive] pub enum crabode_mqtt::entities::VacuumAction
 pub crabode_mqtt::entities::VacuumAction::CleanSpot
 pub crabode_mqtt::entities::VacuumAction::Locate
 pub crabode_mqtt::entities::VacuumAction::Pause
@@ -230,7 +230,7 @@ impl crabode_mqtt::entities::VacuumAction
 pub fn crabode_mqtt::entities::VacuumAction::as_str(self) -> &'static str
 impl core::fmt::Display for crabode_mqtt::entities::VacuumAction
 pub fn crabode_mqtt::entities::VacuumAction::fmt(&self, &mut core::fmt::Formatter<'_>) -> core::fmt::Result
-pub enum crabode_mqtt::entities::VacuumActivity
+#[non_exhaustive] pub enum crabode_mqtt::entities::VacuumActivity
 pub crabode_mqtt::entities::VacuumActivity::Cleaning
 pub crabode_mqtt::entities::VacuumActivity::Docked
 pub crabode_mqtt::entities::VacuumActivity::Error
@@ -253,7 +253,7 @@ pub crabode_mqtt::entities::ValveCommand::Close
 pub crabode_mqtt::entities::ValveCommand::Open
 pub crabode_mqtt::entities::ValveCommand::SetPosition(u8)
 pub crabode_mqtt::entities::ValveCommand::Stop
-pub enum crabode_mqtt::entities::ValveState
+#[non_exhaustive] pub enum crabode_mqtt::entities::ValveState
 pub crabode_mqtt::entities::ValveState::Closed
 pub crabode_mqtt::entities::ValveState::Closing
 pub crabode_mqtt::entities::ValveState::Open
@@ -267,7 +267,7 @@ pub crabode_mqtt::entities::WaterHeaterCommand::SetMode(crabode_mqtt::entities::
 pub crabode_mqtt::entities::WaterHeaterCommand::SetTemperature(f64)
 pub crabode_mqtt::entities::WaterHeaterCommand::TurnOff
 pub crabode_mqtt::entities::WaterHeaterCommand::TurnOn
-pub enum crabode_mqtt::entities::WaterHeaterMode
+#[non_exhaustive] pub enum crabode_mqtt::entities::WaterHeaterMode
 pub crabode_mqtt::entities::WaterHeaterMode::Eco
 pub crabode_mqtt::entities::WaterHeaterMode::Electric
 pub crabode_mqtt::entities::WaterHeaterMode::Gas
@@ -1893,7 +1893,7 @@ impl crabode_mqtt::PublishError
 pub fn crabode_mqtt::PublishError::delivery(&self) -> crabode_mqtt::Delivery
 pub fn crabode_mqtt::PublishError::not_sent(&self) -> bool
 pub fn crabode_mqtt::PublishError::outcome_unknown(&self) -> bool
-pub enum crabode_mqtt::QoS
+#[non_exhaustive] pub enum crabode_mqtt::QoS
 pub crabode_mqtt::QoS::AtLeastOnce
 pub crabode_mqtt::QoS::AtMostOnce
 #[non_exhaustive] pub enum crabode_mqtt::Refusal

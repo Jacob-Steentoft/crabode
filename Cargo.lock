@@ -285,7 +285,7 @@ dependencies = [
 
 [[package]]
 name = "crabode"
-version = "0.0.0"
+version = "0.1.0"
 dependencies = [
  "crabode-client",
  "crabode-mqtt",
@@ -299,7 +299,7 @@ dependencies = [
 
 [[package]]
 name = "crabode-client"
-version = "0.0.0"
+version = "0.1.0"
 dependencies = [
  "crabode-queue",
  "crabode-runtime",
@@ -315,7 +315,7 @@ dependencies = [
 
 [[package]]
 name = "crabode-codegen"
-version = "0.0.0"
+version = "0.1.0"
 dependencies = [
  "clap",
  "crabode",
@@ -336,7 +336,7 @@ dependencies = [
 
 [[package]]
 name = "crabode-mqtt"
-version = "0.0.0"
+version = "0.1.0"
 dependencies = [
  "aws-lc-rs",
  "crabode-mqtt",
@@ -354,7 +354,7 @@ dependencies = [
 
 [[package]]
 name = "crabode-queue"
-version = "0.0.0"
+version = "0.1.0"
 dependencies = [
  "futures-core",
  "thiserror",
@@ -364,7 +364,7 @@ dependencies = [
 
 [[package]]
 name = "crabode-runtime"
-version = "0.0.0"
+version = "0.1.0"
 dependencies = [
  "crabode",
  "crabode-client",
@@ -384,7 +384,7 @@ dependencies = [
 
 [[package]]
 name = "crabode-testkit"
-version = "0.0.0"
+version = "0.1.0"
 dependencies = [
  "crabode",
  "crabode-client",

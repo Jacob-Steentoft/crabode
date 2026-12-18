@@ -4,13 +4,12 @@ members = ["crates/*"]
 
 [workspace.package]
 edition = "2024"
-version = "0.0.0"
+version = "0.1.0"
 license = "MIT OR Apache-2.0"
 repository = "https://github.com/Jacob-Steentoft/crabode"
 rust-version = "1.89"
 keywords = ["home-assistant", "home-automation", "automation", "async", "tokio"]
 categories = ["asynchronous", "network-programming"]
-publish = false
 
 [workspace.lints.rust]
 unsafe_code = "forbid"

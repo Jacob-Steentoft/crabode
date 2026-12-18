@@ -59,15 +59,15 @@ pub enum ConnectError {
 #[error(transparent)]
 pub struct TransportError(Box<tungstenite::Error>);
 
-impl From<tungstenite::Error> for TransportError {
-    fn from(error: tungstenite::Error) -> Self {
+impl TransportError {
+    pub(crate) fn from_websocket(error: tungstenite::Error) -> Self {
         Self(Box::new(error))
     }
 }
 
-impl From<tungstenite::Error> for ConnectError {
-    fn from(error: tungstenite::Error) -> Self {
-        Self::Transport(error.into())
+impl ConnectError {
+    pub(crate) fn from_websocket(error: tungstenite::Error) -> Self {
+        Self::Transport(TransportError::from_websocket(error))
     }
 }
 
@@ -533,8 +533,8 @@ pub enum CloseReason {
     HeartbeatTimeout,
 }
 
-impl From<tungstenite::Error> for CloseReason {
-    fn from(error: tungstenite::Error) -> Self {
+impl CloseReason {
+    pub(crate) fn from_websocket(error: tungstenite::Error) -> Self {
         use tungstenite::Error;
         use tungstenite::error::ProtocolError;
         match error {

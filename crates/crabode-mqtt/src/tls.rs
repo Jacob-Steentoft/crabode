@@ -67,7 +67,7 @@ pub enum TlsError {
         name: String,
     },
     /// The operating system has no certificate authority that rustls can read.
-    #[error("no certificate authorities found in the operating system ({errors} errors)")]
+    #[error("no certificate authorities found in the operating system ({errors} {})", if *errors == 1 { "error" } else { "errors" })]
     NoSystemAuthorities {
         /// How many errors came up while they were read.
         errors: usize,

@@ -3,13 +3,14 @@ name = "crabode-mqtt"
 description = "An MQTT 3.1.1 connection that survives reconnects: the foundation for entities owned by the program"
 edition.workspace = true
 version.workspace = true
-publish.workspace = true
+documentation = "https://docs.rs/crabode-mqtt"
 readme = "README.md"
 license.workspace = true
 repository.workspace = true
 rust-version.workspace = true
 keywords.workspace = true
 categories.workspace = true
+exclude = ["/tests"]
 
 [package.metadata.docs.rs]
 all-features = true
@@ -20,7 +21,7 @@ targets = ["x86_64-unknown-linux-gnu"]
 workspace = true
 
 [dependencies]
-crabode-queue = { version = "=0.0.0", path = "../crabode-queue" }
+crabode-queue = { version = "0.1.0", path = "../crabode-queue" }
 jiff = { version = "1.1.1", default-features = false, features = ["std"] }
 rustls = { version = "0.23", default-features = false, features = ["aws_lc_rs", "prefer-post-quantum", "std", "tls12"], optional = true }
 rustls-native-certs = { version = "0.8", optional = true }

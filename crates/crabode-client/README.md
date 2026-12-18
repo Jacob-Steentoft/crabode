@@ -1,7 +1,7 @@
 # crabode-client
 
 The Home Assistant WebSocket API client: connect, authenticate, send commands, subscribe, and
-nothing else.
+nothing else. It needs Home Assistant 2025.12 or newer.
 
 ```rust
 # #[tokio::main(flavor = "current_thread")] async fn main() -> Result<(), Box<dyn std::error::Error>> {

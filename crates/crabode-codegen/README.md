@@ -2,17 +2,15 @@
 
 Turns one Home Assistant into typed Rust: a constant per entity (grouped by domain and by area), a type per
 service, and the services as methods of the handles, so `light::PORCH.turn_on().brightness_pct(50)` is checked
-by the compiler and a misspelled entity or a wrong service field does not build.
+by the compiler and a misspelled entity or a wrong service field does not build. It reads Home Assistant 2025.12 or newer.
 
 This is a tool first: install the command, and depend on [`crabode`](https://github.com/Jacob-Steentoft/crabode)
 for the code it writes. The generated code names `::crabode`; a program that depends on `crabode-runtime` and
 not on `crabode` generates with `--runtime-crate ::crabode_runtime`. The library, further down, is for a tool
-of your own that takes the same steps (a `cargo xtask`). The repository is private for now, so `--git` needs
-access to it.
+of your own that takes the same steps (a `cargo xtask`).
 
 ```text
-# Until it is published; after that: cargo install crabode-codegen
-cargo install --git https://github.com/Jacob-Steentoft/crabode crabode-codegen
+cargo install crabode-codegen
 
 # Ask a running Home Assistant for its schema (read-only; no states are stored) and commit the file.
 HA_URL=http://homeassistant.local:8123 HA_TOKEN=... crabode-codegen fetch --out snapshot.json

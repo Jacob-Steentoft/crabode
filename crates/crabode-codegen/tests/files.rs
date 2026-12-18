@@ -364,7 +364,7 @@ fn the_summary_of_a_snapshot() {
          3 entities in 2 domains\n\
          \x20 light      2\n\
          \x20 switch     1\n\
-         0 services in 1 domains\n\
+         0 services in 1 domain\n\
          0 areas, 0 floors, 0 labels\n"
     );
 }
@@ -379,7 +379,7 @@ fn the_summary_of_what_was_generated_counts_the_notes() {
     assert_eq!(
         generated.summary(),
         "0 services: 0 enums for fields with fixed choices, 0 methods on handles\n\
-         1 notes\n\
+         1 note\n\
          \x20    1  names changed to be valid Rust\n\
          note: `light.all` is `entities::light::ALL_`: the generator uses `ALL` itself in that module\n"
     );
@@ -412,4 +412,16 @@ fn the_summary_of_warnings_counts_them_by_kind() {
          warning: the dump: not in the dump, so services only have the names Home Assistant sends with them\n"
     );
     assert_eq!(Warning::summarize(&[]), "0 warnings\n");
+}
+
+#[test]
+fn a_summary_says_one_and_many_by_the_count() {
+    let mut snapshot = Snapshot::new("2026.1.0");
+    snapshot
+        .entities
+        .insert(EntityId::new("light.porch").unwrap(), Entity::default());
+    let text = snapshot.summary();
+    assert!(text.contains("1 entity in 1 domain\n"), "{text}");
+    assert!(text.contains("0 services in 0 domains\n"), "{text}");
+    assert!(home().summary().contains("3 entities in 2 domains\n"));
 }

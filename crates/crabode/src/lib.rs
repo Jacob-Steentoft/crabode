@@ -24,5 +24,5 @@ pub use crabode_mqtt as mqtt;
 pub mod prelude;
 
 #[cfg(doctest)]
-#[doc = include_str!("../../../README.md")]
+#[doc = include_str!("../docs/repository-readme.md")]
 struct RootReadmeDoctests;
