@@ -6,7 +6,7 @@
 //! usually generated ones:
 //!
 //! ```
-//! use crabode_runtime::entity::{Light, Sensor};
+//! use crabode::entity::{Light, Sensor};
 //!
 //! pub const PORCH: Light = Light::new("light.porch");
 //! pub const ATTIC_TEMPERATURE: Sensor<f64> = Sensor::new("sensor.attic_temperature");
@@ -16,7 +16,7 @@
 //! four compile:
 //!
 //! ```
-//! use crabode_runtime::entity::{EntityId, Light, Sensor};
+//! use crabode::entity::{EntityId, Light, Sensor};
 //! const A: EntityId = EntityId::new("light.porch");
 //! const B: EntityId = EntityId::new("light.porch_lamp");
 //! const C: Light = Light::new("light.porch");
@@ -29,25 +29,25 @@
 //! the id (the same messages are checked at run time in `tests/entity.rs`):
 //!
 //! ```compile_fail,E0080
-//! use crabode_runtime::entity::{EntityId, Light, Sensor};
+//! use crabode::entity::{EntityId, Light, Sensor};
 //! const A: EntityId = EntityId::new("porch"); // no domain
 //! # let _ = A;
 //! ```
 //!
 //! ```compile_fail,E0080
-//! use crabode_runtime::entity::{EntityId, Light, Sensor};
+//! use crabode::entity::{EntityId, Light, Sensor};
 //! const B: EntityId = EntityId::new("light.Porch Lamp"); // not lower case, a space
 //! # let _ = B;
 //! ```
 //!
 //! ```compile_fail,E0080
-//! use crabode_runtime::entity::{EntityId, Light, Sensor};
+//! use crabode::entity::{EntityId, Light, Sensor};
 //! const C: Light = Light::new("switch.porch"); // a switch is not a light
 //! # let _ = C;
 //! ```
 //!
 //! ```compile_fail,E0080
-//! use crabode_runtime::entity::{EntityId, Light, Sensor};
+//! use crabode::entity::{EntityId, Light, Sensor};
 //! const D: Sensor<f64> = Sensor::new("binary_sensor.porch_motion"); // nor a sensor
 //! # let _ = D;
 //! ```
@@ -210,7 +210,7 @@ impl EntityId {
     /// which is the intended use:
     ///
     /// ```
-    /// use crabode_runtime::entity::EntityId;
+    /// use crabode::entity::EntityId;
     ///
     /// const PORCH: EntityId = EntityId::new("light.porch");
     /// assert_eq!(PORCH.domain(), "light");
@@ -584,7 +584,7 @@ const SENSOR_DOMAIN: &str = "sensor";
 /// read in several ways: see [`cast`](Self::cast).
 ///
 /// ```
-/// use crabode_runtime::entity::Sensor;
+/// use crabode::entity::Sensor;
 ///
 /// const ATTIC_TEMPERATURE: Sensor<f64> = Sensor::new("sensor.attic_temperature");
 /// const WASHER_PROGRAMME: Sensor = Sensor::new("sensor.washer_programme");
@@ -730,9 +730,9 @@ handle_common!([T] Sensor<T>);
 /// domain do not compile.
 ///
 /// ```
-/// use crabode_runtime::features::{Features, HasFeatures};
+/// use crabode::features::{Features, HasFeatures};
 ///
-/// crabode_runtime::define_handle!(pub Valve, "valve", features = ValveFeatures);
+/// crabode::define_handle!(pub Valve, "valve", features = ValveFeatures);
 ///
 /// fn domain_of_flags<E: HasFeatures>(_: E) -> &'static str {
 ///     <E::Features as Features>::DOMAIN
@@ -741,13 +741,13 @@ handle_common!([T] Sensor<T>);
 /// ```
 ///
 /// ```compile_fail,E0080
-/// crabode_runtime::define_handle!(pub Valve, "valve", features = CoverFeatures);
+/// crabode::define_handle!(pub Valve, "valve", features = CoverFeatures);
 /// ```
 ///
 /// ```
-/// use crabode_runtime::entity::{Entity, EntityId, TypedEntity};
+/// use crabode::entity::{Entity, EntityId, TypedEntity};
 ///
-/// crabode_runtime::define_handle!(pub Camera, "camera");
+/// crabode::define_handle!(pub Camera, "camera");
 ///
 /// pub const PORCH: Camera = Camera::new("camera.porch");
 /// assert_eq!(PORCH.id(), EntityId::new("camera.porch"));
@@ -767,7 +767,7 @@ handle_common!([T] Sensor<T>);
 /// this entity id is not in the `camera` domain):
 ///
 /// ```compile_fail,E0080
-/// crabode_runtime::define_handle!(pub Camera, "camera");
+/// crabode::define_handle!(pub Camera, "camera");
 /// const PORCH: Camera = Camera::new("light.porch");
 /// # let _ = PORCH;
 /// ```

@@ -267,7 +267,7 @@ async fn an_unknown_time_zone_is_utc_with_one_warning() {
 
         for zone in ["Mars/Olympus_Mons", ""] {
             let fake = fake_at("UTC", date(2026, 7, 1).at(12, 0, 0, 0));
-            fake.set_time_zone(zone);
+            fake.set_time_zone_unchecked(zone);
             let (running, mut reports) = run_with(&fake, |ha, reports| async move {
                 for _ in 0..5 {
                     reports.send(ha.now().to_string()).ok();
@@ -852,4 +852,18 @@ fn every_form_of_point_in_time_is_one() {
     assert_eq!(takes(by_reference), timestamp);
     assert_eq!(takes(&berlin), timestamp);
     assert_eq!(takes(berlin), timestamp);
+}
+
+#[test]
+#[should_panic(expected = "`Europe/Berlni` is not a time zone of the time zone database")]
+fn a_time_zone_that_is_not_in_the_database_panics_where_it_is_set() {
+    FakeHa::new().set_time_zone("Europe/Berlni");
+}
+
+#[test]
+fn a_time_zone_of_the_database_is_reported_and_the_unchecked_one_takes_any_name() {
+    let fake = FakeHa::new();
+    fake.set_time_zone("Pacific/Auckland");
+    fake.set_local_time(date(2026, 7, 1).at(12, 0, 0, 0));
+    fake.set_time_zone_unchecked("Mars/Olympus_Mons");
 }

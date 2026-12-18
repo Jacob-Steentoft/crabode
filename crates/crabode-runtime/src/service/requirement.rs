@@ -34,10 +34,10 @@ use crate::state::RawState;
 /// any of the attributes asked about, meets every requirement.
 ///
 /// ```
-/// use crabode_runtime::entity::EntityId;
-/// use crabode_runtime::features::LightFeatures;
-/// use crabode_runtime::service::Requirement;
-/// use crabode_runtime::RawState;
+/// use crabode::entity::EntityId;
+/// use crabode::features::LightFeatures;
+/// use crabode::service::Requirement;
+/// use crabode::RawState;
 ///
 /// let transition = Requirement::field_features("transition", LightFeatures::TRANSITION);
 /// let lamp = EntityId::new("light.lamp");

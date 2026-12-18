@@ -2,10 +2,10 @@
 //! that must survive a restart of the program (a flag, a timestamp).
 //!
 //! ```no_run
-//! use crabode_runtime::store::Store;
-//! use crabode_runtime::Timestamp;
+//! use crabode::store::Store;
+//! use crabode::Timestamp;
 //!
-//! # async fn example() -> Result<(), crabode_runtime::store::StoreError> {
+//! # async fn example() -> Result<(), crabode::store::StoreError> {
 //! let store = Store::open("automations.json")?;
 //!
 //! // Each automation gets a view of its own, so that two cannot use one key.
@@ -198,6 +198,22 @@ impl StoreError {
 }
 
 /// A file-backed store of typed values by key. See the [module documentation](self).
+///
+/// # Examples
+///
+/// ```
+/// # #[tokio::main(flavor = "current_thread")] async fn main() -> Result<(), Box<dyn std::error::Error>> {
+/// use crabode::Store;
+///
+/// // `Store::open("state.json")` keeps the values in a file; this one lives in memory.
+/// let store = Store::in_memory().scoped("porch");
+/// store.set("visits", &3_u32).await?;
+/// assert_eq!(store.get::<u32>("visits")?, Some(3));
+/// assert!(store.remove("visits").await?);
+/// assert_eq!(store.get::<u32>("visits")?, None);
+/// # Ok(())
+/// # }
+/// ```
 #[derive(Debug, Clone)]
 pub struct Store {
     inner: Arc<Inner>,
@@ -358,6 +374,11 @@ impl Store {
     /// - [`Io`](StoreError::Io) if the file could not be written. Nothing changed: the
     ///   file and [`get`](Self::get) have the old value.
     /// - [`Stopped`](StoreError::Stopped) if the Tokio runtime shut down meanwhile.
+    ///
+    /// # Cancel safety
+    ///
+    /// Cancel safe, but not undone: once the future was polled, the value is stored all the
+    /// same. Dropping it before the first poll stores nothing.
     pub fn set<T: Serialize + ?Sized>(
         &self,
         key: &str,
@@ -395,6 +416,10 @@ impl Store {
     ///
     /// [`Io`](StoreError::Io) and [`Stopped`](StoreError::Stopped), as for
     /// [`set`](Self::set): the key is then still there.
+    ///
+    /// # Cancel safety
+    ///
+    /// Cancel safe in the way of [`set`](Self::set): once polled, the removal happens all the same.
     pub fn remove(
         &self,
         key: &str,

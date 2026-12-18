@@ -4,9 +4,9 @@
 //! ```no_run
 //! use std::time::Duration;
 //!
-//! use crabode_runtime::LiveStates;
-//! use crabode_runtime::entity::{BinarySensor, Light};
-//! use crabode_runtime::live::FeedEnd;
+//! use crabode::LiveStates;
+//! use crabode::entity::{BinarySensor, Light};
+//! use crabode::live::FeedEnd;
 //!
 //! const PORCH: Light = Light::new("light.porch");
 //! const PORCH_MOTION: BinarySensor = BinarySensor::new("binary_sensor.porch_motion");
@@ -71,8 +71,8 @@
 //!
 //! ```no_run
 //! # use std::time::Duration;
-//! # use crabode_runtime::LiveStates;
-//! # use crabode_runtime::entity::Cover;
+//! # use crabode::LiveStates;
+//! # use crabode::entity::Cover;
 //! # const GARAGE_DOOR: Cover = Cover::new("cover.garage_door");
 //! # async fn example(states: &LiveStates) {
 //! let closing = states.wait_until(GARAGE_DOOR.closed());
@@ -105,6 +105,13 @@ impl LiveStates {
     /// added: [`for_at_least`](Wait::for_at_least) and [`or_never`](Wait::or_never).
     ///
     /// It resolves to `Err` when the feed ends first.
+    ///
+    /// # Cancel safety
+    ///
+    /// Cancel safe, with one loss: the wait keeps what it has seen, so a wait that is awaited
+    /// again (`&mut wait`) goes on where it was, and a dropped one takes nothing from the
+    /// states. What it loses is a hold in progress (see [`for_at_least`](Wait::for_at_least)),
+    /// which starts over in a new wait.
     pub fn wait_until(&self, condition: Condition) -> Wait {
         Wait::new(self, condition, Start::Level)
     }
@@ -120,9 +127,9 @@ impl LiveStates {
     /// each time round, what happens between two waits is not seen:
     ///
     /// ```no_run
-    /// # use crabode_runtime::LiveStates;
-    /// # use crabode_runtime::entity::BinarySensor;
-    /// # use crabode_runtime::live::FeedEnd;
+    /// # use crabode::LiveStates;
+    /// # use crabode::entity::BinarySensor;
+    /// # use crabode::live::FeedEnd;
     /// # const DOORBELL: BinarySensor = BinarySensor::new("binary_sensor.doorbell");
     /// # async fn example(states: &LiveStates) -> Result<(), FeedEnd> {
     /// loop {
@@ -133,6 +140,12 @@ impl LiveStates {
     /// ```
     ///
     /// It resolves to `Err` when the feed ends first.
+    ///
+    /// # Cancel safety
+    ///
+    /// Cancel safe, but only what happens while the wait exists counts: a wait that is dropped
+    /// and made again does not see a change in between. Await `&mut wait` in a `select!` to keep
+    /// it. A hold in progress is lost with the wait.
     pub fn wait_until_next(&self, condition: Condition) -> Wait {
         Wait::new(self, condition, Start::Edge)
     }
@@ -219,6 +232,10 @@ mod sealed {
 /// A wait follows its entities from the moment it is made, and keeps every change to them
 /// until it is awaited: await it or drop it. It is `Unpin`, so `&mut wait` can be awaited
 /// in a loop or a `select!` without losing its place.
+///
+/// # Cancel safety
+///
+/// Cancel safe: a dropped wait takes nothing from the states and loses only a hold in progress. See [`wait_until`](LiveStates::wait_until) and [`wait_until_next`](LiveStates::wait_until_next).
 #[derive(Debug)]
 #[must_use = "a wait does nothing unless it is awaited"]
 pub struct Wait<End = OrError> {

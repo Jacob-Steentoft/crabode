@@ -365,6 +365,7 @@ dependencies = [
 name = "crabode-runtime"
 version = "0.0.0"
 dependencies = [
+ "crabode",
  "crabode-client",
  "crabode-mqtt",
  "crabode-queue",

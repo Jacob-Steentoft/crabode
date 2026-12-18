@@ -10,10 +10,10 @@
 //! trigger fires.
 //!
 //! ```no_run
-//! use crabode_runtime::Ha;
-//! use crabode_runtime::entity::Light;
-//! use crabode_runtime::runtime::BoxError;
-//! use crabode_runtime::service::ServiceCall;
+//! use crabode::Ha;
+//! use crabode::entity::Light;
+//! use crabode::runtime::BoxError;
+//! use crabode::service::ServiceCall;
 //! use serde_json::json;
 //!
 //! const PORCH: Light = Light::new("light.porch");
@@ -76,7 +76,9 @@ use std::future::pending;
 use std::pin::Pin;
 use std::task::{Context as TaskContext, Poll};
 
-use crabode_client::{CallError, Client, CloseReason, ErrorCode, Lagged, Refusal, Subscription};
+use crabode_client::{
+    CallError, Client, CloseReason, ErrorCode, Lagged, Refusal, SkipLagged, Subscription,
+};
 use futures_core::Stream;
 use serde::Serialize;
 use serde_json::{Map, Value};
@@ -215,6 +217,28 @@ impl Firing {
 ///
 /// See the [module documentation](self): the firings are live ones only, the stream ends
 /// with the connection, and dropping it unsubscribes.
+///
+/// # Examples
+///
+/// ```
+/// # #[tokio::main(flavor = "current_thread", start_paused = true)] async fn main() {
+/// use crabode::testing::FakeHa;
+/// use serde_json::json;
+///
+/// let fake = FakeHa::new();
+/// let doorbell = fake.clone();
+/// let pressed = fake
+///     .run_automation(|ha| async move {
+///         let config = json!({"trigger": "event", "event_type": "doorbell_pressed"});
+///         let mut rings = ha.triggers(config).await?;
+///         // In a house, someone rings.
+///         assert!(doorbell.fire_trigger_at_all(json!({"platform": "event"})) > 0);
+///         Ok::<_, crabode::trigger::TriggerError>(rings.next().await.is_ok())
+///     })
+///     .await;
+/// assert_eq!(pressed, Ok(true));
+/// # }
+/// ```
 #[derive(Debug)]
 pub struct Triggers {
     events: Subscription,
@@ -272,7 +296,7 @@ impl Triggers {
     ///
     /// # Cancel safety
     ///
-    /// Cancel-safe: a call that is dropped has taken no firing.
+    /// Cancel safe: a call that is dropped has taken no firing.
     pub async fn next(&mut self) -> Result<Firing, Lagged> {
         match self.next_or_end().await {
             Some(firing) => firing,
@@ -283,12 +307,44 @@ impl Triggers {
     /// Waits for the next firing, or a [`Lagged`] where firings were dropped. `None` when the
     /// connection has ended and every firing before that has been handed out.
     ///
-    /// Cancel-safe.
+    /// # Cancel safety
+    ///
+    /// Cancel safe: a call that is dropped has taken no firing.
     pub async fn next_or_end(&mut self) -> Option<Result<Firing, Lagged>> {
         self.events
             .next()
             .await
             .map(|event| event.map(|event| Firing::from_event(&event)))
+    }
+
+    /// These firings without the gaps: a [`Lagged`] is logged as a warning that says `what`
+    /// was missed, and skipped. For a program that cannot do anything about a gap. See
+    /// [`SkipLagged`]; the stream ends when the connection does.
+    ///
+    /// # Examples
+    ///
+    /// ```
+    /// # #[tokio::main(flavor = "current_thread", start_paused = true)] async fn main() {
+    /// use crabode::testing::FakeHa;
+    /// use serde_json::json;
+    ///
+    /// let fake = FakeHa::new();
+    /// let doorbell = fake.clone();
+    /// let pressed = fake
+    ///     .run_automation(|ha| async move {
+    ///         let config = json!({"trigger": "event", "event_type": "doorbell_pressed"});
+    ///         let rings = ha.triggers(config).await?;
+    ///         let mut rings = rings.skip_lagged("doorbell presses");
+    ///         // In a house, someone rings.
+    ///         assert!(doorbell.fire_trigger_at_all(json!({"platform": "event"})) > 0);
+    ///         Ok::<_, crabode::trigger::TriggerError>(rings.next().await.is_some())
+    ///     })
+    ///     .await;
+    /// assert_eq!(pressed, Ok(true));
+    /// # }
+    /// ```
+    pub fn skip_lagged(self, what: impl Into<std::borrow::Cow<'static, str>>) -> SkipLagged<Self> {
+        SkipLagged::new(self, what)
     }
 
     /// Why the connection ended, or `None` while it is open. Does not wait.

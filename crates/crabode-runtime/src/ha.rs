@@ -7,10 +7,10 @@
 //! ```no_run
 //! use std::time::Duration;
 //!
-//! use crabode_runtime::Ha;
-//! use crabode_runtime::entity::{BinarySensor, Light};
-//! use crabode_runtime::runtime::BoxError;
-//! use crabode_runtime::service::ServiceCall;
+//! use crabode::Ha;
+//! use crabode::entity::{BinarySensor, Light};
+//! use crabode::runtime::BoxError;
+//! use crabode::service::ServiceCall;
 //!
 //! const PORCH: Light = Light::new("light.porch");
 //! const PORCH_MOTION: BinarySensor = BinarySensor::new("binary_sensor.porch_motion");
@@ -47,7 +47,8 @@ use crabode_client::command::{
     Acts, EventFired, ExecuteScript, FireEvent, Observes, ReadOnly, RenderTemplate, ScriptRun,
     TypedSubscription,
 };
-use futures_util::FutureExt;
+use futures_util::stream::FuturesUnordered;
+use futures_util::{FutureExt, StreamExt};
 use jiff::tz::TimeZone;
 use jiff::{Timestamp, ZonedDateTime};
 use tokio::sync::oneshot;
@@ -66,6 +67,7 @@ use crate::condition::Condition;
 use crate::entity::{Entity, EntityId};
 use crate::features::HasFeatures;
 use crate::live::{Changes, LiveStates, Watch};
+use crate::runtime::BoxError;
 use crate::state::{RawState, Reading};
 use crate::store::Store;
 use crate::sun::{SunEvent, SunWait};
@@ -92,14 +94,42 @@ pub(crate) struct Generation {
     /// The entities of each automation, in its own mode. The connection underneath is the
     /// runtime's and does not change with the generations.
     #[cfg(feature = "mqtt")]
-    pub(crate) mqtt: HashMap<Arc<str>, crabode_mqtt::entities::Entities>,
+    pub(crate) mqtt: Mqtt,
 }
 
-/// [`Ha::mqtt`] was called, and the runtime was not given MQTT entities.
+/// What a generation knows of MQTT.
 #[cfg(feature = "mqtt")]
-#[derive(Debug, Clone, Copy, PartialEq, Eq, thiserror::Error)]
-#[error("this runtime has no MQTT: give the builder `.mqtt(entities)`")]
-pub struct MqttNotConfigured;
+#[derive(Debug)]
+pub(crate) enum Mqtt {
+    NotConfigured,
+    /// It was asked for and could not be started: why.
+    Failed(Arc<str>),
+    Entities(HashMap<Arc<str>, crabode_mqtt::entities::Entities>),
+}
+
+/// Why [`Ha::mqtt`] has no MQTT to give.
+///
+/// What to do about it is the program's to say: an automation that cannot do without MQTT
+/// returns the error (`ha.mqtt()?`, which the runtime logs and starts the automation again
+/// after its backoff), and one that can use [`Ha::mqtt_opt`] instead.
+#[cfg(feature = "mqtt")]
+#[derive(Debug, Clone, PartialEq, Eq, thiserror::Error)]
+#[non_exhaustive]
+pub enum MqttUnavailable {
+    /// The runtime was built without MQTT: no [`RuntimeBuilder::mqtt`](crate::runtime::RuntimeBuilder::mqtt),
+    /// [`mqtt_from_env`](crate::runtime::RuntimeBuilder::mqtt_from_env) or
+    /// [`mqtt_from_supervisor`](crate::runtime::RuntimeBuilder::mqtt_from_supervisor).
+    #[error("this runtime has no MQTT: give the builder `.mqtt(entities)`")]
+    NotConfigured,
+    /// MQTT was asked for from the environment and could not be started, and the
+    /// [policy](crate::runtime::MqttPolicy) is to run on without it. The text says why.
+    #[error("MQTT could not be started: {0}")]
+    SetupFailed(String),
+    /// The MQTT client has ended for good (the broker refused the login, say), and the
+    /// [policy](crate::runtime::MqttPolicy) is to run on without it.
+    #[error("the MQTT connection has ended: {0}")]
+    Closed(#[source] crabode_mqtt::CloseReason),
+}
 
 /// The handle an automation works with: the states of Home Assistant, time, and tasks of
 /// its own.
@@ -115,6 +145,31 @@ pub struct MqttNotConfigured;
 /// `tokio::spawn` instead of [`spawn`](Self::spawn)) still answers, with the last states
 /// that were known ([`LiveStates::is_stale`] says so), cannot send anything (its connection
 /// is closed) and cannot spawn.
+///
+/// # Examples
+///
+/// ```
+/// # #[tokio::main(flavor = "current_thread", start_paused = true)] async fn main() {
+/// use crabode::entity::{BinarySensor, Light};
+/// use crabode::service::ServiceCall;
+/// use crabode::testing::FakeHa;
+/// use serde_json::json;
+///
+/// const PORCH_MOTION: BinarySensor = BinarySensor::new("binary_sensor.porch_motion");
+/// const PORCH: Light = Light::new("light.porch");
+///
+/// let fake = FakeHa::new();
+/// fake.set_state(PORCH_MOTION, "on", json!({}));
+/// // In a program, this is the body of an automation given to `RuntimeBuilder::automation`.
+/// fake.run_automation(|ha| async move {
+///     ha.wait_until(PORCH_MOTION.on()).await;
+///     ha.call(&ServiceCall::new("light", "turn_on").target(PORCH)).await
+/// })
+/// .await
+/// .expect("the fake accepts it");
+/// assert_eq!(fake.take_calls().len(), 1);
+/// # }
+/// ```
 #[derive(Clone)]
 pub struct Ha {
     inner: Arc<Inner>,
@@ -186,7 +241,7 @@ impl Ha {
     /// generation began. The clock is the system's, or in a test the one of the `FakeHa`.
     ///
     /// ```no_run
-    /// # async fn example(ha: crabode_runtime::Ha) {
+    /// # async fn example(ha: crabode::Ha) {
     /// let hour = ha.now().hour();
     /// let is_night = hour >= 22 || hour < 6;
     /// # let _ = is_night;
@@ -289,6 +344,13 @@ impl Ha {
     /// The wait has no error: when the generation ends it simply does not return, and the
     /// runtime cancels the automation there. A hold in progress is lost with it and starts
     /// over in the next generation.
+    ///
+    /// # Cancel safety
+    ///
+    /// Cancel safe, with one loss: the wait keeps what it has seen, so a wait that is awaited
+    /// again (`&mut wait`) goes on where it was, and a dropped one takes nothing from the
+    /// states. What it loses is a hold in progress (see [`for_at_least`](Wait::for_at_least)),
+    /// which starts over in a new wait.
     pub fn wait_until(&self, condition: Condition) -> Wait<OrNever> {
         self.states().wait_until(condition).or_never()
     }
@@ -299,6 +361,12 @@ impl Ha {
     ///
     /// Like [`wait_until`](Self::wait_until), it does not return when the generation ends.
     /// What happened while the program was not connected is not seen by it.
+    ///
+    /// # Cancel safety
+    ///
+    /// Cancel safe, but only what happens while the wait exists counts: a wait that is dropped
+    /// and made again does not see a change in between. Await `&mut wait` in a `select!` to keep
+    /// it. A hold in progress is lost with the wait.
     pub fn wait_until_next(&self, condition: Condition) -> Wait<OrNever> {
         self.states().wait_until_next(condition).or_never()
     }
@@ -324,6 +392,10 @@ impl Ha {
     ///
     /// If the token may not subscribe to triggers, if Home Assistant does not accept the
     /// configuration, or if the connection has ended.
+    ///
+    /// # Cancel safety
+    ///
+    /// Cancel safe: dropping it before it returns drops the subscription, which is then cancelled.
     pub async fn triggers(&self, config: impl Serialize + Send) -> Result<Triggers, TriggerError> {
         Triggers::subscribe(self.client(), config, None).await
     }
@@ -334,6 +406,10 @@ impl Ha {
     /// # Errors
     ///
     /// As for [`triggers`](Self::triggers).
+    ///
+    /// # Cancel safety
+    ///
+    /// Cancel safe: dropping it before it returns drops the subscription, which is then cancelled.
     pub async fn triggers_with_variables(
         &self,
         config: impl Serialize + Send,
@@ -364,6 +440,38 @@ impl Ha {
     ///
     /// The call is made when this method is called, and the returned future waits for the
     /// answer.
+    ///
+    /// # Errors
+    ///
+    /// [`ServiceError`]: the call was refused by the sender (over the call limit, an empty
+    /// target, a field that is `null`), the connection failed, or Home Assistant refused
+    /// it. [`ServiceError::delivery`] says whether it can be sent again.
+    ///
+    /// # Cancel safety
+    ///
+    /// Cancel safe, and the call is not undone: it is sent when `call` is called, so
+    /// dropping the future only gives up the answer. Whether Home Assistant carried it out is
+    /// then unknown, and what it caused is still this program's own
+    /// ([`is_own`](Self::is_own)).
+    ///
+    /// # Examples
+    ///
+    /// ```
+    /// # #[tokio::main(flavor = "current_thread", start_paused = true)] async fn main() {
+    /// use crabode::service::ServiceCall;
+    /// use crabode::testing::FakeHa;
+    /// use serde_json::json;
+    ///
+    /// let fake = FakeHa::new();
+    /// fake.run_automation(|ha| async move {
+    ///     let call = ServiceCall::new("light", "turn_on").data(json!({"brightness_pct": 50}));
+    ///     ha.call(&call).await
+    /// })
+    /// .await
+    /// .expect("the fake accepts it");
+    /// assert_eq!(fake.calls()[0].service, "turn_on");
+    /// # }
+    /// ```
     pub fn call<C: ToServiceCall + ?Sized>(
         &self,
         call: &C,
@@ -373,6 +481,35 @@ impl Ha {
 
     /// Calls a service that answers with data and returns the data. In dry-run mode this
     /// is an error, because nothing is sent. See [`Caller::call_for_response`].
+    ///
+    /// # Errors
+    ///
+    /// As for [`call`](Self::call), and [`ServiceErrorKind::DryRun`](crate::call::ServiceErrorKind::DryRun)
+    /// in dry-run mode.
+    ///
+    /// # Cancel safety
+    ///
+    /// As for [`call`](Self::call): the call is sent at once, and dropping the future gives
+    /// up the data only.
+    ///
+    /// ```
+    /// # #[tokio::main(flavor = "current_thread", start_paused = true)] async fn main() {
+    /// use crabode::service::ServiceCall;
+    /// use crabode::testing::FakeHa;
+    /// use serde_json::json;
+    ///
+    /// let fake = FakeHa::new();
+    /// fake.respond_to_next_call(json!({"weather.home": {"forecast": []}}));
+    /// let data = fake
+    ///     .run_automation(|ha| async move {
+    ///         let call = ServiceCall::new("weather", "get_forecasts").data(json!({"type": "daily"}));
+    ///         ha.call_for_response(&call.return_response(true)).await
+    ///     })
+    ///     .await
+    ///     .expect("the fake answers");
+    /// assert_eq!(data["weather.home"]["forecast"], json!([]));
+    /// # }
+    /// ```
     pub fn call_for_response<C: ToServiceCall + ?Sized>(
         &self,
         call: &C,
@@ -382,6 +519,15 @@ impl Ha {
 
     /// Like [`call_for_response`](Self::call_for_response), and sent in dry-run mode too:
     /// for a service that only reads (a forecast, a calendar). See [`Caller::query`].
+    ///
+    /// # Errors
+    ///
+    /// As for [`call`](Self::call), except that dry-run mode is no error.
+    ///
+    /// # Cancel safety
+    ///
+    /// As for [`call`](Self::call): the call is sent at once, and dropping the future gives
+    /// up the data only.
     pub fn query<C: ToServiceCall + ?Sized>(
         &self,
         call: &C,
@@ -393,6 +539,60 @@ impl Ha {
     /// [`GetConfig`](crabode_client::command::GetConfig) or
     /// [`ExtractFromTarget`](crabode_client::command::ExtractFromTarget), and returns its
     /// result. Sent in dry-run mode too. See [`Caller::command`].
+    ///
+    /// A command that does something is for [`act`](Self::act), and the compiler keeps the
+    /// two apart (E0277: `FireEvent` does not implement `ReadOnly`):
+    ///
+    /// ```compile_fail,E0277
+    /// # #[tokio::main(flavor = "current_thread", start_paused = true)] async fn main() {
+    /// use crabode::client::command::FireEvent;
+    /// use crabode::testing::FakeHa;
+    ///
+    /// FakeHa::new()
+    ///     .run_automation(|ha| async move { ha.command(&FireEvent::new("doorbell")).await.map(|_| ()) })
+    ///     .await
+    ///     .ok();
+    /// # }
+    /// ```
+    ///
+    /// The same with `act` builds:
+    ///
+    /// ```
+    /// # #[tokio::main(flavor = "current_thread", start_paused = true)] async fn main() {
+    /// use crabode::client::command::FireEvent;
+    /// use crabode::testing::FakeHa;
+    ///
+    /// FakeHa::new()
+    ///     .run_automation(|ha| async move { ha.act(&FireEvent::new("doorbell")).await.map(|_| ()) })
+    ///     .await
+    ///     .expect("the fake accepts it");
+    /// # }
+    /// ```
+    ///
+    /// # Errors
+    ///
+    /// [`CommandError`]: over the call limit, the connection failed, or Home Assistant refused
+    /// the command ([`CommandError::delivery`] says whether it can be sent again).
+    ///
+    /// # Cancel safety
+    ///
+    /// Cancel safe: the command is sent when `command` is called, and dropping the future gives
+    /// up the result only.
+    ///
+    /// # Examples
+    ///
+    /// ```
+    /// # #[tokio::main(flavor = "current_thread", start_paused = true)] async fn main() {
+    /// use crabode::client::command::GetConfig;
+    /// use crabode::testing::FakeHa;
+    ///
+    /// let config = FakeHa::new()
+    ///     .run_automation(|ha| async move { ha.command(&GetConfig).await })
+    ///     .await
+    ///     .expect("the fake answers");
+    /// assert!(config.version.is_some());
+    /// # }
+    /// ```
     pub fn command<C: ReadOnly + ?Sized>(
         &self,
         command: &C,
@@ -407,6 +607,33 @@ impl Ha {
     /// [`FireEvent`]: only logged in dry-run mode, and
     /// what it causes counts as this program's own ([`is_own`](Self::is_own)). See
     /// [`Caller::act`].
+    ///
+    /// A command that only reads is for [`command`](Self::command), and the compiler keeps the
+    /// two apart (E0277: `GetConfig` does not implement `Acts`):
+    ///
+    /// ```compile_fail,E0277
+    /// # #[tokio::main(flavor = "current_thread", start_paused = true)] async fn main() {
+    /// use crabode::client::command::GetConfig;
+    /// use crabode::testing::FakeHa;
+    ///
+    /// FakeHa::new()
+    ///     .run_automation(|ha| async move { ha.act(&GetConfig).await.map(|_| ()) })
+    ///     .await
+    ///     .ok();
+    /// # }
+    /// ```
+    ///
+    /// # Errors
+    ///
+    /// [`CommandError`]: over the call limit, the connection failed, or Home Assistant refused
+    /// the command. In dry-run mode there is no error: the command is logged and
+    /// [`CommandOutcome::DryRun`] is returned.
+    ///
+    /// # Cancel safety
+    ///
+    /// Cancel safe, and the command is not undone: it is sent when `act` is called, and
+    /// dropping the future gives up the result only. Whether Home Assistant carried it out is
+    /// then unknown.
     pub fn act<C: Acts + ?Sized + 'static>(
         &self,
         command: &C,
@@ -428,6 +655,11 @@ impl Ha {
     /// [`CommandErrorKind::InvalidFields`] if `data` is not an object, and otherwise as for
     /// [`act`](Self::act): a token that is not an administrator's is refused with
     /// [`ErrorCode::Unauthorized`](crabode_client::ErrorCode::Unauthorized).
+    ///
+    /// # Cancel safety
+    ///
+    /// Cancel safe, and not undone: the command is sent on the first poll, and dropping the
+    /// future gives up the result only. See [`act`](Self::act).
     pub async fn fire_event(
         &self,
         event_type: &str,
@@ -459,6 +691,11 @@ impl Ha {
     /// [`CommandErrorKind::InvalidFields`] if `sequence` cannot be written as JSON, and
     /// otherwise as for [`act`](Self::act). A sequence that does not validate, or an action
     /// that fails, is refused.
+    ///
+    /// # Cancel safety
+    ///
+    /// Cancel safe, and not undone: the command is sent on the first poll, and dropping the
+    /// future gives up the result only. See [`act`](Self::act).
     pub async fn execute_script(
         &self,
         sequence: impl Serialize,
@@ -478,6 +715,10 @@ impl Ha {
     /// # Errors
     ///
     /// As for [`Caller::render_template`].
+    ///
+    /// # Cancel safety
+    ///
+    /// Cancel safe: dropping it drops the subscription, which is then cancelled.
     pub async fn render_template(
         &self,
         template: impl Into<RenderTemplate>,
@@ -493,6 +734,10 @@ impl Ha {
     /// # Errors
     ///
     /// As for [`Caller::subscribe_to`].
+    ///
+    /// # Cancel safety
+    ///
+    /// Cancel safe: dropping it before it returns drops the subscription, which is then cancelled.
     pub async fn subscribe_to<C: Observes + ?Sized>(
         &self,
         command: &C,
@@ -538,17 +783,63 @@ impl Ha {
     ///
     /// # Errors
     ///
-    /// [`MqttNotConfigured`] if the runtime was built without
-    /// [`RuntimeBuilder::mqtt`](crate::runtime::RuntimeBuilder::mqtt): a mistake in the
-    /// program's setup, which `?` turns into the automation's error (it is logged and the
-    /// automation is restarted after its backoff, like any failure).
+    /// [`MqttUnavailable`]: the runtime was built without MQTT
+    /// ([`NotConfigured`](MqttUnavailable::NotConfigured): a mistake in the program's setup),
+    /// MQTT from the environment could not be started or has ended for good, and the
+    /// [policy](crate::runtime::MqttPolicy) is to run on without it
+    /// ([`SetupFailed`](MqttUnavailable::SetupFailed), [`Closed`](MqttUnavailable::Closed)).
+    /// `?` turns it into the automation's error: it is logged and the automation is restarted
+    /// after its backoff, like any failure. [`mqtt_opt`](Self::mqtt_opt) is for an automation
+    /// that can do without.
+    ///
+    /// # Examples
+    ///
+    /// ```
+    /// # #[tokio::main(flavor = "current_thread", start_paused = true)] async fn main() {
+    /// use crabode::ha::MqttUnavailable;
+    /// use crabode::testing::FakeHa;
+    ///
+    /// let fake = FakeHa::new();
+    /// // A runtime without MQTT: say so, and go on.
+    /// let error = fake.run_automation(|ha| async move { ha.mqtt().map(|_| ()) }).await;
+    /// assert_eq!(error, Err(MqttUnavailable::NotConfigured));
+    /// # }
+    /// ```
     #[cfg(feature = "mqtt")]
-    pub fn mqtt(&self) -> Result<&crabode_mqtt::entities::Entities, MqttNotConfigured> {
-        self.inner
-            .generation
-            .mqtt
-            .get(&self.inner.name)
-            .ok_or(MqttNotConfigured)
+    pub fn mqtt(&self) -> Result<&crabode_mqtt::entities::Entities, MqttUnavailable> {
+        match &self.inner.generation.mqtt {
+            Mqtt::NotConfigured => Err(MqttUnavailable::NotConfigured),
+            Mqtt::Failed(why) => Err(MqttUnavailable::SetupFailed(why.to_string())),
+            Mqtt::Entities(entities) => {
+                let entities = entities
+                    .get(&self.inner.name)
+                    .ok_or(MqttUnavailable::NotConfigured)?;
+                match entities.state() {
+                    crabode_mqtt::ConnectionState::Closed(reason) => {
+                        Err(MqttUnavailable::Closed(reason))
+                    }
+                    _ => Ok(entities),
+                }
+            }
+        }
+    }
+
+    /// [`mqtt`](Self::mqtt) for an automation that can do without: `None` when there is no
+    /// MQTT, whatever the reason ([`MqttUnavailable`]).
+    ///
+    /// ```
+    /// # #[tokio::main(flavor = "current_thread", start_paused = true)] async fn main() {
+    /// use crabode::testing::FakeHa;
+    ///
+    /// let fake = FakeHa::new();
+    /// let has_mqtt = fake.run_automation(|ha| async move { ha.mqtt_opt().is_some() }).await;
+    /// assert!(!has_mqtt);
+    /// # }
+    /// ```
+    #[cfg(feature = "mqtt")]
+    #[must_use]
+    pub fn mqtt_opt(&self) -> Option<&crabode_mqtt::entities::Entities> {
+        self.mqtt().ok()
     }
 
     /// What sends the service calls of this automation: in its mode, under its call limit.
@@ -579,6 +870,10 @@ impl Ha {
     ///
     /// This is Tokio's clock, so a test on the paused clock does not wait. A sleep does
     /// not survive the generation: the automation is cancelled with it and starts over.
+    ///
+    /// # Cancel safety
+    ///
+    /// Cancel safe: it only waits, and dropping it changes nothing.
     pub async fn sleep(&self, duration: Duration) {
         tokio::time::sleep(duration).await;
     }
@@ -592,6 +887,10 @@ impl Ha {
     ///
     /// Like the other waits, it does not return once the generation has ended (a kept
     /// handle never finishes it); the runtime cancels the automation there.
+    ///
+    /// # Cancel safety
+    ///
+    /// Cancel safe: it only waits, and dropping it changes nothing.
     pub async fn sleep_until(&self, when: impl AsTimestamp) {
         self.clock().sleep_until(when.as_timestamp()).await;
         self.never_after_the_generation().await;
@@ -601,8 +900,8 @@ impl Ha {
     /// strictly after now, and returns the moment it waited for.
     ///
     /// ```no_run
-    /// use crabode_runtime::Ha;
-    /// use crabode_runtime::runtime::BoxError;
+    /// use crabode::Ha;
+    /// use crabode::runtime::BoxError;
     /// use jiff::civil::time;
     ///
     /// async fn every_morning(ha: Ha) -> Result<(), BoxError> {
@@ -625,8 +924,8 @@ impl Ha {
     ///   it with [`now`](Self::now) when it starts:
     ///
     /// ```no_run
-    /// use crabode_runtime::Ha;
-    /// use crabode_runtime::runtime::BoxError;
+    /// use crabode::Ha;
+    /// use crabode::runtime::BoxError;
     /// use jiff::civil::{Date, time};
     ///
     /// async fn daily_report(ha: Ha) -> Result<(), BoxError> {
@@ -646,6 +945,10 @@ impl Ha {
     /// ```
     ///
     /// - Like the other waits, it does not return once the generation has ended.
+    ///
+    /// # Cancel safety
+    ///
+    /// Cancel safe: it only waits, and dropping it changes nothing.
     pub async fn wait_for_time(&self, time: jiff::civil::Time) -> ZonedDateTime {
         let after = self.now_timestamp();
         let Some(next) = next_occurrence(after, &self.inner.generation.zone, time) else {
@@ -665,7 +968,7 @@ impl Ha {
     ///
     /// ```no_run
     /// # use std::time::Duration;
-    /// # use crabode_runtime::Ha;
+    /// # use crabode::Ha;
     /// # async fn example(ha: Ha) {
     /// let moment = ha.wait_for_sunrise().offset_after(Duration::from_secs(20 * 60)).await;
     /// # let _ = moment;
@@ -680,7 +983,7 @@ impl Ha {
     ///
     /// ```no_run
     /// # use std::time::Duration;
-    /// # use crabode_runtime::Ha;
+    /// # use crabode::Ha;
     /// # async fn example(ha: Ha) {
     /// let moment = ha.wait_for_sunset().offset_before(Duration::from_secs(30 * 60)).await;
     /// # let _ = moment;
@@ -707,7 +1010,9 @@ impl Ha {
     /// generation ends.
     ///
     /// A panic in the task is logged and ends that task only. Dropping the returned
-    /// [`Task`] does nothing to the task; [`Task::abort`] cancels it.
+    /// [`Task`] does nothing to the task ([`Task::detach`] says so); [`Task::abort`] cancels
+    /// it. For one task per item, with the first error ending the automation, see
+    /// [`spawn_each`](Self::spawn_each).
     ///
     /// If this handle is no longer current (its generation has ended, or the automation
     /// has been restarted since), nothing is started and the returned `Task` is already
@@ -718,6 +1023,31 @@ impl Ha {
     /// reconnect.
     ///
     /// Must be called from within a Tokio runtime.
+    ///
+    /// # Examples
+    ///
+    /// ```
+    /// # #[tokio::main(flavor = "current_thread", start_paused = true)] async fn main() {
+    /// use std::time::Duration;
+    ///
+    /// use crabode::testing::FakeHa;
+    ///
+    /// let fake = FakeHa::new();
+    /// let answer = fake
+    ///     .run_automation(|ha| async move {
+    ///         let task = ha.spawn({
+    ///             let ha = ha.clone();
+    ///             async move {
+    ///                 ha.sleep(Duration::from_secs(60)).await;
+    ///                 42
+    ///             }
+    ///         });
+    ///         task.join().await
+    ///     })
+    ///     .await;
+    /// assert_eq!(answer, Some(42));
+    /// # }
+    /// ```
     pub fn spawn<F>(&self, future: F) -> Task<F::Output>
     where
         F: Future + Send + 'static,
@@ -743,6 +1073,76 @@ impl Ha {
             .tasks
             .spawn(Some(self.inner.run), task);
         Task { abort, result }
+    }
+
+    /// Runs `each` as a task for every one of `items`, and waits for all of them: the first
+    /// one to fail ends this with its error, so that `?` ends the automation, which the
+    /// runtime starts again after its backoff (with every task of this start cancelled).
+    ///
+    /// `each` gets a clone of this `Ha` and one item, and returns the future of the task: one
+    /// per room, per lamp, per sensor. Tasks that never end (a `loop`) are the usual case,
+    /// and then this never returns, until one fails. It returns `Ok(())` when every task has
+    /// finished without an error. A task that panics counts as failed ([`TaskLost`]).
+    ///
+    /// Tasks are [`spawn`](Self::spawn)ed, so they are cancelled with the generation and with
+    /// a restart of the automation, and not before: when this returns an error the other
+    /// tasks are still running until the automation is restarted, or has returned.
+    ///
+    /// # Errors
+    ///
+    /// The error of the first task that fails, or [`TaskLost`] for one that panicked or was
+    /// cancelled (a handle that is no longer current starts nothing, and every task is lost).
+    ///
+    /// # Cancel safety
+    ///
+    /// Cancel safe, in the sense that nothing is lost that was not already out of anyone's
+    /// hands: the tasks are started when the future is first polled and keep running when it is
+    /// dropped, and what happens to their results is not seen by anyone then.
+    ///
+    /// # Examples
+    ///
+    /// ```
+    /// # #[tokio::main(flavor = "current_thread", start_paused = true)] async fn main() {
+    /// use crabode::runtime::BoxError;
+    /// use crabode::testing::FakeHa;
+    ///
+    /// let fake = FakeHa::new();
+    /// let result = fake
+    ///     .run_automation(|ha| async move {
+    ///         // One task per room; here each one is done at once, and the second one fails.
+    ///         ha.spawn_each(["hall", "studio", "porch"], |ha, room| async move {
+    ///             ha.sleep(std::time::Duration::from_secs(1)).await;
+    ///             if room == "studio" {
+    ///                 return Err(format!("the {room} lamp does not answer"));
+    ///             }
+    ///             Ok(())
+    ///         })
+    ///         .await
+    ///     })
+    ///     .await;
+    /// let error: BoxError = result.unwrap_err();
+    /// assert_eq!(error.to_string(), "the studio lamp does not answer");
+    /// # }
+    /// ```
+    pub async fn spawn_each<I, F, Fut, E>(&self, items: I, mut each: F) -> Result<(), BoxError>
+    where
+        I: IntoIterator,
+        F: FnMut(Ha, I::Item) -> Fut,
+        Fut: Future<Output = Result<(), E>> + Send + 'static,
+        E: Into<BoxError> + Send + 'static,
+    {
+        let mut running: FuturesUnordered<_> = items
+            .into_iter()
+            .map(|item| self.spawn(each(self.clone(), item)).join())
+            .collect();
+        while let Some(ended) = running.next().await {
+            match ended {
+                Some(Ok(())) => {}
+                Some(Err(error)) => return Err(error.into()),
+                None => return Err(TaskLost.into()),
+            }
+        }
+        Ok(())
     }
 }
 
@@ -776,6 +1176,25 @@ impl<T> Task<T> {
         }
     }
 
+    /// Lets the task run on without a handle: it is cancelled with the generation or the
+    /// restart of the automation, as any task is, and its output is dropped when it is done.
+    /// The same as dropping the `Task`, said in a word.
+    ///
+    /// ```
+    /// # #[tokio::main(flavor = "current_thread", start_paused = true)] async fn main() {
+    /// use crabode::testing::FakeHa;
+    ///
+    /// let fake = FakeHa::new();
+    /// fake.run_automation(|ha| async move {
+    ///     ha.spawn(std::future::pending::<()>()).detach();
+    /// })
+    /// .await;
+    /// # }
+    /// ```
+    pub fn detach(self) {
+        drop(self);
+    }
+
     /// Whether the task has ended: it finished, panicked, was cancelled, or was never
     /// started.
     #[must_use]
@@ -785,10 +1204,21 @@ impl<T> Task<T> {
 
     /// Waits for the task to end and returns its output. `None` if it was cancelled,
     /// panicked, or was never started.
+    ///
+    /// # Cancel safety
+    ///
+    /// Cancel safe, but the `Task` is consumed: a dropped call gives the handle up, and the
+    /// output with it. The task itself runs on.
     pub async fn join(self) -> Option<T> {
         self.result.await.ok()
     }
 }
+
+/// A task of [`Ha::spawn_each`] ended without a result: it panicked, or was cancelled, or was
+/// never started because the handle was no longer current.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, thiserror::Error)]
+#[error("a task started by `spawn_each` panicked or was cancelled")]
+pub struct TaskLost;
 
 /// The message of a panic, as far as it can be read.
 pub(crate) fn panic_message(panic: &(dyn std::any::Any + Send)) -> &str {

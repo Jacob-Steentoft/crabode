@@ -165,8 +165,8 @@ impl Change {
     /// another entity than `entity`.
     ///
     /// ```
-    /// use crabode_runtime::cache::StateCache;
-    /// use crabode_runtime::entity::Light;
+    /// use crabode::cache::StateCache;
+    /// use crabode::entity::Light;
     /// use serde_json::json;
     ///
     /// const PORCH: Light = Light::new("light.porch");
@@ -183,7 +183,7 @@ impl Change {
     ///     .is_some_and(|(before, now)| before.is_unavailable() && now.is_and(|porch| porch.is_on()));
     /// assert!(came_back_on);
     /// assert!(change.transition(GARAGE).is_none());
-    /// # Ok::<(), crabode_runtime::cache::CacheError>(())
+    /// # Ok::<(), crabode::cache::CacheError>(())
     /// ```
     #[must_use]
     pub fn transition<E: Entity>(&self, entity: E) -> Option<Transition<E::State>> {
@@ -214,8 +214,8 @@ pub struct Applied {
 /// entity from the same moment, wherever that view comes from.
 ///
 /// ```
-/// use crabode_runtime::StateView;
-/// use crabode_runtime::entity::{BinarySensor, Light};
+/// use crabode::StateView;
+/// use crabode::entity::{BinarySensor, Light};
 ///
 /// const PORCH: Light = Light::new("light.porch");
 /// const PORCH_MOTION: BinarySensor = BinarySensor::new("binary_sensor.porch_motion");
@@ -224,7 +224,7 @@ pub struct Applied {
 ///     states.get(PORCH).is_and(|porch| porch.is_on())
 ///         && states.get(PORCH_MOTION).is_and(|motion| motion.is_off())
 /// }
-/// # assert!(!lit_for_nobody(&crabode_runtime::StateCache::new()));
+/// # assert!(!lit_for_nobody(&crabode::StateCache::new()));
 /// ```
 pub trait StateView {
     /// The state of an entity as Home Assistant reported it. `None` if the view has no
@@ -420,8 +420,8 @@ impl StateCache {
     /// Reads an entity through its typed view.
     ///
     /// ```
-    /// use crabode_runtime::cache::StateCache;
-    /// use crabode_runtime::entity::Light;
+    /// use crabode::cache::StateCache;
+    /// use crabode::entity::Light;
     /// use serde_json::json;
     ///
     /// const PORCH: Light = Light::new("light.porch");
@@ -430,7 +430,7 @@ impl StateCache {
     /// assert!(cache.get(PORCH).is_missing());
     /// cache.apply(&json!({"a": {"light.porch": {"s": "on", "a": {}, "c": "01J0", "lc": 1.0}}}))?;
     /// assert!(cache.get(PORCH).is_and(|light| light.is_on()));
-    /// # Ok::<(), crabode_runtime::cache::CacheError>(())
+    /// # Ok::<(), crabode::cache::CacheError>(())
     /// ```
     pub fn get<E: Entity>(&self, entity: E) -> Reading<E::State> {
         Reading::from_raw(self.get_raw(entity.id()))
@@ -441,9 +441,9 @@ impl StateCache {
     /// state is, `unavailable` included, as Home Assistant keeps the attribute then.
     ///
     /// ```
-    /// use crabode_runtime::cache::StateCache;
-    /// use crabode_runtime::entity::Cover;
-    /// use crabode_runtime::features::CoverFeatures;
+    /// use crabode::cache::StateCache;
+    /// use crabode::entity::Cover;
+    /// use crabode::features::CoverFeatures;
     /// use serde_json::json;
     ///
     /// const GATE: Cover = Cover::new("cover.gate");
@@ -451,7 +451,7 @@ impl StateCache {
     /// let mut cache = StateCache::new();
     /// cache.apply(&json!({"a": {"cover.gate": {"s": "unavailable", "a": {"supported_features": 3}, "c": "01J0", "lc": 1.0}}}))?;
     /// assert_eq!(cache.supported_features(GATE), Some(CoverFeatures::OPEN | CoverFeatures::CLOSE));
-    /// # Ok::<(), crabode_runtime::cache::CacheError>(())
+    /// # Ok::<(), crabode::cache::CacheError>(())
     /// ```
     #[must_use]
     pub fn supported_features<E: HasFeatures>(&self, entity: E) -> Option<E::Features> {

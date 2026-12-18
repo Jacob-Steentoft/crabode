@@ -2,6 +2,8 @@
 #![doc(test(attr(deny(warnings), allow(dead_code, unused_variables))))]
 #![doc = include_str!("../README.md")]
 //!
+//! # Modules
+//!
 //! What runs the automations:
 //!
 //! - [`runtime`]: [`Runtime`] connects, starts every automation, starts them all again
@@ -77,8 +79,8 @@
 //! Reading goes through a handle, and the handle decides the type:
 //!
 //! ```
-//! use crabode_runtime::entity::{Light, Sensor};
-//! use crabode_runtime::{Reading, StateCache};
+//! use crabode::entity::{Light, Sensor};
+//! use crabode::{Reading, StateCache};
 //! use serde_json::json;
 //!
 //! // What the code generator writes, one constant per entity.
@@ -132,7 +134,7 @@
 //! assert!(ATTIC_TEMPERATURE.below(18.0).holds(&cache));
 //! assert!(GARAGE_DOOR_BATTERY.unavailable().holds(&cache));
 //! assert!(!GARAGE_DOOR_BATTERY.below(20.0).holds(&cache));
-//! # Ok::<(), crabode_runtime::cache::CacheError>(())
+//! # Ok::<(), crabode::cache::CacheError>(())
 //! ```
 //!
 //! See `docs/design.md` in the repository root.
@@ -143,6 +145,7 @@ pub mod clock;
 pub mod condition;
 pub mod cooldown;
 pub mod entity;
+pub mod env;
 mod error;
 pub mod features;
 pub mod ha;
@@ -165,7 +168,7 @@ pub use call::{Caller, CommandError, CommandOutcome, Outcome, ServiceError};
 pub use clock::Clock;
 pub use condition::Condition;
 pub use cooldown::Cooldown;
-pub use crabode_client::{Lagged, SkipLagged};
+pub use crabode_client::{Delivery, Lagged, SkipLagged};
 pub use entity::{Entity, EntityId, GenericEntity};
 pub use error::Error;
 pub use ha::Ha;
@@ -176,7 +179,7 @@ pub use ids::{AreaId, FloorId, LabelId};
 pub use jiff;
 pub use jiff::Timestamp;
 pub use live::LiveStates;
-pub use runtime::Runtime;
+pub use runtime::{AutomationResult, Runtime};
 pub use state::{RawState, Reading};
 pub use store::{Store, StoreError};
 pub use trigger::{Firing, TriggerError, Triggers};

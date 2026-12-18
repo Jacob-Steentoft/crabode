@@ -9,7 +9,7 @@
 //! Assistant can add flags, and they survive reading and writing. They are shown as numbers.
 //!
 //! ```
-//! use crabode_runtime::features::{Features, LightFeatures};
+//! use crabode::features::{Features, LightFeatures};
 //!
 //! let features = LightFeatures::from_bits(4 | 32 | 1024);
 //! assert!(features.contains(LightFeatures::TRANSITION));

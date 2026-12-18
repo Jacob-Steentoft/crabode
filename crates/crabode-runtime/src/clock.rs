@@ -13,7 +13,7 @@
 //! match:
 //!
 //! ```
-//! use crabode_runtime::jiff::civil::{Time, time};
+//! use crabode::jiff::civil::{Time, time};
 //!
 //! let nine: Time = time(9, 0, 0, 0);
 //! assert_eq!(nine.to_string(), "09:00:00");
@@ -40,7 +40,7 @@
 //! forward, never early, and it is exact (to Tokio's millisecond) on the simulated clock.
 //!
 //! ```
-//! use crabode_runtime::clock::Clock;
+//! use crabode::clock::Clock;
 //! use jiff::Timestamp;
 //!
 //! let start: Timestamp = "2026-03-28T08:00:00Z".parse()?;
@@ -65,6 +65,24 @@ pub(crate) const RECHECK: Duration = Duration::from_secs(60);
 ///
 /// Cloning is cheap, and every clone is the same clock: a simulated clock that is moved
 /// is moved for all of its clones. See the [module documentation](self).
+///
+/// # Examples
+///
+/// ```
+/// # #[tokio::main(flavor = "current_thread", start_paused = true)] async fn main() -> Result<(), Box<dyn std::error::Error>> {
+/// use std::time::Duration;
+///
+/// use crabode::Clock;
+///
+/// let start = "2026-12-24T18:00:00Z".parse()?;
+/// let clock = Clock::simulated(start);
+/// assert_eq!(clock.now(), start);
+/// // It moves with Tokio's clock, which a test with `start_paused` moves by hand.
+/// tokio::time::advance(Duration::from_secs(3600)).await;
+/// assert_eq!(clock.now().as_second() - start.as_second(), 3600);
+/// # Ok(())
+/// # }
+/// ```
 #[derive(Clone)]
 pub struct Clock {
     repr: Repr,
@@ -145,6 +163,10 @@ impl Clock {
     /// Waits until the clock reads `target` or later; returns at once if it already does.
     ///
     /// See the [module documentation](self) for how, and why not as one long sleep.
+    ///
+    /// # Cancel safety
+    ///
+    /// Cancel safe: it only waits, and dropping it changes nothing.
     pub async fn sleep_until(&self, target: Timestamp) {
         loop {
             let now = self.now();
@@ -186,7 +208,7 @@ impl Default for Clock {
 ///   not an occurrence of its own, so it is not waited for.
 ///
 /// ```
-/// use crabode_runtime::clock::next_occurrence;
+/// use crabode::clock::next_occurrence;
 /// use jiff::civil::time;
 /// use jiff::tz::TimeZone;
 /// use jiff::Timestamp;

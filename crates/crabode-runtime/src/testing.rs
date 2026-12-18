@@ -11,11 +11,11 @@
 //! ```
 //! use std::time::Duration;
 //!
-//! use crabode_runtime::entity::{BinarySensor, Light};
-//! use crabode_runtime::runtime::BoxError;
-//! use crabode_runtime::service::ServiceCall;
-//! use crabode_runtime::testing::{CallReply, FakeHa, within};
-//! use crabode_runtime::{Ha, Runtime};
+//! use crabode::entity::{BinarySensor, Light};
+//! use crabode::runtime::BoxError;
+//! use crabode::service::ServiceCall;
+//! use crabode::testing::{CallReply, FakeHa, within};
+//! use crabode::{Ha, Runtime};
 //! use serde_json::json;
 //! use tokio::sync::oneshot;
 //! use tokio::time::Instant;
@@ -119,9 +119,9 @@
 //! so "the sensor changed 37 hours ago" is arithmetic on one time:
 //!
 //! ```
-//! use crabode_runtime::runtime::BoxError;
-//! use crabode_runtime::testing::FakeHa;
-//! use crabode_runtime::{Ha, Runtime};
+//! use crabode::runtime::BoxError;
+//! use crabode::testing::FakeHa;
+//! use crabode::{Ha, Runtime};
 //! use jiff::civil::{date, time};
 //! use tokio::sync::{mpsc, oneshot};
 //!
@@ -225,6 +225,30 @@ const RESTORED_KEEPS: [&str; 5] = [
 ///
 /// The methods that change something return at once; what they send reaches the client a
 /// little later. [`settle`](Self::settle) waits for that.
+///
+/// # Examples
+///
+/// ```
+/// # #[tokio::main(flavor = "current_thread", start_paused = true)] async fn main() {
+/// use crabode::entity::Light;
+/// use crabode::service::ServiceCall;
+/// use crabode::testing::FakeHa;
+/// use serde_json::json;
+///
+/// const PORCH: Light = Light::new("light.porch");
+///
+/// let fake = FakeHa::new();
+/// fake.set_state(PORCH, "off", json!({}));
+/// fake.run_automation(|ha| async move {
+///     ha.wait_until(PORCH.off()).await;
+///     ha.call(&ServiceCall::new("light", "turn_on").target(PORCH)).await
+/// })
+/// .await
+/// .expect("the fake accepts it");
+/// let calls = fake.take_calls();
+/// assert_eq!(calls[0].target, json!({"entity_id": ["light.porch"]}));
+/// # }
+/// ```
 #[derive(Clone)]
 pub struct FakeHa {
     inner: Arc<Inner>,
@@ -589,9 +613,81 @@ impl FakeHa {
     /// # Errors
     ///
     /// If the fake [refuses connections](Self::refuse_connections).
+    ///
+    /// # Cancel safety
+    ///
+    /// Cancel safe: the connection is made by the fake in memory; a dropped one is dropped with
+    /// its half.
     pub async fn connect(&self) -> Result<Client, ConnectError> {
         let token = self.lock().token.clone();
         self.connect_with(&token, ClientOptions::default()).await
+    }
+
+    /// Runs `automation` once, in a runtime connected to this fake, and returns what it
+    /// returns: the shortest way to try something with a real [`Ha`](crate::Ha) (an example, a quick
+    /// test of a helper). Whatever the automation spawned is cancelled when it is done, and the
+    /// runtime is shut down.
+    ///
+    /// For a test of an automation with several steps, with calls to expect and time to move,
+    /// use `Scenario` of the `crabode-testkit` crate, or [`Runtime`](crate::Runtime) and the fake
+    /// by hand.
+    ///
+    /// # Panics
+    ///
+    /// If the automation panics, or the runtime ends before it returned (it cannot connect:
+    /// the fake [refuses connections](Self::refuse_connections), or the token is rejected).
+    ///
+    /// # Cancel safety
+    ///
+    /// Cancel safe: dropping the future stops the runtime and the automation.
+    ///
+    /// # Examples
+    ///
+    /// ```
+    /// # #[tokio::main(flavor = "current_thread", start_paused = true)] async fn main() {
+    /// use crabode::entity::Light;
+    /// use crabode::testing::FakeHa;
+    /// use serde_json::json;
+    ///
+    /// const PORCH: Light = Light::new("light.porch");
+    ///
+    /// let fake = FakeHa::new();
+    /// fake.set_state(PORCH, "on", json!({"brightness": 128}));
+    /// let brightness = fake
+    ///     .run_automation(|ha| async move { ha.get(PORCH).value().and_then(|porch| porch.brightness_percent()) })
+    ///     .await;
+    /// assert_eq!(brightness, Some(50));
+    /// # }
+    /// ```
+    #[expect(clippy::panic)]
+    pub async fn run_automation<F, Fut, T>(&self, automation: F) -> T
+    where
+        F: FnOnce(crate::Ha) -> Fut + Send + 'static,
+        Fut: Future<Output = T> + Send + 'static,
+        T: Send + 'static,
+    {
+        let (output, answer) = oneshot::channel();
+        let once = Mutex::new(Some((automation, output)));
+        let runtime = crate::Runtime::builder()
+            .connector(self.connector())
+            .automation("run_automation", move |ha| {
+                let started = once.lock().unwrap_or_else(PoisonError::into_inner).take();
+                async move {
+                    if let Some((automation, output)) = started {
+                        drop(output.send(automation(ha).await));
+                    }
+                    Ok::<(), crate::runtime::BoxError>(())
+                }
+            })
+            .build()
+            .unwrap_or_else(|error| panic!("`run_automation` cannot build a runtime: {error}"));
+        let running = runtime.run_until(std::future::pending::<()>());
+        tokio::select! {
+            output = answer => {
+                output.unwrap_or_else(|_| panic!("the automation of `run_automation` panicked"))
+            }
+            ended = running => panic!("the runtime of `run_automation` ended before the automation did: {ended:?}"),
+        }
     }
 
     /// A new connection to this fake as a byte stream, before anything has been said on
@@ -726,9 +822,9 @@ impl FakeHa {
     /// against Home Assistant.
     ///
     /// ```
-    /// use crabode_runtime::entity::Cover;
-    /// use crabode_runtime::features::CoverFeatures;
-    /// use crabode_runtime::testing::FakeHa;
+    /// use crabode::entity::Cover;
+    /// use crabode::features::CoverFeatures;
+    /// use crabode::testing::FakeHa;
     ///
     /// const GATE: Cover = Cover::new("cover.gate");
     ///
@@ -803,8 +899,8 @@ impl FakeHa {
     /// locked while it runs.
     ///
     /// ```
-    /// use crabode_runtime::entity::BinarySensor;
-    /// use crabode_runtime::testing::FakeHa;
+    /// use crabode::entity::BinarySensor;
+    /// use crabode::testing::FakeHa;
     ///
     /// const PORCH_MOTION: BinarySensor = BinarySensor::new("binary_sensor.porch_motion");
     ///
@@ -922,8 +1018,48 @@ impl FakeHa {
         self.set_time(zoned.timestamp());
     }
 
-    /// The time zone that `get_config` reports. A new fake says `UTC`.
+    /// The time zone that `get_config` reports, by its name in the time zone database
+    /// (`Europe/Berlin`). A new fake says `UTC`.
+    ///
+    /// # Panics
+    ///
+    /// If `time_zone` is not in the time zone database: the test would fail later, in
+    /// [`set_local_time`](Self::set_local_time), with no word of which name was wrong. To
+    /// play a Home Assistant that reports a name this machine does not know, see
+    /// [`set_time_zone_unchecked`](Self::set_time_zone_unchecked).
+    ///
+    /// # Examples
+    ///
+    /// ```
+    /// use crabode::jiff::civil::date;
+    /// use crabode::testing::FakeHa;
+    ///
+    /// let fake = FakeHa::new();
+    /// fake.set_time_zone("Europe/Berlin");
+    /// fake.set_local_time(date(2026, 3, 28).at(18, 0, 0, 0));
+    /// ```
+    ///
+    /// A name that is not in the database fails at once, and says which:
+    ///
+    /// ```should_panic
+    /// use crabode::testing::FakeHa;
+    ///
+    /// FakeHa::new().set_time_zone("Europe/Berlni");
+    /// ```
+    #[track_caller]
+    #[expect(clippy::panic)]
     pub fn set_time_zone(&self, time_zone: &str) {
+        if let Err(error) = jiff::tz::TimeZone::get(time_zone) {
+            panic!("`{time_zone}` is not a time zone of the time zone database: {error}");
+        }
+        time_zone.clone_into(&mut self.lock().time_zone);
+    }
+
+    /// Like [`set_time_zone`](Self::set_time_zone), without the check: `get_config` reports
+    /// `time_zone` whatever it is, to test that a program copes with a name it does not know
+    /// (the runtime then uses UTC and logs one warning). A later
+    /// [`set_local_time`](Self::set_local_time) panics for such a name.
+    pub fn set_time_zone_unchecked(&self, time_zone: &str) {
         time_zone.clone_into(&mut self.lock().time_zone);
     }
 
@@ -990,6 +1126,11 @@ impl FakeHa {
     ///
     /// On the paused clock this skips ahead to the moment of the call. If no call ever
     /// comes it waits for ever: run tests under `tokio::time::timeout`.
+    ///
+    /// # Cancel safety
+    ///
+    /// Cancel safe: a call is taken only when the future returns it, so a dropped one leaves the
+    /// call for the next look.
     pub async fn next_call(&self) -> RecordedCall {
         self.wait_for(|state| state.calls.pop_front()).await
     }
@@ -999,6 +1140,11 @@ impl FakeHa {
     /// # Panics
     ///
     /// If the next call is of another service.
+    ///
+    /// # Cancel safety
+    ///
+    /// Cancel safe: a call is taken only when the future returns it, so a dropped one leaves the
+    /// call for the next look.
     pub async fn expect_call(&self, domain: &str, service: &str) -> RecordedCall {
         let call = self.next_call().await;
         assert!(
@@ -1043,7 +1189,7 @@ impl FakeHa {
     /// with [`calls`](Self::calls).
     ///
     /// ```
-    /// use crabode_runtime::testing::{CallReply, FakeHa};
+    /// use crabode::testing::{CallReply, FakeHa};
     ///
     /// let fake = FakeHa::new();
     /// fake.on_call(|call, home| {
@@ -1185,6 +1331,10 @@ impl FakeHa {
     /// On a clock that is not paused this is only a sleep of a millisecond and promises
     /// nothing. Wait for what should happen instead ([`next_call`](Self::next_call),
     /// [`wait_until_subscribed`](Self::wait_until_subscribed)).
+    ///
+    /// # Cancel safety
+    ///
+    /// Cancel safe: it only waits, and dropping it changes nothing.
     pub async fn settle(&self) {
         tokio::time::sleep(Duration::from_millis(1)).await;
     }
@@ -1192,6 +1342,10 @@ impl FakeHa {
     /// Waits until a client has subscribed to the states and has been sent its
     /// snapshot: until a runtime that connects to this fake has all it needs to start
     /// its automations. Works on any clock.
+    ///
+    /// # Cancel safety
+    ///
+    /// Cancel safe: it only waits, and dropping it changes nothing.
     pub async fn wait_until_subscribed(&self) {
         self.wait_for(|state| {
             state
@@ -1209,11 +1363,19 @@ impl FakeHa {
     ///
     /// Returns at once if a subscription is open already, so after a reconnect (which ends
     /// the old subscriptions) it waits for the new one.
+    ///
+    /// # Cancel safety
+    ///
+    /// Cancel safe: it only waits, and dropping it changes nothing.
     pub async fn wait_until_subscribed_to_triggers(&self) {
         self.wait_until_trigger_subscriptions(1).await;
     }
 
     /// Waits until at least `count` trigger subscriptions are open at the same time.
+    ///
+    /// # Cancel safety
+    ///
+    /// Cancel safe: it only waits, and dropping it changes nothing.
     pub async fn wait_until_trigger_subscriptions(&self, count: usize) {
         self.wait_for(|state| {
             let open: usize = state
@@ -2126,6 +2288,43 @@ impl fmt::Debug for FakeConnector {
 /// How long [`within`] lets its future run in real time before it ends the test process.
 pub const REAL_TIME_LIMIT: Duration = Duration::from_secs(20);
 
+/// The environment variable that overrides every real-time limit.
+///
+/// It reaches [`within`], [`within_real`], [`HangGuard`] and the test kit's scenarios: a number
+/// of seconds, or `off` (for a debugger, or a machine that is very slow).
+pub const REAL_TIME_LIMIT_VARIABLE: &str = "CRABODE_TESTKIT_REAL_TIME_LIMIT";
+
+/// The real-time limit to arm a watchdog with: `limit`, unless
+/// [`REAL_TIME_LIMIT_VARIABLE`] says otherwise; `None` for `off`.
+///
+/// # Panics
+///
+/// If the variable is set to something that is neither a whole number of seconds nor `off`.
+///
+/// # Examples
+///
+/// ```
+/// use crabode::testing::{REAL_TIME_LIMIT, real_time_limit};
+///
+/// // The limit asked for, unless the environment says another, or `off`: then `None`.
+/// let limit = real_time_limit(REAL_TIME_LIMIT);
+/// # let _ = limit;
+/// ```
+#[must_use]
+#[expect(clippy::panic)]
+pub fn real_time_limit(limit: Duration) -> Option<Duration> {
+    match std::env::var(REAL_TIME_LIMIT_VARIABLE) {
+        Ok(value) if value.trim().eq_ignore_ascii_case("off") => None,
+        Ok(value) => match value.trim().parse::<u64>() {
+            Ok(seconds) => Some(Duration::from_secs(seconds)),
+            Err(error) => panic!(
+                "{REAL_TIME_LIMIT_VARIABLE} is `{value}`: give a number of seconds, or `off` ({error})"
+            ),
+        },
+        Err(_) => Some(limit),
+    }
+}
+
 /// The exit code of a process that [`within`] ended: the one a panic gives.
 const HANG_EXIT_CODE: i32 = 101;
 
@@ -2138,7 +2337,7 @@ const HANG_EXIT_CODE: i32 = 101;
 /// ```
 /// use std::time::Duration;
 ///
-/// use crabode_runtime::testing::within;
+/// use crabode::testing::within;
 ///
 /// # tokio::runtime::Builder::new_current_thread().enable_time().start_paused(true).build().unwrap().block_on(async {
 /// // On the paused clock: ten virtual minutes pass at once, and the limit is an hour.
@@ -2167,22 +2366,34 @@ const HANG_EXIT_CODE: i32 = 101;
 ///
 /// The guard starts when the future is first polled, and is disarmed when the future
 /// completes or is dropped. The real-time limit counts time in which the thread of the test
-/// does not run as well, so give it room on a busy machine.
+/// does not run as well, so give it room on a busy machine. The environment variable
+/// [`REAL_TIME_LIMIT_VARIABLE`] overrides it (a number of seconds, or `off`), as it does for
+/// every scenario of the test kit.
 ///
 /// # Panics
 ///
-/// When the future does not finish within `limit` of virtual time.
+/// When the future does not finish within `limit` of virtual time, and when the environment
+/// variable holds something that is not a number of seconds or `off`.
+///
+/// # Cancel safety
+///
+/// The returned future owns `future`: dropping it drops `future` at whatever it was waiting for,
+/// and disarms the real-time guard.
 #[track_caller]
 pub fn within<F: Future>(limit: Duration, future: F) -> impl Future<Output = F::Output> {
     within_real(limit, REAL_TIME_LIMIT, future)
 }
 
 /// Like [`within`], with a real-time limit of your own, for a test that does a lot of
-/// work in no virtual time.
+/// work in no virtual time. [`REAL_TIME_LIMIT_VARIABLE`] overrides it too.
 ///
 /// # Panics
 ///
-/// When the future does not finish within `limit` of virtual time.
+/// As [`within`].
+///
+/// # Cancel safety
+///
+/// As [`within`].
 #[track_caller]
 #[expect(clippy::panic)]
 pub fn within_real<F: Future>(
@@ -2259,6 +2470,9 @@ impl RealTimeGuard {
         report: Option<Report>,
     ) -> Self {
         let disarmed = Arc::new((Mutex::new(false), Condvar::new()));
+        let Some(limit) = real_time_limit(limit) else {
+            return Self { disarmed };
+        };
         let watcher = Arc::clone(&disarmed);
         let spawned = std::thread::Builder::new()
             .name("crabode-runtime-within".to_owned())

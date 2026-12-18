@@ -123,6 +123,29 @@ Nothing is published yet.
   that must not compile (typed state, typed mode, `#[non_exhaustive]` commands, a device without identifier, a
   `Subscription` that cannot be cloned) each with a twin that does, and a module map and feature table in the
   README, which is the crate documentation.
+- `crabode-runtime`: the connection from the environment: `RuntimeBuilder::connect_to_supervisor`,
+  `connect_from_env` (`SUPERVISOR_TOKEN` first, else `HASS_SERVER` with `HASS_TOKEN` or `HASS_TOKEN_FILE`) and
+  `connect_from`, with the module `env` (`HomeAssistant`, `EnvError`); `BuildError::NoSupervisorToken`, which
+  the supervisor does not retry.
+- `crabode-runtime`: MQTT from the environment or the Supervisor (`RuntimeBuilder::mqtt_from_env`,
+  `mqtt_from_supervisor`), and `MqttPolicy` (`mqtt_policy`): with `Optional` the program runs on without MQTT
+  and says so in the log. `Ha::mqtt_opt()` is `mqtt()` as an `Option`; `RuntimeBuilder::mqtt` and `store`
+  accept an `Option`.
+- `crabode-runtime`: `RuntimeBuilder::dry_run_except(names)`: only the named automations are live. An unknown
+  name fails `build()` with `BuildError::UnknownAutomation`, which lists the known names.
+- `crabode-runtime`: `Ha::spawn_each` (one task per item; the first error ends the automation) and
+  `Task::detach`.
+- `crabode-runtime`: `ServiceError::delivery()` and `CommandError::delivery()` give the client's `Delivery`
+  (re-exported as `crabode_runtime::Delivery` and `crabode::Delivery`).
+- `crabode-runtime`: `Changes::skip_lagged` and `Triggers::skip_lagged`; `render_template` no longer drops a
+  lag silently.
+- `crabode-runtime`: `AutomationResult` is defined in the runtime (`crabode::AutomationResult` re-exports it).
+- `crabode-runtime`: `testing::real_time_limit` and `REAL_TIME_LIMIT_VARIABLE`; `within`, `within_real` and
+  `HangGuard` honour `CRABODE_TESTKIT_REAL_TIME_LIMIT`. `FakeHa::run_automation`, which runs one automation
+  on the fake and returns its output, and `FakeHa::set_time_zone_unchecked`.
+- `crabode-runtime`: `# Errors`, `# Cancel safety` and examples on `Ha`, `Caller`, `Store`, `Clock`, `Triggers`,
+  `Condition`, `Cooldown`, `RuntimeBuilder` and `FakeHa`; `compile_fail` examples for `Ha::command` and
+  `Ha::act`; the README is the crate documentation, with a module map and a table of features.
 
 ### Changed
 
@@ -183,6 +206,19 @@ Nothing is published yet.
 - `crabode-queue` depends on `futures-core` and `tracing`, both already in the build of every other crate.
 - `crabode-client` (breaking): `ClientOptions::max_message_size` and `with_max_message_size` take a
   `NonZeroUsize`, like `queue_limit`, so a limit of zero no longer compiles.
+
+- `crabode-runtime` (breaking): `Ha::mqtt()` returns `Result<&Entities, MqttUnavailable>` (`NotConfigured`,
+  `SetupFailed`, `Closed`) in place of `MqttNotConfigured`, which is removed.
+- `crabode-runtime` (breaking): `BuildError::UnknownAutomation` has a field `known`; `RunError` has a variant
+  `MqttSetup`; `RuntimeBuilder::mqtt` and `store` take `impl Into<Option<_>>`.
+- `crabode-runtime`: `ServiceError::outcome_unknown()` and `CommandError::outcome_unknown()` are also true for a
+  refusal with the code `timeout`, as `Delivery::Unknown` says.
+- `crabode-runtime`: `FakeHa::set_time_zone` panics, naming the zone, for a name that is not in the time zone
+  database.
+- `crabode-runtime`: the examples of the documentation name `crabode::` instead of `crabode_runtime::`.
+- `crabode`: `AutomationResult` comes from `crabode-runtime`; `crabode::env` and `crabode::Delivery` are new.
+- `crabode-testkit`: the real-time limit is read by `crabode_runtime::testing::real_time_limit`.
+- `crabode-codegen`: `Snapshot::to_json_string` says in `# Panics` why its `expect` cannot fail.
 
 ### Fixed
 

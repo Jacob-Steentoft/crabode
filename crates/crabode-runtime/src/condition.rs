@@ -6,8 +6,8 @@
 //! for. It is a value: cheap to clone, `Send + Sync`, and it can be kept in a field or a list.
 //!
 //! ```
-//! use crabode_runtime::condition::{all, any, not, when};
-//! use crabode_runtime::entity::{BinarySensor, Fan, Light, Sensor};
+//! use crabode::condition::{all, any, not, when};
+//! use crabode::entity::{BinarySensor, Fan, Light, Sensor};
 //!
 //! const PORCH: Light = Light::new("light.porch");
 //! const PORCH_MOTION: BinarySensor = BinarySensor::new("binary_sensor.porch_motion");
@@ -120,6 +120,19 @@ use crate::state::{Reading, SensorValue, TextState};
 /// [module documentation](self) for how one is made and what is true when.
 ///
 /// Cloning is cheap: the clones share one description.
+///
+/// # Examples
+///
+/// ```
+/// use crabode::entity::{BinarySensor, Light};
+///
+/// const PORCH_MOTION: BinarySensor = BinarySensor::new("binary_sensor.porch_motion");
+/// const PORCH: Light = Light::new("light.porch");
+///
+/// // Conditions combine, and know which entities they look at.
+/// let wanted = PORCH_MOTION.on().and(PORCH.off());
+/// assert_eq!(wanted.entities().len(), 2);
+/// ```
 #[derive(Clone)]
 #[must_use = "a condition does nothing until it is waited for or asked with `holds`"]
 pub struct Condition {
@@ -159,8 +172,8 @@ impl Condition {
     /// [the entities of this condition](Self::entities).
     ///
     /// ```
-    /// use crabode_runtime::StateCache;
-    /// use crabode_runtime::entity::Light;
+    /// use crabode::StateCache;
+    /// use crabode::entity::Light;
     /// use serde_json::json;
     ///
     /// const PORCH: Light = Light::new("light.porch");
@@ -170,7 +183,7 @@ impl Condition {
     /// cache.apply(&json!({"a": {"light.porch": {"s": "on", "a": {}, "lc": 1.0}}}))?;
     /// assert!(PORCH.on().holds(&cache));
     /// assert!(!PORCH.off().holds(&cache));
-    /// # Ok::<(), crabode_runtime::cache::CacheError>(())
+    /// # Ok::<(), crabode::cache::CacheError>(())
     /// ```
     #[must_use]
     pub fn holds(&self, states: &dyn StateView) -> bool {
@@ -274,8 +287,8 @@ impl fmt::Debug for Condition {
 /// True while every one of `conditions` is true. With no condition at all it is true.
 ///
 /// ```
-/// use crabode_runtime::condition::all;
-/// use crabode_runtime::entity::Light;
+/// use crabode::condition::all;
+/// use crabode::entity::Light;
 ///
 /// const SPOT_A: Light = Light::new("light.studio_spot_a");
 /// const SPOT_B: Light = Light::new("light.studio_spot_b");
@@ -415,8 +428,8 @@ impl<E: Entity> Entities for &'static [E] {
 /// is unavailable or missing comes as that.
 ///
 /// ```
-/// use crabode_runtime::condition::when;
-/// use crabode_runtime::entity::{Light, Sensor};
+/// use crabode::condition::when;
+/// use crabode::entity::{Light, Sensor};
 ///
 /// const ATTIC_TEMPERATURE: Sensor<f64> = Sensor::new("sensor.attic_temperature");
 /// const CELLAR_TEMPERATURE: Sensor<f64> = Sensor::new("sensor.cellar_temperature");

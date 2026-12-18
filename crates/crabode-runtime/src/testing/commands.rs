@@ -1705,6 +1705,10 @@ impl FakeHa {
 
     /// Takes the oldest event that a client fired and was not taken yet, waiting for one if
     /// there is none. On the paused clock this skips ahead to it.
+    ///
+    /// # Cancel safety
+    ///
+    /// Cancel safe: an event is taken only when the future returns it.
     pub async fn next_fired_event(&self) -> FiredEvent {
         self.wait_for(|state| state.fired.pop_front()).await
     }
@@ -1714,6 +1718,10 @@ impl FakeHa {
     /// # Panics
     ///
     /// If the next event is of another type.
+    ///
+    /// # Cancel safety
+    ///
+    /// Cancel safe: an event is taken only when the future returns it.
     pub async fn expect_fired_event(&self, event_type: &str) -> FiredEvent {
         let event = self.next_fired_event().await;
         assert!(

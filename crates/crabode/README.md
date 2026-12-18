@@ -56,7 +56,8 @@ against the oldest and the newest: see [Goals](https://github.com/Jacob-Steentof
 - `crabode::prelude`: what nearly every automation needs. `use crabode::prelude::*;`
 - `crabode::client`: `crabode-client`, the WebSocket client the runtime is built on.
 - `crabode::mqtt` (feature `mqtt`): `crabode-mqtt`, for entities that the program owns.
-- `crabode::AutomationResult`: `Result<(), BoxError>`, what an automation returns.
+- `crabode::AutomationResult`: `Result<(), BoxError>`, what an automation returns (defined in `crabode-runtime`, re-exported here).
+- `crabode::env`: where Home Assistant is, from `SUPERVISOR_TOKEN` or `HASS_SERVER` and `HASS_TOKEN` (see `RuntimeBuilder::connect_from_env`).
 
 ## Cargo features
 
