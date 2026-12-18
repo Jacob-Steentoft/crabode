@@ -1002,6 +1002,15 @@ impl Core {
         Ok(())
     }
 
+    /// The payload published last on a state topic, if any.
+    pub(crate) fn last(&self, topic: &str) -> Option<Vec<u8>> {
+        self.shared()
+            .registry(self.entities.dry_run)
+            .entries
+            .get(&self.key)
+            .and_then(|entry| entry.states.get(topic).cloned())
+    }
+
     pub(crate) fn restored(&self, topic: &str) -> Option<&[u8]> {
         self.restored.get(topic).map(Vec::as_slice)
     }

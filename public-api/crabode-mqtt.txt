@@ -10,6 +10,20 @@ pub crabode_mqtt::entities::AvailabilityMode::Latest
 pub crabode_mqtt::entities::ClimateCommand::SetMode(crabode_mqtt::entities::HvacMode)
 pub crabode_mqtt::entities::ClimateCommand::SetPreset(alloc::string::String)
 pub crabode_mqtt::entities::ClimateCommand::SetTemperature(f64)
+#[non_exhaustive] pub enum crabode_mqtt::entities::ColorMode
+pub crabode_mqtt::entities::ColorMode::Brightness
+pub crabode_mqtt::entities::ColorMode::ColorTemp
+pub crabode_mqtt::entities::ColorMode::Hs
+pub crabode_mqtt::entities::ColorMode::OnOff
+pub crabode_mqtt::entities::ColorMode::Rgb
+pub crabode_mqtt::entities::ColorMode::Rgbw
+pub crabode_mqtt::entities::ColorMode::Rgbww
+pub crabode_mqtt::entities::ColorMode::White
+pub crabode_mqtt::entities::ColorMode::Xy
+impl crabode_mqtt::entities::ColorMode
+pub fn crabode_mqtt::entities::ColorMode::as_str(self) -> &'static str
+impl core::fmt::Display for crabode_mqtt::entities::ColorMode
+pub fn crabode_mqtt::entities::ColorMode::fmt(&self, &mut core::fmt::Formatter<'_>) -> core::fmt::Result
 #[non_exhaustive] pub enum crabode_mqtt::entities::DeclareError
 pub crabode_mqtt::entities::DeclareError::AlreadyDeclared
 pub crabode_mqtt::entities::DeclareError::AlreadyDeclared::topic: alloc::string::String
@@ -44,6 +58,16 @@ impl crabode_mqtt::entities::HvacMode
 pub fn crabode_mqtt::entities::HvacMode::as_str(self) -> &'static str
 impl core::fmt::Display for crabode_mqtt::entities::HvacMode
 pub fn crabode_mqtt::entities::HvacMode::fmt(&self, &mut core::fmt::Formatter<'_>) -> core::fmt::Result
+#[non_exhaustive] pub enum crabode_mqtt::entities::LightColor
+pub crabode_mqtt::entities::LightColor::ColorTemp(u32)
+pub crabode_mqtt::entities::LightColor::Hs(f64, f64)
+pub crabode_mqtt::entities::LightColor::Rgb(u8, u8, u8)
+pub crabode_mqtt::entities::LightColor::Rgbw(u8, u8, u8, u8)
+pub crabode_mqtt::entities::LightColor::Rgbww(u8, u8, u8, u8, u8)
+pub crabode_mqtt::entities::LightColor::White
+pub crabode_mqtt::entities::LightColor::Xy(f64, f64)
+impl crabode_mqtt::entities::LightColor
+pub fn crabode_mqtt::entities::LightColor::mode(&self) -> crabode_mqtt::entities::ColorMode
 pub enum crabode_mqtt::entities::NumberMode
 pub crabode_mqtt::entities::NumberMode::Auto
 pub crabode_mqtt::entities::NumberMode::Box
@@ -227,6 +251,7 @@ pub fn crabode_mqtt::entities::DeviceEntities::climate(&self, impl core::convert
 pub async fn crabode_mqtt::entities::DeviceEntities::declare_raw(&self, &str, &str, serde_json::value::Value) -> core::result::Result<crabode_mqtt::entities::RawEntity, crabode_mqtt::entities::DeclareError>
 pub fn crabode_mqtt::entities::DeviceEntities::discovery_topic(&self) -> &str
 pub fn crabode_mqtt::entities::DeviceEntities::is_dry_run(&self) -> bool
+pub fn crabode_mqtt::entities::DeviceEntities::light(&self, impl core::convert::Into<alloc::string::String>) -> crabode_mqtt::entities::LightBuilder
 pub fn crabode_mqtt::entities::DeviceEntities::number(&self, impl core::convert::Into<alloc::string::String>) -> crabode_mqtt::entities::NumberBuilder
 pub async fn crabode_mqtt::entities::DeviceEntities::remove(&self) -> core::result::Result<(), crabode_mqtt::PublishError>
 pub fn crabode_mqtt::entities::DeviceEntities::select<I, S>(&self, impl core::convert::Into<alloc::string::String>, I) -> crabode_mqtt::entities::SelectBuilder where I: core::iter::traits::collect::IntoIterator<Item = S>, S: core::convert::Into<alloc::string::String>
@@ -244,6 +269,7 @@ pub fn crabode_mqtt::entities::Entities::climate(&self, impl core::convert::Into
 pub async fn crabode_mqtt::entities::Entities::declare_raw(&self, &str, &str, serde_json::value::Value) -> core::result::Result<crabode_mqtt::entities::RawEntity, crabode_mqtt::entities::DeclareError>
 pub fn crabode_mqtt::entities::Entities::device(&self, impl core::convert::Into<alloc::string::String>, crabode_mqtt::entities::Device) -> core::result::Result<crabode_mqtt::entities::DeviceEntities, crabode_mqtt::entities::DeclareError>
 pub fn crabode_mqtt::entities::Entities::is_dry_run(&self) -> bool
+pub fn crabode_mqtt::entities::Entities::light(&self, impl core::convert::Into<alloc::string::String>) -> crabode_mqtt::entities::LightBuilder
 pub fn crabode_mqtt::entities::Entities::number(&self, impl core::convert::Into<alloc::string::String>) -> crabode_mqtt::entities::NumberBuilder
 pub fn crabode_mqtt::entities::Entities::select<I, S>(&self, impl core::convert::Into<alloc::string::String>, I) -> crabode_mqtt::entities::SelectBuilder where I: core::iter::traits::collect::IntoIterator<Item = S>, S: core::convert::Into<alloc::string::String>
 pub fn crabode_mqtt::entities::Entities::sensor(&self, impl core::convert::Into<alloc::string::String>) -> crabode_mqtt::entities::SensorBuilder
@@ -274,6 +300,70 @@ pub fn crabode_mqtt::entities::EntitiesOwner::fmt(&self, &mut core::fmt::Formatt
 impl core::ops::deref::Deref for crabode_mqtt::entities::EntitiesOwner
 pub type crabode_mqtt::entities::EntitiesOwner::Target = crabode_mqtt::entities::Entities
 pub fn crabode_mqtt::entities::EntitiesOwner::deref(&self) -> &crabode_mqtt::entities::Entities
+pub struct crabode_mqtt::entities::Light
+impl crabode_mqtt::entities::Light
+pub async fn crabode_mqtt::entities::Light::accept_commands(&self)
+pub fn crabode_mqtt::entities::Light::color_modes(&self) -> &[crabode_mqtt::entities::ColorMode]
+pub fn crabode_mqtt::entities::Light::commands(&self) -> crabode_mqtt::entities::Commands<crabode_mqtt::entities::LightCommand>
+pub fn crabode_mqtt::entities::Light::current(&self) -> core::option::Option<crabode_mqtt::entities::LightState>
+pub fn crabode_mqtt::entities::Light::discovery_topic(&self) -> &str
+pub fn crabode_mqtt::entities::Light::object_id(&self) -> &str
+pub async fn crabode_mqtt::entities::Light::remove(&self) -> core::result::Result<(), crabode_mqtt::PublishError>
+pub async fn crabode_mqtt::entities::Light::resend(&self) -> core::result::Result<(), crabode_mqtt::PublishError>
+pub fn crabode_mqtt::entities::Light::restored(&self) -> core::option::Option<crabode_mqtt::entities::LightState>
+pub async fn crabode_mqtt::entities::Light::set(&self, &crabode_mqtt::entities::LightState) -> core::result::Result<(), crabode_mqtt::PublishError>
+pub async fn crabode_mqtt::entities::Light::set_attributes(&self, &serde_json::value::Value) -> core::result::Result<(), crabode_mqtt::PublishError>
+pub async fn crabode_mqtt::entities::Light::set_forced(&self, &crabode_mqtt::entities::LightState) -> core::result::Result<(), crabode_mqtt::PublishError>
+pub fn crabode_mqtt::entities::Light::state_topic(&self) -> &str
+pub fn crabode_mqtt::entities::Light::unique_id(&self) -> &str
+pub struct crabode_mqtt::entities::LightBuilder
+impl crabode_mqtt::entities::LightBuilder
+pub fn crabode_mqtt::entities::LightBuilder::attributes(self) -> Self
+pub fn crabode_mqtt::entities::LightBuilder::attributes_topic(self, impl core::convert::Into<alloc::string::String>) -> Self
+pub fn crabode_mqtt::entities::LightBuilder::availability_sources<I, S>(self, crabode_mqtt::entities::AvailabilityMode, I) -> Self where I: core::iter::traits::collect::IntoIterator<Item = S>, S: core::convert::Into<crabode_mqtt::entities::AvailabilitySource>
+pub fn crabode_mqtt::entities::LightBuilder::availability_topic(self, impl core::convert::Into<alloc::string::String>) -> Self
+pub fn crabode_mqtt::entities::LightBuilder::brightness_scale(self, u32) -> Self
+pub fn crabode_mqtt::entities::LightBuilder::color_modes(self, impl core::iter::traits::collect::IntoIterator<Item = crabode_mqtt::entities::ColorMode>) -> Self
+pub fn crabode_mqtt::entities::LightBuilder::command_topic(self, impl core::convert::Into<alloc::string::String>) -> Self
+pub fn crabode_mqtt::entities::LightBuilder::config(self, impl core::convert::Into<alloc::string::String>, serde_json::value::Value) -> Self
+pub async fn crabode_mqtt::entities::LightBuilder::declare(self) -> core::result::Result<crabode_mqtt::entities::Light, crabode_mqtt::entities::DeclareError>
+pub fn crabode_mqtt::entities::LightBuilder::device(self, crabode_mqtt::entities::Device) -> Self
+pub fn crabode_mqtt::entities::LightBuilder::effects<I, S>(self, I) -> Self where I: core::iter::traits::collect::IntoIterator<Item = S>, S: core::convert::Into<alloc::string::String>
+pub fn crabode_mqtt::entities::LightBuilder::enabled_by_default(self, bool) -> Self
+pub fn crabode_mqtt::entities::LightBuilder::entity_category(self, crabode_mqtt::entities::EntityCategory) -> Self
+pub fn crabode_mqtt::entities::LightBuilder::entity_id(self, impl core::convert::Into<alloc::string::String>) -> Self
+pub fn crabode_mqtt::entities::LightBuilder::flash(self, bool) -> Self
+pub fn crabode_mqtt::entities::LightBuilder::icon(self, impl core::convert::Into<alloc::string::String>) -> Self
+pub fn crabode_mqtt::entities::LightBuilder::kelvin_range(self, u32, u32) -> Self
+pub fn crabode_mqtt::entities::LightBuilder::name(self, impl core::convert::Into<alloc::string::String>) -> Self
+pub fn crabode_mqtt::entities::LightBuilder::no_availability(self) -> Self
+pub fn crabode_mqtt::entities::LightBuilder::no_entity_id(self) -> Self
+pub fn crabode_mqtt::entities::LightBuilder::node_id(self, impl core::convert::Into<alloc::string::String>) -> Self
+pub fn crabode_mqtt::entities::LightBuilder::state_topic(self, impl core::convert::Into<alloc::string::String>) -> Self
+pub fn crabode_mqtt::entities::LightBuilder::transition(self, bool) -> Self
+pub fn crabode_mqtt::entities::LightBuilder::unique_id(self, impl core::convert::Into<alloc::string::String>) -> Self
+pub fn crabode_mqtt::entities::LightBuilder::unnamed(self) -> Self
+pub fn crabode_mqtt::entities::LightBuilder::without_config(self, impl core::convert::Into<alloc::string::String>) -> Self
+#[non_exhaustive] pub struct crabode_mqtt::entities::LightCommand
+pub crabode_mqtt::entities::LightCommand::brightness: core::option::Option<u32>
+pub crabode_mqtt::entities::LightCommand::color: core::option::Option<crabode_mqtt::entities::LightColor>
+pub crabode_mqtt::entities::LightCommand::effect: core::option::Option<alloc::string::String>
+pub crabode_mqtt::entities::LightCommand::flash: core::option::Option<u32>
+pub crabode_mqtt::entities::LightCommand::on: bool
+pub crabode_mqtt::entities::LightCommand::transition: core::option::Option<f64>
+pub crabode_mqtt::entities::LightCommand::white: core::option::Option<u32>
+#[non_exhaustive] pub struct crabode_mqtt::entities::LightState
+pub crabode_mqtt::entities::LightState::brightness: core::option::Option<u32>
+pub crabode_mqtt::entities::LightState::color: core::option::Option<crabode_mqtt::entities::LightColor>
+pub crabode_mqtt::entities::LightState::effect: core::option::Option<alloc::string::String>
+pub crabode_mqtt::entities::LightState::on: bool
+impl crabode_mqtt::entities::LightState
+pub fn crabode_mqtt::entities::LightState::brightness(self, u32) -> Self
+pub fn crabode_mqtt::entities::LightState::color(self, crabode_mqtt::entities::LightColor) -> Self
+pub fn crabode_mqtt::entities::LightState::effect(self, impl core::convert::Into<alloc::string::String>) -> Self
+pub fn crabode_mqtt::entities::LightState::off() -> Self
+pub fn crabode_mqtt::entities::LightState::on() -> Self
+pub fn crabode_mqtt::entities::LightState::with_command(self, &crabode_mqtt::entities::LightCommand) -> Self
 pub struct crabode_mqtt::entities::Number
 impl crabode_mqtt::entities::Number
 pub async fn crabode_mqtt::entities::Number::accept_commands(&self)

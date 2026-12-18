@@ -5,7 +5,8 @@
 //! program publishes a retained *config* message that describes an entity, publishes its
 //! *state* to a topic, and listens to a *command* topic. This module is that, on top of
 //! [`Client`]: an [`Entities`] owner and a typed builder per kind of entity ([`Sensor`],
-//! [`BinarySensor`], [`Switch`], [`Select`], [`Number`], [`Button`], [`Text`], [`Climate`]).
+//! [`BinarySensor`], [`Switch`], [`Select`], [`Number`], [`Button`], [`Text`], [`Climate`],
+//! [`Light`]).
 //!
 //! ```
 //! use crabode_mqtt::testing::FakeBroker;
@@ -173,6 +174,7 @@
 mod base;
 mod device;
 mod kinds;
+mod light;
 
 use std::collections::BTreeMap;
 use std::sync::atomic::{AtomicBool, AtomicU64, Ordering};
@@ -196,7 +198,21 @@ pub use self::kinds::{
     TextBuilder, TextMode,
 };
 
+pub use self::light::{ColorMode, Light, LightBuilder, LightColor, LightCommand, LightState};
+
 pub(crate) use self::base::{Common, Spec};
+
+/// The builders of the platforms beyond the first eight, for [`Entities`] and [`DeviceEntities`]
+/// (each has a `view` with the [`Entities`] to declare through).
+macro_rules! platform_builders {
+    () => {
+        /// A light in Home Assistant's `json` schema.
+        pub fn light(&self, object_id: impl Into<String>) -> $crate::entities::LightBuilder {
+            $crate::entities::LightBuilder::new(self.view(), object_id.into())
+        }
+    };
+}
+pub(crate) use platform_builders;
 
 /// Why an entity could not be declared.
 #[derive(Debug, Clone, PartialEq, Eq, thiserror::Error)]
@@ -695,6 +711,12 @@ impl Entities {
     /// A thermostat (a `climate` entity).
     pub fn climate(&self, object_id: impl Into<String>) -> ClimateBuilder {
         ClimateBuilder::new(self, object_id.into())
+    }
+
+    platform_builders!();
+
+    fn view(&self) -> &Self {
+        self
     }
 
     /// Declares an entity of any platform with a config exactly as given: nothing is added

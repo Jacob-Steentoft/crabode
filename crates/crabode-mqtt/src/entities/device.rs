@@ -413,6 +413,12 @@ impl DeviceEntities {
         ClimateBuilder::new(&self.entities, object_id.into())
     }
 
+    super::platform_builders!();
+
+    fn view(&self) -> &Entities {
+        &self.entities
+    }
+
     /// A component of any platform with a config exactly as given, plus its `platform`. Like
     /// [`Entities::declare_raw`], nothing else is added, so the availability is yours to write;
     /// the device mapping and the origin are the device's.
