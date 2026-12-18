@@ -9,8 +9,8 @@ use std::time::Duration;
 use crabode_mqtt::entities::{Entities, EntitiesOwner};
 use crabode_mqtt::testing::FakeBroker;
 use crabode_mqtt::{Options, Publish, QoS};
-use crabode_runtime::ha::MqttNotConfigured;
-use crabode_runtime::runtime::{Backoff, BoxError, RunError};
+use crabode_runtime::ha::MqttUnavailable;
+use crabode_runtime::runtime::{Backoff, BoxError, MqttPolicy, MqttSetupError, RunError};
 use crabode_runtime::testing::{FakeHa, within};
 use crabode_runtime::{Ha, Runtime};
 use tokio::sync::{mpsc, oneshot};
@@ -441,7 +441,190 @@ async fn without_mqtt_the_handle_is_an_error_and_nothing_else_changes() {
             .build()
             .unwrap();
         let running = start(runtime);
-        assert_eq!(seen.recv().await.unwrap(), Err(MqttNotConfigured));
+        assert_eq!(
+            seen.recv().await.unwrap(),
+            Err(MqttUnavailable::NotConfigured)
+        );
+        running.shut_down().await;
+    })
+    .await;
+}
+
+/// What the two automations of the policy tests report: whether MQTT is there, and the call
+/// the one without MQTT made.
+fn refused_login_runtime(
+    policy: MqttPolicy,
+) -> (
+    FakeHa,
+    Running,
+    mpsc::UnboundedReceiver<Result<(), MqttUnavailable>>,
+) {
+    let fake = FakeHa::new();
+    let broker = FakeBroker::new();
+    broker.require_credentials("user", "right");
+    let wrong = Entities::builder("porch-automations")
+        .start(
+            broker.connector(),
+            Options::new("porch-automations").credentials("user", "wrong"),
+        )
+        .unwrap();
+    let (report, seen) = mpsc::unbounded_channel();
+    let runtime = Runtime::builder()
+        .connector(fake.connector())
+        .mqtt(wrong)
+        .mqtt_policy(policy)
+        .automation("needs_mqtt", move |ha: Ha| {
+            let report = report.clone();
+            async move {
+                // After the broker has given up on the login.
+                ha.sleep(Duration::from_secs(60)).await;
+                let mqtt = ha.mqtt().map(|_| ());
+                report.send(mqtt.clone()).ok();
+                mqtt?;
+                Ok::<(), BoxError>(())
+            }
+        })
+        .automation("lights", |ha: Ha| async move {
+            ha.call(&crabode_runtime::service::ServiceCall::new(
+                "light", "turn_on",
+            ))
+            .await?;
+            Ok::<(), BoxError>(())
+        })
+        .build()
+        .unwrap();
+    (fake, start(runtime), seen)
+}
+
+#[tokio::test(start_paused = true)]
+async fn when_mqtt_is_optional_a_refused_login_leaves_the_other_automations_running() {
+    within(LIMIT, async {
+        let (fake, running, mut seen) = refused_login_runtime(MqttPolicy::Optional);
+        // The automation that needs MQTT is told why there is none, and the run goes on.
+        match seen.recv().await.unwrap() {
+            Err(MqttUnavailable::Closed(reason)) => {
+                assert!(
+                    matches!(reason, crabode_mqtt::CloseReason::Fatal(_)),
+                    "{reason:?}"
+                );
+            }
+            other => panic!("expected the closed connection, got {other:?}"),
+        }
+        // The one without MQTT did its work.
+        fake.expect_call("light", "turn_on").await;
+        assert!(!running.run.is_finished());
+        running.shut_down().await;
+    })
+    .await;
+}
+
+#[tokio::test(start_paused = true)]
+async fn when_mqtt_is_required_a_refused_login_ends_the_run_whatever_the_automations_do() {
+    within(LIMIT, async {
+        let (_fake, running, _seen) = refused_login_runtime(MqttPolicy::Required);
+        let ended = running.run.await.unwrap();
+        assert!(matches!(ended, Err(RunError::Mqtt(_))), "{ended:?}");
+    })
+    .await;
+}
+
+/// `SUPERVISOR_TOKEN` is not set where the tests run, so there is no broker to be had.
+fn outside_an_app() -> bool {
+    std::env::var_os("SUPERVISOR_TOKEN").is_none()
+}
+
+#[tokio::test(start_paused = true)]
+async fn mqtt_that_cannot_be_started_ends_the_run_or_is_done_without() {
+    if !outside_an_app() {
+        return;
+    }
+    within(LIMIT, async {
+        let fake = FakeHa::new();
+        let required = Runtime::builder()
+            .connector(fake.connector())
+            .mqtt_from_supervisor(Entities::builder("porch-automations"), "porch-automations")
+            .build()
+            .unwrap();
+        let (_stop, stopped) = oneshot::channel::<()>();
+        let ended = required.run_until(stopped).await;
+        assert!(
+            matches!(
+                ended,
+                Err(RunError::MqttSetup(MqttSetupError::Supervisor(_)))
+            ),
+            "{ended:?}"
+        );
+
+        let (report, mut seen) = mpsc::unbounded_channel();
+        let optional = Runtime::builder()
+            .connector(fake.connector())
+            .mqtt_from_supervisor(Entities::builder("porch-automations"), "porch-automations")
+            .mqtt_policy(MqttPolicy::Optional)
+            .automation("needs_mqtt", move |ha: Ha| {
+                let report = report.clone();
+                async move {
+                    report.send(ha.mqtt().map(|_| ())).ok();
+                    Ok::<(), BoxError>(())
+                }
+            })
+            .build()
+            .unwrap();
+        let running = start(optional);
+        match seen.recv().await.unwrap() {
+            Err(MqttUnavailable::SetupFailed(why)) => {
+                assert!(why.contains("SUPERVISOR_TOKEN"), "{why}");
+            }
+            other => panic!("expected a failed setup, got {other:?}"),
+        }
+        running.shut_down().await;
+    })
+    .await;
+}
+
+#[tokio::test(start_paused = true)]
+async fn mqtt_from_an_environment_without_a_broker_is_refused_by_name() {
+    if !outside_an_app() || std::env::var_os("MQTT_HOST").is_some() {
+        return;
+    }
+    within(LIMIT, async {
+        let fake = FakeHa::new();
+        let runtime = Runtime::builder()
+            .connector(fake.connector())
+            .mqtt_from_env(Entities::builder("porch-automations"), "porch-automations")
+            .build()
+            .unwrap();
+        let (_stop, stopped) = oneshot::channel::<()>();
+        let ended = runtime.run_until(stopped).await;
+        assert!(
+            matches!(&ended, Err(RunError::MqttSetup(MqttSetupError::Env(_)))),
+            "{ended:?}"
+        );
+        assert!(ended.unwrap_err().to_string().contains("MQTT_HOST"));
+    })
+    .await;
+}
+
+#[tokio::test(start_paused = true)]
+async fn none_takes_mqtt_away_again() {
+    within(LIMIT, async {
+        let fake = FakeHa::new();
+        let broker = FakeBroker::new();
+        let (report, mut seen) = mpsc::unbounded_channel();
+        let runtime = Runtime::builder()
+            .connector(fake.connector())
+            .mqtt(entities(&broker))
+            .mqtt(None)
+            .automation("probe", move |ha: Ha| {
+                let report = report.clone();
+                async move {
+                    report.send(ha.mqtt_opt().is_some()).ok();
+                    Ok::<(), BoxError>(())
+                }
+            })
+            .build()
+            .unwrap();
+        let running = start(runtime);
+        assert!(!seen.recv().await.unwrap());
         running.shut_down().await;
     })
     .await;

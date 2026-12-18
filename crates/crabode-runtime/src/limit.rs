@@ -52,7 +52,7 @@ pub const WARN_EVERY: Duration = Duration::from_secs(10);
 /// ```
 /// use std::time::Duration;
 ///
-/// use crabode_runtime::limit::CallLimit;
+/// use crabode::limit::CallLimit;
 ///
 /// // The default: a burst of 100, then one call per second.
 /// assert_eq!(CallLimit::default(), CallLimit::new(100, Duration::from_secs(1)));

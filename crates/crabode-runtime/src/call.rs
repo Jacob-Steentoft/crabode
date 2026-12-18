@@ -6,9 +6,9 @@
 //! the [mode](Mode) and the memory of the calls that were sent.
 //!
 //! ```no_run
-//! use crabode_runtime::call::{Caller, Mode, Outcome};
-//! use crabode_runtime::entity::{EntityId, Light};
-//! use crabode_runtime::service::ServiceCall;
+//! use crabode::call::{Caller, Mode, Outcome};
+//! use crabode::entity::{EntityId, Light};
+//! use crabode::service::ServiceCall;
 //!
 //! # async fn example() -> Result<(), Box<dyn std::error::Error>> {
 //! let client = crabode_client::Client::connect("http://homeassistant.local:8123", "token").await?;
@@ -101,8 +101,8 @@
 //! Home Assistant's refusal comes back as [`ServiceErrorKind::Refused`].
 //!
 //! ```
-//! use crabode_runtime::call::Caller;
-//! use crabode_runtime::service::{Map, ResponseKind, Service, Target, Value};
+//! use crabode::call::Caller;
+//! use crabode::service::{Map, ResponseKind, Service, Target, Value};
 //!
 //! /// A service that answers when asked.
 //! struct GetEvents;
@@ -138,8 +138,8 @@
 //! the message "this service never answers with data"):
 //!
 //! ```compile_fail,E0080
-//! use crabode_runtime::call::Caller;
-//! use crabode_runtime::service::{Map, ResponseKind, Service, Target, Value};
+//! use crabode::call::Caller;
+//! use crabode::service::{Map, ResponseKind, Service, Target, Value};
 //!
 //! /// A service that never answers.
 //! struct TurnOn;
@@ -238,7 +238,7 @@ use std::sync::{Arc, Mutex, MutexGuard, PoisonError};
 use std::task::Poll;
 use std::time::Duration;
 
-use crabode_client::{CallError, Client, Refusal};
+use crabode_client::{CallError, Client, Delivery, ErrorCode, Refusal};
 use serde_json::Value;
 use tokio::sync::watch;
 use tokio::time::Instant;
@@ -460,28 +460,62 @@ impl ServiceError {
         format!("{}.{}", self.domain, self.service)
     }
 
-    /// Whether it is certain that Home Assistant never got the call, so that sending it
-    /// again cannot make it happen twice.
+    /// What is known of what Home Assistant did with the call, which is what decides whether
+    /// it may be sent again. See [`Delivery`].
+    ///
+    /// # Examples
+    ///
+    /// ```
+    /// # #[tokio::main(flavor = "current_thread")] async fn main() -> Result<(), Box<dyn std::error::Error>> {
+    /// use crabode::Delivery;
+    /// use crabode::call::{Caller, Mode};
+    /// use crabode::service::ServiceCall;
+    /// use crabode::testing::FakeHa;
+    ///
+    /// let fake = FakeHa::new();
+    /// // In a program: `Caller::new(client, Mode::DryRun)`, or `ha.caller()` in an automation.
+    /// let caller = Caller::new(fake.connect().await?, Mode::DryRun);
+    /// let forecast = ServiceCall::new("weather", "get_forecasts");
+    /// let error = caller.call_for_response(&forecast).await.expect_err("dry run has no answer");
+    /// // Dry-run mode kept it back, so sending it again cannot make it happen twice.
+    /// assert_eq!(error.delivery(), Delivery::NotSent);
+    /// assert!(error.not_sent() && !error.outcome_unknown());
+    /// # Ok(())
+    /// # }
+    /// ```
     #[must_use]
-    pub fn not_sent(&self) -> bool {
-        match self.kind {
+    pub fn delivery(&self) -> Delivery {
+        match &self.kind {
             ServiceErrorKind::NullFields { .. }
             | ServiceErrorKind::Unsupported(_)
             | ServiceErrorKind::NotSent
             | ServiceErrorKind::DryRun
             | ServiceErrorKind::EmptyTarget
-            | ServiceErrorKind::RateLimited => true,
-            ServiceErrorKind::OutcomeUnknown
-            | ServiceErrorKind::Refused(_)
-            | ServiceErrorKind::NoResponse => false,
+            | ServiceErrorKind::RateLimited => Delivery::NotSent,
+            ServiceErrorKind::Refused(refusal) if refusal.code == ErrorCode::Timeout => {
+                Delivery::Unknown
+            }
+            ServiceErrorKind::Refused(_) => Delivery::Refused,
+            ServiceErrorKind::NoResponse => Delivery::Done,
+            ServiceErrorKind::OutcomeUnknown => Delivery::Unknown,
         }
     }
 
+    /// Whether it is certain that Home Assistant never got the call, so that sending it
+    /// again cannot make it happen twice: [`delivery`](Self::delivery) is
+    /// [`Delivery::NotSent`].
+    #[must_use]
+    pub fn not_sent(&self) -> bool {
+        self.delivery() == Delivery::NotSent
+    }
+
     /// Whether the call may or may not have been carried out: it was sent, and the
-    /// connection ended before the reply.
+    /// connection ended before the reply, or Home Assistant answered `timeout` (its service
+    /// ran out of time, with the work possibly done). [`delivery`](Self::delivery) is
+    /// [`Delivery::Unknown`].
     #[must_use]
     pub fn outcome_unknown(&self) -> bool {
-        matches!(self.kind, ServiceErrorKind::OutcomeUnknown)
+        self.delivery() == Delivery::Unknown
     }
 }
 
@@ -720,6 +754,11 @@ impl Caller {
     /// # Errors
     ///
     /// See [`ServiceErrorKind`]. Nothing is retried.
+    ///
+    /// # Cancel safety
+    ///
+    /// Cancel safe, and not undone: the call is sent when `call` is called, and dropping the
+    /// future gives up the answer only. What it caused is still the program's own.
     pub fn call<C: ToServiceCall + ?Sized>(
         &self,
         call: &C,
@@ -754,6 +793,11 @@ impl Caller {
     /// answer, this has an error: [`DryRun`](ServiceErrorKind::DryRun) in dry-run mode (use
     /// [`query`](Self::query) for a service that only reads), and
     /// [`EmptyTarget`](ServiceErrorKind::EmptyTarget) for a target with nothing in it.
+    ///
+    /// # Cancel safety
+    ///
+    /// Cancel safe: the call is sent when `call_for_response` is called, and dropping the future
+    /// gives up the data only.
     pub fn call_for_response<C: ToServiceCall + ?Sized>(
         &self,
         call: &C,
@@ -777,6 +821,11 @@ impl Caller {
     /// # Errors
     ///
     /// As [`call_for_response`](Self::call_for_response), without the dry-run error.
+    ///
+    /// # Cancel safety
+    ///
+    /// Cancel safe: the call is sent when `query` is called, and dropping the future gives up
+    /// the data only.
     pub fn query<C: ToServiceCall + ?Sized>(
         &self,
         call: &C,
@@ -822,6 +871,10 @@ impl Caller {
     /// It returns at once when the context is known or when no call is in flight. It can
     /// wait for as long as the slowest of those calls takes. A call that is started while
     /// it waits does not hold it up.
+    ///
+    /// # Cancel safety
+    ///
+    /// Cancel safe: it only waits, and dropping it changes nothing.
     pub async fn is_own_settled(&self, change: &Change) -> bool {
         match &change.new {
             Some(state) => self.is_own_context_settled(&state.context).await,
@@ -830,6 +883,11 @@ impl Caller {
     }
 
     /// [`is_own_settled`](Self::is_own_settled) for a context from anywhere.
+    ///
+    /// # Cancel safety
+    ///
+    /// Cancel safe: it only waits, and dropping it changes nothing. See
+    /// [`is_own_settled`](Self::is_own_settled).
     pub async fn is_own_context_settled(&self, context: &Context) -> bool {
         // Subscribed before the first look: nothing that settles after it is missed.
         let mut settled = self.own.settled.subscribe();
@@ -972,7 +1030,7 @@ impl Caller {
                 Err(error) => {
                     drop(flight);
                     let kind = match error {
-                        CallError::NotSent => ServiceErrorKind::NotSent,
+                        CallError::NotSent | CallError::InvalidFields => ServiceErrorKind::NotSent,
                         CallError::Refused(refusal) => ServiceErrorKind::Refused(refusal),
                         // `OutcomeUnknown`, and whatever the client may tell apart one day:
                         // without knowing better, the call may have happened. (The fields
@@ -1189,5 +1247,45 @@ mod tests {
         state.remember("c", 8, HOUR);
         assert_eq!(state.known.len(), 2);
         assert!(!state.known.contains_key("a"));
+    }
+}
+
+#[cfg(test)]
+mod delivery_tests {
+    use crabode_client::{Delivery, ErrorCode, Refusal};
+
+    use super::{ServiceCall, ServiceError, ServiceErrorKind};
+
+    #[test]
+    fn every_kind_of_failure_has_one_delivery() {
+        let refused = |code: ErrorCode| ServiceErrorKind::Refused(Refusal::new(code, "made up"));
+        let cases = [
+            (
+                ServiceErrorKind::NullFields {
+                    fields: vec!["brightness".to_owned()],
+                },
+                Delivery::NotSent,
+            ),
+            (ServiceErrorKind::NotSent, Delivery::NotSent),
+            (ServiceErrorKind::DryRun, Delivery::NotSent),
+            (ServiceErrorKind::EmptyTarget, Delivery::NotSent),
+            (ServiceErrorKind::RateLimited, Delivery::NotSent),
+            (ServiceErrorKind::OutcomeUnknown, Delivery::Unknown),
+            (refused(ErrorCode::Timeout), Delivery::Unknown),
+            (refused(ErrorCode::NotFound), Delivery::Refused),
+            (refused(ErrorCode::HomeAssistantError), Delivery::Refused),
+            (ServiceErrorKind::NoResponse, Delivery::Done),
+        ];
+        let call = ServiceCall::new("light", "turn_on");
+        for (kind, delivery) in cases {
+            let error = ServiceError::new(&call, kind.clone());
+            assert_eq!(error.delivery(), delivery, "{kind:?}");
+            assert_eq!(error.not_sent(), delivery == Delivery::NotSent, "{kind:?}");
+            assert_eq!(
+                error.outcome_unknown(),
+                delivery == Delivery::Unknown,
+                "{kind:?}"
+            );
+        }
     }
 }

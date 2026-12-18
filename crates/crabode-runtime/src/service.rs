@@ -24,11 +24,11 @@
 //! field:
 //!
 //! ```
-//! use crabode_runtime::entity::{EntityId, Light, Switch};
-//! use crabode_runtime::service::{
+//! use crabode::entity::{EntityId, Light, Switch};
+//! use crabode::service::{
 //!     Accepts, Map, ResponseKind, Service, ServiceCall, Target, TargetFor, Value,
 //! };
-//! use crabode_runtime::AreaId;
+//! use crabode::AreaId;
 //! use serde_json::json;
 //!
 //! pub struct TurnOn {
@@ -58,7 +58,7 @@
 //!
 //!     fn data(&self) -> Map<String, Value> {
 //!         let mut data = Map::new();
-//!         crabode_runtime::service::codegen::put_some(&mut data, "brightness_pct", &self.brightness_pct);
+//!         crabode::service::codegen::put_some(&mut data, "brightness_pct", &self.brightness_pct);
 //!         data
 //!     }
 //! }
@@ -93,8 +93,8 @@
 //! implement `Accepts<Switch>`):
 //!
 //! ```compile_fail,E0277
-//! # use crabode_runtime::entity::{EntityId, Light, Switch};
-//! # use crabode_runtime::service::{Accepts, IntoTarget, Target, TargetFor};
+//! # use crabode::entity::{EntityId, Light, Switch};
+//! # use crabode::service::{Accepts, IntoTarget, Target, TargetFor};
 //! # pub struct TurnOn { target: Target }
 //! # impl TurnOn {
 //! #     pub fn new(target: impl TargetFor<Self>) -> Self {
@@ -110,8 +110,8 @@
 //! and so is a list of switches:
 //!
 //! ```compile_fail,E0277
-//! # use crabode_runtime::entity::{EntityId, Light, Switch};
-//! # use crabode_runtime::service::{Accepts, IntoTarget, Target, TargetFor};
+//! # use crabode::entity::{EntityId, Light, Switch};
+//! # use crabode::service::{Accepts, IntoTarget, Target, TargetFor};
 //! # pub struct TurnOn { target: Target }
 //! # impl TurnOn {
 //! #     pub fn new(target: impl TargetFor<Self>) -> Self {
@@ -129,8 +129,8 @@
 //! `&Light` does not implement `IntoTarget`):
 //!
 //! ```compile_fail,E0277
-//! # use crabode_runtime::entity::{EntityId, Light};
-//! # use crabode_runtime::service::{Accepts, IntoTarget, Target, TargetFor};
+//! # use crabode::entity::{EntityId, Light};
+//! # use crabode::service::{Accepts, IntoTarget, Target, TargetFor};
 //! # pub struct TurnOn { target: Target }
 //! # impl TurnOn {
 //! #     pub fn new(target: impl TargetFor<Self>) -> Self {
@@ -150,10 +150,10 @@
 //! (E0277 both):
 //!
 //! ```compile_fail,E0277
-//! # use crabode_runtime::entity::EntityId;
-//! # use crabode_runtime::service::{Accepts, IntoTarget, Target, TargetFor};
-//! crabode_runtime::define_handle!(pub Camera, "camera");
-//! crabode_runtime::define_handle!(pub Humidifier, "humidifier");
+//! # use crabode::entity::EntityId;
+//! # use crabode::service::{Accepts, IntoTarget, Target, TargetFor};
+//! crabode::define_handle!(pub Camera, "camera");
+//! crabode::define_handle!(pub Humidifier, "humidifier");
 //!
 //! pub struct Snapshot { target: Target }
 //! impl Snapshot {
@@ -169,9 +169,9 @@
 //! ```
 //!
 //! ```compile_fail,E0277
-//! # use crabode_runtime::entity::{EntityId, GenericEntity};
-//! # use crabode_runtime::service::{Accepts, IntoTarget, Target, TargetFor};
-//! # crabode_runtime::define_handle!(pub Camera, "camera");
+//! # use crabode::entity::{EntityId, GenericEntity};
+//! # use crabode::service::{Accepts, IntoTarget, Target, TargetFor};
+//! # crabode::define_handle!(pub Camera, "camera");
 //! # pub struct Snapshot { target: Target }
 //! # impl Snapshot {
 //! #     pub fn new(target: impl TargetFor<Self>) -> Self {
@@ -239,9 +239,9 @@ pub use requirement::{Requirement, Unsupported};
 /// Each is in it once, in the order it was added first.
 ///
 /// ```
-/// use crabode_runtime::entity::Light;
-/// use crabode_runtime::service::Target;
-/// use crabode_runtime::AreaId;
+/// use crabode::entity::Light;
+/// use crabode::service::Target;
+/// use crabode::AreaId;
 /// use serde_json::json;
 ///
 /// let target = Target::new()
@@ -461,9 +461,9 @@ impl Serialize for Target {
 /// or by reference), an area, a floor, a label, lists of those, or a [`Target`].
 ///
 /// ```
-/// use crabode_runtime::entity::Light;
-/// use crabode_runtime::service::IntoTarget;
-/// use crabode_runtime::LabelId;
+/// use crabode::entity::Light;
+/// use crabode::service::IntoTarget;
+/// use crabode::LabelId;
 ///
 /// const PORCH: Light = Light::new("light.porch");
 /// const STUDIO: Light = Light::new("light.studio");
@@ -615,8 +615,8 @@ id_targets! {
 /// a list that is only borrowed:
 ///
 /// ```
-/// use crabode_runtime::entity::Light;
-/// use crabode_runtime::service::AsTarget;
+/// use crabode::entity::Light;
+/// use crabode::service::AsTarget;
 ///
 /// struct Hallway {
 ///     lights: Vec<Light>,
@@ -639,8 +639,8 @@ id_targets! {
 /// extension trait, and a switch has no such method (E0599):
 ///
 /// ```compile_fail,E0599
-/// use crabode_runtime::entity::{Light, Switch};
-/// use crabode_runtime::service::{AsTarget, Target};
+/// use crabode::entity::{Light, Switch};
+/// use crabode::service::{AsTarget, Target};
 ///
 /// trait LightExt: AsTarget<Kind = Light> {
 ///     fn lights(&self) -> Target {
@@ -770,8 +770,8 @@ pub trait Service {
 /// has no generated type. By hand nothing is checked:
 ///
 /// ```
-/// use crabode_runtime::entity::EntityId;
-/// use crabode_runtime::service::ServiceCall;
+/// use crabode::entity::EntityId;
+/// use crabode::service::ServiceCall;
 /// use serde_json::json;
 ///
 /// let call = ServiceCall::new("notify", "mobile_app_tablet")
@@ -952,9 +952,9 @@ impl ServiceCall {
     /// that does more than it says.
     ///
     /// ```
-    /// use crabode_runtime::entity::Cover;
-    /// use crabode_runtime::features::CoverFeatures;
-    /// use crabode_runtime::service::{Requirement, ServiceCall};
+    /// use crabode::entity::Cover;
+    /// use crabode::features::CoverFeatures;
+    /// use crabode::service::{Requirement, ServiceCall};
     ///
     /// let call = ServiceCall::new("cover", "set_cover_position")
     ///     .target(Cover::new("cover.gate"))
@@ -1064,7 +1064,7 @@ impl<S: Service + ?Sized> From<&S> for ServiceCall {
 /// A colour as red, green and blue, each from 0 to 255.
 ///
 /// ```
-/// use crabode_runtime::service::Rgb;
+/// use crabode::service::Rgb;
 ///
 /// assert_eq!(Rgb::from([255, 100, 0]), Rgb::new(255, 100, 0));
 /// assert_eq!(Rgb::from((255, 100, 0)).green, 100);

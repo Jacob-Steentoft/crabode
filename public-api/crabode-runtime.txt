@@ -1,4 +1,5 @@
 pub mod crabode_runtime
+pub use crabode_runtime::Delivery
 pub use crabode_runtime::Lagged
 pub use crabode_runtime::SkipLagged
 pub use crabode_runtime::Timestamp
@@ -138,12 +139,14 @@ pub fn crabode_runtime::call::CallerOptions::default() -> Self
 pub struct crabode_runtime::call::CommandError
 impl crabode_runtime::CommandError
 pub fn crabode_runtime::CommandError::command(&self) -> &'static str
+pub fn crabode_runtime::CommandError::delivery(&self) -> crabode_client::error::Delivery
 pub fn crabode_runtime::CommandError::kind(&self) -> &crabode_runtime::call::CommandErrorKind
 pub fn crabode_runtime::CommandError::not_sent(&self) -> bool
 pub fn crabode_runtime::CommandError::outcome_unknown(&self) -> bool
 pub fn crabode_runtime::CommandError::refusal(&self) -> core::option::Option<&crabode_client::error::Refusal>
 pub struct crabode_runtime::call::ServiceError
 impl crabode_runtime::call::ServiceError
+pub fn crabode_runtime::call::ServiceError::delivery(&self) -> crabode_client::error::Delivery
 pub fn crabode_runtime::call::ServiceError::domain(&self) -> &str
 pub fn crabode_runtime::call::ServiceError::kind(&self) -> &crabode_runtime::call::ServiceErrorKind
 pub fn crabode_runtime::call::ServiceError::not_sent(&self) -> bool
@@ -1463,6 +1466,31 @@ pub fn crabode_runtime::entity::Weather::from_id(crabode_runtime::entity::Entity
 impl<T: crabode_runtime::state::SensorValue> crabode_runtime::entity::TypedEntity for crabode_runtime::entity::Sensor<T>
 pub const crabode_runtime::entity::Sensor<T>::DOMAIN: &'static str
 pub fn crabode_runtime::entity::Sensor<T>::from_id(crabode_runtime::entity::EntityId) -> core::result::Result<Self, crabode_runtime::entity::WrongDomain>
+pub mod crabode_runtime::env
+pub use crabode_runtime::env::SUPERVISOR_TOKEN_VARIABLE
+#[non_exhaustive] pub enum crabode_runtime::env::EnvError
+pub crabode_runtime::env::EnvError::Invalid
+pub crabode_runtime::env::EnvError::Invalid::name: &'static str
+pub crabode_runtime::env::EnvError::Invalid::reason: &'static str
+pub crabode_runtime::env::EnvError::Missing
+pub crabode_runtime::env::EnvError::Missing::name: &'static str
+pub crabode_runtime::env::EnvError::TokenFile
+pub crabode_runtime::env::EnvError::TokenFile::name: &'static str
+pub crabode_runtime::env::EnvError::TokenFile::source: core::io::error::Error
+#[non_exhaustive] pub enum crabode_runtime::env::HomeAssistant
+pub crabode_runtime::env::HomeAssistant::Supervisor
+pub crabode_runtime::env::HomeAssistant::Supervisor::token: alloc::string::String
+pub crabode_runtime::env::HomeAssistant::Url
+pub crabode_runtime::env::HomeAssistant::Url::token: alloc::string::String
+pub crabode_runtime::env::HomeAssistant::Url::url: alloc::string::String
+impl crabode_runtime::env::HomeAssistant
+pub fn crabode_runtime::env::HomeAssistant::from_env() -> core::result::Result<Self, crabode_runtime::env::EnvError>
+pub fn crabode_runtime::env::HomeAssistant::from_lookup(impl core::ops::function::Fn(&str) -> core::option::Option<std::ffi::os_str::OsString>) -> core::result::Result<Self, crabode_runtime::env::EnvError>
+impl core::fmt::Debug for crabode_runtime::env::HomeAssistant
+pub fn crabode_runtime::env::HomeAssistant::fmt(&self, &mut core::fmt::Formatter<'_>) -> core::fmt::Result
+pub const crabode_runtime::env::SERVER_VARIABLE: &str
+pub const crabode_runtime::env::TOKEN_FILE_VARIABLE: &str
+pub const crabode_runtime::env::TOKEN_VARIABLE: &str
 pub mod crabode_runtime::features
 pub struct crabode_runtime::features::AiTaskFeatures(_)
 impl crabode_runtime::features::AiTaskFeatures
@@ -2434,6 +2462,10 @@ impl crabode_runtime::features::HasFeatures for crabode_runtime::entity::Weather
 pub type crabode_runtime::entity::Weather::Features = crabode_runtime::features::WeatherFeatures
 pub fn crabode_runtime::features::describe_bits(&str, u64) -> alloc::string::String
 pub mod crabode_runtime::ha
+#[non_exhaustive] pub enum crabode_runtime::ha::MqttUnavailable
+pub crabode_runtime::ha::MqttUnavailable::Closed(crabode_mqtt::error::CloseReason)
+pub crabode_runtime::ha::MqttUnavailable::NotConfigured
+pub crabode_runtime::ha::MqttUnavailable::SetupFailed(alloc::string::String)
 pub struct crabode_runtime::ha::Ha
 impl crabode_runtime::ha::Ha
 pub fn crabode_runtime::ha::Ha::act<C: crabode_client::command::Acts + ?core::marker::Sized + 'static>(&self, &C) -> impl core::future::future::Future<Output = core::result::Result<crabode_runtime::CommandOutcome<<C as crabode_client::command::Command>::Output>, crabode_runtime::CommandError>> + core::marker::Send + use<C> where <C as crabode_client::command::Command>::Output: core::marker::Send + 'static
@@ -2453,7 +2485,8 @@ pub fn crabode_runtime::ha::Ha::ha_version(&self) -> &str
 pub fn crabode_runtime::ha::Ha::holds(&self, &crabode_runtime::condition::Condition) -> bool
 pub fn crabode_runtime::ha::Ha::is_dry_run(&self) -> bool
 pub fn crabode_runtime::ha::Ha::is_own(&self, &crabode_runtime::cache::Change) -> bool
-pub fn crabode_runtime::ha::Ha::mqtt(&self) -> core::result::Result<&crabode_mqtt::entities::Entities, crabode_runtime::ha::MqttNotConfigured>
+pub fn crabode_runtime::ha::Ha::mqtt(&self) -> core::result::Result<&crabode_mqtt::entities::Entities, crabode_runtime::ha::MqttUnavailable>
+pub fn crabode_runtime::ha::Ha::mqtt_opt(&self) -> core::option::Option<&crabode_mqtt::entities::Entities>
 pub fn crabode_runtime::ha::Ha::name(&self) -> &str
 pub fn crabode_runtime::ha::Ha::now(&self) -> jiff::zoned::ZonedDateTime
 pub fn crabode_runtime::ha::Ha::now_timestamp(&self) -> jiff::timestamp::Timestamp
@@ -2463,6 +2496,7 @@ pub fn crabode_runtime::ha::Ha::shared_store(&self) -> &crabode_runtime::store::
 pub async fn crabode_runtime::ha::Ha::sleep(&self, core::time::Duration)
 pub async fn crabode_runtime::ha::Ha::sleep_until(&self, impl crabode_runtime::clock::AsTimestamp)
 pub fn crabode_runtime::ha::Ha::spawn<F>(&self, F) -> crabode_runtime::ha::Task<<F as core::future::future::Future>::Output> where F: core::future::future::Future + core::marker::Send + 'static, <F as core::future::future::Future>::Output: core::marker::Send + 'static
+pub async fn crabode_runtime::ha::Ha::spawn_each<I, F, Fut, E>(&self, I, F) -> core::result::Result<(), crabode_runtime::runtime::BoxError> where I: core::iter::traits::collect::IntoIterator, F: core::ops::function::FnMut(crabode_runtime::ha::Ha, <I as core::iter::traits::collect::IntoIterator>::Item) -> Fut, Fut: core::future::future::Future<Output = core::result::Result<(), E>> + core::marker::Send + 'static, E: core::convert::Into<crabode_runtime::runtime::BoxError> + core::marker::Send + 'static
 pub fn crabode_runtime::ha::Ha::states(&self) -> &crabode_runtime::live::LiveStates
 pub fn crabode_runtime::ha::Ha::store(&self) -> &crabode_runtime::store::Store
 pub async fn crabode_runtime::ha::Ha::subscribe_to<C: crabode_client::command::Observes + ?core::marker::Sized>(&self, &C) -> core::result::Result<crabode_client::command::TypedSubscription<<C as crabode_client::command::SubscribeCommand>::Event>, crabode_runtime::CommandError>
@@ -2479,12 +2513,13 @@ pub fn crabode_runtime::ha::Ha::watch(&self, impl core::iter::traits::collect::I
 pub fn crabode_runtime::ha::Ha::watch_all(&self) -> crabode_runtime::live::Watch
 impl core::fmt::Debug for crabode_runtime::ha::Ha
 pub fn crabode_runtime::ha::Ha::fmt(&self, &mut core::fmt::Formatter<'_>) -> core::fmt::Result
-pub struct crabode_runtime::ha::MqttNotConfigured
 pub struct crabode_runtime::ha::Task<T>
 impl<T> crabode_runtime::ha::Task<T>
 pub fn crabode_runtime::ha::Task<T>::abort(&self)
+pub fn crabode_runtime::ha::Task<T>::detach(self)
 pub fn crabode_runtime::ha::Task<T>::is_finished(&self) -> bool
 pub async fn crabode_runtime::ha::Task<T>::join(self) -> core::option::Option<T>
+pub struct crabode_runtime::ha::TaskLost
 pub mod crabode_runtime::ids
 pub struct crabode_runtime::ids::AreaId(_)
 impl crabode_runtime::ids::AreaId
@@ -2546,6 +2581,7 @@ pub struct crabode_runtime::live::Changes
 impl crabode_runtime::live::Changes
 pub fn crabode_runtime::live::Changes::end_reason(&self) -> core::option::Option<crabode_runtime::live::FeedEnd>
 pub async fn crabode_runtime::live::Changes::next(&mut self) -> core::option::Option<core::result::Result<crabode_runtime::cache::Change, crabode_queue::Lagged>>
+pub fn crabode_runtime::live::Changes::skip_lagged(self, impl core::convert::Into<alloc::borrow::Cow<'static, str>>) -> crabode_queue::SkipLagged<Self>
 impl futures_core::stream::Stream for crabode_runtime::live::Changes
 pub type crabode_runtime::live::Changes::Item = core::result::Result<crabode_runtime::cache::Change, crabode_queue::Lagged>
 pub fn crabode_runtime::live::Changes::poll_next(core::pin::Pin<&mut Self>, &mut core::task::wake::Context<'_>) -> core::task::poll::Poll<core::option::Option<core::result::Result<crabode_runtime::cache::Change, crabode_queue::Lagged>>>
@@ -2586,12 +2622,22 @@ pub crabode_runtime::runtime::BuildError::InvalidSetting
 pub crabode_runtime::runtime::BuildError::InvalidSetting::reason: &'static str
 pub crabode_runtime::runtime::BuildError::InvalidSetting::setting: &'static str
 pub crabode_runtime::runtime::BuildError::NoConnection
+pub crabode_runtime::runtime::BuildError::NoSupervisorToken
 pub crabode_runtime::runtime::BuildError::UnknownAutomation
+pub crabode_runtime::runtime::BuildError::UnknownAutomation::known: alloc::vec::Vec<alloc::string::String>
 pub crabode_runtime::runtime::BuildError::UnknownAutomation::name: alloc::string::String
 pub crabode_runtime::runtime::BuildError::UnknownAutomation::setting: &'static str
+#[non_exhaustive] pub enum crabode_runtime::runtime::MqttPolicy
+pub crabode_runtime::runtime::MqttPolicy::Optional
+pub crabode_runtime::runtime::MqttPolicy::Required
+#[non_exhaustive] pub enum crabode_runtime::runtime::MqttSetupError
+pub crabode_runtime::runtime::MqttSetupError::Env(crabode_mqtt::env::EnvError)
+pub crabode_runtime::runtime::MqttSetupError::Options(crabode_mqtt::error::OptionsError)
+pub crabode_runtime::runtime::MqttSetupError::Supervisor(crabode_mqtt::supervisor::ServiceError)
 #[non_exhaustive] pub enum crabode_runtime::runtime::RunError
 pub crabode_runtime::runtime::RunError::Connect(crabode_client::error::ConnectError)
 pub crabode_runtime::runtime::RunError::Mqtt(crabode_mqtt::error::CloseReason)
+pub crabode_runtime::runtime::RunError::MqttSetup(crabode_runtime::runtime::MqttSetupError)
 pub crabode_runtime::runtime::RunError::Signals(core::io::error::Error)
 pub struct crabode_runtime::runtime::Backoff
 pub crabode_runtime::runtime::Backoff::initial: core::time::Duration
@@ -2619,17 +2665,24 @@ pub fn crabode_runtime::runtime::RuntimeBuilder::call_limit_for(self, impl core:
 pub fn crabode_runtime::runtime::RuntimeBuilder::caller_options(self, crabode_runtime::call::CallerOptions) -> Self
 pub fn crabode_runtime::runtime::RuntimeBuilder::client_options(self, crabode_client::client::ClientOptions) -> Self
 pub fn crabode_runtime::runtime::RuntimeBuilder::clock(self, crabode_runtime::clock::Clock) -> Self
+pub fn crabode_runtime::runtime::RuntimeBuilder::connect_from(self, crabode_runtime::env::HomeAssistant) -> Self
+pub fn crabode_runtime::runtime::RuntimeBuilder::connect_from_env(self) -> core::result::Result<Self, crabode_runtime::env::EnvError>
 pub fn crabode_runtime::runtime::RuntimeBuilder::connect_timeout(self, core::time::Duration) -> Self
 pub fn crabode_runtime::runtime::RuntimeBuilder::connect_to(self, impl core::convert::Into<alloc::string::String>, impl core::convert::Into<alloc::string::String>) -> Self
+pub fn crabode_runtime::runtime::RuntimeBuilder::connect_to_supervisor(self) -> Self
 pub fn crabode_runtime::runtime::RuntimeBuilder::connector(self, impl crabode_runtime::runtime::Connector) -> Self
 pub fn crabode_runtime::runtime::RuntimeBuilder::dry_run(self, bool) -> Self
+pub fn crabode_runtime::runtime::RuntimeBuilder::dry_run_except<N: core::convert::Into<alloc::string::String>>(self, impl core::iter::traits::collect::IntoIterator<Item = N>) -> Self
 pub fn crabode_runtime::runtime::RuntimeBuilder::dry_run_for(self, impl core::convert::Into<alloc::string::String>, bool) -> Self
 pub fn crabode_runtime::runtime::RuntimeBuilder::entities(self, crabode_client::command::subscribe::SubscribeEntities) -> Self
-pub fn crabode_runtime::runtime::RuntimeBuilder::mqtt(self, crabode_mqtt::entities::EntitiesOwner) -> Self
+pub fn crabode_runtime::runtime::RuntimeBuilder::mqtt(self, impl core::convert::Into<core::option::Option<crabode_mqtt::entities::EntitiesOwner>>) -> Self
+pub fn crabode_runtime::runtime::RuntimeBuilder::mqtt_from_env(self, crabode_mqtt::entities::EntitiesBuilder, impl core::convert::Into<alloc::string::String>) -> Self
+pub fn crabode_runtime::runtime::RuntimeBuilder::mqtt_from_supervisor(self, crabode_mqtt::entities::EntitiesBuilder, impl core::convert::Into<alloc::string::String>) -> Self
+pub fn crabode_runtime::runtime::RuntimeBuilder::mqtt_policy(self, crabode_runtime::runtime::MqttPolicy) -> Self
 pub fn crabode_runtime::runtime::RuntimeBuilder::reconnect_backoff(self, crabode_runtime::runtime::Backoff) -> Self
 pub fn crabode_runtime::runtime::RuntimeBuilder::restart_backoff(self, crabode_runtime::runtime::Backoff) -> Self
 pub fn crabode_runtime::runtime::RuntimeBuilder::startup_poll_interval(self, core::time::Duration) -> Self
-pub fn crabode_runtime::runtime::RuntimeBuilder::store(self, crabode_runtime::store::Store) -> Self
+pub fn crabode_runtime::runtime::RuntimeBuilder::store(self, impl core::convert::Into<core::option::Option<crabode_runtime::store::Store>>) -> Self
 impl core::fmt::Debug for crabode_runtime::runtime::RuntimeBuilder
 pub fn crabode_runtime::runtime::RuntimeBuilder::fmt(&self, &mut core::fmt::Formatter<'_>) -> core::fmt::Result
 pub trait crabode_runtime::runtime::Connector: core::marker::Send + core::marker::Sync + 'static
@@ -2641,6 +2694,7 @@ pub fn crabode_runtime::testing::FakeConnector::connect(&self) -> crabode_runtim
 impl<F, Fut> crabode_runtime::runtime::Connector for F where F: core::ops::function::Fn() -> Fut + core::marker::Send + core::marker::Sync + 'static, Fut: core::future::future::Future<Output = core::result::Result<crabode_client::client::Client, crabode_client::error::ConnectError>> + core::marker::Send + 'static
 pub fn F::clock(&self) -> core::option::Option<crabode_runtime::clock::Clock>
 pub fn F::connect(&self) -> crabode_runtime::runtime::ConnectFuture<'_>
+pub type crabode_runtime::runtime::AutomationResult = core::result::Result<(), crabode_runtime::runtime::BoxError>
 pub type crabode_runtime::runtime::BoxError = alloc::boxed::Box<(dyn core::error::Error + core::marker::Send + core::marker::Sync + 'static)>
 pub type crabode_runtime::runtime::ConnectFuture<'a> = core::pin::Pin<alloc::boxed::Box<(dyn core::future::future::Future<Output = core::result::Result<crabode_client::client::Client, crabode_client::error::ConnectError>> + core::marker::Send + 'a)>>
 pub mod crabode_runtime::service
@@ -3429,6 +3483,7 @@ pub fn crabode_runtime::testing::FakeHa::reply_to_next_call(&self, crabode_runti
 pub fn crabode_runtime::testing::FakeHa::respond_to_next_call(&self, serde_json::value::Value)
 pub fn crabode_runtime::testing::FakeHa::restart(&self)
 pub fn crabode_runtime::testing::FakeHa::resume_answering(&self)
+pub async fn crabode_runtime::testing::FakeHa::run_automation<F, Fut, T>(&self, F) -> T where F: core::ops::function::FnOnce(crabode_runtime::ha::Ha) -> Fut + core::marker::Send + 'static, Fut: core::future::future::Future<Output = T> + core::marker::Send + 'static, T: core::marker::Send + 'static
 pub fn crabode_runtime::testing::FakeHa::send_entities_event(&self, serde_json::value::Value)
 pub fn crabode_runtime::testing::FakeHa::set_capability(&self, impl crabode_runtime::entity::Entity, &str, serde_json::value::Value)
 pub fn crabode_runtime::testing::FakeHa::set_core_state(&self, &str)
@@ -3439,6 +3494,7 @@ pub fn crabode_runtime::testing::FakeHa::set_supported_color_modes(&self, crabod
 pub fn crabode_runtime::testing::FakeHa::set_supported_features<E: crabode_runtime::features::HasFeatures>(&self, E, <E as crabode_runtime::features::HasFeatures>::Features)
 pub fn crabode_runtime::testing::FakeHa::set_time(&self, jiff::timestamp::Timestamp)
 pub fn crabode_runtime::testing::FakeHa::set_time_zone(&self, &str)
+pub fn crabode_runtime::testing::FakeHa::set_time_zone_unchecked(&self, &str)
 pub fn crabode_runtime::testing::FakeHa::set_token(&self, &str)
 pub async fn crabode_runtime::testing::FakeHa::settle(&self)
 pub fn crabode_runtime::testing::FakeHa::state(&self, impl crabode_runtime::entity::Entity) -> core::option::Option<crabode_runtime::state::RawState>
@@ -3495,6 +3551,8 @@ pub crabode_runtime::testing::TriggerSubscription::variables: core::option::Opti
 impl crabode_runtime::testing::TriggerSubscription
 pub fn crabode_runtime::testing::TriggerSubscription::includes(&self, &serde_json::value::Value) -> bool
 pub const crabode_runtime::testing::REAL_TIME_LIMIT: core::time::Duration
+pub const crabode_runtime::testing::REAL_TIME_LIMIT_VARIABLE: &str
+pub fn crabode_runtime::testing::real_time_limit(core::time::Duration) -> core::option::Option<core::time::Duration>
 pub fn crabode_runtime::testing::within<F: core::future::future::Future>(core::time::Duration, F) -> impl core::future::future::Future<Output = <F as core::future::future::Future>::Output>
 pub fn crabode_runtime::testing::within_real<F: core::future::future::Future>(core::time::Duration, core::time::Duration, F) -> impl core::future::future::Future<Output = <F as core::future::future::Future>::Output>
 pub mod crabode_runtime::trigger
@@ -3520,6 +3578,7 @@ impl crabode_runtime::trigger::Triggers
 pub fn crabode_runtime::trigger::Triggers::end_reason(&self) -> core::option::Option<crabode_client::error::CloseReason>
 pub async fn crabode_runtime::trigger::Triggers::next(&mut self) -> core::result::Result<crabode_runtime::trigger::Firing, crabode_queue::Lagged>
 pub async fn crabode_runtime::trigger::Triggers::next_or_end(&mut self) -> core::option::Option<core::result::Result<crabode_runtime::trigger::Firing, crabode_queue::Lagged>>
+pub fn crabode_runtime::trigger::Triggers::skip_lagged(self, impl core::convert::Into<alloc::borrow::Cow<'static, str>>) -> crabode_queue::SkipLagged<Self>
 impl futures_core::stream::Stream for crabode_runtime::trigger::Triggers
 pub type crabode_runtime::trigger::Triggers::Item = core::result::Result<crabode_runtime::trigger::Firing, crabode_queue::Lagged>
 pub fn crabode_runtime::trigger::Triggers::poll_next(core::pin::Pin<&mut Self>, &mut core::task::wake::Context<'_>) -> core::task::poll::Poll<core::option::Option<core::result::Result<crabode_runtime::trigger::Firing, crabode_queue::Lagged>>>
@@ -3678,6 +3737,7 @@ pub fn crabode_runtime::clock::Clock::fmt(&self, &mut core::fmt::Formatter<'_>) 
 pub struct crabode_runtime::CommandError
 impl crabode_runtime::CommandError
 pub fn crabode_runtime::CommandError::command(&self) -> &'static str
+pub fn crabode_runtime::CommandError::delivery(&self) -> crabode_client::error::Delivery
 pub fn crabode_runtime::CommandError::kind(&self) -> &crabode_runtime::call::CommandErrorKind
 pub fn crabode_runtime::CommandError::not_sent(&self) -> bool
 pub fn crabode_runtime::CommandError::outcome_unknown(&self) -> bool
@@ -3868,7 +3928,8 @@ pub fn crabode_runtime::ha::Ha::ha_version(&self) -> &str
 pub fn crabode_runtime::ha::Ha::holds(&self, &crabode_runtime::condition::Condition) -> bool
 pub fn crabode_runtime::ha::Ha::is_dry_run(&self) -> bool
 pub fn crabode_runtime::ha::Ha::is_own(&self, &crabode_runtime::cache::Change) -> bool
-pub fn crabode_runtime::ha::Ha::mqtt(&self) -> core::result::Result<&crabode_mqtt::entities::Entities, crabode_runtime::ha::MqttNotConfigured>
+pub fn crabode_runtime::ha::Ha::mqtt(&self) -> core::result::Result<&crabode_mqtt::entities::Entities, crabode_runtime::ha::MqttUnavailable>
+pub fn crabode_runtime::ha::Ha::mqtt_opt(&self) -> core::option::Option<&crabode_mqtt::entities::Entities>
 pub fn crabode_runtime::ha::Ha::name(&self) -> &str
 pub fn crabode_runtime::ha::Ha::now(&self) -> jiff::zoned::ZonedDateTime
 pub fn crabode_runtime::ha::Ha::now_timestamp(&self) -> jiff::timestamp::Timestamp
@@ -3878,6 +3939,7 @@ pub fn crabode_runtime::ha::Ha::shared_store(&self) -> &crabode_runtime::store::
 pub async fn crabode_runtime::ha::Ha::sleep(&self, core::time::Duration)
 pub async fn crabode_runtime::ha::Ha::sleep_until(&self, impl crabode_runtime::clock::AsTimestamp)
 pub fn crabode_runtime::ha::Ha::spawn<F>(&self, F) -> crabode_runtime::ha::Task<<F as core::future::future::Future>::Output> where F: core::future::future::Future + core::marker::Send + 'static, <F as core::future::future::Future>::Output: core::marker::Send + 'static
+pub async fn crabode_runtime::ha::Ha::spawn_each<I, F, Fut, E>(&self, I, F) -> core::result::Result<(), crabode_runtime::runtime::BoxError> where I: core::iter::traits::collect::IntoIterator, F: core::ops::function::FnMut(crabode_runtime::ha::Ha, <I as core::iter::traits::collect::IntoIterator>::Item) -> Fut, Fut: core::future::future::Future<Output = core::result::Result<(), E>> + core::marker::Send + 'static, E: core::convert::Into<crabode_runtime::runtime::BoxError> + core::marker::Send + 'static
 pub fn crabode_runtime::ha::Ha::states(&self) -> &crabode_runtime::live::LiveStates
 pub fn crabode_runtime::ha::Ha::store(&self) -> &crabode_runtime::store::Store
 pub async fn crabode_runtime::ha::Ha::subscribe_to<C: crabode_client::command::Observes + ?core::marker::Sized>(&self, &C) -> core::result::Result<crabode_client::command::TypedSubscription<<C as crabode_client::command::SubscribeCommand>::Event>, crabode_runtime::CommandError>
@@ -3953,6 +4015,7 @@ impl core::fmt::Debug for crabode_runtime::runtime::Runtime
 pub fn crabode_runtime::runtime::Runtime::fmt(&self, &mut core::fmt::Formatter<'_>) -> core::fmt::Result
 pub struct crabode_runtime::ServiceError
 impl crabode_runtime::call::ServiceError
+pub fn crabode_runtime::call::ServiceError::delivery(&self) -> crabode_client::error::Delivery
 pub fn crabode_runtime::call::ServiceError::domain(&self) -> &str
 pub fn crabode_runtime::call::ServiceError::kind(&self) -> &crabode_runtime::call::ServiceErrorKind
 pub fn crabode_runtime::call::ServiceError::not_sent(&self) -> bool
@@ -3992,6 +4055,7 @@ impl crabode_runtime::trigger::Triggers
 pub fn crabode_runtime::trigger::Triggers::end_reason(&self) -> core::option::Option<crabode_client::error::CloseReason>
 pub async fn crabode_runtime::trigger::Triggers::next(&mut self) -> core::result::Result<crabode_runtime::trigger::Firing, crabode_queue::Lagged>
 pub async fn crabode_runtime::trigger::Triggers::next_or_end(&mut self) -> core::option::Option<core::result::Result<crabode_runtime::trigger::Firing, crabode_queue::Lagged>>
+pub fn crabode_runtime::trigger::Triggers::skip_lagged(self, impl core::convert::Into<alloc::borrow::Cow<'static, str>>) -> crabode_queue::SkipLagged<Self>
 impl futures_core::stream::Stream for crabode_runtime::trigger::Triggers
 pub type crabode_runtime::trigger::Triggers::Item = core::result::Result<crabode_runtime::trigger::Firing, crabode_queue::Lagged>
 pub fn crabode_runtime::trigger::Triggers::poll_next(core::pin::Pin<&mut Self>, &mut core::task::wake::Context<'_>) -> core::task::poll::Poll<core::option::Option<core::result::Result<crabode_runtime::trigger::Firing, crabode_queue::Lagged>>>
@@ -4106,3 +4170,4 @@ pub fn crabode_runtime::StateView::get_raw(&self, crabode_runtime::entity::Entit
 impl crabode_runtime::cache::StateView for crabode_runtime::cache::StateCache
 pub fn crabode_runtime::cache::StateCache::get<E: crabode_runtime::entity::Entity>(&self, E) -> crabode_runtime::state::Reading<<E as crabode_runtime::entity::Entity>::State> where Self: core::marker::Sized
 pub fn crabode_runtime::cache::StateCache::get_raw(&self, crabode_runtime::entity::EntityId) -> core::option::Option<&alloc::rcs::arc::Arc<crabode_runtime::state::RawState>>
+pub type crabode_runtime::AutomationResult = core::result::Result<(), crabode_runtime::runtime::BoxError>

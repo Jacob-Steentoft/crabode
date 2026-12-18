@@ -57,6 +57,10 @@ futures-util = { version = "0.3.34", default-features = false, features = ["sink
 # The crate's own tests use `FakeHa`: this turns the `testing` feature on for them, so that a
 # plain `cargo test` runs them all.
 crabode-runtime = { path = ".", features = ["testing"] }
+# The examples in the documentation name the crate that programs depend on, and run against
+# `FakeHa`. Without a version, so that the cycle (that crate depends on this one) is not part of
+# the published package.
+crabode = { path = "../crabode", features = ["testing"] }
 tokio = { version = "1.54.2", features = ["rt", "rt-multi-thread", "macros", "test-util", "io-util", "time", "net"] }
 tokio-tungstenite = { version = "0.30.0", default-features = false, features = ["handshake"] }
 

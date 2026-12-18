@@ -2,8 +2,8 @@
 //! afresh whenever the connection had to be made again.
 //!
 //! ```no_run
-//! use crabode_runtime::runtime::{BoxError, Runtime};
-//! use crabode_runtime::Ha;
+//! use crabode::runtime::{BoxError, Runtime};
+//! use crabode::Ha;
 //!
 //! async fn porch_light(ha: Ha) -> Result<(), BoxError> {
 //!     // …
@@ -74,6 +74,8 @@ use tracing::Instrument;
 
 use crate::call::{Caller, CallerOptions, Mode};
 use crate::clock::{Clock, resolve_time_zone};
+#[cfg(feature = "mqtt")]
+use crate::ha::Mqtt;
 use crate::ha::{Generation, Ha, panic_message};
 use crate::limit::{CallLimit, Limiter};
 use crate::live::LiveStates;
@@ -82,6 +84,12 @@ use crate::tasks::Tasks;
 
 /// The error an automation may return: any error type converts into it with `?`.
 pub type BoxError = Box<dyn std::error::Error + Send + Sync + 'static>;
+
+/// What an automation returns: `Result<(), BoxError>`. Any error converts into it with `?`.
+///
+/// [`RuntimeBuilder::automation`] accepts any `Result<(), E>` with an `E` that converts into
+/// [`BoxError`]; this is the one name for the usual case.
+pub type AutomationResult = Result<(), BoxError>;
 
 /// The future of [`Connector::connect`].
 pub type ConnectFuture<'a> =
@@ -95,8 +103,9 @@ pub type ConnectFuture<'a> =
 /// [`Client::connect_over`], say). A closure `Fn() -> impl Future<Output = Result<Client,
 /// ConnectError>>` is a connector too.
 ///
-/// A connector that returns [`ConnectError::AuthInvalid`], [`ConnectError::InvalidUrl`],
-/// [`ConnectError::InvalidOptions`] or [`ConnectError::TlsNotEnabled`] ends the runtime:
+/// A connector that returns [`ConnectError::AuthInvalid`], [`ConnectError::NoSupervisorToken`],
+/// [`ConnectError::InvalidUrl`], [`ConnectError::InvalidOptions`] or
+/// [`ConnectError::TlsNotEnabled`] ends the runtime:
 /// see [`Runtime::run_until`].
 pub trait Connector: Send + Sync + 'static {
     /// Connects and authenticates. Called once per attempt; the runtime does the waiting
@@ -240,9 +249,18 @@ impl Failures {
 #[derive(Debug, Clone, PartialEq, Eq, thiserror::Error)]
 #[non_exhaustive]
 pub enum BuildError {
-    /// Neither [`RuntimeBuilder::connect_to`] nor [`RuntimeBuilder::connector`] was called.
-    #[error("the runtime was not told how to connect: call `connect_to` or `connector`")]
+    /// Neither [`RuntimeBuilder::connect_to`], [`connect_from_env`](RuntimeBuilder::connect_from_env),
+    /// [`connect_to_supervisor`](RuntimeBuilder::connect_to_supervisor) nor
+    /// [`RuntimeBuilder::connector`] was called.
+    #[error(
+        "the runtime was not told how to connect: call `connect_to`, `connect_from_env`, `connect_to_supervisor` or `connector`"
+    )]
     NoConnection,
+    /// [`RuntimeBuilder::connect_to_supervisor`] was called and `SUPERVISOR_TOKEN` is not set:
+    /// the program does not run as an app (add-on), or its `config.yaml` lacks
+    /// `homeassistant_api: true`.
+    #[error("SUPERVISOR_TOKEN is not set: run as an app (add-on) with `homeassistant_api: true`")]
+    NoSupervisorToken,
     /// Two automations were registered with the same name.
     #[error("two automations are called `{name}`")]
     DuplicateAutomation {
@@ -258,14 +276,66 @@ pub enum BuildError {
         reason: &'static str,
     },
     /// A setting for one automation names one that was not registered:
-    /// [`RuntimeBuilder::dry_run_for`] or [`RuntimeBuilder::call_limit_for`].
-    #[error("{setting} names `{name}`, which no automation is registered under")]
+    /// [`RuntimeBuilder::dry_run_for`], [`dry_run_except`](RuntimeBuilder::dry_run_except) or
+    /// [`RuntimeBuilder::call_limit_for`].
+    #[error(
+        "{setting} names `{name}`, which no automation is registered under (the automations are {})",
+        known_names(.known)
+    )]
     UnknownAutomation {
         /// Which setting.
         setting: &'static str,
         /// The name.
         name: String,
+        /// The names the automations are registered under, in the order they were registered.
+        known: Vec<String>,
     },
+}
+
+/// "`a`, `b`", or "none" for no names at all.
+fn known_names(names: &[String]) -> String {
+    if names.is_empty() {
+        return "none".to_owned();
+    }
+    let quoted: Vec<String> = names.iter().map(|name| format!("`{name}`")).collect();
+    quoted.join(", ")
+}
+
+/// What the runtime does when the MQTT connection is gone for good.
+///
+/// Gone for good: the broker refused the program's credentials, or the client ended in some
+/// other way that waiting does not fix. See [`RuntimeBuilder::mqtt_policy`].
+#[cfg(feature = "mqtt")]
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, Default)]
+#[non_exhaustive]
+pub enum MqttPolicy {
+    /// MQTT is part of what the program is for: [`Runtime::run`] ends with [`RunError::Mqtt`]
+    /// (or [`RunError::MqttSetup`] when MQTT could not be started at all), like a rejected
+    /// Home Assistant token. Trying again would only fail again.
+    #[default]
+    Required,
+    /// The program is worth running without MQTT. The runtime logs an error and keeps running
+    /// every automation. [`Ha::mqtt`](crate::Ha::mqtt) then says why there is no MQTT
+    /// ([`MqttUnavailable`](crate::ha::MqttUnavailable)), so an automation that needs it fails
+    /// with that, and is started again after its backoff, while the others are not disturbed.
+    Optional,
+}
+
+/// Why the MQTT connection that [`RuntimeBuilder::mqtt_from_env`] or
+/// [`RuntimeBuilder::mqtt_from_supervisor`] asked for could not be started.
+#[cfg(feature = "mqtt")]
+#[derive(Debug, thiserror::Error)]
+#[non_exhaustive]
+pub enum MqttSetupError {
+    /// The environment does not describe a broker.
+    #[error("the environment does not describe an MQTT broker: {0}")]
+    Env(#[from] crabode_mqtt::env::EnvError),
+    /// The Supervisor gave no broker.
+    #[error("the Supervisor gave no MQTT broker: {0}")]
+    Supervisor(#[from] crabode_mqtt::supervisor::ServiceError),
+    /// The client ID or another option makes no sense.
+    #[error("invalid MQTT options: {0}")]
+    Options(#[from] crabode_mqtt::OptionsError),
 }
 
 /// Why [`Runtime::run`] or [`Runtime::run_until`] gave up.
@@ -280,10 +350,17 @@ pub enum RunError {
     #[error("could not install the signal handlers: {0}")]
     Signals(#[source] std::io::Error),
     /// The MQTT client ended while the runtime was running, most likely because the broker
-    /// refused the credentials (which trying again cannot fix).
+    /// refused the credentials (which trying again cannot fix). Only under
+    /// [`MqttPolicy::Required`].
     #[cfg(feature = "mqtt")]
     #[error("the MQTT connection ended: {0}")]
     Mqtt(#[source] crabode_mqtt::CloseReason),
+    /// The MQTT connection that was asked for with [`RuntimeBuilder::mqtt_from_env`] or
+    /// [`RuntimeBuilder::mqtt_from_supervisor`] could not be started. Nothing was started. Only
+    /// under [`MqttPolicy::Required`].
+    #[cfg(feature = "mqtt")]
+    #[error("MQTT could not be started: {0}")]
+    MqttSetup(#[source] MqttSetupError),
 }
 
 /// The function of an automation, with its future and its error type erased.
@@ -298,7 +375,26 @@ struct Automation {
 /// How to connect, as the builder was told.
 enum Connection {
     Url { url: String, token: String },
+    Supervisor,
     Custom(Arc<dyn Connector>),
+}
+
+/// Where the program's MQTT connection comes from, as the builder was told.
+#[cfg(feature = "mqtt")]
+enum MqttSource {
+    /// Already started by the program.
+    Owner(Arc<crabode_mqtt::entities::EntitiesOwner>),
+    /// To be started when the runtime runs, from the Supervisor when `SUPERVISOR_TOKEN` is set
+    /// and from `MQTT_*` variables otherwise.
+    Environment {
+        entities: crabode_mqtt::entities::EntitiesBuilder,
+        client_id: String,
+    },
+    /// To be started when the runtime runs, from the Supervisor.
+    Supervisor {
+        entities: crabode_mqtt::entities::EntitiesBuilder,
+        client_id: String,
+    },
 }
 
 /// The settings that are plain values.
@@ -311,6 +407,24 @@ struct Settings {
 }
 
 /// Builds a [`Runtime`]. From [`Runtime::builder`].
+///
+/// # Examples
+///
+/// ```
+/// # #[tokio::main(flavor = "current_thread", start_paused = true)] async fn main() {
+/// use crabode::Runtime;
+/// use crabode::testing::FakeHa;
+///
+/// let fake = FakeHa::new();
+/// let runtime = Runtime::builder()
+///     .connector(fake.connector())
+///     .dry_run(true)
+///     .automation("porch", |_ha| async { Ok::<(), crabode::runtime::BoxError>(()) })
+///     .build()
+///     .expect("one automation, and a connection");
+/// # drop(runtime);
+/// # }
+/// ```
 #[must_use]
 pub struct RuntimeBuilder {
     connection: Option<Connection>,
@@ -319,19 +433,26 @@ pub struct RuntimeBuilder {
     settings: Settings,
     caller_options: CallerOptions,
     dry_run_for: Vec<(String, bool)>,
+    /// The automations that `dry_run_except` leaves live.
+    live: Vec<String>,
     call_limit: CallLimit,
     call_limit_for: Vec<(String, CallLimit)>,
     store: Option<Store>,
     clock: Option<Clock>,
     entities: SubscribeEntities,
     #[cfg(feature = "mqtt")]
-    mqtt: Option<Arc<crabode_mqtt::entities::EntitiesOwner>>,
+    mqtt: Option<MqttSource>,
+    #[cfg(feature = "mqtt")]
+    mqtt_policy: MqttPolicy,
 }
 
 impl RuntimeBuilder {
     /// Gives the automations entities of their own over MQTT ([`Ha::mqtt`]): the
     /// `EntitiesOwner`, made with `Entities::builder(..).start(..)` (the will of the
     /// availability must be in the client's options when it connects, which `start` does).
+    /// `None` takes MQTT away again, so that `if let Some(x) = owner { builder = builder.mqtt(x) }`
+    /// is `builder.mqtt(owner)`. The last of this, [`mqtt_from_env`](Self::mqtt_from_env) and
+    /// [`mqtt_from_supervisor`](Self::mqtt_from_supervisor) counts.
     ///
     /// - The MQTT connection is the program's and lives as long as `run` does. A reconnect to
     ///   Home Assistant restarts the automations and does not touch it; an automation that
@@ -342,13 +463,124 @@ impl RuntimeBuilder {
     ///   `run` ends with [`RunError::Mqtt`], like a rejected Home Assistant token: trying
     ///   again would only fail again. Any other end of the MQTT client while the runtime runs
     ///   ends it the same way. A broker that is merely away is waited for.
+    ///   [`mqtt_policy`](Self::mqtt_policy) with [`MqttPolicy::Optional`] runs on without MQTT
+    ///   instead.
     /// - The mode of an automation ([`dry_run`](Self::dry_run), [`dry_run_for`](Self::dry_run_for))
     ///   decides whether what it publishes is sent.
     /// - Only the runtime can shut the connection down: the owner is kept here, and the
     ///   automations get `Entities`, which has no `shutdown`.
+    ///
+    /// # Examples
+    ///
+    /// ```
+    /// # #[tokio::main(flavor = "current_thread")] async fn main() -> Result<(), Box<dyn std::error::Error>> {
+    /// use crabode::runtime::Runtime;
+    /// use crabode::testing::FakeHa;
+    /// use crabode_mqtt::entities::Entities;
+    /// use crabode_mqtt::testing::FakeBroker;
+    /// use crabode_mqtt::Options;
+    ///
+    /// let broker = FakeBroker::new();
+    /// // In a program: `Entities::builder("porch").start(Tcp::new("mqtt.local:1883"), Options::new("porch"))?`
+    /// let entities = Entities::builder("porch").start(broker.connector(), Options::new("porch"))?;
+    /// let runtime = Runtime::builder()
+    ///     .connector(FakeHa::new().connector())
+    ///     .mqtt(entities)
+    ///     .build()?;
+    /// # drop(runtime);
+    /// # Ok(())
+    /// # }
+    /// ```
     #[cfg(feature = "mqtt")]
-    pub fn mqtt(mut self, entities: crabode_mqtt::entities::EntitiesOwner) -> Self {
-        self.mqtt = Some(Arc::new(entities));
+    pub fn mqtt(
+        mut self,
+        entities: impl Into<Option<crabode_mqtt::entities::EntitiesOwner>>,
+    ) -> Self {
+        self.mqtt = entities
+            .into()
+            .map(|owner| MqttSource::Owner(Arc::new(owner)));
+        self
+    }
+
+    /// Gives the automations entities over MQTT ([`Ha::mqtt`]) from the environment, when
+    /// the runtime runs: from the Supervisor's broker when `SUPERVISOR_TOKEN` is set (an app;
+    /// see [`MqttService`](crabode_mqtt::supervisor::MqttService)), and from the `MQTT_*`
+    /// variables of [`Broker`](crabode_mqtt::env::Broker) (`MQTT_HOST` and so on) otherwise.
+    ///
+    /// `entities` holds the topics and the discovery settings (`Entities::builder("porch")`),
+    /// and `client_id` is the MQTT client's ID: one broker connection per ID. Everything else
+    /// is as for [`mqtt`](Self::mqtt). A broker or an environment that cannot be used is not
+    /// an error of the builder: [`run`](Runtime::run) ends with [`RunError::MqttSetup`], or
+    /// under [`MqttPolicy::Optional`] logs it and runs on without MQTT.
+    ///
+    /// # Examples
+    ///
+    /// ```
+    /// use crabode::runtime::{MqttPolicy, Runtime};
+    /// use crabode_mqtt::entities::Entities;
+    ///
+    /// let builder = Runtime::builder()
+    ///     .connect_to_supervisor()
+    ///     .mqtt_from_env(Entities::builder("porch"), "porch-automations")
+    ///     .mqtt_policy(MqttPolicy::Optional);
+    /// # let _ = builder;
+    /// ```
+    #[cfg(feature = "mqtt")]
+    pub fn mqtt_from_env(
+        mut self,
+        entities: crabode_mqtt::entities::EntitiesBuilder,
+        client_id: impl Into<String>,
+    ) -> Self {
+        self.mqtt = Some(MqttSource::Environment {
+            entities,
+            client_id: client_id.into(),
+        });
+        self
+    }
+
+    /// Like [`mqtt_from_env`](Self::mqtt_from_env), and always from the Supervisor's broker:
+    /// the program runs as an app whose `config.yaml` has `services: ["mqtt:need"]` (or
+    /// `"mqtt:want"`).
+    ///
+    /// # Examples
+    ///
+    /// ```
+    /// use crabode::runtime::Runtime;
+    /// use crabode_mqtt::entities::Entities;
+    ///
+    /// let builder = Runtime::builder()
+    ///     .connect_to_supervisor()
+    ///     .mqtt_from_supervisor(Entities::builder("porch"), "porch-automations");
+    /// # let _ = builder;
+    /// ```
+    #[cfg(feature = "mqtt")]
+    pub fn mqtt_from_supervisor(
+        mut self,
+        entities: crabode_mqtt::entities::EntitiesBuilder,
+        client_id: impl Into<String>,
+    ) -> Self {
+        self.mqtt = Some(MqttSource::Supervisor {
+            entities,
+            client_id: client_id.into(),
+        });
+        self
+    }
+
+    /// What the runtime does when MQTT is gone for good or cannot be started. Default:
+    /// [`MqttPolicy::Required`].
+    ///
+    /// # Examples
+    ///
+    /// ```
+    /// use crabode::runtime::{MqttPolicy, Runtime};
+    ///
+    /// // The automations that need no MQTT run on when the broker refuses the login.
+    /// let builder = Runtime::builder().mqtt_policy(MqttPolicy::Optional);
+    /// # let _ = builder;
+    /// ```
+    #[cfg(feature = "mqtt")]
+    pub fn mqtt_policy(mut self, policy: MqttPolicy) -> Self {
+        self.mqtt_policy = policy;
         self
     }
 
@@ -356,10 +588,90 @@ impl RuntimeBuilder {
     /// [`Client::connect`] for the forms of the URL.
     ///
     /// The token is kept in memory for reconnecting, and is never logged.
+    ///
+    /// # Examples
+    ///
+    /// ```
+    /// use crabode::runtime::Runtime;
+    ///
+    /// let builder = Runtime::builder().connect_to("http://homeassistant.local:8123", "long-lived token");
+    /// # let _ = builder;
+    /// ```
     pub fn connect_to(mut self, url: impl Into<String>, token: impl Into<String>) -> Self {
         self.connection = Some(Connection::Url {
             url: url.into(),
             token: token.into(),
+        });
+        self
+    }
+
+    /// Connects as an app (add-on) of the Home Assistant Supervisor does: to the Supervisor's
+    /// proxy ([`SUPERVISOR_URL`](crabode_client::SUPERVISOR_URL)) with the token in the
+    /// environment variable `SUPERVISOR_TOKEN`, which the Supervisor sets for an app whose
+    /// `config.yaml` has `homeassistant_api: true`. See [`Client::connect_to_supervisor`].
+    ///
+    /// The variable is read by [`build`](Self::build), which fails with
+    /// [`BuildError::NoSupervisorToken`] when it is not set.
+    ///
+    /// # Examples
+    ///
+    /// ```
+    /// use crabode::runtime::Runtime;
+    ///
+    /// let builder = Runtime::builder().connect_to_supervisor();
+    /// # let _ = builder;
+    /// ```
+    pub fn connect_to_supervisor(mut self) -> Self {
+        self.connection = Some(Connection::Supervisor);
+        self
+    }
+
+    /// Connects as the environment says: through the Supervisor when `SUPERVISOR_TOKEN` is
+    /// set, and otherwise to the server in `HASS_SERVER` with the token in `HASS_TOKEN` or
+    /// `HASS_TOKEN_FILE`, the variables that Home Assistant's own command-line tool uses. See
+    /// [`env::HomeAssistant`](crate::env::HomeAssistant) for the rules.
+    ///
+    /// The token file is read now, once.
+    ///
+    /// # Errors
+    ///
+    /// [`EnvError`](crate::env::EnvError) if the environment does not say where Home
+    /// Assistant is, or the token cannot be read.
+    ///
+    /// # Examples
+    ///
+    /// ```no_run
+    /// use crabode::runtime::{AutomationResult, Runtime};
+    ///
+    /// async fn porch_light(ha: crabode::Ha) -> AutomationResult {
+    ///     # let _ = ha;
+    ///     Ok(())
+    /// }
+    ///
+    /// # async fn example() -> Result<(), Box<dyn std::error::Error>> {
+    /// Runtime::builder()
+    ///     .connect_from_env()?
+    ///     .automation("porch_light", porch_light)
+    ///     .build()?
+    ///     .run()
+    ///     .await?;
+    /// # Ok(())
+    /// # }
+    /// ```
+    pub fn connect_from_env(self) -> Result<Self, crate::env::EnvError> {
+        Ok(self.connect_from(crate::env::HomeAssistant::from_env()?))
+    }
+
+    /// Connects as `home_assistant` says: [`connect_from_env`](Self::connect_from_env) with
+    /// the answer in hand, for settings that do not come from the process's environment.
+    pub fn connect_from(mut self, home_assistant: crate::env::HomeAssistant) -> Self {
+        use crate::env::HomeAssistant;
+        self.connection = Some(match home_assistant {
+            HomeAssistant::Supervisor { token } => Connection::Url {
+                url: crabode_client::SUPERVISOR_URL.to_owned(),
+                token,
+            },
+            HomeAssistant::Url { url, token } => Connection::Url { url, token },
         });
         self
     }
@@ -382,7 +694,8 @@ impl RuntimeBuilder {
     ///
     /// The function is called once per generation, and again after the automation
     /// returned an error or panicked. Returning `Ok(())` ends the automation until the
-    /// next generation. The error can be of any type that converts into [`BoxError`].
+    /// next generation. The error can be of any type that converts into [`BoxError`]; the
+    /// usual return type is [`AutomationResult`].
     pub fn automation<F, Fut, E>(mut self, name: impl Into<String>, automation: F) -> Self
     where
         F: Fn(Ha) -> Fut + Send + Sync + 'static,
@@ -445,13 +758,14 @@ impl RuntimeBuilder {
     /// `sun.sun` is always followed, because the sun waits ([`Ha::wait_for_sunrise`],
     /// [`Ha::wait_for_sunset`]) read it.
     ///
-    /// ```no_run
-    /// use crabode_runtime::Runtime;
-    /// use crabode_client::command::{EntityFilter, SubscribeEntities};
+    /// ```
+    /// use crabode::runtime::Runtime;
+    /// use crabode::client::command::{EntityFilter, SubscribeEntities};
     ///
     /// let builder = Runtime::builder().entities(
     ///     SubscribeEntities::all().filtered(EntityFilter::new().include_domain("light")),
     /// );
+    /// # let _ = builder;
     /// ```
     pub fn entities(mut self, entities: SubscribeEntities) -> Self {
         self.entities = entities.with("sun.sun");
@@ -460,15 +774,82 @@ impl RuntimeBuilder {
 
     /// Whether service calls are only logged and not sent: `true` is
     /// [`Mode::DryRun`], `false` (the default) is [`Mode::Live`]. This is the mode of
-    /// every automation that [`dry_run_for`](Self::dry_run_for) does not name.
+    /// every automation that [`dry_run_for`](Self::dry_run_for) does not name, and it
+    /// takes back what [`dry_run_except`](Self::dry_run_except) said.
     ///
     /// In dry-run mode an automation runs as it would, reads the real states and waits for
     /// the real changes, and every call it makes through [`Ha::call`] is written to the log
     /// instead of being sent. That is how an automation is tried out next to the one it
     /// replaces. See [`Caller`] for what exactly is logged and what a call returns then.
+    ///
+    /// # Examples
+    ///
+    /// ```
+    /// use crabode::runtime::Runtime;
+    ///
+    /// // Every automation only logs what it would do.
+    /// let builder = Runtime::builder().dry_run(true);
+    /// # let _ = builder;
+    /// ```
     pub fn dry_run(mut self, dry_run: bool) -> Self {
         let mode = if dry_run { Mode::DryRun } else { Mode::Live };
         self.caller_options = self.caller_options.with_mode(mode);
+        self.live.clear();
+        self
+    }
+
+    /// Dry-run mode for every automation but the ones named: they are live, and the others
+    /// only log their service calls. That is how a program that was live before runs a new
+    /// automation without risk, and how it is switched on later by adding its name.
+    /// [`dry_run_for`](Self::dry_run_for) still has the last word for an automation it names.
+    ///
+    /// The order of the builder's calls does not matter, and the last of this and
+    /// [`dry_run`](Self::dry_run) counts. [`build`](Self::build) fails with
+    /// [`BuildError::UnknownAutomation`], which lists the names there are, if a name is not
+    /// that of an automation. No automation named (an empty list) is [`dry_run(true)`](Self::dry_run).
+    ///
+    /// # Examples
+    ///
+    /// ```
+    /// use crabode::runtime::{AutomationResult, Runtime};
+    /// use crabode::testing::FakeHa;
+    ///
+    /// async fn porch_light(_ha: crabode::Ha) -> AutomationResult {
+    ///     Ok(())
+    /// }
+    /// async fn morning_routine(_ha: crabode::Ha) -> AutomationResult {
+    ///     Ok(())
+    /// }
+    ///
+    /// let runtime = Runtime::builder()
+    ///     .connector(FakeHa::new().connector())
+    ///     .automation("porch_light", porch_light)
+    ///     .automation("morning_routine", morning_routine)
+    ///     // Only the porch light is live.
+    ///     .dry_run_except(["porch_light"])
+    ///     .build()?;
+    /// # let _ = runtime;
+    /// # Ok::<(), crabode::runtime::BuildError>(())
+    /// ```
+    ///
+    /// A name that no automation has is an error that says which names there are:
+    ///
+    /// ```
+    /// use crabode::runtime::{BuildError, Runtime};
+    /// use crabode::testing::FakeHa;
+    ///
+    /// let error = Runtime::builder()
+    ///     .connector(FakeHa::new().connector())
+    ///     .automation("porch_light", |_ha| async { Ok::<(), crabode::runtime::BoxError>(()) })
+    ///     .dry_run_except(["porch_lite"])
+    ///     .build()
+    ///     .unwrap_err();
+    /// assert!(matches!(error, BuildError::UnknownAutomation { name, known, .. }
+    ///     if name == "porch_lite" && known == ["porch_light"]));
+    /// ```
+    pub fn dry_run_except<N: Into<String>>(mut self, live: impl IntoIterator<Item = N>) -> Self {
+        self.caller_options = self.caller_options.with_mode(Mode::DryRun);
+        self.live = live.into_iter().map(Into::into).collect();
         self
     }
 
@@ -513,16 +894,30 @@ impl RuntimeBuilder {
     /// [`call_limit_for`](Self::call_limit_for).
     pub fn caller_options(mut self, options: CallerOptions) -> Self {
         self.caller_options = options;
+        self.live.clear();
         self
     }
 
     /// The store that automations keep their little state in ([`Ha::store`]): usually
     /// [`Store::open`] on a file, so that the state survives a restart of the program.
+    /// `None` is the default, a store in memory.
     ///
     /// Without this, automations get a store in memory: it lasts across reconnects, and is
     /// empty again when the program starts.
-    pub fn store(mut self, store: Store) -> Self {
-        self.store = Some(store);
+    ///
+    /// # Examples
+    ///
+    /// ```
+    /// use crabode::Store;
+    /// use crabode::runtime::Runtime;
+    ///
+    /// // A program that may or may not be given a file: `Option<Store>` goes in as it is.
+    /// let store: Option<Store> = Some(Store::in_memory());
+    /// let builder = Runtime::builder().store(store);
+    /// # let _ = builder;
+    /// ```
+    pub fn store(mut self, store: impl Into<Option<Store>>) -> Self {
+        self.store = store.into();
         self
     }
 
@@ -540,8 +935,11 @@ impl RuntimeBuilder {
     ///
     /// If it was not told how to connect, two automations have the same name, a setting
     /// for one automation names one that does not exist
-    /// ([`dry_run_for`](Self::dry_run_for), [`call_limit_for`](Self::call_limit_for)), or a
-    /// setting makes no sense (a wait of zero).
+    /// ([`dry_run_for`](Self::dry_run_for), [`dry_run_except`](Self::dry_run_except),
+    /// [`call_limit_for`](Self::call_limit_for): the error lists the names there are), the
+    /// program is to connect as an app and has no token
+    /// ([`connect_to_supervisor`](Self::connect_to_supervisor)), or a setting makes no sense (a
+    /// wait of zero).
     pub fn build(self) -> Result<Runtime, BuildError> {
         let connector: Arc<dyn Connector> = match self.connection {
             None => return Err(BuildError::NoConnection),
@@ -551,6 +949,18 @@ impl RuntimeBuilder {
                 token,
                 options: self.client_options,
             }),
+            Some(Connection::Supervisor) => {
+                let token = std::env::var(crabode_client::SUPERVISOR_TOKEN_VARIABLE)
+                    .ok()
+                    .map(|token| token.trim().to_owned())
+                    .filter(|token| !token.is_empty())
+                    .ok_or(BuildError::NoSupervisorToken)?;
+                Arc::new(UrlConnector {
+                    url: crabode_client::SUPERVISOR_URL.to_owned(),
+                    token,
+                    options: self.client_options,
+                })
+            }
         };
         let mut names = BTreeSet::new();
         for automation in &self.automations {
@@ -572,6 +982,7 @@ impl RuntimeBuilder {
                     .map(|(name, _)| name)
                     .collect::<Vec<_>>(),
             ),
+            ("`dry_run_except`", self.live.iter().collect::<Vec<_>>()),
             (
                 "`call_limit_for`",
                 self.call_limit_for
@@ -587,10 +998,15 @@ impl RuntimeBuilder {
                 return Err(BuildError::UnknownAutomation {
                     setting,
                     name: name.clone(),
+                    known: self
+                        .automations
+                        .iter()
+                        .map(|automation| automation.name.to_string())
+                        .collect(),
                 });
             }
         }
-        // The last setting for a name counts.
+        // The last setting for a name counts, and what is named beats what is general.
         let modes: Vec<Mode> = self
             .automations
             .iter()
@@ -599,9 +1015,16 @@ impl RuntimeBuilder {
                     .iter()
                     .rev()
                     .find(|(name, _)| *name == *automation.name)
-                    .map_or(self.caller_options.mode, |(_, dry_run)| {
-                        if *dry_run { Mode::DryRun } else { Mode::Live }
-                    })
+                    .map_or_else(
+                        || {
+                            if self.live.iter().any(|name| *name == *automation.name) {
+                                Mode::Live
+                            } else {
+                                self.caller_options.mode
+                            }
+                        },
+                        |(_, dry_run)| if *dry_run { Mode::DryRun } else { Mode::Live },
+                    )
             })
             .collect();
         // One bucket per automation for as long as the program runs.
@@ -645,6 +1068,12 @@ impl RuntimeBuilder {
             entities: self.entities,
             #[cfg(feature = "mqtt")]
             mqtt: self.mqtt,
+            #[cfg(feature = "mqtt")]
+            mqtt_policy: self.mqtt_policy,
+            #[cfg(feature = "mqtt")]
+            mqtt_owner: None,
+            #[cfg(feature = "mqtt")]
+            mqtt_failure: None,
         })
     }
 }
@@ -683,8 +1112,17 @@ pub struct Runtime {
     store: Store,
     clock: Clock,
     entities: SubscribeEntities,
+    /// What the builder was told about MQTT, until `run_until` has started it.
     #[cfg(feature = "mqtt")]
-    mqtt: Option<Arc<crabode_mqtt::entities::EntitiesOwner>>,
+    mqtt: Option<MqttSource>,
+    #[cfg(feature = "mqtt")]
+    mqtt_policy: MqttPolicy,
+    /// The MQTT connection, once started.
+    #[cfg(feature = "mqtt")]
+    mqtt_owner: Option<Arc<crabode_mqtt::entities::EntitiesOwner>>,
+    /// Why there is no MQTT connection, when it was asked for and could not be started.
+    #[cfg(feature = "mqtt")]
+    mqtt_failure: Option<Arc<str>>,
 }
 
 impl fmt::Debug for Runtime {
@@ -737,6 +1175,7 @@ impl Runtime {
             },
             caller_options: CallerOptions::default(),
             dry_run_for: Vec::new(),
+            live: Vec::new(),
             call_limit: CallLimit::default(),
             call_limit_for: Vec::new(),
             store: None,
@@ -744,6 +1183,8 @@ impl Runtime {
             entities: SubscribeEntities::all(),
             #[cfg(feature = "mqtt")]
             mqtt: None,
+            #[cfg(feature = "mqtt")]
+            mqtt_policy: MqttPolicy::default(),
         }
     }
 
@@ -753,6 +1194,10 @@ impl Runtime {
     /// # Errors
     ///
     /// As [`run_until`](Self::run_until), and if the signal handlers cannot be installed.
+    ///
+    /// # Cancel safety
+    ///
+    /// As [`run_until`](Self::run_until): dropping the future stops the runtime.
     pub async fn run(self) -> Result<(), RunError> {
         let signal = signals::install().map_err(RunError::Signals)?;
         self.run_until(signal).await
@@ -775,16 +1220,81 @@ impl Runtime {
     /// that has been running, when its token is rejected on a reconnect.
     ///
     /// Every other failure to connect is logged and tried again, for as long as it takes.
-    pub async fn run_until<S: Future>(self, shutdown: S) -> Result<(), RunError> {
+    ///
+    /// With the cargo feature `mqtt`, and under [`MqttPolicy::Required`], also
+    /// [`RunError::Mqtt`] when the MQTT client has given up and [`RunError::MqttSetup`] when
+    /// MQTT from the environment could not be started.
+    ///
+    /// # Cancel safety
+    ///
+    /// Dropping the future is the same as `shutdown` resolving, without the wait: the
+    /// automations and their tasks are cancelled and the connection is closed, but nothing is
+    /// waited for, and the program's MQTT connection is not told to say `offline` (its last
+    /// will does that, when the connection ends).
+    ///
+    /// # Examples
+    ///
+    /// ```
+    /// # #[tokio::main(flavor = "current_thread", start_paused = true)] async fn main() -> Result<(), Box<dyn std::error::Error>> {
+    /// use crabode::runtime::{AutomationResult, Runtime};
+    /// use crabode::testing::FakeHa;
+    ///
+    /// async fn porch_light(ha: crabode::Ha) -> AutomationResult {
+    ///     ha.sleep(std::time::Duration::from_secs(1)).await;
+    ///     Ok(())
+    /// }
+    ///
+    /// let fake = FakeHa::new();
+    /// let runtime = Runtime::builder()
+    ///     .connector(fake.connector())
+    ///     .automation("porch_light", porch_light)
+    ///     .build()?;
+    /// // In a program: `runtime.run().await?`, which stops at SIGTERM or Ctrl-C.
+    /// let (stop, stopped) = tokio::sync::oneshot::channel::<()>();
+    /// let running = tokio::spawn(runtime.run_until(async { stopped.await.ok(); }));
+    /// tokio::time::sleep(std::time::Duration::from_secs(5)).await;
+    /// stop.send(()).ok();
+    /// running.await??;
+    /// # Ok(())
+    /// # }
+    /// ```
+    pub async fn run_until<S: Future>(
+        #[cfg_attr(not(feature = "mqtt"), expect(unused_mut))] mut self,
+        shutdown: S,
+    ) -> Result<(), RunError> {
         #[cfg(feature = "mqtt")]
-        if let Some(entities) = self.mqtt.clone() {
-            return self.run_with_mqtt(entities, shutdown).await;
+        {
+            let mut shutdown = pin!(shutdown);
+            if let Some(source) = self.mqtt.take() {
+                let started = tokio::select! {
+                    biased;
+                    _ = shutdown.as_mut() => return Ok(()),
+                    started = start_mqtt(source, &|name| std::env::var_os(name)) => started,
+                };
+                match started {
+                    Ok(owner) => self.mqtt_owner = Some(owner),
+                    Err(error) if self.mqtt_policy == MqttPolicy::Optional => {
+                        tracing::error!(%error, "MQTT could not be started; running without it");
+                        self.mqtt_failure = Some(error.to_string().into());
+                    }
+                    Err(error) => {
+                        tracing::error!(%error, "MQTT could not be started; stopping");
+                        return Err(RunError::MqttSetup(error));
+                    }
+                }
+            }
+            if let Some(entities) = self.mqtt_owner.clone() {
+                return self.run_with_mqtt(entities, shutdown).await;
+            }
+            self.run_loop(shutdown).await
         }
+        #[cfg(not(feature = "mqtt"))]
         self.run_loop(shutdown).await
     }
 
     /// `run_until` with an MQTT connection beside it: it ends the run if the client gives
-    /// up, and says `offline` when the run ends in any other way.
+    /// up (under [`MqttPolicy::Required`]), and says `offline` when the run ends in any
+    /// other way.
     #[cfg(feature = "mqtt")]
     async fn run_with_mqtt<S: Future>(
         self,
@@ -802,11 +1312,17 @@ impl Runtime {
                 }
             }
         };
+        let policy = self.mqtt_policy;
+        let mut run = pin!(self.run_loop(shutdown));
         let result = tokio::select! {
-            result = self.run_loop(shutdown) => result,
+            result = run.as_mut() => result,
             reason = closed => {
-                tracing::error!(%reason, "the MQTT connection ended; stopping");
-                return Err(RunError::Mqtt(reason));
+                if policy == MqttPolicy::Required {
+                    tracing::error!(%reason, "the MQTT connection ended; stopping");
+                    return Err(RunError::Mqtt(reason));
+                }
+                tracing::error!(%reason, "the MQTT connection ended; running on without it");
+                return run.await;
             }
         };
         // Whatever ended the run, the entities are not available any more.
@@ -1019,18 +1535,22 @@ impl Runtime {
             clock: self.clock.clone(),
             store: self.store.clone(),
             #[cfg(feature = "mqtt")]
-            mqtt: self.mqtt.as_ref().map_or_else(HashMap::new, |entities| {
-                self.automations
-                    .iter()
-                    .zip(&self.modes)
-                    .map(|(automation, mode)| {
-                        (
-                            Arc::clone(&automation.name),
-                            entities.with_dry_run(*mode == Mode::DryRun),
-                        )
-                    })
-                    .collect()
-            }),
+            mqtt: match (&self.mqtt_owner, &self.mqtt_failure) {
+                (Some(entities), _) => Mqtt::Entities(
+                    self.automations
+                        .iter()
+                        .zip(&self.modes)
+                        .map(|(automation, mode)| {
+                            (
+                                Arc::clone(&automation.name),
+                                entities.with_dry_run(*mode == Mode::DryRun),
+                            )
+                        })
+                        .collect::<HashMap<_, _>>(),
+                ),
+                (None, Some(failure)) => Mqtt::Failed(Arc::clone(failure)),
+                (None, None) => Mqtt::NotConfigured,
+            },
         });
         tracing::info!(
             generation = number,
@@ -1082,11 +1602,46 @@ impl Runtime {
     }
 }
 
+/// Starts the MQTT client a builder asked for. `lookup` reads the environment.
+#[cfg(feature = "mqtt")]
+async fn start_mqtt(
+    source: MqttSource,
+    lookup: &(dyn Fn(&str) -> Option<std::ffi::OsString> + Sync),
+) -> Result<Arc<crabode_mqtt::entities::EntitiesOwner>, MqttSetupError> {
+    use crabode_mqtt::env::Broker;
+    use crabode_mqtt::supervisor::MqttService;
+
+    let (entities, client_id, from_supervisor) = match source {
+        MqttSource::Owner(owner) => return Ok(owner),
+        MqttSource::Supervisor {
+            entities,
+            client_id,
+        } => (entities, client_id, true),
+        MqttSource::Environment {
+            entities,
+            client_id,
+        } => {
+            let app = lookup(crabode_client::SUPERVISOR_TOKEN_VARIABLE)
+                .is_some_and(|token| !token.to_string_lossy().trim().is_empty());
+            (entities, client_id, app)
+        }
+    };
+    let owner = if from_supervisor {
+        let service = MqttService::fetch().await?;
+        entities.start(service.connector()?, service.options(client_id))?
+    } else {
+        let broker = Broker::from_lookup("MQTT", lookup)?;
+        entities.start(broker.connector()?, broker.options(client_id))?
+    };
+    Ok(Arc::new(owner))
+}
+
 /// The connection errors that trying again cannot fix.
 fn is_final(error: &ConnectError) -> bool {
     matches!(
         error,
         ConnectError::AuthInvalid { .. }
+            | ConnectError::NoSupervisorToken
             | ConnectError::InvalidUrl { .. }
             | ConnectError::InvalidOptions { .. }
             | ConnectError::TlsNotEnabled { .. }

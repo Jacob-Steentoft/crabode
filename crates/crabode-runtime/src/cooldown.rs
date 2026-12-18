@@ -14,9 +14,9 @@ use tokio::time::Instant;
 /// ```no_run
 /// use std::time::Duration;
 ///
-/// use crabode_runtime::entity::BinarySensor;
-/// use crabode_runtime::live::FeedEnd;
-/// use crabode_runtime::{Cooldown, LiveStates};
+/// use crabode::entity::BinarySensor;
+/// use crabode::live::FeedEnd;
+/// use crabode::{Cooldown, LiveStates};
 ///
 /// const DOORBELL: BinarySensor = BinarySensor::new("binary_sensor.doorbell");
 ///
@@ -41,6 +41,22 @@ use tokio::time::Instant;
 ///
 /// The time is Tokio's (`tokio::time::Instant`), so a test with the clock paused can move
 /// it.
+///
+/// # Examples
+///
+/// ```
+/// # #[tokio::main(flavor = "current_thread", start_paused = true)] async fn main() {
+/// use std::time::Duration;
+///
+/// use crabode::Cooldown;
+///
+/// let cooldown = Cooldown::new(Duration::from_secs(60));
+/// assert!(cooldown.ready()); // the first one goes through and starts the period
+/// assert!(!cooldown.ready());
+/// tokio::time::advance(Duration::from_secs(61)).await;
+/// assert!(cooldown.ready());
+/// # }
+/// ```
 #[derive(Debug, Clone)]
 pub struct Cooldown {
     period: Duration,

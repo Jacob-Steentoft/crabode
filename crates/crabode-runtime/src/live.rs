@@ -8,7 +8,7 @@ use std::sync::{Arc, Mutex, PoisonError, RwLock, RwLockReadGuard, RwLockWriteGua
 use std::task::{Context, Poll};
 
 use crabode_client::command::SubscribeEntities;
-use crabode_client::{Client, CloseReason, Lagged, Subscription};
+use crabode_client::{Client, CloseReason, Lagged, SkipLagged, Subscription};
 use futures_core::Stream;
 use serde_json::Value;
 use tokio::sync::watch;
@@ -132,6 +132,11 @@ impl LiveStates {
     ///
     /// If the subscription is refused or the connection ends before the snapshot, or if the
     /// snapshot is malformed.
+    ///
+    /// # Cancel safety
+    ///
+    /// Cancel safe: dropping it before it returns cancels the subscription it was making, and
+    /// nothing is left behind.
     pub async fn start(client: &Client) -> Result<Self, Error> {
         Self::start_with(client, &SubscribeEntities::all()).await
     }
@@ -148,6 +153,11 @@ impl LiveStates {
     /// # Errors
     ///
     /// As for [`start`](Self::start).
+    ///
+    /// # Cancel safety
+    ///
+    /// Cancel safe: dropping it ends the subscription it was making, and nothing else changes.
+    /// See [`start`](Self::start).
     pub async fn start_with(client: &Client, entities: &SubscribeEntities) -> Result<Self, Error> {
         let mut events = client
             .subscribe_to(entities)
@@ -330,6 +340,10 @@ impl LiveStates {
     }
 
     /// Waits until the feed has ended and says why. Resolves at once if it already has.
+    ///
+    /// # Cancel safety
+    ///
+    /// Cancel safe: it only waits, and dropping it changes nothing.
     pub async fn ended(&self) -> FeedEnd {
         let mut end = self.end.clone();
         let reason = match end.wait_for(Option::is_some).await {
@@ -475,8 +489,8 @@ async fn feed(mut events: Subscription, client: Client, mut guard: EndGuard) {
 /// and again after each `next`.
 ///
 /// ```no_run
-/// use crabode_runtime::LiveStates;
-/// use crabode_runtime::entity::{BinarySensor, Light};
+/// use crabode::LiveStates;
+/// use crabode::entity::{BinarySensor, Light};
 ///
 /// const PORCH: Light = Light::new("light.porch");
 /// const PORCH_MOTION: BinarySensor = BinarySensor::new("binary_sensor.porch_motion");
@@ -520,7 +534,9 @@ impl Watch {
     /// then moved to the cache as it is now, and the changes in between are not handed out.
     /// [`Lagged::missed`] counts them. The changes after that come one at a time again.
     ///
-    /// Cancel-safe: a call that is dropped has taken no change.
+    /// # Cancel safety
+    ///
+    /// Cancel safe: a call that is dropped has taken no change.
     pub async fn next(&mut self) -> Option<Result<Change, Lagged>> {
         std::future::poll_fn(|cx| self.poll_change(cx)).await
     }
@@ -603,9 +619,47 @@ impl Changes {
     /// Waits for the next change: `Err` where changes were dropped because this stream fell
     /// too far behind, `None` when the feed has ended.
     ///
-    /// The same as `StreamExt::next`, without the import. Cancel-safe.
+    /// The same as `StreamExt::next`, without the import.
+    ///
+    /// # Cancel safety
+    ///
+    /// Cancel safe: a call that is dropped has taken no change.
     pub async fn next(&mut self) -> Option<Result<Change, Lagged>> {
         self.receiver.recv().await
+    }
+
+    /// These changes without the gaps: a [`Lagged`] is logged as a warning that says `what`
+    /// was missed, and skipped. For a program that cannot do anything about a gap. See
+    /// [`SkipLagged`]; the stream ends when the feed does.
+    ///
+    /// A [`Watch`] cannot be wrapped like this, because it carries a view that moves with each
+    /// change and has to be read from the `Watch` itself: read its `Err` and go on.
+    ///
+    /// # Examples
+    ///
+    /// ```
+    /// # #[tokio::main(flavor = "current_thread", start_paused = true)] async fn main() {
+    /// use crabode::entity::BinarySensor;
+    /// use crabode::testing::FakeHa;
+    ///
+    /// const PORCH_MOTION: BinarySensor = BinarySensor::new("binary_sensor.porch_motion");
+    ///
+    /// let fake = FakeHa::new();
+    /// fake.update_state(PORCH_MOTION, "off");
+    /// let motion = fake.clone();
+    /// let change = fake
+    ///     .run_automation(|ha| async move {
+    ///         let mut changes = ha.changes().skip_lagged("state changes");
+    ///         // In a house, someone walks onto the porch.
+    ///         motion.update_state(PORCH_MOTION, "on");
+    ///         changes.next().await
+    ///     })
+    ///     .await;
+    /// assert_eq!(change.map(|change| change.entity), Some(PORCH_MOTION.id()));
+    /// # }
+    /// ```
+    pub fn skip_lagged(self, what: impl Into<std::borrow::Cow<'static, str>>) -> SkipLagged<Self> {
+        SkipLagged::new(self, what)
     }
 
     /// Why the feed ended, or `None` while it is live. Does not wait.

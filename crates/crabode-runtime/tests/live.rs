@@ -1292,3 +1292,25 @@ fn readers_are_released_when_the_runtime_goes_away() {
         "the task that feeds the states stopped"
     );
 }
+
+#[tokio::test]
+async fn a_changes_stream_without_its_gaps_goes_on_with_the_changes_after_them() {
+    within(async {
+        let (states, mut ha, _client, id) = start_with(limited(1)).await;
+        let mut changes = states.changes().skip_lagged("state changes");
+        ha.send(event(id, both_change("on", 18.0, 1))).await;
+        attic_at(&states, 18.0).await;
+
+        assert_eq!(
+            changes.next().await.map(|change| change.entity),
+            Some(PORCH.id())
+        );
+        // The gap is not handed out; the next change is.
+        ha.send(event(id, attic_reads(19.0, 2))).await;
+        assert_eq!(
+            changes.next().await.map(|change| change.entity),
+            Some(ATTIC_TEMPERATURE.id())
+        );
+    })
+    .await;
+}

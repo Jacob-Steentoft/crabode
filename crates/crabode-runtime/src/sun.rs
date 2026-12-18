@@ -11,10 +11,10 @@
 //! ```no_run
 //! use std::time::Duration;
 //!
-//! use crabode_runtime::Ha;
-//! use crabode_runtime::entity::Light;
-//! use crabode_runtime::runtime::BoxError;
-//! use crabode_runtime::service::ServiceCall;
+//! use crabode::Ha;
+//! use crabode::entity::Light;
+//! use crabode::runtime::BoxError;
+//! use crabode::service::ServiceCall;
 //!
 //! const GARDEN: Light = Light::new("light.garden");
 //!
@@ -79,6 +79,10 @@ pub(crate) enum SunEvent {
 ///
 /// From [`Ha::wait_for_sunrise`] and [`Ha::wait_for_sunset`]; see the
 /// [module documentation](self) for exactly what it waits for.
+///
+/// # Cancel safety
+///
+/// Cancel safe: it only waits, and dropping it changes nothing.
 #[derive(Debug, Clone)]
 #[must_use = "a wait does nothing unless it is awaited"]
 pub struct SunWait<'a> {

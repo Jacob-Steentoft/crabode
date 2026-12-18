@@ -4,7 +4,7 @@
 //! generated one:
 //!
 //! ```
-//! use crabode_runtime::{AreaId, FloorId, LabelId};
+//! use crabode::{AreaId, FloorId, LabelId};
 //!
 //! pub const PORCH: AreaId = AreaId::new("porch");
 //! pub const STREET_LEVEL: FloorId = FloorId::new("street_level");

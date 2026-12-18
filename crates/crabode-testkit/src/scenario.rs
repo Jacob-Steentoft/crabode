@@ -19,7 +19,8 @@ use crabode_runtime::runtime::{BoxError, RunError};
 use crabode_runtime::service::ServiceCall;
 use crabode_runtime::state::{ColorMode, RawState};
 use crabode_runtime::testing::{
-    Batch, CallReply, FakeHa, FiredEvent, HangGuard, REAL_TIME_LIMIT, RecordedCall,
+    Batch, CallReply, FakeHa, FiredEvent, HangGuard, REAL_TIME_LIMIT, REAL_TIME_LIMIT_VARIABLE,
+    RecordedCall, real_time_limit,
 };
 use crabode_runtime::{Ha, Runtime, Store};
 use serde::Serialize;
@@ -611,25 +612,6 @@ fn require_paused_clock() {
          paused clock, on the current-thread runtime that `#[tokio::test]` uses by default); \
          this clock moved by {moved:?} while no task waited"
     );
-}
-
-/// The name of the environment variable that overrides the real-time limit of every scenario:
-/// a number of seconds, or `off` (for a debugger, or a machine that is very slow).
-const REAL_TIME_LIMIT_VARIABLE: &str = "CRABODE_TESTKIT_REAL_TIME_LIMIT";
-
-/// The real-time limit to arm the watchdog with: the scenario's, unless the environment says
-/// otherwise; `None` for `off`.
-fn real_time_limit(scenario: Duration) -> Option<Duration> {
-    match std::env::var(REAL_TIME_LIMIT_VARIABLE) {
-        Ok(value) if value.trim().eq_ignore_ascii_case("off") => None,
-        Ok(value) => match value.trim().parse::<u64>().ok() {
-            Some(seconds) => Some(Duration::from_secs(seconds)),
-            None => panic!(
-                "{REAL_TIME_LIMIT_VARIABLE} is `{value}`: give a number of seconds, or `off`"
-            ),
-        },
-        Err(_) => Some(scenario),
-    }
 }
 
 /// Runs the tasks that are ready now, without moving the clock: the test's task gives way,

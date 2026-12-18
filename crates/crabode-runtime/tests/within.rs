@@ -1,5 +1,7 @@
 //! `testing::within`: the limit of virtual time and the guard in real time.
 
+#![allow(clippy::expect_used)]
+
 use std::process::Command;
 use std::time::{Duration, Instant};
 
@@ -101,4 +103,81 @@ fn a_future_that_never_really_waits_ends_the_process_with_a_message() {
     assert_eq!(output.status.code(), Some(101), "{stderr}");
     assert!(stderr.contains(file!()), "{stderr}");
     assert!(stderr.contains("still running"), "{stderr}");
+}
+
+/// Runs the test binary again for one test, with the real-time limit variable set.
+fn run_child(test: &str, limit: &str) -> std::process::Output {
+    Command::new(std::env::current_exe().expect("the test binary"))
+        .args(["--exact", test])
+        .env("CRABODE_RUNTIME_WITHIN_CHILD", "1")
+        .env("CRABODE_TESTKIT_REAL_TIME_LIMIT", limit)
+        .output()
+        .expect("the child process")
+}
+
+/// The limit of the call is 1 hour; the variable says 1 second.
+#[tokio::test(start_paused = true)]
+async fn hangs_for_real_with_a_long_limit_child_only() {
+    if std::env::var_os("CRABODE_RUNTIME_WITHIN_CHILD").is_none() {
+        return;
+    }
+    within(Duration::from_secs(3600), async {
+        loop {
+            tokio::task::yield_now().await;
+        }
+    })
+    .await;
+}
+
+#[test]
+fn the_environment_overrides_the_real_time_limit() {
+    let began = Instant::now();
+    let output = run_child("hangs_for_real_with_a_long_limit_child_only", "1");
+    let stderr = String::from_utf8_lossy(&output.stderr);
+    assert_eq!(output.status.code(), Some(101), "{stderr}");
+    assert!(stderr.contains("after 1s of real time"), "{stderr}");
+    assert!(began.elapsed() < Duration::from_secs(15), "{stderr}");
+}
+
+#[test]
+fn a_limit_that_is_not_a_number_is_refused_with_its_name() {
+    let output = run_child("hangs_for_real_with_a_long_limit_child_only", "soon");
+    // The panic message of a test goes to its captured output, which the harness prints on stdout.
+    let stderr = format!(
+        "{}{}",
+        String::from_utf8_lossy(&output.stdout),
+        String::from_utf8_lossy(&output.stderr)
+    );
+    assert!(!output.status.success());
+    assert!(
+        stderr.contains("CRABODE_TESTKIT_REAL_TIME_LIMIT is `soon`"),
+        "{stderr}"
+    );
+}
+
+/// With `off`, a future that really waits for longer than the limit would have been is left
+/// alone.
+#[tokio::test(start_paused = true)]
+async fn waits_for_real_child_only() {
+    if std::env::var_os("CRABODE_RUNTIME_WITHIN_CHILD").is_none() {
+        return;
+    }
+    within_real(
+        Duration::from_secs(3600),
+        Duration::from_millis(100),
+        async {
+            let began = Instant::now();
+            while began.elapsed() < Duration::from_millis(800) {
+                tokio::task::yield_now().await;
+            }
+        },
+    )
+    .await;
+}
+
+#[test]
+fn off_takes_the_guard_away() {
+    let output = run_child("waits_for_real_child_only", "off");
+    let stderr = String::from_utf8_lossy(&output.stderr);
+    assert_eq!(output.status.code(), Some(0), "{stderr}");
 }

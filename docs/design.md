@@ -540,7 +540,7 @@ alone, and an automation that starts again (new generation, or restarted by the 
 entities again, which sends nothing new and keeps delivering commands. When the runtime shuts down it
 publishes `offline` and disconnects cleanly. If the client ends while the runtime runs (the broker refused the
 credentials, which is fatal for `crabode-mqtt`), `run` ends with `RunError::Mqtt`, like a rejected token; a broker
-that is only away is waited for. Without `.mqtt(..)` the call `ha.mqtt()` is an `Err(MqttNotConfigured)`, not a
+that is only away is waited for. Without `.mqtt(..)` the call `ha.mqtt()` is an `Err(MqttUnavailable::NotConfigured)` (and `Ha::mqtt_opt()` is an `Option` for an automation that can do without), not a
 panic: it is a mistake in the program's setup, and `?` puts it into the log like any failure of an automation. Without
 the feature the method does not exist. There is no call limit for MQTT.
 

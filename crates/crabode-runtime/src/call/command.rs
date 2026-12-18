@@ -7,7 +7,7 @@ use crabode_client::command::{
     Acts, Command, Observes, ReadOnly, RenderTemplate, SubscribeCommand, TemplateEvent,
     TypedSubscription, read_result,
 };
-use crabode_client::{CallError, ErrorCode, Refusal};
+use crabode_client::{CallError, Delivery, ErrorCode, Refusal};
 use serde_json::Value;
 use tracing::Instrument;
 
@@ -58,22 +58,61 @@ impl CommandError {
         }
     }
 
+    /// What is known of what Home Assistant did with the command, which is what decides
+    /// whether it may be sent again. See [`Delivery`].
+    ///
+    /// # Examples
+    ///
+    /// ```
+    /// # #[tokio::main(flavor = "current_thread")] async fn main() -> Result<(), Box<dyn std::error::Error>> {
+    /// use crabode_client::command::GetConfig;
+    /// use crabode::Delivery;
+    /// use crabode::call::Caller;
+    /// use crabode::limit::CallLimit;
+    /// use crabode::testing::FakeHa;
+    /// use std::time::Duration;
+    ///
+    /// let fake = FakeHa::new();
+    /// // In a program: `ha.command(&GetConfig)`, with the `ha` an automation is given.
+    /// let options = crabode::call::CallerOptions::default()
+    ///     .with_limit(CallLimit::new(1, Duration::from_secs(3600)));
+    /// let caller = Caller::with_options(fake.connect().await?, options);
+    /// caller.command(&GetConfig).await?;
+    /// let error = caller.command(&GetConfig).await.expect_err("the limit is used up");
+    /// // Over the call limit: it was not sent, so sending it later cannot make it happen twice.
+    /// assert_eq!(error.delivery(), Delivery::NotSent);
+    /// assert!(error.not_sent() && !error.outcome_unknown());
+    /// # Ok(())
+    /// # }
+    /// ```
+    #[must_use]
+    pub fn delivery(&self) -> Delivery {
+        match &self.kind {
+            CommandErrorKind::NotSent
+            | CommandErrorKind::RateLimited
+            | CommandErrorKind::InvalidFields => Delivery::NotSent,
+            CommandErrorKind::Refused(refusal) if refusal.code == ErrorCode::Timeout => {
+                Delivery::Unknown
+            }
+            CommandErrorKind::Refused(_) => Delivery::Refused,
+            CommandErrorKind::InvalidResult(_) => Delivery::Done,
+            CommandErrorKind::OutcomeUnknown => Delivery::Unknown,
+        }
+    }
+
     /// Whether the command was certainly not carried out: it was not sent.
+    /// [`delivery`](Self::delivery) is [`Delivery::NotSent`].
     #[must_use]
     pub fn not_sent(&self) -> bool {
-        matches!(
-            self.kind,
-            CommandErrorKind::NotSent
-                | CommandErrorKind::RateLimited
-                | CommandErrorKind::InvalidFields
-        )
+        self.delivery() == Delivery::NotSent
     }
 
     /// Whether the command may or may not have been carried out: it was sent, and the
-    /// connection ended before the reply.
+    /// connection ended before the reply, or Home Assistant answered `timeout`.
+    /// [`delivery`](Self::delivery) is [`Delivery::Unknown`].
     #[must_use]
     pub fn outcome_unknown(&self) -> bool {
-        matches!(self.kind, CommandErrorKind::OutcomeUnknown)
+        self.delivery() == Delivery::Unknown
     }
 }
 
@@ -162,6 +201,11 @@ impl Caller {
     /// # Errors
     ///
     /// See [`CommandErrorKind`]. Nothing is retried.
+    ///
+    /// # Cancel safety
+    ///
+    /// Cancel safe: the command is sent when `command` is called, and dropping the future gives
+    /// up the result only.
     pub fn command<C: ReadOnly + ?Sized>(
         &self,
         command: &C,
@@ -203,6 +247,12 @@ impl Caller {
     /// # Errors
     ///
     /// See [`CommandErrorKind`]. Nothing is retried.
+    ///
+    /// # Cancel safety
+    ///
+    /// Cancel safe, and not undone: the command is sent when `act` is called, and dropping the
+    /// future gives up the result only. In the runtime's own memory the command stays recorded
+    /// as its own.
     pub fn act<C: Acts + ?Sized + 'static>(
         &self,
         command: &C,
@@ -237,27 +287,30 @@ impl Caller {
     /// longer than its [timeout](RenderTemplate::timeout), is [refused](CommandErrorKind::Refused)
     /// with [`ErrorCode::TemplateError`] and the message of Home Assistant. See
     /// [`CommandErrorKind`] for the rest.
+    ///
+    /// # Cancel safety
+    ///
+    /// Cancel safe: dropping it drops the subscription, which is then cancelled. The command
+    /// counts against the call limit once it was admitted.
     pub async fn render_template(&self, template: &RenderTemplate) -> Result<Value, CommandError> {
         const TYPE: &str = <RenderTemplate as SubscribeCommand>::TYPE;
         if !self.limiter.admit() {
             return Err(CommandError::new(TYPE, CommandErrorKind::RateLimited));
         }
-        let mut rendered = self.subscribe_to(&template.clone().report_errors()).await?;
+        let mut rendered = self
+            .subscribe_to(&template.clone().report_errors())
+            .await?
+            .skip_lagged("rendered templates");
         loop {
             let kind = match rendered.next().await {
-                Some(Ok(TemplateEvent::Rendered { result, .. })) => return Ok(result),
-                Some(Ok(TemplateEvent::Error { level, .. }))
-                    if level.as_deref() == Some("WARNING") =>
-                {
+                Some(TemplateEvent::Rendered { result, .. }) => return Ok(result),
+                Some(TemplateEvent::Error { level, .. }) if level.as_deref() == Some("WARNING") => {
                     continue;
                 }
-                Some(Ok(TemplateEvent::Error { error, .. })) => {
+                Some(TemplateEvent::Error { error, .. }) => {
                     CommandErrorKind::Refused(Refusal::new(ErrorCode::TemplateError, error))
                 }
-                // Only warnings can come before the first rendering, and a rendering after the
-                // gap is as good as the one that was dropped.
-                Some(Err(_)) => continue,
-                Some(Ok(_)) => CommandErrorKind::InvalidResult(
+                Some(_) => CommandErrorKind::InvalidResult(
                     "an event of render_template that is neither a result nor an error".to_owned(),
                 ),
                 None => CommandErrorKind::OutcomeUnknown,
@@ -275,6 +328,10 @@ impl Caller {
     /// # Errors
     ///
     /// See [`CommandErrorKind`].
+    ///
+    /// # Cancel safety
+    ///
+    /// Cancel safe: dropping it before it returns drops the subscription, which is then cancelled.
     pub async fn subscribe_to<C: Observes + ?Sized>(
         &self,
         command: &C,

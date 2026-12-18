@@ -199,6 +199,7 @@ fn a_setting_for_an_automation_that_does_not_exist_is_an_error_whatever_the_orde
     let unknown = |setting: &'static str| BuildError::UnknownAutomation {
         setting,
         name: "ghost".to_owned(),
+        known: vec!["real".to_owned()],
     };
     let builders = [
         (

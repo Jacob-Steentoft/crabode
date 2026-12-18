@@ -557,11 +557,12 @@ impl Snapshot {
     ///
     /// # Panics
     ///
-    /// Never for a snapshot built by this crate: its maps have string keys and its numbers are finite.
+    /// Never: the maps of a snapshot have string keys and its values are [`serde_json::Value`]s, and
+    /// that is all serialising can fail on (`serde_json` writes a number that is not finite as `null`).
     #[expect(clippy::expect_used)]
     pub fn to_json_string(&self) -> String {
         let mut text = serde_json::to_string_pretty(self)
-            .expect("a snapshot has only string keys and finite numbers, so it always serialises");
+            .expect("a snapshot has only string keys and JSON values, so it always serialises");
         text.push('\n');
         text
     }

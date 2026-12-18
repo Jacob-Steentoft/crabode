@@ -12,26 +12,58 @@ crate directly only to keep the dependency to the runtime alone, and then genera
 `--runtime-crate ::crabode_runtime`.
 
 ```rust
-use crabode_runtime::StateCache;
-use crabode_runtime::entity::Light;
+# #[tokio::main(flavor = "current_thread", start_paused = true)] async fn main() {
+use crabode::entity::{BinarySensor, Light};
+use crabode::service::ServiceCall;
+use crabode::testing::FakeHa;
 use serde_json::json;
 
+const PORCH_MOTION: BinarySensor = BinarySensor::new("binary_sensor.porch_motion");
 const PORCH: Light = Light::new("light.porch");
 
-// The first event of `subscribe_entities` is the full snapshot; a running program gets it from Home Assistant.
-let mut cache = StateCache::new();
-cache.apply(&json!({"a": {"light.porch": {
-    "s": "on",
-    "a": {"brightness": 128},
-    "c": "01JF0000000000000000000000",
-    "lc": 1797500000.25,
-}}}))?;
+// A fake Home Assistant, on which the porch has motion.
+let fake = FakeHa::new();
+fake.set_state(PORCH_MOTION, "on", json!({}));
 
-// A condition is a question about the states, and what a wait is given.
-assert!(PORCH.on().holds(&cache));
-assert!(!PORCH.off().holds(&cache));
-# Ok::<(), crabode_runtime::cache::CacheError>(())
+// An automation is an async function of `Ha`. In a program it is given to
+// `Runtime::builder().automation("porch", ...)`, and `.run().await` connects to Home Assistant.
+fake.run_automation(|ha| async move {
+    // A condition is a level: this returns at once when there is motion already.
+    ha.wait_until(PORCH_MOTION.on()).await;
+    ha.call(&ServiceCall::new("light", "turn_on").target(PORCH)).await
+})
+.await
+.expect("the fake accepts the call");
+assert_eq!(fake.take_calls()[0].service, "turn_on");
+# }
 ```
 
-Cargo features, none on by default: `mqtt` (`Ha::mqtt`, the program's own entities) and `testing`
-(`FakeHa`, a fake Home Assistant for tests on Tokio's paused clock).
+## Where to start
+
+| Module | What it is for |
+|---|---|
+| [`runtime`](https://docs.rs/crabode-runtime/latest/crabode_runtime/runtime/) | `Runtime` and its builder: the connection (`connect_to`, `connect_to_supervisor`, `connect_from_env`), the automations, dry-run, the store, MQTT |
+| [`ha`](https://docs.rs/crabode-runtime/latest/crabode_runtime/ha/) | `Ha`, what an automation is given: states, waits, calls, time, tasks |
+| [`entity`](https://docs.rs/crabode-runtime/latest/crabode_runtime/entity/), [`state`](https://docs.rs/crabode-runtime/latest/crabode_runtime/state/), [`condition`](https://docs.rs/crabode-runtime/latest/crabode_runtime/condition/), [`wait`](https://docs.rs/crabode-runtime/latest/crabode_runtime/wait/) | Typed handles, readings, conditions and the waits for them |
+| [`service`](https://docs.rs/crabode-runtime/latest/crabode_runtime/service/), [`call`](https://docs.rs/crabode-runtime/latest/crabode_runtime/call/), [`limit`](https://docs.rs/crabode-runtime/latest/crabode_runtime/limit/) | Service calls as data, sending them, dry-run mode and the call limit |
+| [`clock`](https://docs.rs/crabode-runtime/latest/crabode_runtime/clock/), [`sun`](https://docs.rs/crabode-runtime/latest/crabode_runtime/sun/), [`cooldown`](https://docs.rs/crabode-runtime/latest/crabode_runtime/cooldown/), [`store`](https://docs.rs/crabode-runtime/latest/crabode_runtime/store/) | Time in Home Assistant's zone, sunrise and sunset, cooldowns, the persistent store |
+| [`trigger`](https://docs.rs/crabode-runtime/latest/crabode_runtime/trigger/), [`live`](https://docs.rs/crabode-runtime/latest/crabode_runtime/live/), [`cache`](https://docs.rs/crabode-runtime/latest/crabode_runtime/cache/) | Home Assistant's own triggers, the live state cache and its watches |
+| [`env`](https://docs.rs/crabode-runtime/latest/crabode_runtime/env/) | Where Home Assistant is, from the environment |
+| `testing` | `FakeHa`, for tests on Tokio's paused clock (feature `testing`) |
+
+The whole list of modules is below.
+
+## Cargo features
+
+None is on by default.
+
+| Feature | Adds |
+|---|---|
+| `mqtt` | `Ha::mqtt`, `Ha::mqtt_opt`, `RuntimeBuilder::mqtt*`: the program's own entities over MQTT discovery (depends on `crabode-mqtt`) |
+| `testing` | `testing::FakeHa`, a fake Home Assistant for tests, and the test helpers `within` and `real_time_limit` |
+
+## More
+
+- The behaviour of each part against Home Assistant's documentation: [`docs/compliance.md`](https://github.com/Jacob-Steentoft/crabode/blob/main/docs/compliance.md).
+- How the parts fit together: [`docs/design.md`](https://github.com/Jacob-Steentoft/crabode/blob/main/docs/design.md).
+- What changed between versions: [`CHANGELOG.md`](https://github.com/Jacob-Steentoft/crabode/blob/main/CHANGELOG.md).
