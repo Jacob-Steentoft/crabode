@@ -455,9 +455,10 @@ impl Serialize for Target {
     }
 }
 
-/// Something a service call can be aimed at: an entity handle, a list of handles of one type
-/// (an array, a slice or a `Vec`, owned or by reference), an area, a floor, a label, lists of
-/// those, or a [`Target`].
+/// Something a service call can be aimed at.
+///
+/// That is an entity handle, a list of handles of one type (an array, a slice or a `Vec`, owned
+/// or by reference), an area, a floor, a label, lists of those, or a [`Target`].
 ///
 /// ```
 /// use crabode_runtime::entity::Light;
