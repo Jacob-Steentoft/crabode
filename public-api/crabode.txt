@@ -5623,6 +5623,8 @@ pub fn crabode_mqtt::entities::DeviceEntities::event<I, S>(&self, impl core::con
 pub fn crabode_mqtt::entities::DeviceEntities::fan(&self, impl core::convert::Into<alloc::string::String>) -> crabode_mqtt::entities::FanBuilder
 pub fn crabode_mqtt::entities::DeviceEntities::humidifier(&self, impl core::convert::Into<alloc::string::String>) -> crabode_mqtt::entities::HumidifierBuilder
 pub fn crabode_mqtt::entities::DeviceEntities::image(&self, impl core::convert::Into<alloc::string::String>) -> crabode_mqtt::entities::ImageBuilder
+pub fn crabode_mqtt::entities::DeviceEntities::infrared_emitter(&self, impl core::convert::Into<alloc::string::String>) -> crabode_mqtt::entities::InfraredEmitterBuilder
+pub fn crabode_mqtt::entities::DeviceEntities::infrared_receiver(&self, impl core::convert::Into<alloc::string::String>) -> crabode_mqtt::entities::InfraredReceiverBuilder
 pub fn crabode_mqtt::entities::DeviceEntities::is_dry_run(&self) -> bool
 pub fn crabode_mqtt::entities::DeviceEntities::lawn_mower(&self, impl core::convert::Into<alloc::string::String>) -> crabode_mqtt::entities::LawnMowerBuilder
 pub fn crabode_mqtt::entities::DeviceEntities::light(&self, impl core::convert::Into<alloc::string::String>) -> crabode_mqtt::entities::LightBuilder
@@ -5712,6 +5714,8 @@ pub fn crabode_mqtt::entities::Entities::event<I, S>(&self, impl core::convert::
 pub fn crabode_mqtt::entities::Entities::fan(&self, impl core::convert::Into<alloc::string::String>) -> crabode_mqtt::entities::FanBuilder
 pub fn crabode_mqtt::entities::Entities::humidifier(&self, impl core::convert::Into<alloc::string::String>) -> crabode_mqtt::entities::HumidifierBuilder
 pub fn crabode_mqtt::entities::Entities::image(&self, impl core::convert::Into<alloc::string::String>) -> crabode_mqtt::entities::ImageBuilder
+pub fn crabode_mqtt::entities::Entities::infrared_emitter(&self, impl core::convert::Into<alloc::string::String>) -> crabode_mqtt::entities::InfraredEmitterBuilder
+pub fn crabode_mqtt::entities::Entities::infrared_receiver(&self, impl core::convert::Into<alloc::string::String>) -> crabode_mqtt::entities::InfraredReceiverBuilder
 pub fn crabode_mqtt::entities::Entities::is_dry_run(&self) -> bool
 pub fn crabode_mqtt::entities::Entities::lawn_mower(&self, impl core::convert::Into<alloc::string::String>) -> crabode_mqtt::entities::LawnMowerBuilder
 pub fn crabode_mqtt::entities::Entities::light(&self, impl core::convert::Into<alloc::string::String>) -> crabode_mqtt::entities::LightBuilder
@@ -5931,6 +5935,77 @@ pub fn crabode_mqtt::entities::ImageBuilder::unique_id(self, impl core::convert:
 pub fn crabode_mqtt::entities::ImageBuilder::unnamed(self) -> Self
 pub fn crabode_mqtt::entities::ImageBuilder::url(self, bool) -> Self
 pub fn crabode_mqtt::entities::ImageBuilder::without_config(self, impl core::convert::Into<alloc::string::String>) -> Self
+#[non_exhaustive] pub struct crabode_mqtt::entities::InfraredCommand
+pub crabode_mqtt::entities::InfraredCommand::modulation: core::option::Option<u32>
+pub crabode_mqtt::entities::InfraredCommand::repeat_count: u32
+pub crabode_mqtt::entities::InfraredCommand::timings: alloc::vec::Vec<i64>
+pub struct crabode_mqtt::entities::InfraredEmitter
+impl crabode_mqtt::entities::InfraredEmitter
+pub fn crabode_mqtt::entities::InfraredEmitter::commands(&self) -> crabode_mqtt::entities::Commands<crabode_mqtt::entities::InfraredCommand>
+pub fn crabode_mqtt::entities::InfraredEmitter::discovery_topic(&self) -> &str
+pub fn crabode_mqtt::entities::InfraredEmitter::object_id(&self) -> &str
+pub async fn crabode_mqtt::entities::InfraredEmitter::remove(&self) -> core::result::Result<(), crabode_mqtt::PublishError>
+pub async fn crabode_mqtt::entities::InfraredEmitter::resend(&self) -> core::result::Result<(), crabode_mqtt::PublishError>
+pub async fn crabode_mqtt::entities::InfraredEmitter::set_attributes(&self, &serde_json::value::Value) -> core::result::Result<(), crabode_mqtt::PublishError>
+pub fn crabode_mqtt::entities::InfraredEmitter::unique_id(&self) -> &str
+pub struct crabode_mqtt::entities::InfraredEmitterBuilder
+impl crabode_mqtt::entities::InfraredEmitterBuilder
+pub fn crabode_mqtt::entities::InfraredEmitterBuilder::attributes(self) -> Self
+pub fn crabode_mqtt::entities::InfraredEmitterBuilder::attributes_topic(self, impl core::convert::Into<alloc::string::String>) -> Self
+pub fn crabode_mqtt::entities::InfraredEmitterBuilder::availability_sources<I, S>(self, crabode_mqtt::entities::AvailabilityMode, I) -> Self where I: core::iter::traits::collect::IntoIterator<Item = S>, S: core::convert::Into<crabode_mqtt::entities::AvailabilitySource>
+pub fn crabode_mqtt::entities::InfraredEmitterBuilder::availability_topic(self, impl core::convert::Into<alloc::string::String>) -> Self
+pub fn crabode_mqtt::entities::InfraredEmitterBuilder::command_topic(self, impl core::convert::Into<alloc::string::String>) -> Self
+pub fn crabode_mqtt::entities::InfraredEmitterBuilder::config(self, impl core::convert::Into<alloc::string::String>, serde_json::value::Value) -> Self
+pub async fn crabode_mqtt::entities::InfraredEmitterBuilder::declare(self) -> core::result::Result<crabode_mqtt::entities::InfraredEmitter, crabode_mqtt::entities::DeclareError>
+pub fn crabode_mqtt::entities::InfraredEmitterBuilder::device(self, crabode_mqtt::entities::Device) -> Self
+pub fn crabode_mqtt::entities::InfraredEmitterBuilder::enabled_by_default(self, bool) -> Self
+pub fn crabode_mqtt::entities::InfraredEmitterBuilder::entity_category(self, crabode_mqtt::entities::EntityCategory) -> Self
+pub fn crabode_mqtt::entities::InfraredEmitterBuilder::entity_id(self, impl core::convert::Into<alloc::string::String>) -> Self
+pub fn crabode_mqtt::entities::InfraredEmitterBuilder::icon(self, impl core::convert::Into<alloc::string::String>) -> Self
+pub fn crabode_mqtt::entities::InfraredEmitterBuilder::name(self, impl core::convert::Into<alloc::string::String>) -> Self
+pub fn crabode_mqtt::entities::InfraredEmitterBuilder::no_availability(self) -> Self
+pub fn crabode_mqtt::entities::InfraredEmitterBuilder::no_entity_id(self) -> Self
+pub fn crabode_mqtt::entities::InfraredEmitterBuilder::node_id(self, impl core::convert::Into<alloc::string::String>) -> Self
+pub fn crabode_mqtt::entities::InfraredEmitterBuilder::unique_id(self, impl core::convert::Into<alloc::string::String>) -> Self
+pub fn crabode_mqtt::entities::InfraredEmitterBuilder::unnamed(self) -> Self
+pub fn crabode_mqtt::entities::InfraredEmitterBuilder::without_config(self, impl core::convert::Into<alloc::string::String>) -> Self
+pub struct crabode_mqtt::entities::InfraredReceiver
+impl crabode_mqtt::entities::InfraredReceiver
+pub fn crabode_mqtt::entities::InfraredReceiver::discovery_topic(&self) -> &str
+pub fn crabode_mqtt::entities::InfraredReceiver::object_id(&self) -> &str
+pub async fn crabode_mqtt::entities::InfraredReceiver::received(&self, &crabode_mqtt::entities::InfraredSignal) -> core::result::Result<(), crabode_mqtt::PublishError>
+pub async fn crabode_mqtt::entities::InfraredReceiver::remove(&self) -> core::result::Result<(), crabode_mqtt::PublishError>
+pub async fn crabode_mqtt::entities::InfraredReceiver::resend(&self) -> core::result::Result<(), crabode_mqtt::PublishError>
+pub async fn crabode_mqtt::entities::InfraredReceiver::set_attributes(&self, &serde_json::value::Value) -> core::result::Result<(), crabode_mqtt::PublishError>
+pub fn crabode_mqtt::entities::InfraredReceiver::topic(&self) -> &str
+pub fn crabode_mqtt::entities::InfraredReceiver::unique_id(&self) -> &str
+pub struct crabode_mqtt::entities::InfraredReceiverBuilder
+impl crabode_mqtt::entities::InfraredReceiverBuilder
+pub fn crabode_mqtt::entities::InfraredReceiverBuilder::attributes(self) -> Self
+pub fn crabode_mqtt::entities::InfraredReceiverBuilder::attributes_topic(self, impl core::convert::Into<alloc::string::String>) -> Self
+pub fn crabode_mqtt::entities::InfraredReceiverBuilder::availability_sources<I, S>(self, crabode_mqtt::entities::AvailabilityMode, I) -> Self where I: core::iter::traits::collect::IntoIterator<Item = S>, S: core::convert::Into<crabode_mqtt::entities::AvailabilitySource>
+pub fn crabode_mqtt::entities::InfraredReceiverBuilder::availability_topic(self, impl core::convert::Into<alloc::string::String>) -> Self
+pub fn crabode_mqtt::entities::InfraredReceiverBuilder::config(self, impl core::convert::Into<alloc::string::String>, serde_json::value::Value) -> Self
+pub async fn crabode_mqtt::entities::InfraredReceiverBuilder::declare(self) -> core::result::Result<crabode_mqtt::entities::InfraredReceiver, crabode_mqtt::entities::DeclareError>
+pub fn crabode_mqtt::entities::InfraredReceiverBuilder::device(self, crabode_mqtt::entities::Device) -> Self
+pub fn crabode_mqtt::entities::InfraredReceiverBuilder::enabled_by_default(self, bool) -> Self
+pub fn crabode_mqtt::entities::InfraredReceiverBuilder::entity_category(self, crabode_mqtt::entities::EntityCategory) -> Self
+pub fn crabode_mqtt::entities::InfraredReceiverBuilder::entity_id(self, impl core::convert::Into<alloc::string::String>) -> Self
+pub fn crabode_mqtt::entities::InfraredReceiverBuilder::icon(self, impl core::convert::Into<alloc::string::String>) -> Self
+pub fn crabode_mqtt::entities::InfraredReceiverBuilder::name(self, impl core::convert::Into<alloc::string::String>) -> Self
+pub fn crabode_mqtt::entities::InfraredReceiverBuilder::no_availability(self) -> Self
+pub fn crabode_mqtt::entities::InfraredReceiverBuilder::no_entity_id(self) -> Self
+pub fn crabode_mqtt::entities::InfraredReceiverBuilder::node_id(self, impl core::convert::Into<alloc::string::String>) -> Self
+pub fn crabode_mqtt::entities::InfraredReceiverBuilder::state_topic(self, impl core::convert::Into<alloc::string::String>) -> Self
+pub fn crabode_mqtt::entities::InfraredReceiverBuilder::unique_id(self, impl core::convert::Into<alloc::string::String>) -> Self
+pub fn crabode_mqtt::entities::InfraredReceiverBuilder::unnamed(self) -> Self
+pub fn crabode_mqtt::entities::InfraredReceiverBuilder::without_config(self, impl core::convert::Into<alloc::string::String>) -> Self
+#[non_exhaustive] pub struct crabode_mqtt::entities::InfraredSignal
+pub crabode_mqtt::entities::InfraredSignal::modulation: core::option::Option<u32>
+pub crabode_mqtt::entities::InfraredSignal::timings: alloc::vec::Vec<i64>
+impl crabode_mqtt::entities::InfraredSignal
+pub fn crabode_mqtt::entities::InfraredSignal::modulation(self, u32) -> Self
+pub fn crabode_mqtt::entities::InfraredSignal::new(impl core::convert::Into<alloc::vec::Vec<i64>>) -> Self
 pub struct crabode_mqtt::entities::LawnMower
 impl crabode_mqtt::entities::LawnMower
 pub async fn crabode_mqtt::entities::LawnMower::accept_commands(&self)
