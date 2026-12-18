@@ -177,16 +177,20 @@ mod base;
 mod clock;
 mod cover;
 mod device;
+mod device_tracker;
 mod event;
 mod fan;
 mod humidifier;
 mod kinds;
+mod lawn_mower;
 mod light;
 mod lock;
 mod notify;
+mod picture;
 mod scene;
 mod siren;
 mod update;
+mod vacuum;
 mod water_heater;
 
 use std::collections::BTreeMap;
@@ -219,6 +223,7 @@ pub use self::cover::{
     Cover, CoverBuilder, CoverCommand, CoverRestored, CoverState, Valve, ValveBuilder,
     ValveCommand, ValveRestored, ValveState,
 };
+pub use self::device_tracker::{DeviceTracker, DeviceTrackerBuilder, SourceType, TrackerLocation};
 pub use self::event::{
     DeviceTrigger, DeviceTriggerBuilder, Event, EventBuilder, TagScanner, TagScannerBuilder,
 };
@@ -227,12 +232,17 @@ pub use self::humidifier::{
     Humidifier, HumidifierAction, HumidifierBuilder, HumidifierClass, HumidifierCommand,
     HumidifierRestored,
 };
+pub use self::lawn_mower::{LawnMower, LawnMowerActivity, LawnMowerBuilder, LawnMowerCommand};
 pub use self::light::{ColorMode, Light, LightBuilder, LightColor, LightCommand, LightState};
 pub use self::lock::{Lock, LockAction, LockBuilder, LockCommand, LockState};
 pub use self::notify::{Notify, NotifyBuilder};
+pub use self::picture::{Camera, CameraBuilder, Image, ImageBuilder};
 pub use self::scene::{Scene, SceneBuilder};
 pub use self::siren::{Siren, SirenBuilder, SirenCommand, SirenState};
 pub use self::update::{Update, UpdateBuilder, UpdateState};
+pub use self::vacuum::{
+    Vacuum, VacuumAction, VacuumActivity, VacuumBuilder, VacuumCommand, VacuumState,
+};
 pub use self::water_heater::{
     WaterHeater, WaterHeaterBuilder, WaterHeaterCommand, WaterHeaterMode, WaterHeaterRestored,
 };
@@ -287,6 +297,37 @@ macro_rules! platform_builders {
             object_id: impl Into<String>,
         ) -> $crate::entities::WaterHeaterBuilder {
             $crate::entities::WaterHeaterBuilder::new(self.view(), object_id.into())
+        }
+
+        /// A device tracker: where something is, by name or by GPS.
+        pub fn device_tracker(
+            &self,
+            object_id: impl Into<String>,
+        ) -> $crate::entities::DeviceTrackerBuilder {
+            $crate::entities::DeviceTrackerBuilder::new(self.view(), object_id.into())
+        }
+
+        /// A lawn mower.
+        pub fn lawn_mower(
+            &self,
+            object_id: impl Into<String>,
+        ) -> $crate::entities::LawnMowerBuilder {
+            $crate::entities::LawnMowerBuilder::new(self.view(), object_id.into())
+        }
+
+        /// A robot vacuum.
+        pub fn vacuum(&self, object_id: impl Into<String>) -> $crate::entities::VacuumBuilder {
+            $crate::entities::VacuumBuilder::new(self.view(), object_id.into())
+        }
+
+        /// A camera: pictures the program publishes.
+        pub fn camera(&self, object_id: impl Into<String>) -> $crate::entities::CameraBuilder {
+            $crate::entities::CameraBuilder::new(self.view(), object_id.into())
+        }
+
+        /// An image: a picture, or the address of one, that the program publishes.
+        pub fn image(&self, object_id: impl Into<String>) -> $crate::entities::ImageBuilder {
+            $crate::entities::ImageBuilder::new(self.view(), object_id.into())
         }
 
         /// A notify entity: Home Assistant sends it messages.

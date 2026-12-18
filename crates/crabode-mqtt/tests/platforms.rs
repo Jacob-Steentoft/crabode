@@ -14,9 +14,10 @@ use std::time::Duration;
 use crabode_mqtt::entities::{
     AlarmAction, AlarmCode, AlarmState, ColorMode, CoverCommand, CoverState, DeclareError, Device,
     DeviceEntities, Entities, EntitiesOwner, FanCommand, FanDirection, HumidifierAction,
-    HumidifierClass, HumidifierCommand, LightColor, LightCommand, LightState, LockAction,
-    LockState, SirenState, UpdateState, ValveCommand, ValveState, WaterHeaterCommand,
-    WaterHeaterMode,
+    HumidifierClass, HumidifierCommand, LawnMowerActivity, LawnMowerCommand, LightColor,
+    LightCommand, LightState, LockAction, LockState, SirenState, SourceType, TrackerLocation,
+    UpdateState, VacuumAction, VacuumActivity, VacuumCommand, VacuumState, ValveCommand,
+    ValveState, WaterHeaterCommand, WaterHeaterMode,
 };
 use crabode_mqtt::testing::FakeBroker;
 use crabode_mqtt::{Options, Publish, PublishError, QoS};
@@ -1706,4 +1707,390 @@ async fn a_date_restores_and_is_a_component_of_a_device() {
         .unwrap();
     assert_eq!(config["components"]["day"]["platform"], "date");
     assert_eq!(config["components"]["hour"]["platform"], "time");
+}
+
+// ---------------------------------------------------------------------------------------
+// Device tracker
+
+#[tokio::test(start_paused = true)]
+async fn the_config_and_state_of_a_device_tracker() {
+    let (broker, entities) = start().await;
+    let phone = entities
+        .device_tracker("phone")
+        .source_type(SourceType::Router)
+        .declare()
+        .await
+        .unwrap();
+    assert_eq!(
+        own_keys(&broker, "homeassistant/device_tracker/phone/config"),
+        json!({
+            "state_topic": "porch-automations/phone/state",
+            "json_attributes_topic": "porch-automations/phone/attributes",
+            "source_type": "router",
+        })
+    );
+    for (location, payload) in [
+        (Some(TrackerLocation::Home), "home"),
+        (Some(TrackerLocation::NotHome), "not_home"),
+        (Some(TrackerLocation::Zone("Office".into())), "Office"),
+        (None, "None"),
+    ] {
+        phone.set_location(location).await.unwrap();
+        within(broker.settle()).await;
+        assert_eq!(state(&broker, "porch-automations/phone/state"), payload);
+    }
+    phone.set_position(55.5, 12.25, 20.0).await.unwrap();
+    within(broker.settle()).await;
+    assert_eq!(
+        broker
+            .retained_json("porch-automations/phone/attributes")
+            .unwrap(),
+        json!({"latitude": 55.5, "longitude": 12.25, "gps_accuracy": 20.0})
+    );
+    for result in [
+        phone.set_position(91.0, 0.0, 1.0).await,
+        phone.set_position(0.0, 0.0, -1.0).await,
+        phone
+            .set_location(Some(TrackerLocation::Zone(" ".into())))
+            .await,
+    ] {
+        assert!(matches!(result, Err(PublishError::Invalid(_))));
+    }
+}
+
+#[tokio::test(start_paused = true)]
+async fn a_device_tracker_restores_and_is_a_component_of_a_device() {
+    let broker = FakeBroker::new();
+    broker.publish(retained_msg(
+        "porch-automations/porch/tracker/state",
+        "Office",
+    ));
+    let entities = Entities::builder("porch-automations")
+        .start(broker.connector(), Options::new("porch-automations"))
+        .unwrap();
+    let tracker = porch(&entities)
+        .device_tracker("tracker")
+        .declare()
+        .await
+        .unwrap();
+    assert_eq!(
+        tracker.restored(),
+        Some(Some(TrackerLocation::Zone("Office".into())))
+    );
+    let config = broker
+        .retained_json("homeassistant/device/porch/config")
+        .unwrap();
+    assert_eq!(
+        config["components"]["tracker"]["platform"],
+        "device_tracker"
+    );
+    assert!(config["components"]["tracker"]["json_attributes_topic"].is_string());
+}
+
+// ---------------------------------------------------------------------------------------
+// Lawn mower
+
+#[tokio::test(start_paused = true)]
+async fn the_config_state_and_commands_of_a_lawn_mower() {
+    let (broker, entities) = start().await;
+    let mower = entities.lawn_mower("mower").declare().await.unwrap();
+    assert_eq!(
+        own_keys(&broker, "homeassistant/lawn_mower/mower/config"),
+        json!({
+            "activity_state_topic": "porch-automations/mower/activity",
+            "start_mowing_command_topic": "porch-automations/mower/start_mowing",
+            "pause_command_topic": "porch-automations/mower/pause",
+            "dock_command_topic": "porch-automations/mower/dock",
+            "stop_command_topic": "porch-automations/mower/stop",
+        })
+    );
+    mower
+        .set_activity(Some(LawnMowerActivity::Returning))
+        .await
+        .unwrap();
+    within(broker.settle()).await;
+    assert_eq!(
+        state(&broker, "porch-automations/mower/activity"),
+        "returning"
+    );
+    mower.set_activity(None).await.unwrap();
+    assert_eq!(state(&broker, "porch-automations/mower/activity"), "None");
+
+    let commands = mower.commands();
+    for (topic, payload) in [
+        ("pause", "start_mowing"),
+        ("start_mowing", "start_mowing"),
+        ("dock", "dock"),
+    ] {
+        send(
+            &broker,
+            &format!("porch-automations/mower/{topic}"),
+            payload,
+        );
+        within(broker.settle()).await;
+    }
+    assert_eq!(next(&commands).await, LawnMowerCommand::StartMowing);
+    assert_eq!(next(&commands).await, LawnMowerCommand::Dock);
+    nothing_more(&commands).await;
+    assert_eq!(LawnMowerCommand::Stop.activity(), LawnMowerActivity::Idle);
+
+    let simple = porch(&entities)
+        .lawn_mower("simple")
+        .commands([LawnMowerCommand::StartMowing, LawnMowerCommand::Dock])
+        .declare()
+        .await
+        .unwrap();
+    let config = broker
+        .retained_json("homeassistant/device/porch/config")
+        .unwrap();
+    let component = &config["components"]["simple"];
+    assert_eq!(component["platform"], "lawn_mower");
+    assert!(component.get("pause_command_topic").is_none());
+    assert!(component["dock_command_topic"].is_string());
+    simple
+        .set_activity(Some(LawnMowerActivity::Docked))
+        .await
+        .unwrap();
+}
+
+// ---------------------------------------------------------------------------------------
+// Vacuum
+
+#[tokio::test(start_paused = true)]
+async fn the_config_state_and_commands_of_a_vacuum() {
+    let (broker, entities) = start().await;
+    let vacuum = entities
+        .vacuum("robot")
+        .actions([
+            VacuumAction::Start,
+            VacuumAction::Pause,
+            VacuumAction::ReturnToBase,
+        ])
+        .fan_speeds(["quiet", "max"])
+        .send_command(true)
+        .segments(true)
+        .declare()
+        .await
+        .unwrap();
+    assert_eq!(
+        own_keys(&broker, "homeassistant/vacuum/robot/config"),
+        json!({
+            "state_topic": "porch-automations/robot/state",
+            "command_topic": "porch-automations/robot/set",
+            "set_fan_speed_topic": "porch-automations/robot/fan_speed/set",
+            "send_command_topic": "porch-automations/robot/send_command",
+            "clean_segments_command_topic": "porch-automations/robot/clean_segments",
+            "fan_speed_list": ["quiet", "max"],
+            "supported_features": ["start", "pause", "return_home", "fan_speed", "send_command"],
+        })
+    );
+    vacuum
+        .set(
+            &VacuumState::new(VacuumActivity::Cleaning)
+                .fan_speed("quiet")
+                .segments([("1", "Kitchen"), ("2", "Hall")]),
+        )
+        .await
+        .unwrap();
+    within(broker.settle()).await;
+    assert_eq!(
+        broker
+            .retained_json("porch-automations/robot/state")
+            .unwrap(),
+        json!({"state": "cleaning", "fan_speed": "quiet", "segments": {"1": "Kitchen", "2": "Hall"}})
+    );
+    assert!(matches!(
+        vacuum
+            .set(&VacuumState::new(VacuumActivity::Idle).fan_speed("turbo"))
+            .await,
+        Err(PublishError::Invalid(_))
+    ));
+    vacuum.set(&VacuumState::default()).await.unwrap();
+    within(broker.settle()).await;
+    assert_eq!(
+        broker
+            .retained_json("porch-automations/robot/state")
+            .unwrap(),
+        json!({"state": null})
+    );
+
+    let commands = vacuum.commands();
+    for (topic, payload) in [
+        ("set", "locate"),
+        ("set", "pause"),
+        ("fan_speed/set", "turbo"),
+        ("fan_speed/set", "max"),
+        ("send_command", "beep"),
+        ("send_command", r#"{"command":"mop","level":2}"#),
+        ("clean_segments", r#"["2","1"]"#),
+    ] {
+        send(
+            &broker,
+            &format!("porch-automations/robot/{topic}"),
+            payload,
+        );
+        within(broker.settle()).await;
+    }
+    assert_eq!(
+        next(&commands).await,
+        VacuumCommand::Action(VacuumAction::Pause)
+    );
+    assert_eq!(
+        next(&commands).await,
+        VacuumCommand::SetFanSpeed("max".into())
+    );
+    assert_eq!(
+        next(&commands).await,
+        VacuumCommand::SendCommand {
+            command: "beep".into(),
+            params: serde_json::Map::new()
+        }
+    );
+    let VacuumCommand::SendCommand { command, params } = next(&commands).await else {
+        panic!("a send_command");
+    };
+    assert_eq!(command, "mop");
+    assert_eq!(params["level"], 2);
+    assert_eq!(
+        next(&commands).await,
+        VacuumCommand::CleanSegments(vec!["2".into(), "1".into()])
+    );
+
+    entities.vacuum("plain").declare().await.unwrap();
+    assert_eq!(
+        own_keys(&broker, "homeassistant/vacuum/plain/config"),
+        json!({
+            "state_topic": "porch-automations/plain/state",
+            "command_topic": "porch-automations/plain/set",
+            "supported_features": ["start", "stop", "return_home", "clean_spot"],
+        })
+    );
+}
+
+#[tokio::test(start_paused = true)]
+async fn a_vacuum_restores_and_is_a_component_of_a_device() {
+    let broker = FakeBroker::new();
+    broker.publish(retained_msg(
+        "porch-automations/porch/robot/state",
+        r#"{"state":"docked","fan_speed":"max","segments":{"7":"Porch"}}"#,
+    ));
+    let entities = Entities::builder("porch-automations")
+        .start(broker.connector(), Options::new("porch-automations"))
+        .unwrap();
+    let vacuum = porch(&entities)
+        .vacuum("robot")
+        .fan_speeds(["max"])
+        .declare()
+        .await
+        .unwrap();
+    assert_eq!(
+        vacuum.restored(),
+        Some(
+            VacuumState::new(VacuumActivity::Docked)
+                .fan_speed("max")
+                .segments([("7", "Porch")])
+        )
+    );
+    let config = broker
+        .retained_json("homeassistant/device/porch/config")
+        .unwrap();
+    assert_eq!(config["components"]["robot"]["platform"], "vacuum");
+}
+
+// ---------------------------------------------------------------------------------------
+// Camera and image
+
+#[tokio::test(start_paused = true)]
+async fn a_camera_and_an_image_publish_raw_bytes() {
+    let (broker, entities) = start().await;
+    let picture: Vec<u8> = vec![0x89, b'P', b'N', b'G', 0, 0xff, 0x10];
+    let camera = entities.camera("door").declare().await.unwrap();
+    assert_eq!(
+        own_keys(&broker, "homeassistant/camera/door/config"),
+        json!({ "topic": "porch-automations/door/image" })
+    );
+    camera.set_image(picture.clone()).await.unwrap();
+    within(broker.settle()).await;
+    let retained = broker.retained("porch-automations/door/image").unwrap();
+    assert_eq!(retained.payload, picture);
+    assert!(retained.retain);
+    assert!(matches!(
+        camera.set_image(Vec::new()).await,
+        Err(PublishError::Invalid(_))
+    ));
+
+    let image = entities
+        .image("chart")
+        .content_type("image/png")
+        .declare()
+        .await
+        .unwrap();
+    assert_eq!(
+        own_keys(&broker, "homeassistant/image/chart/config"),
+        json!({ "image_topic": "porch-automations/chart/image", "content_type": "image/png" })
+    );
+    image.set_image(picture.clone()).await.unwrap();
+    within(broker.settle()).await;
+    assert_eq!(
+        broker
+            .retained("porch-automations/chart/image")
+            .unwrap()
+            .payload,
+        picture
+    );
+    assert!(matches!(
+        image.set_url("https://example.org/a.png").await,
+        Err(PublishError::Invalid(_))
+    ));
+
+    let link = porch(&entities)
+        .image("link")
+        .url(true)
+        .declare()
+        .await
+        .unwrap();
+    let config = broker
+        .retained_json("homeassistant/device/porch/config")
+        .unwrap();
+    assert_eq!(config["components"]["link"]["platform"], "image");
+    assert_eq!(
+        config["components"]["link"]["url_topic"],
+        "porch-automations/porch/link/url"
+    );
+    link.set_url("https://example.org/a.png").await.unwrap();
+    within(broker.settle()).await;
+    assert_eq!(
+        state(&broker, "porch-automations/porch/link/url"),
+        "https://example.org/a.png"
+    );
+    for result in [
+        link.set_url("ftp://example.org/a.png").await,
+        link.set_image(picture.clone()).await,
+    ] {
+        assert!(matches!(result, Err(PublishError::Invalid(_))));
+    }
+    assert!(matches!(
+        entities
+            .image("odd")
+            .url(true)
+            .content_type("image/png")
+            .declare()
+            .await,
+        Err(DeclareError::Invalid(_))
+    ));
+}
+
+#[tokio::test(start_paused = true)]
+async fn a_camera_restores_its_last_picture() {
+    let broker = FakeBroker::new();
+    broker.publish(
+        Publish::new("porch-automations/door/image", vec![1u8, 2, 3])
+            .qos(QoS::AtLeastOnce)
+            .retain(true),
+    );
+    let entities = Entities::builder("porch-automations")
+        .start(broker.connector(), Options::new("porch-automations"))
+        .unwrap();
+    let camera = entities.camera("door").declare().await.unwrap();
+    assert_eq!(camera.restored(), Some(vec![1, 2, 3]));
 }

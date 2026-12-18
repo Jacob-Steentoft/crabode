@@ -30,10 +30,15 @@ use crabode_mqtt::entities::{
     HumidifierCommand, LightColor, LightState, LockAction, LockState, SirenState, UpdateState,
     ValveCommand, ValveState, WaterHeaterCommand, WaterHeaterMode,
 };
+use crabode_mqtt::entities::{
+    LawnMowerActivity, LawnMowerCommand, SourceType, TrackerLocation, VacuumAction, VacuumActivity,
+    VacuumCommand, VacuumState,
+};
 use crabode_mqtt::{Client as MqttClient, Options, Publish, QoS, Tcp};
 use crabode_runtime::features::{
     AlarmControlPanelFeatures, CoverFeatures, FanFeatures, Features, HumidifierFeatures,
-    LightFeatures, LockFeatures, SirenFeatures, UpdateFeatures, ValveFeatures, WaterHeaterFeatures,
+    LawnMowerFeatures, LightFeatures, LockFeatures, SirenFeatures, UpdateFeatures, VacuumFeatures,
+    ValveFeatures, WaterHeaterFeatures,
 };
 use serde_json::{Value, json};
 use tokio::time::{sleep, timeout};
@@ -1623,6 +1628,421 @@ async fn date_time_and_datetime() {
         (holiday.remove().await, &ids[0]),
         (alarm.remove().await, &ids[1]),
         (visit.remove().await, &ids[2]),
+    ] {
+        handle.expect("remove");
+        rig.gone(id).await;
+    }
+    assert_eq!(rig.complaints().await, [] as [String; 0]);
+    rig.finish(&entities).await;
+}
+
+/// GETs a path of Home Assistant over plain HTTP/1.1, with the token, and returns the body.
+async fn http_get(rig: &Rig, path: &str) -> Vec<u8> {
+    use tokio::io::{AsyncReadExt, AsyncWriteExt};
+    let address = rig
+        .env
+        .url
+        .trim_start_matches("http://")
+        .trim_end_matches('/');
+    let mut stream = tokio::net::TcpStream::connect(address)
+        .await
+        .expect("connect to Home Assistant");
+    let request = format!(
+        "GET {path} HTTP/1.1\r\nHost: {address}\r\nAuthorization: Bearer {}\r\nConnection: close\r\n\r\n",
+        rig.env.token
+    );
+    stream
+        .write_all(request.as_bytes())
+        .await
+        .expect("send the request");
+    let mut response = Vec::new();
+    timeout(WAIT, stream.read_to_end(&mut response))
+        .await
+        .expect("an answer in time")
+        .expect("read the answer");
+    let split = response
+        .windows(4)
+        .position(|window| window == b"\r\n\r\n")
+        .expect("headers");
+    let head = String::from_utf8_lossy(&response[..split]).to_string();
+    assert!(head.starts_with("HTTP/1.1 200"), "{head}");
+    assert!(
+        !head
+            .to_ascii_lowercase()
+            .contains("transfer-encoding: chunked"),
+        "{head}"
+    );
+    response[split + 4..].to_vec()
+}
+
+#[tokio::test]
+#[ignore = "needs a throwaway Home Assistant and broker, see the module documentation"]
+async fn device_tracker() {
+    let Some(rig) = Rig::new().await else { return };
+    let entities = rig.owner().await;
+    let phone = entities
+        .device_tracker(rig.oid("phone"))
+        .device(rig.device())
+        .declare()
+        .await
+        .expect("declared");
+    let router = entities
+        .device_tracker(rig.oid("laptop"))
+        .device(rig.device())
+        .source_type(SourceType::Router)
+        .declare()
+        .await
+        .expect("declared");
+    rig.find(phone.unique_id()).await;
+    rig.find(router.unique_id()).await;
+    let (phone_id, laptop_id) = (
+        rig.id("device_tracker", "phone"),
+        rig.id("device_tracker", "laptop"),
+    );
+
+    router
+        .set_location(Some(TrackerLocation::Home))
+        .await
+        .expect("set");
+    let state = rig.expect_state(&laptop_id, "home").await;
+    assert_eq!(state["attributes"]["source_type"], "router");
+    router
+        .set_location(Some(TrackerLocation::NotHome))
+        .await
+        .expect("set");
+    rig.expect_state(&laptop_id, "not_home").await;
+    router
+        .set_location(Some(TrackerLocation::Zone("Office".into())))
+        .await
+        .expect("set");
+    rig.expect_state(&laptop_id, "Office").await;
+
+    let config = rig.ws("get_config", Value::Null).await;
+    let (home_lat, home_lon) = (
+        config["latitude"].as_f64().expect("a latitude"),
+        config["longitude"].as_f64().expect("a longitude"),
+    );
+    phone.set_location(None).await.expect("set");
+    phone
+        .set_position(home_lat, home_lon, 10.0)
+        .await
+        .expect("set");
+    let state = rig.expect_state(&phone_id, "home").await;
+    assert_eq!(state["attributes"]["source_type"], "gps");
+    assert_eq!(state["attributes"]["gps_accuracy"], 10.0);
+    phone
+        .set_position(home_lat + 1.0, home_lon, 10.0)
+        .await
+        .expect("set");
+    let state = rig.expect_state(&phone_id, "not_home").await;
+    assert_eq!(state["attributes"]["latitude"], home_lat + 1.0);
+
+    for (handle, id) in [
+        (phone.remove().await, &phone_id),
+        (router.remove().await, &laptop_id),
+    ] {
+        handle.expect("remove");
+        rig.gone(id).await;
+    }
+    assert_eq!(rig.complaints().await, [] as [String; 0]);
+    rig.finish(&entities).await;
+}
+
+#[tokio::test]
+#[ignore = "needs a throwaway Home Assistant and broker, see the module documentation"]
+async fn lawn_mower() {
+    let Some(rig) = Rig::new().await else { return };
+    let entities = rig.owner().await;
+    let mower = entities
+        .lawn_mower(rig.oid("mower"))
+        .device(rig.device())
+        .declare()
+        .await
+        .expect("declared");
+    rig.find(mower.unique_id()).await;
+    let id = rig.id("lawn_mower", "mower");
+    let commands = mower.commands();
+    mower
+        .set_activity(Some(LawnMowerActivity::Docked))
+        .await
+        .expect("set");
+    let state = rig.expect_state(&id, "docked").await;
+    assert_eq!(
+        features::<LawnMowerFeatures>(&state),
+        LawnMowerFeatures::all_known()
+    );
+    assert_ne!(state["attributes"]["assumed_state"], true);
+    mower
+        .set_activity(Some(LawnMowerActivity::Returning))
+        .await
+        .expect("set");
+    rig.expect_state(&id, "returning").await;
+
+    for (service, expected) in [
+        ("start_mowing", LawnMowerCommand::StartMowing),
+        ("pause", LawnMowerCommand::Pause),
+        ("dock", LawnMowerCommand::Dock),
+    ] {
+        rig.service("lawn_mower", service, &id, json!({})).await;
+        assert_eq!(next(&commands).await, expected);
+    }
+    rig.service("lawn_mower", "stop", &id, json!({})).await;
+    let command = next(&commands).await;
+    assert_eq!(command, LawnMowerCommand::Stop);
+    mower
+        .set_activity(Some(command.activity()))
+        .await
+        .expect("set");
+    rig.expect_state(&id, "idle").await;
+    no_command(&commands).await;
+
+    drop(commands);
+    mower.remove().await.expect("remove");
+    rig.gone(&id).await;
+    assert_eq!(rig.complaints().await, [] as [String; 0]);
+    rig.finish(&entities).await;
+}
+
+#[tokio::test]
+#[ignore = "needs a throwaway Home Assistant and broker, see the module documentation"]
+async fn vacuum() {
+    let Some(rig) = Rig::new().await else { return };
+    let entities = rig.owner().await;
+    let robot = entities
+        .vacuum(rig.oid("robot"))
+        .device(rig.device())
+        .actions([
+            VacuumAction::Start,
+            VacuumAction::Pause,
+            VacuumAction::ReturnToBase,
+            VacuumAction::Locate,
+        ])
+        .fan_speeds(["quiet", "max"])
+        .send_command(true)
+        .segments(true)
+        .declare()
+        .await
+        .expect("declared");
+    rig.find(robot.unique_id()).await;
+    let id = rig.id("vacuum", "robot");
+    let commands = robot.commands();
+
+    robot
+        .set(&VacuumState::new(VacuumActivity::Docked).fan_speed("quiet"))
+        .await
+        .expect("set");
+    let state = rig.expect_state(&id, "docked").await;
+    assert_eq!(state["attributes"]["fan_speed"], "quiet");
+    assert_eq!(
+        strings(&state["attributes"]["fan_speed_list"]),
+        ["quiet", "max"]
+    );
+    let base = VacuumFeatures::STATE
+        | VacuumFeatures::START
+        | VacuumFeatures::PAUSE
+        | VacuumFeatures::RETURN_HOME
+        | VacuumFeatures::LOCATE
+        | VacuumFeatures::FAN_SPEED
+        | VacuumFeatures::SEND_COMMAND;
+    assert_eq!(features::<VacuumFeatures>(&state), base);
+
+    robot
+        .set(
+            &VacuumState::new(VacuumActivity::Cleaning)
+                .fan_speed("max")
+                .segments([("1", "Kitchen"), ("2", "Hall")]),
+        )
+        .await
+        .expect("set");
+    let state = rig
+        .state_where(&id, |state| {
+            state["state"] == "cleaning" && state["attributes"]["fan_speed"] == "max"
+        })
+        .await;
+    assert_eq!(
+        features::<VacuumFeatures>(&state),
+        base | VacuumFeatures::CLEAN_AREA
+    );
+    let segments = rig
+        .ws("vacuum/get_segments", json!({"entity_id": id}))
+        .await;
+    assert_eq!(
+        segments["segments"],
+        json!([
+            {"id": "1", "name": "Kitchen", "group": null},
+            {"id": "2", "name": "Hall", "group": null},
+        ])
+    );
+
+    for (service, data, expected) in [
+        (
+            "start",
+            json!({}),
+            VacuumCommand::Action(VacuumAction::Start),
+        ),
+        (
+            "pause",
+            json!({}),
+            VacuumCommand::Action(VacuumAction::Pause),
+        ),
+        (
+            "return_to_base",
+            json!({}),
+            VacuumCommand::Action(VacuumAction::ReturnToBase),
+        ),
+        (
+            "locate",
+            json!({}),
+            VacuumCommand::Action(VacuumAction::Locate),
+        ),
+        (
+            "set_fan_speed",
+            json!({"fan_speed": "quiet"}),
+            VacuumCommand::SetFanSpeed("quiet".into()),
+        ),
+    ] {
+        rig.service("vacuum", service, &id, data).await;
+        assert_eq!(next(&commands).await, expected);
+    }
+    rig.service(
+        "vacuum",
+        "send_command",
+        &id,
+        json!({"command": "mop", "params": {"level": 2}}),
+    )
+    .await;
+    let VacuumCommand::SendCommand { command, params } = next(&commands).await else {
+        panic!("a send_command");
+    };
+    assert_eq!(command, "mop");
+    assert_eq!(params["level"], 2);
+    rig.service(
+        "vacuum",
+        "send_command",
+        &id,
+        json!({"command": "beep", "params": ["a", "b"]}),
+    )
+    .await;
+    assert_eq!(
+        next(&commands).await,
+        VacuumCommand::SendCommand {
+            command: "beep".into(),
+            params: serde_json::Map::new()
+        }
+    );
+
+    let area = rig
+        .ws(
+            "config/area_registry/create",
+            json!({"name": format!("{} area", rig.run)}),
+        )
+        .await;
+    let area_id = area["area_id"].as_str().expect("an area id").to_owned();
+    rig.ws(
+        "config/entity_registry/update",
+        json!({
+            "entity_id": id,
+            "options_domain": "vacuum",
+            "options": {
+                "area_mapping": {area_id.clone(): ["2", "1"]},
+                "last_seen_segments": [
+                    {"id": "1", "name": "Kitchen", "group": null},
+                    {"id": "2", "name": "Hall", "group": null},
+                ],
+            },
+        }),
+    )
+    .await;
+    rig.service(
+        "vacuum",
+        "clean_area",
+        &id,
+        json!({"cleaning_area_id": [area_id.clone()]}),
+    )
+    .await;
+    assert_eq!(
+        next(&commands).await,
+        VacuumCommand::CleanSegments(vec!["2".into(), "1".into()])
+    );
+    no_command(&commands).await;
+
+    drop(commands);
+    robot.remove().await.expect("remove");
+    rig.gone(&id).await;
+    rig.ws("config/area_registry/delete", json!({"area_id": area_id}))
+        .await;
+    assert_eq!(rig.complaints().await, [] as [String; 0]);
+    rig.finish(&entities).await;
+}
+
+#[tokio::test]
+#[ignore = "needs a throwaway Home Assistant and broker, see the module documentation"]
+async fn camera_and_image() {
+    let Some(rig) = Rig::new().await else { return };
+    let entities = rig.owner().await;
+    let picture: Vec<u8> = (0..=255u8).cycle().take(3000).collect();
+    let camera = entities
+        .camera(rig.oid("door"))
+        .device(rig.device())
+        .declare()
+        .await
+        .expect("declared");
+    let image = entities
+        .image(rig.oid("chart"))
+        .device(rig.device())
+        .content_type("image/png")
+        .declare()
+        .await
+        .expect("declared");
+    let link = entities
+        .image(rig.oid("link"))
+        .device(rig.device())
+        .url(true)
+        .declare()
+        .await
+        .expect("declared");
+    for unique_id in [camera.unique_id(), image.unique_id(), link.unique_id()] {
+        rig.find(unique_id).await;
+    }
+    let (camera_id, image_id, link_id) = (
+        rig.id("camera", "door"),
+        rig.id("image", "chart"),
+        rig.id("image", "link"),
+    );
+
+    camera.set_image(picture.clone()).await.expect("set");
+    image.set_image(picture.clone()).await.expect("set");
+    let state = rig
+        .state_where(&camera_id, |state| state["state"] == "idle")
+        .await;
+    let path = state["attributes"]["entity_picture"]
+        .as_str()
+        .expect("a picture path")
+        .to_owned();
+    assert_eq!(http_get(&rig, &path).await, picture);
+    let state = rig
+        .state_where(&image_id, |state| {
+            state["state"] != "unknown" && state["state"] != "unavailable"
+        })
+        .await;
+    let path = state["attributes"]["entity_picture"]
+        .as_str()
+        .expect("a picture path")
+        .to_owned();
+    assert_eq!(http_get(&rig, &path).await, picture);
+
+    link.set_url("http://127.0.0.1:1/none.png")
+        .await
+        .expect("set");
+    rig.state_where(&link_id, |state| {
+        state["state"] != "unknown" && state["state"] != "unavailable"
+    })
+    .await;
+
+    for (handle, id) in [
+        (camera.remove().await, &camera_id),
+        (image.remove().await, &image_id),
+        (link.remove().await, &link_id),
     ] {
         handle.expect("remove");
         rig.gone(id).await;
