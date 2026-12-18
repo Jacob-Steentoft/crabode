@@ -263,10 +263,10 @@ pub(super) fn at_least(version: &str, (year, month): (u32, u32)) -> bool {
     found >= (year, month)
 }
 
-/// Whether a release words its validation errors as 2026.12 does (`at 'key'`) rather than as
-/// 2025.12 does (`@ data['key']`).
+/// Whether a release words its validation errors as `probatio` does (`at 'key'`, from 2026.10)
+/// rather than as voluptuous does (`@ data['key']`).
 pub(super) fn humanized(version: &str) -> bool {
-    at_least(version, (2026, 1))
+    at_least(version, (2026, 10))
 }
 
 /// What Home Assistant says about a key that a command lacks.
@@ -735,7 +735,7 @@ impl State {
             "version": self.ha_version,
             "whitelist_external_dirs": ["/config/www", "/media"],
         });
-        if !humanized(&self.ha_version)
+        if !at_least(&self.ha_version, (2026, 8))
             && let Some(config) = config.as_object_mut()
         {
             config.remove("logging");

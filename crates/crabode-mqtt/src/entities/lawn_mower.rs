@@ -34,7 +34,7 @@ text_enum! {
         Pause = "pause",
         /// Go back to the dock.
         Dock = "dock",
-        /// Stop.
+        /// Stop. Needs Home Assistant 2026.10 or later; an older one does not offer it.
         Stop = "stop",
     }
 }
@@ -84,7 +84,8 @@ impl LawnMowerBuilder {
 
     common_settings!();
 
-    /// The commands it takes (its features). Default: all four.
+    /// The commands it takes (its features). Default: all four; `Stop` needs Home Assistant 2026.10
+    /// or later.
     #[must_use]
     pub fn commands(mut self, commands: impl IntoIterator<Item = LawnMowerCommand>) -> Self {
         self.commands = commands.into_iter().collect();

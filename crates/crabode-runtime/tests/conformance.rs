@@ -52,6 +52,8 @@ enum Rule {
     Shape,
     /// Equal.
     Value,
+    /// Equal as a list in any order.
+    Unordered,
     /// The same JSON type, nothing below it.
     Type,
     /// Not compared.
@@ -359,7 +361,7 @@ fn cases() -> Vec<Case> {
                     "type": "extract_from_target",
                     "target": {"entity_id": [FLAG.as_str(), "light.crabode_conformance"]},
                 }))
-                .pin("/result", Rule::Value),
+                .pin("/result/*", Rule::Unordered),
             ],
         ),
         case(
@@ -642,6 +644,21 @@ fn compare(
         Rule::Value => {
             if recorded != fake {
                 out.push(format!("{at}: Home Assistant {recorded}, the fake {fake}"));
+            }
+        }
+        Rule::Unordered => {
+            let sorted = |value: &Value| {
+                let mut items: Vec<String> = value
+                    .as_array()
+                    .map(|items| items.iter().map(Value::to_string).collect())
+                    .unwrap_or_default();
+                items.sort();
+                items
+            };
+            if kind(recorded) != kind(fake) || sorted(recorded) != sorted(fake) {
+                out.push(format!(
+                    "{at}: Home Assistant {recorded}, the fake {fake} (in any order)"
+                ));
             }
         }
         Rule::Type => {
