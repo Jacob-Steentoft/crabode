@@ -31,6 +31,10 @@ use crabode_mqtt::entities::{
     ValveCommand, ValveState, WaterHeaterCommand, WaterHeaterMode,
 };
 use crabode_mqtt::{Client as MqttClient, Options, Publish, QoS, Tcp};
+use crabode_runtime::features::{
+    AlarmControlPanelFeatures, CoverFeatures, FanFeatures, Features, HumidifierFeatures,
+    LightFeatures, LockFeatures, SirenFeatures, UpdateFeatures, ValveFeatures, WaterHeaterFeatures,
+};
 use serde_json::{Value, json};
 use tokio::time::{sleep, timeout};
 
@@ -365,6 +369,15 @@ fn strings(value: &Value) -> Vec<String> {
         .unwrap_or_default()
 }
 
+/// The `supported_features` of a state, read as the runtime reads them.
+fn features<F: Features>(state: &Value) -> F {
+    F::from_bits(
+        state["attributes"]["supported_features"]
+            .as_u64()
+            .expect("supported_features"),
+    )
+}
+
 // ---------------------------------------------------------------------------------------
 // Light
 
@@ -393,6 +406,10 @@ async fn light() {
     let mut modes = strings(&state["attributes"]["supported_color_modes"]);
     modes.sort();
     assert_eq!(modes, ["color_temp", "rgb"]);
+    assert_eq!(
+        features::<LightFeatures>(&state),
+        LightFeatures::EFFECT | LightFeatures::FLASH | LightFeatures::TRANSITION
+    );
     assert_eq!(state["attributes"]["min_color_temp_kelvin"], 2700);
     assert_eq!(state["attributes"]["max_color_temp_kelvin"], 6500);
     assert_eq!(
@@ -528,8 +545,17 @@ async fn cover() {
         })
         .await;
     assert_eq!(state["attributes"]["current_position"], 0);
-    // OPEN, CLOSE, STOP, SET_POSITION and the four tilt features.
-    assert_eq!(state["attributes"]["supported_features"], 255);
+    assert_eq!(
+        features::<CoverFeatures>(&state),
+        CoverFeatures::OPEN
+            | CoverFeatures::CLOSE
+            | CoverFeatures::STOP
+            | CoverFeatures::SET_POSITION
+            | CoverFeatures::OPEN_TILT
+            | CoverFeatures::CLOSE_TILT
+            | CoverFeatures::STOP_TILT
+            | CoverFeatures::SET_TILT_POSITION
+    );
     cover.set_state(CoverState::Opening).await.expect("set");
     rig.expect_state(&id, "opening").await;
     cover.set_position(55).await.expect("set");
@@ -593,6 +619,10 @@ async fn valve() {
 
     tap.set_state(ValveState::Closed).await.expect("set");
     let state = rig.expect_state(&tap_id, "closed").await;
+    assert_eq!(
+        features::<ValveFeatures>(&state),
+        ValveFeatures::OPEN | ValveFeatures::CLOSE
+    );
     assert_eq!(state["attributes"]["device_class"], "water");
     tap.set_state(ValveState::Opening).await.expect("set");
     rig.expect_state(&tap_id, "opening").await;
@@ -609,6 +639,13 @@ async fn valve() {
         .await
         .expect("set");
     let state = rig.expect_state(&main_id, "opening").await;
+    assert_eq!(
+        features::<ValveFeatures>(&state),
+        ValveFeatures::OPEN
+            | ValveFeatures::CLOSE
+            | ValveFeatures::SET_POSITION
+            | ValveFeatures::STOP
+    );
     assert_eq!(state["attributes"]["current_position"], 30);
     main.set_position(100, None).await.expect("set");
     let state = rig.expect_state(&main_id, "open").await;
@@ -673,6 +710,7 @@ async fn fan() {
         .await;
     let attributes = &state["attributes"];
     assert_eq!(attributes["percentage"], 40);
+    assert_eq!(features::<FanFeatures>(&state), FanFeatures::all_known());
     assert_eq!(attributes["preset_mode"], "breeze");
     assert_eq!(attributes["oscillating"], true);
     assert_eq!(strings(&attributes["preset_modes"]), ["breeze", "sleep"]);
@@ -772,6 +810,9 @@ async fn lock() {
 
     gate.set(LockState::Locked).await.expect("set");
     let state = rig.expect_state(&gate_id, "locked").await;
+    assert_eq!(features::<LockFeatures>(&state), LockFeatures::OPEN);
+    let door_state = rig.state(&door_id).await.expect("a state");
+    assert!(features::<LockFeatures>(&door_state).is_empty());
     assert_eq!(state["attributes"]["code_format"], r"^\d{4}$");
     let commands = gate.commands();
     rig.service("lock", "unlock", &gate_id, json!({"code": "1234"}))
@@ -995,6 +1036,10 @@ async fn siren() {
         strings(&state["attributes"]["available_tones"]),
         ["fire", "bell"]
     );
+    assert_eq!(
+        features::<SirenFeatures>(&state),
+        SirenFeatures::all_known()
+    );
     assert_ne!(state["attributes"]["assumed_state"], true);
     siren
         .set(&SirenState::on().tone("bell").duration(30).volume(0.5))
@@ -1068,8 +1113,10 @@ async fn alarm_control_panel() {
         rig.expect_state(&house_id, state.as_str()).await;
     }
     let state = rig.state(&house_id).await.unwrap();
-    // Every feature: arm home, away, night, trigger, custom bypass, vacation.
-    assert_eq!(state["attributes"]["supported_features"], 63);
+    assert_eq!(
+        features::<AlarmControlPanelFeatures>(&state),
+        AlarmControlPanelFeatures::all_known()
+    );
     assert!(state["attributes"]["code_format"].is_null());
     let commands = house.commands();
     for (service, action) in [
@@ -1092,8 +1139,10 @@ async fn alarm_control_panel() {
     panel.set(AlarmState::Disarmed).await.expect("set");
     let state = rig.expect_state(&panel_id, "disarmed").await;
     assert_eq!(state["attributes"]["code_format"], "number");
-    // Arm home and arm away.
-    assert_eq!(state["attributes"]["supported_features"], 3);
+    assert_eq!(
+        features::<AlarmControlPanelFeatures>(&state),
+        AlarmControlPanelFeatures::ARM_HOME | AlarmControlPanelFeatures::ARM_AWAY
+    );
     let commands = panel.commands();
     rig.service(
         "alarm_control_panel",
@@ -1178,6 +1227,10 @@ async fn humidifier() {
         .await;
     let attributes = &state["attributes"];
     assert_eq!(attributes["device_class"], "dehumidifier");
+    assert_eq!(
+        features::<HumidifierFeatures>(&state),
+        HumidifierFeatures::MODES
+    );
     assert_eq!(attributes["humidity"], 55);
     assert_eq!(attributes["current_humidity"], 61);
     assert_eq!(attributes["mode"], "boost");
@@ -1254,7 +1307,12 @@ async fn water_heater() {
     );
     assert_eq!(attributes["min_temp"], 40.0);
     assert_eq!(attributes["max_temp"], 70.0);
-    assert_eq!(attributes["supported_features"], 1 | 2 | 8);
+    assert_eq!(
+        features::<WaterHeaterFeatures>(&state),
+        WaterHeaterFeatures::TARGET_TEMPERATURE
+            | WaterHeaterFeatures::OPERATION_MODE
+            | WaterHeaterFeatures::ON_OFF
+    );
 
     rig.service(
         "water_heater",
@@ -1311,6 +1369,8 @@ async fn scene() {
     rig.find(evening.unique_id()).await;
     let id = rig.id("scene", "evening");
     let commands = evening.commands();
+    rig.state_where(&id, |state| state["state"] != "unavailable")
+        .await;
     rig.service("scene", "turn_on", &id, json!({})).await;
     next(&commands).await;
     rig.service("scene", "turn_on", &id, json!({})).await;
@@ -1351,6 +1411,10 @@ async fn update() {
     assert_eq!(state["attributes"]["installed_version"], "1.0.0");
     assert_eq!(state["attributes"]["title"], "Firmware");
     assert_eq!(state["attributes"]["device_class"], "firmware");
+    assert_eq!(
+        features::<UpdateFeatures>(&state),
+        UpdateFeatures::INSTALL | UpdateFeatures::PROGRESS
+    );
     firmware
         .set(
             &UpdateState::available("1.0.0", "1.1.0")
