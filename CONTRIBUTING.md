@@ -20,10 +20,21 @@ cargo deny check                                           # cargo install cargo
 cargo hack clippy --workspace --each-feature --no-dev-deps -- -D warnings  # cargo install cargo-hack
 cargo +<msrv> test --workspace --all-features --locked     # the toolchain named in rust-version
 cargo +<msrv> clippy --workspace --all-targets --all-features --locked -- -D warnings
+cargo publish --dry-run --workspace --locked                      # packs and builds every crate as crates.io gets it; no upload
 ```
 
 Each crate directory holds plain copies of `LICENSE-MIT` and `LICENSE-APACHE` so that the published
 packages carry them; CI fails when a copy differs from the file at the root.
+
+## What a package holds
+
+A package holds `src`, the examples and the README, not `tests/`: the tests need the other crates of the
+workspace (a dev-dependency without a version is dropped on publish, which is what lets `crabode-runtime` and
+`crabode` use each other in tests), recordings of real servers and servers to run against. `crabode-codegen`
+keeps `tests/fixtures/compile` because its `compile_fail` doctests mount it. `crates/crabode/docs/repository-readme.md`
+is a plain copy of the root `README.md`, which the `crabode` crate compiles as doctests; CI fails when it differs.
+The doctests of a published crate that name a crate outside its dependencies do not run from the package; they run
+in the repository.
 
 ## Public API snapshots
 

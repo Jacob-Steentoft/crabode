@@ -318,3 +318,15 @@ async fn skip_lagged_is_a_stream() {
     assert_eq!(items.as_mut().poll_next(&mut cx), Poll::Ready(Some(1)));
     assert_eq!(items.as_mut().poll_next(&mut cx), Poll::Ready(None));
 }
+
+#[test]
+fn lagged_says_item_or_items_by_the_count() {
+    assert_eq!(
+        Lagged { missed: 1 }.to_string(),
+        "the reader fell behind and 1 item was dropped"
+    );
+    assert_eq!(
+        Lagged { missed: 3 }.to_string(),
+        "the reader fell behind and 3 items were dropped"
+    );
+}

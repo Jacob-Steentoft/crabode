@@ -4,8 +4,14 @@ use std::collections::BTreeMap;
 use std::fmt::{self, Write as _};
 use std::path::PathBuf;
 
+/// `one` for a count of 1, `many` otherwise.
+pub(crate) fn noun(count: usize, one: &'static str, many: &'static str) -> &'static str {
+    if count == 1 { one } else { many }
+}
+
 /// Why a raw dump or a snapshot could not be read.
 #[derive(Debug, thiserror::Error)]
+#[non_exhaustive]
 pub enum Error {
     /// A file could not be read or written.
     #[error("cannot access {}: {source}", path.display())]
@@ -66,6 +72,7 @@ pub enum Error {
 
 /// What kind of thing a [`Warning`] is about.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Hash)]
+#[non_exhaustive]
 pub enum WarningKind {
     /// Entities that are disabled in the registry were left out, as designed. One warning with a count.
     DisabledEntities,
@@ -195,7 +202,7 @@ impl Warning {
     ///     subject: "light.porch".to_owned(),
     /// }];
     /// let summary = Warning::summarize(&warnings);
-    /// assert!(summary.starts_with("1 warnings\n"));
+    /// assert!(summary.starts_with("1 warning\n"));
     /// assert!(summary.ends_with("warning: light.porch: appears more than once, one was kept\n"));
     /// ```
     #[must_use]
@@ -206,7 +213,12 @@ impl Warning {
         }
         let mut out = String::new();
         // Writing to a String cannot fail.
-        let _ = writeln!(out, "{} warnings", warnings.len());
+        let _ = writeln!(
+            out,
+            "{} {}",
+            warnings.len(),
+            noun(warnings.len(), "warning", "warnings")
+        );
         for (kind, count) in &per_kind {
             let _ = writeln!(out, "  {count:>4}  {}", kind.summary());
         }

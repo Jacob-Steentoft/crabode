@@ -1,6 +1,6 @@
 pub mod crabode_codegen
 pub mod crabode_codegen::error
-pub enum crabode_codegen::error::Error
+#[non_exhaustive] pub enum crabode_codegen::error::Error
 pub crabode_codegen::error::Error::Io
 pub crabode_codegen::error::Error::Io::path: std::path::PathBuf
 pub crabode_codegen::error::Error::Io::source: core::io::error::Error
@@ -19,7 +19,7 @@ pub crabode_codegen::error::Error::UnexpectedShape::what: &'static str
 pub crabode_codegen::error::Error::UnsupportedSchemaVersion
 pub crabode_codegen::error::Error::UnsupportedSchemaVersion::expected: u32
 pub crabode_codegen::error::Error::UnsupportedSchemaVersion::found: u64
-pub enum crabode_codegen::error::WarningKind
+#[non_exhaustive] pub enum crabode_codegen::error::WarningKind
 pub crabode_codegen::error::WarningKind::AttributeKeysSkipped
 pub crabode_codegen::error::WarningKind::CommandNotSupported
 pub crabode_codegen::error::WarningKind::DanglingReference
@@ -73,7 +73,7 @@ pub crabode_codegen::generate::GenerateError::RegenerateCommand
 pub crabode_codegen::generate::GenerateError::RegenerateCommand::command: alloc::string::String
 pub crabode_codegen::generate::GenerateError::RuntimeCrate
 pub crabode_codegen::generate::GenerateError::RuntimeCrate::path: alloc::string::String
-pub enum crabode_codegen::generate::NoteKind
+#[non_exhaustive] pub enum crabode_codegen::generate::NoteKind
 pub crabode_codegen::generate::NoteKind::Disambiguated
 pub crabode_codegen::generate::NoteKind::Renamed
 pub crabode_codegen::generate::NoteKind::UnknownArea
@@ -166,7 +166,7 @@ pub crabode_codegen::schema::CapabilityShape::TextList
 pub crabode_codegen::schema::CapabilityShape::TextSet
 impl crabode_codegen::schema::CapabilityShape
 pub fn crabode_codegen::schema::CapabilityShape::of(&str, &str) -> core::option::Option<Self>
-pub enum crabode_codegen::schema::JsonType
+#[non_exhaustive] pub enum crabode_codegen::schema::JsonType
 pub crabode_codegen::schema::JsonType::Array
 pub crabode_codegen::schema::JsonType::Boolean
 pub crabode_codegen::schema::JsonType::Mixed
@@ -181,7 +181,7 @@ pub enum crabode_codegen::schema::ResponseKind
 pub crabode_codegen::schema::ResponseKind::None
 pub crabode_codegen::schema::ResponseKind::Optional
 pub crabode_codegen::schema::ResponseKind::Required
-pub enum crabode_codegen::schema::StateKind
+#[non_exhaustive] pub enum crabode_codegen::schema::StateKind
 pub crabode_codegen::schema::StateKind::Numeric
 pub crabode_codegen::schema::StateKind::Text
 pub crabode_codegen::schema::StateKind::Timestamp
@@ -261,7 +261,7 @@ pub fn crabode_codegen::schema::Snapshot::to_json_string(&self) -> alloc::string
 pub fn crabode_codegen::schema::Snapshot::write(&self, impl core::convert::AsRef<std::path::Path>) -> core::result::Result<(), crabode_codegen::error::Error>
 pub const crabode_codegen::schema::CAPABILITY_ATTRIBUTES: &[(&str, &[(&str, crabode_codegen::schema::CapabilityShape)])]
 pub const crabode_codegen::schema::SCHEMA_VERSION: u32
-pub enum crabode_codegen::Error
+#[non_exhaustive] pub enum crabode_codegen::Error
 pub crabode_codegen::Error::Io
 pub crabode_codegen::Error::Io::path: std::path::PathBuf
 pub crabode_codegen::Error::Io::source: core::io::error::Error
@@ -280,7 +280,7 @@ pub crabode_codegen::Error::UnexpectedShape::what: &'static str
 pub crabode_codegen::Error::UnsupportedSchemaVersion
 pub crabode_codegen::Error::UnsupportedSchemaVersion::expected: u32
 pub crabode_codegen::Error::UnsupportedSchemaVersion::found: u64
-pub enum crabode_codegen::WarningKind
+#[non_exhaustive] pub enum crabode_codegen::WarningKind
 pub crabode_codegen::WarningKind::AttributeKeysSkipped
 pub crabode_codegen::WarningKind::CommandNotSupported
 pub crabode_codegen::WarningKind::DanglingReference

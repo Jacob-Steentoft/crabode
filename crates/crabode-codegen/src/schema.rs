@@ -32,7 +32,7 @@ use std::path::Path;
 use serde::{Deserialize, Serialize};
 use serde_json::{Number, Value};
 
-use crate::error::{Error, Warning};
+use crate::error::{Error, Warning, noun};
 use crate::raw::RawDump;
 
 mod convert;
@@ -392,6 +392,7 @@ impl Capability {
 /// - text otherwise.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "snake_case")]
+#[non_exhaustive]
 pub enum StateKind {
     /// A number.
     Numeric,
@@ -404,6 +405,7 @@ pub enum StateKind {
 /// The JSON type of a value.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "snake_case")]
+#[non_exhaustive]
 pub enum JsonType {
     /// A string.
     String,
@@ -684,7 +686,7 @@ impl Snapshot {
     /// snapshot.entities.insert(EntityId::new("light.porch").unwrap(), Entity::default());
     ///
     /// let summary = snapshot.summary();
-    /// assert!(summary.starts_with("Home Assistant 2026.1.0\n1 entities in 1 domains\n"));
+    /// assert!(summary.starts_with("Home Assistant 2026.1.0\n1 entity in 1 domain\n"));
     /// assert!(summary.contains("  light  "));
     /// ```
     #[must_use]
@@ -700,9 +702,11 @@ impl Snapshot {
         let _ = writeln!(out, "Home Assistant {}", self.ha_version);
         let _ = writeln!(
             out,
-            "{} entities in {} domains",
+            "{} {} in {} {}",
             self.entities.len(),
-            per_domain.len()
+            noun(self.entities.len(), "entity", "entities"),
+            per_domain.len(),
+            noun(per_domain.len(), "domain", "domains")
         );
         let width = per_domain
             .keys()
@@ -714,15 +718,20 @@ impl Snapshot {
         }
         let _ = writeln!(
             out,
-            "{service_count} services in {} domains",
-            self.services.len()
+            "{service_count} {} in {} {}",
+            noun(service_count, "service", "services"),
+            self.services.len(),
+            noun(self.services.len(), "domain", "domains")
         );
         let _ = writeln!(
             out,
-            "{} areas, {} floors, {} labels",
+            "{} {}, {} {}, {} {}",
             self.areas.len(),
+            noun(self.areas.len(), "area", "areas"),
             self.floors.len(),
-            self.labels.len()
+            noun(self.floors.len(), "floor", "floors"),
+            self.labels.len(),
+            noun(self.labels.len(), "label", "labels")
         );
         out
     }

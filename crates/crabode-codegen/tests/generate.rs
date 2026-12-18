@@ -1155,7 +1155,10 @@ fn the_default_names_the_umbrella_crate_and_the_runtime_can_be_named_directly() 
     assert!(
         by_default.files["mod.rs"].contains("with the runtime crate set to `::crabode_runtime`")
     );
-    assert!(directly.files["mod.rs"].contains("This code names the crate `::crabode_runtime`."));
+    let directly_mod = &directly.files["mod.rs"];
+    assert!(directly_mod.contains("//! Generated with the runtime crate `::crabode_runtime`.\n"));
+    assert!(!directly_mod.contains("This code names the crate"));
+    assert!(!directly_mod.contains("with the runtime crate set to"));
     for file in ["entities.rs", "areas.rs", "services.rs", "prelude.rs"] {
         let text = &by_default.files[file];
         assert!(text.contains("use ::crabode::"), "{file}");
@@ -1171,6 +1174,9 @@ fn the_runtime_crate_can_be_named_by_another_path() {
     let snapshot = fixture_snapshot();
     let options = Options::default().with_runtime_crate("crate::ha");
     let generated = generate(&snapshot, &options).unwrap();
+    assert!(
+        generated.files["mod.rs"].contains("//! Generated with the runtime crate `crate::ha`.\n")
+    );
     for file in [
         "entities.rs",
         "areas.rs",

@@ -51,8 +51,8 @@ async fn main() {
 Start with [Getting started]: it goes from an empty project to a tested automation that runs in
 dry-run mode.
 
-crabode follows Home Assistant's official APIs and supports a year of its monthly releases, tested in CI
-against the oldest and the newest: see [Goals].
+crabode needs Home Assistant 2025.12 or newer. It follows Home Assistant's official APIs and supports a year
+of its monthly releases, tested in CI against the oldest and the newest: see [Goals].
 
 ## What is in it
 

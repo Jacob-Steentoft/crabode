@@ -108,7 +108,9 @@ where
     }
 
     let auth = json!({"type": "auth", "access_token": token});
-    ws.send(Message::text(auth.to_string())).await?;
+    ws.send(Message::text(auth.to_string()))
+        .await
+        .map_err(ConnectError::from_websocket)?;
 
     let reply = read_handshake_message(ws).await?;
     match message_type(&reply) {
@@ -135,7 +137,7 @@ where
             Some(Err(WsError::ConnectionClosed | WsError::AlreadyClosed)) => {
                 return Err(ConnectError::Closed);
             }
-            Some(Err(error)) => return Err(error.into()),
+            Some(Err(error)) => return Err(ConnectError::from_websocket(error)),
             Some(Ok(Message::Text(text))) => {
                 return serde_json::from_str(text.as_str())
                     .map_err(|error| ConnectError::Protocol(format!("invalid JSON: {error}")));
@@ -268,7 +270,7 @@ where
                         }
                     }
                     Ok(None) => return CloseReason::PeerClosed,
-                    Err(error) => return error.into(),
+                    Err(error) => return CloseReason::from_websocket(error),
                 },
                 command = self.commands.recv() => match command {
                     // `None`: every `Client` and `Subscription` is gone.

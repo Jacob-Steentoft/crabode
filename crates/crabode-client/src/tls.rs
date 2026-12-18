@@ -20,16 +20,24 @@ pub(crate) fn connector() -> Result<Connector, ConnectError> {
     roots.add_parsable_certificates(native.certs);
     if roots.is_empty() {
         let reason = format!(
-            "no certificate authorities found in the operating system ({} errors)",
-            native.errors.len()
+            "no certificate authorities found in the operating system ({} {})",
+            native.errors.len(),
+            if native.errors.len() == 1 {
+                "error"
+            } else {
+                "errors"
+            }
         );
-        return Err(WsError::Io(io::Error::new(io::ErrorKind::NotFound, reason)).into());
+        return Err(ConnectError::from_websocket(WsError::Io(io::Error::new(
+            io::ErrorKind::NotFound,
+            reason,
+        ))));
     }
 
     let provider = Arc::new(rustls::crypto::aws_lc_rs::default_provider());
     let config = ClientConfig::builder_with_provider(provider)
         .with_safe_default_protocol_versions()
-        .map_err(|error| WsError::Io(io::Error::other(error)))?
+        .map_err(|error| ConnectError::from_websocket(WsError::Io(io::Error::other(error))))?
         .with_root_certificates(roots)
         .with_no_client_auth();
     Ok(Connector::Rustls(Arc::new(config)))

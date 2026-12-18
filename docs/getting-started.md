@@ -14,18 +14,17 @@ cargo new porch-automations
 cd porch-automations
 ```
 
-`crabode` is not on crates.io yet, so take it from the repository, which is private for now: `git` needs
-access to it (an SSH key or a token of your GitHub account). When it is published, replace the `git` lines
-with a version.
+Add `crabode` to the project, and `crabode-testkit` for the tests. While the version is 0.x, a minor release (0.1 to 0.2) may break the API,
+so the requirement `"0.1"` stays on 0.1.x until you change it; the [CHANGELOG](../CHANGELOG.md) lists what changed.
 
 ```toml
 [dependencies]
-crabode = { git = "https://github.com/Jacob-Steentoft/crabode" }
+crabode = "0.1"
 tokio = { version = "1", features = ["macros", "rt-multi-thread"] }
 tracing-subscriber = "0.3"
 
 [dev-dependencies]
-crabode-testkit = { git = "https://github.com/Jacob-Steentoft/crabode" }
+crabode-testkit = "0.1"
 ```
 
 `crabode` is the only crate of the framework that the program names. `tokio` is the async runtime, and
@@ -35,11 +34,10 @@ need no `tokio` feature line of their own.
 
 ## 2. Generate the typed code
 
-The generator is a command line tool, not a dependency of the project. The same access as above is needed until
-it is published:
+The generator is a command line tool, not a dependency of the project:
 
 ```sh
-cargo install --git https://github.com/Jacob-Steentoft/crabode crabode-codegen
+cargo install crabode-codegen
 ```
 
 Make a long-lived access token in Home Assistant (your profile page, Security) and keep it out of the

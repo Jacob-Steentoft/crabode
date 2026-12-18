@@ -10,6 +10,7 @@ use crate::topic;
 
 /// The delivery guarantee of one message. QoS 2 is not supported.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, PartialOrd, Ord, Default)]
+#[non_exhaustive]
 pub enum QoS {
     /// Fire and forget: sent once, no acknowledgement.
     #[default]

@@ -167,6 +167,7 @@ use std::fmt::{self, Write as _};
 use proc_macro2::{Ident, Literal, Span, TokenStream};
 use quote::quote;
 
+use crate::error::noun;
 use crate::schema::{Area, Entity, EntityId, Snapshot, StateKind};
 
 mod features;
@@ -298,7 +299,7 @@ impl Generated {
     ///
     /// let generated = generate(&snapshot, &Options::default())?;
     /// let summary = generated.summary();
-    /// assert!(summary.contains("1 notes"));
+    /// assert!(summary.contains("1 note\n"));
     /// assert!(summary.contains("note: `light.all` is `entities::light::ALL_`"));
     /// # Ok::<(), crabode_codegen::generate::GenerateError>(())
     /// ```
@@ -308,14 +309,24 @@ impl Generated {
         // Writing to a String cannot fail.
         let _ = writeln!(
             out,
-            "{} services: {} enums for fields with fixed choices, {} methods on handles",
-            self.services.services, self.services.enums, self.services.extension_methods
+            "{} {}: {} {} for fields with fixed choices, {} {} on handles",
+            self.services.services,
+            noun(self.services.services, "service", "services"),
+            self.services.enums,
+            noun(self.services.enums, "enum", "enums"),
+            self.services.extension_methods,
+            noun(self.services.extension_methods, "method", "methods")
         );
         let mut per_kind: BTreeMap<NoteKind, usize> = BTreeMap::new();
         for note in &self.notes {
             *per_kind.entry(note.kind).or_default() += 1;
         }
-        let _ = writeln!(out, "{} notes", self.notes.len());
+        let _ = writeln!(
+            out,
+            "{} {}",
+            self.notes.len(),
+            noun(self.notes.len(), "note", "notes")
+        );
         for (kind, count) in &per_kind {
             let _ = writeln!(out, "  {count:>4}  {}", kind.summary());
         }
@@ -328,6 +339,7 @@ impl Generated {
 
 /// The kind of a [`Note`].
 #[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Hash)]
+#[non_exhaustive]
 pub enum NoteKind {
     /// An id is not a Rust name as it is (a leading digit, a keyword, a name the generator uses), so
     /// the constant or module is called something else.
@@ -1099,17 +1111,27 @@ fn mod_file(ha_version: &str, runtime_crate: &str, regenerate: &str, modules: &[
         "//!\n\
          //! This folder belongs to the generator, which rewrites its files and removes the ones it no\n\
          //! longer produces. Mount it with `mod generated;`, anywhere in a crate.\n\
-         //!\n\
-         //! This code names the crate `RUNTIMECRATE`. A program that depends on `crabode-runtime` and not on\n\
-         //! `crabode` generates it with the runtime crate set to `::crabode_runtime`.\n\
-         //!\n\
+         //!\n",
+    );
+    if runtime_crate == "::crabode" {
+        text.push_str(
+            "//! This code names the crate `::crabode`. A program that depends on `crabode-runtime` and not on\n\
+             //! `crabode` generates it with the runtime crate set to `::crabode_runtime`.\n",
+        );
+    } else {
+        let _ = writeln!(
+            text,
+            "//! Generated with the runtime crate `{runtime_crate}`."
+        );
+    }
+    text.push_str(
+        "//!\n\
          //! The `allow` attributes below excuse this code from a few lints: most of it is unused in any\n\
          //! one program, and its names and doc comments follow Home Assistant's ids and names. An\n\
          //! `allow` cannot override a `forbid`: a crate that forbids one of these lints does not\n\
          //! compile with this module in it. Use `deny` for that lint instead.\n\
          \n",
     );
-    let mut text = text.replace("RUNTIMECRATE", runtime_crate);
     for lint in ALLOWED_LINTS {
         let _ = writeln!(text, "#![allow({lint})]");
     }

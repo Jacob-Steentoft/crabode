@@ -3,14 +3,14 @@ name = "crabode-testkit"
 description = "A test kit for automations: write a scenario, advance time, say exactly what must have happened"
 edition.workspace = true
 version.workspace = true
-publish.workspace = true
+documentation = "https://docs.rs/crabode-testkit"
 readme = "README.md"
 license.workspace = true
 repository.workspace = true
 rust-version.workspace = true
 keywords.workspace = true
 categories = ["development-tools::testing", "asynchronous"]
-exclude = ["/tests/attic_fan.rs", "/tests/porch_modes.rs", "/tests/studio_heating.rs"]
+exclude = ["/tests"]
 
 [package.metadata.docs.rs]
 all-features = true
@@ -26,16 +26,16 @@ default = ["mqtt"]
 mqtt = ["dep:crabode-mqtt", "crabode-runtime/mqtt"]
 
 [dependencies]
-crabode-client = { version = "=0.0.0", path = "../crabode-client" }
-crabode-mqtt = { version = "=0.0.0", path = "../crabode-mqtt", features = ["testing"], optional = true }
-crabode-runtime = { version = "=0.0.0", path = "../crabode-runtime", features = ["testing"] }
+crabode-client = { version = "0.1.0", path = "../crabode-client" }
+crabode-mqtt = { version = "0.1.0", path = "../crabode-mqtt", features = ["testing"], optional = true }
+crabode-runtime = { version = "0.1.0", path = "../crabode-runtime", features = ["testing"] }
 serde = "1.0.230"
 serde_json = "1.0.157"
 tokio = { version = "1.54.2", default-features = false, features = ["macros", "rt", "sync", "test-util", "time"] }
 tracing = { version = "0.1.45", default-features = false, features = ["std"] }
 
 [dev-dependencies]
-crabode = { version = "=0.0.0", path = "../crabode" }
+crabode = { version = "0.1.0", path = "../crabode" }
 tokio = { version = "1.54.2", features = ["rt-multi-thread"] }
 
 [[test]]

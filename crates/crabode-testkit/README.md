@@ -18,7 +18,7 @@ shows a first test in a project of its own.
 
 ```toml
 [dev-dependencies]
-crabode-testkit = { git = "https://github.com/Jacob-Steentoft/crabode" }
+crabode-testkit = "0.1"
 ```
 
 ## Writing your first test

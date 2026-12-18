@@ -84,6 +84,7 @@ macro_rules! text_enum {
     ) => {
         $(#[$meta])*
         #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
+        #[non_exhaustive]
         pub enum $name {
             $( $(#[$vmeta])* $variant, )+
         }
@@ -217,6 +218,7 @@ pub(crate) use handle_common;
 
 /// What a sensor's value is a measurement of over time (`state_class`).
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
+#[non_exhaustive]
 pub enum StateClass {
     /// A current value (a temperature).
     Measurement,
@@ -1492,6 +1494,7 @@ impl Text {
 
 /// A mode of a thermostat (`hvac_mode`).
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
+#[non_exhaustive]
 pub enum HvacMode {
     /// Off.
     Off,
@@ -1547,6 +1550,7 @@ impl Display for HvacMode {
 
 /// What a thermostat is doing now (`hvac_action`).
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
+#[non_exhaustive]
 pub enum HvacAction {
     /// Off.
     Off,
