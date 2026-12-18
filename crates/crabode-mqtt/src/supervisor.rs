@@ -98,14 +98,14 @@ impl MqttService {
     /// [`ServiceError::NoSupervisorToken`] outside an app, and otherwise as for
     /// [`fetch_from`](Self::fetch_from).
     ///
+    /// # Cancel safety
+    ///
+    /// Cancel safe. It only reads from the Supervisor; nothing is changed by dropping it.
+    ///
     /// # Examples
     ///
     /// See [`MqttService`] for a program's use of it, and [`fetch_from`](Self::fetch_from) for
     /// an example that runs.
-    ///
-    /// # Cancel safety
-    ///
-    /// Cancel safe. It only reads from the Supervisor; nothing is changed by dropping it.
     pub async fn fetch() -> Result<Self, ServiceError> {
         let token = token_from(|name| std::env::var(name).ok())?;
         Self::fetch_from(SUPERVISOR, &token).await
@@ -118,6 +118,10 @@ impl MqttService {
     ///
     /// [`ServiceError::Io`], [`ServiceError::Timeout`], [`ServiceError::Refused`] or
     /// [`ServiceError::InvalidAnswer`].
+    ///
+    /// # Cancel safety
+    ///
+    /// Cancel safe. It only reads from the Supervisor; nothing is changed by dropping it.
     ///
     /// # Examples
     ///
@@ -150,10 +154,6 @@ impl MqttService {
     /// # Ok::<(), Box<dyn std::error::Error>>(())
     /// # }).unwrap();
     /// ```
-    ///
-    /// # Cancel safety
-    ///
-    /// Cancel safe. It only reads from the Supervisor; nothing is changed by dropping it.
     pub async fn fetch_from(address: &str, token: &str) -> Result<Self, ServiceError> {
         let (status, body) = tokio::time::timeout(FETCH_TIMEOUT, get(address, token))
             .await

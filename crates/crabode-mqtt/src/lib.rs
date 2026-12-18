@@ -52,7 +52,10 @@
 //!
 //! A publish that fails was either certainly **not sent** or its **outcome is unknown** (it
 //! was handed to the connection and the connection ended before the broker acknowledged it).
-//! [`PublishError::not_sent`] tells which. Nothing is retried except what is described above.
+//! [`PublishError::not_sent`] tells which, and [`PublishError::delivery`] says it as a
+//! [`Delivery`], the shape that [`SubscribeError`] and
+//! [`DeclareError`](entities::DeclareError) have too. Nothing is retried except what is described
+//! above.
 //!
 //! # A refused login
 //!
@@ -136,7 +139,9 @@ mod transport;
 
 pub use client::{Client, ConnectInfo, ConnectionState, Subscription};
 pub use crabode_queue::Lagged;
-pub use error::{CloseReason, LinkError, OptionsError, PublishError, Refusal, SubscribeError};
+pub use error::{
+    CloseReason, Delivery, LinkError, OptionsError, PublishError, Refusal, SubscribeError,
+};
 pub use options::{Message, Options, Publish, QoS};
 #[cfg(feature = "rustls")]
 pub use rustls;

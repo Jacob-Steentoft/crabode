@@ -94,20 +94,62 @@ pub(crate) fn component_config(
     Ok(config)
 }
 
-/// The retained config on the entity's old topic, if it is this entity's: it was announced on
-/// its own before it became a component.
+/// What is on an entity's old topic when it is moving into a device.
+enum Old {
+    /// The config it was announced with on its own.
+    Config(Map<String, Value>),
+    /// `migrate_discovery`, left by a move that did not finish.
+    Marker,
+}
+
+/// What the old topic holds, if it is this entity's: it was announced on its own before it
+/// became a component, or a move of it was begun.
 async fn announced_alone(
     entities: &Entities,
     old_topic: &str,
     unique_id: &str,
-) -> Result<Option<Map<String, Value>>, DeclareError> {
+) -> Result<Option<Old>, DeclareError> {
     let mut subscription = entities.shared.client.subscribe(old_topic).await?;
     let found = subscription.retained().await.into_iter().next_back();
     Ok(found.and_then(|message| {
         let config = serde_json::from_slice::<Map<String, Value>>(&message.payload).ok()?;
+        if serde_json::to_vec(&config).ok()? == MIGRATE {
+            return Some(Old::Marker);
+        }
         let id = config.get("unique_id").or_else(|| config.get("uniq_id"))?;
-        (id.as_str()? == unique_id).then_some(config)
+        (id.as_str()? == unique_id).then_some(Old::Config(config))
     }))
+}
+
+/// Puts the registry back as it was before a component was declared, unless the device's
+/// config was handed to the connection.
+struct Rollback<'a> {
+    entities: &'a Entities,
+    key: &'a str,
+    device_topic: &'a str,
+    component: Option<Vec<u8>>,
+    device: Option<Vec<u8>>,
+    handed: bool,
+}
+
+impl Rollback<'_> {
+    fn restore(&self) {
+        let mut registry = self.entities.shared.registry(self.entities.dry_run);
+        if let Some(entry) = registry.entries.get_mut(self.key) {
+            entry.config.clone_from(&self.component);
+        }
+        if let Some(entry) = registry.entries.get_mut(self.device_topic) {
+            entry.config.clone_from(&self.device);
+        }
+    }
+}
+
+impl Drop for Rollback<'_> {
+    fn drop(&mut self) {
+        if !self.handed {
+            self.restore();
+        }
+    }
 }
 
 impl Target {
@@ -188,27 +230,32 @@ pub(crate) async fn declare_component(
         }
     };
 
+    let mut rollback = previous.map(|(component, device)| Rollback {
+        entities,
+        key,
+        device_topic: &target.topic,
+        component,
+        device,
+        handed: false,
+    });
     if migrate {
         tracing::info!(entity = unique_id, from = old_topic, to = %target.topic, "moving an entity into its device");
-        if let Some(with_device) = old.and_then(|old| target.with_device(old)) {
+        if let Some(Old::Config(old)) = old
+            && let Some(with_device) = target.with_device(old)
+        {
             entities.send(old_topic, with_device).await?;
         }
         entities.send(old_topic, MIGRATE.to_vec()).await?;
     }
-    if let (Some((previous_component, previous_device)), Some(config)) = (previous, device_config)
-        && let Err(error) = entities.send_config(&target.topic, config).await
-    {
-        // What the program remembers must be what it sent.
-        if error.not_sent() {
-            let mut registry = shared.registry(dry_run);
-            if let Some(entry) = registry.entries.get_mut(key) {
-                entry.config = previous_component;
+    if let (Some(rollback), Some(config)) = (rollback.as_mut(), device_config) {
+        rollback.handed = true;
+        if let Err(error) = entities.send_config(&target.topic, config).await {
+            // What the program remembers must be what it sent.
+            if error.not_sent() {
+                rollback.restore();
             }
-            if let Some(entry) = registry.entries.get_mut(&target.topic) {
-                entry.config = previous_device;
-            }
+            return Err(error.into());
         }
-        return Err(error.into());
     }
     if migrate {
         entities.send(old_topic, Vec::new()).await?;
@@ -310,6 +357,7 @@ impl DeviceEntities {
         entities: &Entities,
         object_id: String,
         device: &Device,
+        flat_ids: bool,
     ) -> Result<Self, DeclareError> {
         let invalid = |text: String| Err(DeclareError::Invalid(text));
         if !valid_name(&object_id) {
@@ -342,62 +390,10 @@ impl DeviceEntities {
                     object_id,
                     topic,
                     root,
-                    flat_ids: false,
+                    flat_ids,
                 })),
             },
         })
-    }
-
-    /// Gives the components the unique ids, entity ids and topics that the same entities have
-    /// when they are declared on their own: without the device's object id in them.
-    ///
-    /// By default a component of the device `porch` with the object id `mode` gets the unique id
-    /// `<base>_porch_mode`, the entity id `select.porch_mode` and the topics
-    /// `<base>/porch/mode/...`, so that two devices can both have a `mode`. With `flat_ids` it
-    /// gets `<base>_mode`, `select.mode` and `<base>/mode/...`, which is what an entity of its
-    /// own had: Home Assistant keeps the history of an entity that moves onto a device when it
-    /// keeps its unique id, and the program keeps listening to the topics it had. Settings
-    /// made on the builder (`unique_id`, `state_topic`, ...) still win.
-    ///
-    /// The object ids of the components must then be different across the devices of the
-    /// program, or two of them get the same unique id. Call it before declaring anything
-    /// through the device.
-    ///
-    /// ```
-    /// use crabode_mqtt::entities::{Device, Entities};
-    /// use crabode_mqtt::testing::FakeBroker;
-    /// use crabode_mqtt::Options;
-    ///
-    /// # tokio::runtime::Builder::new_current_thread().enable_time().start_paused(true).build().unwrap().block_on(async {
-    /// # let broker = FakeBroker::new();
-    /// let entities = Entities::builder("porch-automations")
-    ///     .start(broker.connector(), Options::new("porch-automations"))?;
-    /// let porch = entities
-    ///     .device("porch", Device::new("porch-automations-porch"))?
-    ///     .flat_ids();
-    /// let mode = porch.select("mode", ["auto", "on"]).declare().await?;
-    /// assert_eq!(mode.unique_id(), "porch-automations_mode");
-    /// mode.set("auto").await?;
-    /// assert!(broker.retained("porch-automations/mode/state").is_some());
-    /// # Ok::<(), Box<dyn std::error::Error>>(())
-    /// # }).unwrap();
-    /// ```
-    #[must_use]
-    pub fn flat_ids(self) -> Self {
-        let target = self.target();
-        let flat = Target {
-            object_id: target.object_id.clone(),
-            topic: target.topic.clone(),
-            root: target.root.clone(),
-            flat_ids: true,
-        };
-        Self {
-            entities: Entities {
-                shared: Arc::clone(&self.entities.shared),
-                dry_run: self.entities.dry_run,
-                device: Some(Arc::new(flat)),
-            },
-        }
     }
 
     fn target(&self) -> &Target {

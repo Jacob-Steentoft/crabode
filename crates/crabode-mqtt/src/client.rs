@@ -181,13 +181,15 @@ impl Client {
     ///
     /// # tokio::runtime::Builder::new_current_thread().enable_time().start_paused(true).build().unwrap().block_on(async {
     /// # let broker = FakeBroker::new();
-    /// # broker.refuse_connections(true);
+    /// broker.refuse_connections(true);
     /// let client = Client::start(broker.connector(), Options::new("automations"))?;
     ///
     /// // A broker that is not there is waited for for ever: give up after a while.
     /// let waited = tokio::time::timeout(Duration::from_secs(30), client.wait_connected()).await;
     /// assert!(waited.is_err());
-    /// # broker.refuse_connections(false);
+    ///
+    /// // It connects as soon as the broker accepts.
+    /// broker.refuse_connections(false);
     /// client.wait_connected().await?;
     /// # Ok::<(), Box<dyn std::error::Error>>(())
     /// # }).unwrap();

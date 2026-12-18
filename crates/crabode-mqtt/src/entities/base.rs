@@ -847,11 +847,18 @@ pub(crate) struct Claim {
     shared: Arc<Shared>,
     dry_run: bool,
     key: String,
+    /// The platform and unique id that this entity holds, if it has a unique id.
+    unique: Option<(String, String)>,
 }
 
 impl Drop for Claim {
     fn drop(&mut self) {
         let mut registry = self.shared.registry(self.dry_run);
+        if let Some(unique) = &self.unique
+            && registry.unique_ids.get(unique) == Some(&self.key)
+        {
+            registry.unique_ids.remove(unique);
+        }
         if let Some(entry) = registry.entries.get_mut(&self.key) {
             entry.claimed = false;
             if entry.config.is_none() && entry.states.is_empty() {
@@ -1306,13 +1313,31 @@ impl Entities {
             return invalid("the config is too large".into());
         }
 
-        // Taking the entity: only one live handle at a time.
+        // Taking the entity: only one live handle at a time, and one live entity per unique id
+        // (Home Assistant ignores a second entity of the platform with a unique id in use).
+        let unique = (!unique_id.is_empty()).then(|| (spec.component.clone(), unique_id.clone()));
         {
             let mut registry = shared.registry(self.dry_run);
-            let entry = registry.entries.entry(key.clone()).or_default();
-            if entry.claimed {
+            if registry
+                .entries
+                .get(&key)
+                .is_some_and(|entry| entry.claimed)
+            {
                 return Err(DeclareError::AlreadyDeclared { topic: key });
             }
+            if let Some(unique) = &unique
+                && let Some(holder) = registry.unique_ids.get(unique)
+            {
+                return invalid(format!(
+                    "the unique id {:?} of the {} {:?} is in use by {holder}: give one of them another \
+                     object id or unique id",
+                    unique.1, unique.0, common.object_id
+                ));
+            }
+            if let Some(unique) = &unique {
+                registry.unique_ids.insert(unique.clone(), key.clone());
+            }
+            let entry = registry.entries.entry(key.clone()).or_default();
             entry.claimed = true;
             entry.device = self.device.as_ref().map(|target| target.topic.clone());
         }
@@ -1323,6 +1348,7 @@ impl Entities {
             shared: Arc::clone(shared),
             dry_run: self.dry_run,
             key: key.clone(),
+            unique,
         });
 
         // Commands: one stream per topic, merged. Subscribed before the config is published
@@ -1422,15 +1448,21 @@ impl Entities {
     }
 
     /// Publishes a config. When the connection ends before the broker has answered, the
-    /// config is in the registry, and the connection's next start publishes it again: that is
-    /// a declaration that has worked.
+    /// config is in the registry, and the next connection publishes it again: this waits for
+    /// that connection, and a declaration that gets it has worked. A client that closes
+    /// instead publishes nothing again, so that is [`PublishError::Closed`].
     pub(crate) async fn send_config(
         &self,
         topic: &str,
         payload: Vec<u8>,
     ) -> Result<(), PublishError> {
         match self.send(topic, payload).await {
-            Err(PublishError::OutcomeUnknown) => Ok(()),
+            Err(PublishError::OutcomeUnknown) => self
+                .shared
+                .client
+                .wait_connected()
+                .await
+                .map_err(|_| PublishError::Closed),
             other => other,
         }
     }
@@ -1515,9 +1547,11 @@ impl RawEntity {
     ///
     /// # Cancel safety
     ///
-    /// Cancel safe. The value is remembered and handed to the connection when the future first
-    /// runs, so dropping it while it waits for the broker loses only the result: the message is
-    /// still sent.
+    /// Cancel safe, with one catch. The value is remembered and handed to the connection when the
+    /// future first runs, so dropping it while it waits for the broker loses only the result: the
+    /// message is still sent. If it then fails to go out (the client closes, say), nobody takes the
+    /// value back, so the program keeps a value that the broker never got, and a later call with
+    /// the same value sends nothing. The forced variant sends it anyway.
     pub async fn publish_state(
         &self,
         topic: &str,
@@ -1534,9 +1568,11 @@ impl RawEntity {
     ///
     /// # Cancel safety
     ///
-    /// Cancel safe. The value is remembered and handed to the connection when the future first
-    /// runs, so dropping it while it waits for the broker loses only the result: the message is
-    /// still sent.
+    /// Cancel safe, with one catch. The value is remembered and handed to the connection when the
+    /// future first runs, so dropping it while it waits for the broker loses only the result: the
+    /// message is still sent. If it then fails to go out (the client closes, say), nobody takes the
+    /// value back, so the program keeps a value that the broker never got, and a later call with
+    /// the same value sends nothing, unless it is forced too.
     pub async fn publish_state_forced(
         &self,
         topic: &str,

@@ -134,6 +134,24 @@ impl fmt::Display for CloseReason {
     }
 }
 
+/// Whether a failed call can be repeated: what is known about what happened on the other side.
+///
+/// From [`PublishError::delivery`], [`SubscribeError::delivery`] and
+/// [`DeclareError::delivery`](crate::entities::DeclareError::delivery). The enum may grow: treat a
+/// variant that is not known like [`Unknown`](Self::Unknown).
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
+#[non_exhaustive]
+pub enum Delivery {
+    /// It certainly never left, so sending it again is safe.
+    NotSent,
+    /// It may have happened: the broker may or may not have it.
+    Unknown,
+    /// The other side answered that it failed (a subscription the broker refused).
+    Refused,
+    /// It happened, and the failure is on our side.
+    Done,
+}
+
 /// Why a [`publish`](crate::Client::publish) failed.
 ///
 /// The variants say what the broker may have done, which decides whether repeating the
@@ -185,6 +203,17 @@ impl PublishError {
     pub fn outcome_unknown(&self) -> bool {
         !self.not_sent()
     }
+
+    /// Whether the call can be repeated: [`Delivery::NotSent`] for everything but
+    /// [`OutcomeUnknown`](Self::OutcomeUnknown), which is [`Delivery::Unknown`].
+    #[must_use]
+    pub fn delivery(&self) -> Delivery {
+        if self.not_sent() {
+            Delivery::NotSent
+        } else {
+            Delivery::Unknown
+        }
+    }
 }
 
 /// Why a [`subscribe`](crate::Client::subscribe) failed.
@@ -201,6 +230,18 @@ pub enum SubscribeError {
     /// The client has been shut down or has given up.
     #[error("the client is closed")]
     Closed,
+}
+
+impl SubscribeError {
+    /// Whether the call can be repeated: [`Delivery::Refused`] when the broker refused the
+    /// subscription, [`Delivery::NotSent`] for the others (nothing was asked of the broker).
+    #[must_use]
+    pub fn delivery(&self) -> Delivery {
+        match self {
+            Self::Refused => Delivery::Refused,
+            Self::InvalidFilter | Self::Closed => Delivery::NotSent,
+        }
+    }
 }
 
 /// A setting in [`Options`](crate::Options) that makes no sense. Returned by

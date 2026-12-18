@@ -77,6 +77,8 @@ pub crabode_mqtt::entities::DeclareError::AlreadyDeclared::topic: alloc::string:
 pub crabode_mqtt::entities::DeclareError::Invalid(alloc::string::String)
 pub crabode_mqtt::entities::DeclareError::Publish(crabode_mqtt::PublishError)
 pub crabode_mqtt::entities::DeclareError::Subscribe(crabode_mqtt::SubscribeError)
+impl crabode_mqtt::entities::DeclareError
+pub fn crabode_mqtt::entities::DeclareError::delivery(&self) -> crabode_mqtt::Delivery
 pub enum crabode_mqtt::entities::EntityCategory
 pub crabode_mqtt::entities::EntityCategory::Config
 pub crabode_mqtt::entities::EntityCategory::Diagnostic
@@ -648,7 +650,6 @@ pub fn crabode_mqtt::entities::DeviceEntities::device_trigger(&self, impl core::
 pub fn crabode_mqtt::entities::DeviceEntities::discovery_topic(&self) -> &str
 pub fn crabode_mqtt::entities::DeviceEntities::event<I, S>(&self, impl core::convert::Into<alloc::string::String>, I) -> crabode_mqtt::entities::EventBuilder where I: core::iter::traits::collect::IntoIterator<Item = S>, S: core::convert::Into<alloc::string::String>
 pub fn crabode_mqtt::entities::DeviceEntities::fan(&self, impl core::convert::Into<alloc::string::String>) -> crabode_mqtt::entities::FanBuilder
-pub fn crabode_mqtt::entities::DeviceEntities::flat_ids(self) -> Self
 pub fn crabode_mqtt::entities::DeviceEntities::humidifier(&self, impl core::convert::Into<alloc::string::String>) -> crabode_mqtt::entities::HumidifierBuilder
 pub fn crabode_mqtt::entities::DeviceEntities::image(&self, impl core::convert::Into<alloc::string::String>) -> crabode_mqtt::entities::ImageBuilder
 pub fn crabode_mqtt::entities::DeviceEntities::infrared_emitter(&self, impl core::convert::Into<alloc::string::String>) -> crabode_mqtt::entities::InfraredEmitterBuilder
@@ -736,6 +737,7 @@ pub fn crabode_mqtt::entities::Entities::date(&self, impl core::convert::Into<al
 pub fn crabode_mqtt::entities::Entities::datetime(&self, impl core::convert::Into<alloc::string::String>) -> crabode_mqtt::entities::DateTimeBuilder
 pub async fn crabode_mqtt::entities::Entities::declare_raw(&self, &str, &str, serde_json::value::Value) -> core::result::Result<crabode_mqtt::entities::RawEntity, crabode_mqtt::entities::DeclareError>
 pub fn crabode_mqtt::entities::Entities::device(&self, impl core::convert::Into<alloc::string::String>, crabode_mqtt::entities::Device) -> core::result::Result<crabode_mqtt::entities::DeviceEntities, crabode_mqtt::entities::DeclareError>
+pub fn crabode_mqtt::entities::Entities::device_flat(&self, impl core::convert::Into<alloc::string::String>, crabode_mqtt::entities::Device) -> core::result::Result<crabode_mqtt::entities::DeviceEntities, crabode_mqtt::entities::DeclareError>
 pub fn crabode_mqtt::entities::Entities::device_tracker(&self, impl core::convert::Into<alloc::string::String>) -> crabode_mqtt::entities::DeviceTrackerBuilder
 pub fn crabode_mqtt::entities::Entities::device_trigger(&self, impl core::convert::Into<alloc::string::String>, impl core::convert::Into<alloc::string::String>, impl core::convert::Into<alloc::string::String>) -> crabode_mqtt::entities::DeviceTriggerBuilder
 pub fn crabode_mqtt::entities::Entities::event<I, S>(&self, impl core::convert::Into<alloc::string::String>, I) -> crabode_mqtt::entities::EventBuilder where I: core::iter::traits::collect::IntoIterator<Item = S>, S: core::convert::Into<alloc::string::String>
@@ -1758,7 +1760,7 @@ impl crabode_mqtt::env::Broker
 pub fn crabode_mqtt::env::Broker::address(&self) -> alloc::string::String
 pub fn crabode_mqtt::env::Broker::connector(&self) -> core::result::Result<alloc::boxed::Box<dyn crabode_mqtt::Connect>, crabode_mqtt::env::EnvError>
 pub fn crabode_mqtt::env::Broker::from_env(&str) -> core::result::Result<Self, crabode_mqtt::env::EnvError>
-pub fn crabode_mqtt::env::Broker::from_lookup(&str, impl core::ops::function::Fn(&str) -> core::option::Option<alloc::string::String>) -> core::result::Result<Self, crabode_mqtt::env::EnvError>
+pub fn crabode_mqtt::env::Broker::from_lookup(&str, impl core::ops::function::Fn(&str) -> core::option::Option<std::ffi::os_str::OsString>) -> core::result::Result<Self, crabode_mqtt::env::EnvError>
 pub fn crabode_mqtt::env::Broker::options(&self, impl core::convert::Into<alloc::string::String>) -> crabode_mqtt::Options
 impl core::fmt::Debug for crabode_mqtt::env::Broker
 pub fn crabode_mqtt::env::Broker::fmt(&self, &mut core::fmt::Formatter<'_>) -> core::fmt::Result
@@ -1837,6 +1839,7 @@ pub async fn crabode_mqtt::testing::FakeBroker::wait_until_connected(&self)
 pub async fn crabode_mqtt::testing::FakeBroker::wait_until_disconnected(&self)
 pub async fn crabode_mqtt::testing::FakeBroker::wait_until_subscribed(&self, &str)
 pub async fn crabode_mqtt::testing::FakeBroker::wait_until_unsubscribed(&self, &str)
+pub fn crabode_mqtt::testing::FakeBroker::withhold_acknowledgements(&self, &str, bool)
 impl core::default::Default for crabode_mqtt::testing::FakeBroker
 pub fn crabode_mqtt::testing::FakeBroker::default() -> Self
 impl core::fmt::Debug for crabode_mqtt::testing::FakeBroker
@@ -1862,6 +1865,11 @@ pub crabode_mqtt::ConnectionState::Reconnecting
 pub crabode_mqtt::ConnectionState::Reconnecting::attempt: u32
 pub crabode_mqtt::ConnectionState::Reconnecting::cause: crabode_mqtt::LinkError
 pub crabode_mqtt::ConnectionState::Reconnecting::retry_in: core::time::Duration
+#[non_exhaustive] pub enum crabode_mqtt::Delivery
+pub crabode_mqtt::Delivery::Done
+pub crabode_mqtt::Delivery::NotSent
+pub crabode_mqtt::Delivery::Refused
+pub crabode_mqtt::Delivery::Unknown
 #[non_exhaustive] pub enum crabode_mqtt::LinkError
 pub crabode_mqtt::LinkError::ConnectTimeout
 pub crabode_mqtt::LinkError::Io(alloc::string::String)
@@ -1880,6 +1888,7 @@ pub crabode_mqtt::PublishError::NotConnected
 pub crabode_mqtt::PublishError::OutcomeUnknown
 pub crabode_mqtt::PublishError::Superseded
 impl crabode_mqtt::PublishError
+pub fn crabode_mqtt::PublishError::delivery(&self) -> crabode_mqtt::Delivery
 pub fn crabode_mqtt::PublishError::not_sent(&self) -> bool
 pub fn crabode_mqtt::PublishError::outcome_unknown(&self) -> bool
 pub enum crabode_mqtt::QoS
@@ -1897,6 +1906,8 @@ pub fn crabode_mqtt::Refusal::is_permanent(self) -> bool
 pub crabode_mqtt::SubscribeError::Closed
 pub crabode_mqtt::SubscribeError::InvalidFilter
 pub crabode_mqtt::SubscribeError::Refused
+impl crabode_mqtt::SubscribeError
+pub fn crabode_mqtt::SubscribeError::delivery(&self) -> crabode_mqtt::Delivery
 #[non_exhaustive] pub enum crabode_mqtt::TlsError
 pub crabode_mqtt::TlsError::InvalidAddress
 pub crabode_mqtt::TlsError::InvalidAddress::address: alloc::string::String

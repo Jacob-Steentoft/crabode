@@ -642,9 +642,11 @@ impl Light {
     ///
     /// # Cancel safety
     ///
-    /// Cancel safe. The value is remembered and handed to the connection when the future first
-    /// runs, so dropping it while it waits for the broker loses only the result: the message is
-    /// still sent.
+    /// Cancel safe, with one catch. The value is remembered and handed to the connection when the
+    /// future first runs, so dropping it while it waits for the broker loses only the result: the
+    /// message is still sent. If it then fails to go out (the client closes, say), nobody takes the
+    /// value back, so the program keeps a value that the broker never got, and a later call with
+    /// the same value sends nothing. The forced variant sends it anyway.
     pub async fn set(&self, state: &LightState) -> Result<(), PublishError> {
         self.send(state, false).await
     }
@@ -657,9 +659,11 @@ impl Light {
     ///
     /// # Cancel safety
     ///
-    /// Cancel safe. The value is remembered and handed to the connection when the future first
-    /// runs, so dropping it while it waits for the broker loses only the result: the message is
-    /// still sent.
+    /// Cancel safe, with one catch. The value is remembered and handed to the connection when the
+    /// future first runs, so dropping it while it waits for the broker loses only the result: the
+    /// message is still sent. If it then fails to go out (the client closes, say), nobody takes the
+    /// value back, so the program keeps a value that the broker never got, and a later call with
+    /// the same value sends nothing, unless it is forced too.
     pub async fn set_forced(&self, state: &LightState) -> Result<(), PublishError> {
         self.send(state, true).await
     }

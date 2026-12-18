@@ -2262,3 +2262,117 @@ async fn a_config_whose_connection_ended_before_the_answer_is_declared_and_publi
         );
     }
 }
+
+#[tokio::test(start_paused = true)]
+async fn declare_fails_when_the_connection_ended_and_the_client_closed_before_the_answer() {
+    let (broker, entities) = start().await;
+    broker.withhold_acknowledgements("homeassistant/button/ring/config", true);
+    let declaring = tokio::spawn({
+        let entities = entities.clone();
+        async move {
+            let config = json!({"name": "Ring", "unique_id": "ring", "command_topic": "ring/set"});
+            entities
+                .declare_raw("button", "ring", config)
+                .await
+                .map(|_| ())
+        }
+    });
+    within(broker.settle()).await;
+    assert!(!declaring.is_finished());
+    broker.refuse_connections(true);
+    broker.drop_connection();
+    within(broker.settle()).await;
+    let _ = entities.shutdown().await;
+    let result = within(async { declaring.await.unwrap() }).await;
+    assert_eq!(result, Err(DeclareError::Publish(PublishError::Closed)));
+}
+
+#[tokio::test(start_paused = true)]
+async fn declare_waits_for_the_next_connection_when_the_answer_was_lost() {
+    let (broker, entities) = start().await;
+    broker.withhold_acknowledgements("homeassistant/button/ring/config", true);
+    let declaring = tokio::spawn({
+        let entities = entities.clone();
+        async move {
+            let config = json!({"name": "Ring", "unique_id": "ring", "command_topic": "ring/set"});
+            entities
+                .declare_raw("button", "ring", config)
+                .await
+                .map(|_| ())
+        }
+    });
+    within(broker.settle()).await;
+    broker.refuse_connections(true);
+    broker.drop_connection();
+    within(broker.settle()).await;
+    assert!(
+        !declaring.is_finished(),
+        "no connection yet: nothing has been published again"
+    );
+    broker.withhold_acknowledgements("homeassistant/button/ring/config", false);
+    broker.refuse_connections(false);
+    within(async { declaring.await.unwrap() }).await.unwrap();
+    assert!(broker.discovered("button", "ring").is_some());
+}
+
+#[tokio::test(start_paused = true)]
+async fn a_thermostat_with_one_mode_keeps_the_mode_topics_that_were_set() {
+    let (broker, entities) = start().await;
+    let climate = entities
+        .climate("floor")
+        .modes([HvacMode::Heat])
+        .mode_state_topic("legacy/mode")
+        .mode_command_topic("legacy/mode/set")
+        .declare()
+        .await
+        .unwrap();
+    let config = broker.discovered("climate", "floor").unwrap();
+    assert_eq!(config["mode_state_topic"], "legacy/mode");
+    assert_eq!(config["mode_command_topic"], "legacy/mode/set");
+    climate.set_mode(HvacMode::Heat).await.unwrap();
+    assert_eq!(broker.retained("legacy/mode").unwrap().payload, b"heat");
+
+    let only_state = entities
+        .climate("attic")
+        .modes([HvacMode::Heat])
+        .mode_state_topic("legacy/attic")
+        .declare()
+        .await
+        .unwrap();
+    let config = broker.discovered("climate", "attic").unwrap();
+    assert_eq!(config["mode_state_topic"], "legacy/attic");
+    assert!(config.get("mode_command_topic").is_none());
+    only_state.set_mode(HvacMode::Heat).await.unwrap();
+    assert!(broker.retained("legacy/attic").is_some());
+}
+
+#[test]
+fn every_error_says_whether_it_can_be_repeated() {
+    use crabode_mqtt::{Delivery, SubscribeError};
+    for error in [
+        PublishError::NotConnected,
+        PublishError::Superseded,
+        PublishError::Closed,
+        PublishError::Invalid("x"),
+    ] {
+        assert_eq!(error.delivery(), Delivery::NotSent, "{error}");
+        assert!(error.not_sent() && !error.outcome_unknown());
+    }
+    assert_eq!(PublishError::OutcomeUnknown.delivery(), Delivery::Unknown);
+    assert!(PublishError::OutcomeUnknown.outcome_unknown());
+    assert_eq!(SubscribeError::Refused.delivery(), Delivery::Refused);
+    assert_eq!(SubscribeError::Closed.delivery(), Delivery::NotSent);
+    assert_eq!(SubscribeError::InvalidFilter.delivery(), Delivery::NotSent);
+    assert_eq!(
+        DeclareError::Invalid("x".into()).delivery(),
+        Delivery::NotSent
+    );
+    assert_eq!(
+        DeclareError::Publish(PublishError::OutcomeUnknown).delivery(),
+        Delivery::Unknown
+    );
+    assert_eq!(
+        DeclareError::Subscribe(SubscribeError::Refused).delivery(),
+        Delivery::Refused
+    );
+}
