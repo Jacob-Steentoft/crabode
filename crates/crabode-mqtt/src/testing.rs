@@ -832,21 +832,37 @@ fn route(state: &mut State, message: &Publish) {
     }
     // Like Mosquitto: a copy for every matching subscription, so a client with two filters
     // that both match gets the message twice (MQTT 3.1.1, 3.3.5 allows it).
+    // The copies of one client go out in the order of their filters, level by level: a name,
+    // then `+`, then `#`.
     let targets: Vec<(u64, QoS)> = state
         .conns
         .iter()
         .filter(|(_, conn)| conn.authenticated)
         .flat_map(|(id, conn)| {
-            conn.subscriptions
+            let mut matching: Vec<(&String, &QoS)> = conn
+                .subscriptions
                 .iter()
                 .filter(|(filter, _)| topic::matches(filter, &message.topic))
-                .map(|(_, qos)| (*id, *qos))
+                .collect();
+            matching.sort_by_key(|(filter, _)| walk_order(filter));
+            matching.into_iter().map(|(_, qos)| (*id, *qos))
         })
         .collect();
     for (id, qos) in targets {
         // A message that is forwarded live has no retain flag.
         deliver(state, id, message, qos.min(message.qos), false);
     }
+}
+
+fn walk_order(filter: &str) -> Vec<u8> {
+    filter
+        .split('/')
+        .map(|level| match level {
+            "#" => 2,
+            "+" => 1,
+            _ => 0,
+        })
+        .collect()
 }
 
 fn deliver(state: &mut State, id: u64, message: &Publish, qos: QoS, retain: bool) {

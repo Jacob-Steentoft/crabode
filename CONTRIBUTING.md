@@ -103,6 +103,23 @@ CRABODE_TEST_MQTT_BROKER=127.0.0.1:18883 CRABODE_TEST_MQTT_USER=tester CRABODE_T
 ```
 
 `real_platforms` runs the same way, with `--test real_platforms`.
+`scripts/throwaway.sh` makes both in podman or docker (Home Assistant on `127.0.0.1:28123`, Mosquitto on
+`127.0.0.1:28883`, the release from `CRABODE_HA_VERSION`): it onboards Home Assistant, makes a token, adds the
+MQTT integration and prints the variables. `scripts/real-world-tests.sh` then runs every ignored suite, records
+the conformance cases afresh into a temporary folder and compares the fakes with them:
+
+```sh
+bash scripts/throwaway.sh up
+eval "$(bash scripts/throwaway.sh env)"
+bash scripts/real-world-tests.sh
+bash scripts/throwaway.sh down
+```
+
+The CI workflow `Real world` does the same against the oldest and the newest supported Home Assistant
+(`docs/compliance.md`). When the newest changes, update the versions there, in `scripts/throwaway.sh` and in
+`.github/workflows/real-world.yml`, and record the conformance cases again: the ignored test `record` in
+`crates/crabode-runtime/tests/conformance.rs` and `crates/crabode-mqtt/tests/conformance.rs` writes
+`tests/fixtures/conformance/`, with ids, times, tokens and the address replaced.
 
 ## Fuzzing
 

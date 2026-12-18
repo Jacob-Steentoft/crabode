@@ -1,0 +1,49 @@
+name: Real world
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: real-world-${{ github.event.pull_request.number || github.ref }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+
+env:
+  CARGO_TERM_COLOR: always
+  CARGO_INCREMENTAL: "0"
+
+jobs:
+  home-assistant:
+    name: Home Assistant ${{ matrix.home-assistant }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 60
+    strategy:
+      fail-fast: false
+      matrix:
+        # The oldest and the newest supported release: docs/compliance.md.
+        home-assistant: ["2025.12.5", "2026.12.2"]
+    env:
+      CRABODE_HA_VERSION: ${{ matrix.home-assistant }}
+      CRABODE_CONTAINER_ENGINE: docker
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - run: rustup toolchain install stable --profile minimal
+      - uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 # v2.9.3
+        with:
+          save-if: ${{ github.ref == 'refs/heads/main' }}
+      - run: cargo build --workspace --all-features --tests --examples
+      - run: bash scripts/throwaway.sh up > /dev/null
+      - run: eval "$(bash scripts/throwaway.sh env)" && bash scripts/real-world-tests.sh
+      - if: failure()
+        run: |
+          docker logs --tail 200 crabode-test-ha || true
+          docker logs --tail 200 crabode-test-broker || true
+      - if: always()
+        run: bash scripts/throwaway.sh down

@@ -162,8 +162,8 @@
 //! The authentication, `supported_features` (with `coalesce_messages`: what one call of
 //! [`FakeHa::batch`] changes goes out as one frame), `ping`, `get_config`,
 //! `subscribe_entities` (with its compressed diffs), `subscribe_events` (for
-//! `homeassistant_started` and whatever [`FakeHa::fire_event`] fires; state changes are
-//! not sent as `state_changed` events), `subscribe_trigger` (the test fires triggers with
+//! `homeassistant_started` and whatever [`FakeHa::fire_event`] fires; and every
+//! change of state as a `state_changed` event), `subscribe_trigger` (the test fires triggers with
 //! [`FakeHa::fire_trigger`] and can refuse a subscription with
 //! [`FakeHa::refuse_next_trigger_subscription`]; the fake does not validate the trigger
 //! configuration beyond its being an object or a list), `unsubscribe_events` and
@@ -1443,6 +1443,32 @@ fn seconds(time: Timestamp) -> Value {
     json!(micros / 1e6)
 }
 
+/// A point in time as Home Assistant writes it in an event: ISO 8601 in UTC, with
+/// microseconds unless there are none.
+fn iso_time(time: Timestamp) -> String {
+    let civil = jiff::tz::TimeZone::UTC.to_datetime(time);
+    let seconds = civil.strftime("%Y-%m-%dT%H:%M:%S");
+    let micros = time.subsec_microsecond();
+    if micros == 0 {
+        format!("{seconds}+00:00")
+    } else {
+        format!("{seconds}.{micros:06}+00:00")
+    }
+}
+
+/// A state as a `state_changed` event carries it.
+fn full_state(entity: EntityId, state: &RawState) -> Value {
+    json!({
+        "entity_id": entity.as_str(),
+        "state": state.state,
+        "attributes": state.attributes,
+        "last_changed": iso_time(state.last_changed),
+        "last_reported": iso_time(state.last_updated),
+        "last_updated": iso_time(state.last_updated),
+        "context": context_object(&state.context),
+    })
+}
+
 fn context_object(context: &Context) -> Value {
     json!({
         "id": context.id,
@@ -1551,18 +1577,47 @@ impl State {
         }
     }
 
-    /// Sends an event about one entity to every `subscribe_entities` subscription that
-    /// includes it.
-    fn tell_entity_subscribers(&mut self, entity: EntityId, event: &Value) {
+    /// Tells the subscribers about a change of one entity: every `subscribe_entities`
+    /// subscription that includes it gets `event`, and every subscription to `state_changed`
+    /// events gets one, each connection in the order of its subscriptions.
+    fn tell_entity_subscribers(
+        &mut self,
+        entity: EntityId,
+        event: &Value,
+        old: Option<&RawState>,
+        new: Option<&RawState>,
+    ) {
+        let context = new.or(old).map(|state| state.context.clone());
+        let changed = context.map(|context| {
+            json!({
+                "event_type": "state_changed",
+                "data": {
+                    "entity_id": entity.as_str(),
+                    "old_state": old.map(|state| full_state(entity, state)),
+                    "new_state": new.map(|state| full_state(entity, state)),
+                },
+                "origin": "LOCAL",
+                "time_fired": iso_time(self.clock.now()),
+                "context": context_object(&context),
+            })
+        });
         let mut messages = Vec::new();
         for (id, connection) in &self.connections {
             for (subscription, selection) in &connection.entity_subscriptions {
                 if selection.includes(entity.as_str()) {
-                    messages.push((*id, event_message(*subscription, event)));
+                    messages.push((*id, *subscription, event_message(*subscription, event)));
+                }
+            }
+            if let Some(changed) = &changed {
+                for (subscription, only) in &connection.event_subscriptions {
+                    if only.as_deref().is_none_or(|only| only == "state_changed") {
+                        messages.push((*id, *subscription, event_message(*subscription, changed)));
+                    }
                 }
             }
         }
-        for (connection, message) in messages {
+        messages.sort_by_key(|(connection, subscription, _)| (*connection, *subscription));
+        for (connection, _, message) in messages {
             self.send(connection, message);
         }
     }
@@ -1603,7 +1658,7 @@ impl State {
             }
         }
         let now = self.clock.now();
-        let event = match self.entities.get_mut(&entity) {
+        match self.entities.get_mut(&entity) {
             None => {
                 let new = RawState {
                     state: state.to_owned(),
@@ -1613,6 +1668,7 @@ impl State {
                     context,
                 };
                 let event = json!({"a": {entity.as_str(): compressed(&new)}});
+                self.tell_entity_subscribers(entity, &event, None, Some(&new));
                 self.entities.insert(
                     entity,
                     Entry {
@@ -1620,7 +1676,6 @@ impl State {
                         shelved: None,
                     },
                 );
-                event
             }
             Some(entry) => {
                 // Whatever was waiting to be loaded is overtaken by this.
@@ -1642,11 +1697,10 @@ impl State {
                     context,
                 };
                 let event = json!({"c": {entity.as_str(): difference(old, &new)}});
-                entry.shown = new;
-                event
+                let old = std::mem::replace(&mut entry.shown, new.clone());
+                self.tell_entity_subscribers(entity, &event, Some(&old), Some(&new));
             }
-        };
-        self.tell_entity_subscribers(entity, &event);
+        }
         self.tell_condition_subscribers();
     }
 
@@ -1670,8 +1724,15 @@ impl State {
     }
 
     fn remove(&mut self, entity: EntityId) {
-        if self.entities.remove(&entity).is_some() {
-            self.tell_entity_subscribers(entity, &json!({"r": [entity.as_str()]}));
+        if let Some(entry) = self.entities.remove(&entity) {
+            let mut old = entry.shown;
+            old.context = Context::new(self.new_context_id());
+            self.tell_entity_subscribers(
+                entity,
+                &json!({"r": [entity.as_str()]}),
+                Some(&old),
+                None,
+            );
             self.tell_condition_subscribers();
         }
     }
@@ -1866,14 +1927,8 @@ impl State {
             return;
         }
         let config = message.get("trigger").cloned().unwrap_or(Value::Null);
-        // What the schema of Home Assistant asks first: one trigger or a list of them.
-        if !config.is_object() && !config.is_array() {
-            let reply = error_message(
-                id,
-                "invalid_format",
-                "expected a dictionary or a list for dictionary value @ data['trigger']",
-            );
-            self.send(connection, reply);
+        if let Some(refusal) = commands::trigger_refusal(&self.ha_version, message) {
+            self.send(connection, error_message(id, "invalid_format", &refusal));
             return;
         }
         let variables = message.get("variables").cloned();
@@ -1924,12 +1979,13 @@ impl State {
         let domain = message.get("domain").and_then(Value::as_str);
         let service = message.get("service").and_then(Value::as_str);
         let (Some(domain), Some(service)) = (domain, service) else {
-            let reply = error_message(
-                id,
-                "invalid_format",
-                "required key not provided @ data['domain'] or data['service']",
-            );
-            self.send(connection, reply);
+            let missing = if domain.is_none() {
+                "domain"
+            } else {
+                "service"
+            };
+            let text = commands::missing_key(&self.ha_version, missing);
+            self.send(connection, error_message(id, "invalid_format", &text));
             return;
         };
         if self.unknown_service(domain, service) {
@@ -1960,6 +2016,22 @@ impl State {
         };
         let reply = self.carry_out(call.clone(), &context);
         let response = match reply {
+            CallReply::Done if call.return_response => {
+                let refusal = Refusal::new(
+                    crabode_client::ErrorCode::ServiceValidationError,
+                    "Validation error: An action which does not return responses can't be called \
+                     with return_response=True",
+                )
+                .with_translation(
+                    crabode_client::Translation::new(
+                        "homeassistant",
+                        "service_does_not_support_response",
+                    )
+                    .placeholder("return_response", "return_response=True"),
+                );
+                self.send(connection, refusal_message(id, &refusal));
+                return;
+            }
             CallReply::Done => Value::Null,
             CallReply::Response(response) => response,
             CallReply::Refused(refusal) => {

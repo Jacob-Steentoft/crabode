@@ -72,6 +72,22 @@ fn code(kind: &CommandErrorKind) -> &str {
     }
 }
 
+/// Whether the Home Assistant behind the client is this release or a later one.
+fn at_least(client: &Client, release: (u32, u32)) -> bool {
+    let mut parts = client
+        .ha_version()
+        .split('.')
+        .map(|part| part.parse::<u32>().unwrap_or(0));
+    (parts.next().unwrap_or(0), parts.next().unwrap_or(0)) >= release
+}
+
+async fn too_new(client: &Client, command: &(impl crabode_client::command::Command + ?Sized)) {
+    let Err(refused) = client.send(command).await else {
+        panic!("an older release refuses a newer command");
+    };
+    assert_eq!(refused.code(), Some(&ErrorCode::UnknownCommand));
+}
+
 async fn flag(client: &Client) -> String {
     let states = client.send(&GetStates).await.expect("the states");
     states
@@ -136,11 +152,13 @@ async fn every_reading_command_reads_into_its_type() {
         .send(&IntegrationDescriptions)
         .await
         .expect("integration/descriptions");
-    let slug = client
-        .send(&Slugify::new("Back Porch: Ünïcode — 2!"))
-        .await
-        .expect("slugify");
-    assert_eq!(slug.slug, "back_porch_unicode_2");
+    let slugify = Slugify::new("Back Porch: Ünïcode — 2!");
+    if at_least(&client, (2026, 8)) {
+        let slug = client.send(&slugify).await.expect("slugify");
+        assert_eq!(slug.slug, "back_porch_unicode_2");
+    } else {
+        too_new(&client, &slugify).await;
+    }
 
     let validation = client
         .send(
@@ -152,7 +170,9 @@ async fn every_reading_command_reads_into_its_type() {
         .expect("validate_config");
     let triggers = validation.triggers.expect("triggers");
     assert!(!triggers.valid);
-    assert_eq!(triggers.errors[0].path, [json!(0)]);
+    if at_least(&client, (2026, 12)) {
+        assert_eq!(triggers.errors[0].path, [json!(0)]);
+    }
     assert!(validation.conditions.expect("conditions").valid);
     assert!(!validation.actions.expect("actions").valid);
 
@@ -177,17 +197,20 @@ async fn every_reading_command_reads_into_its_type() {
         .await
         .expect("an and that a false condition decides");
     assert!(!decided.result);
-    let undecided = client
-        .send(&TestCondition::new(
-            json!({"condition": "or", "conditions": [&not_a_number, &nonsense_state]}),
-        ))
-        .await
-        .unwrap_err();
-    let message = &undecided.refusal().expect("a refusal").message;
-    assert!(
-        message.starts_with("In 'or' (item 1 of 2):\n  In 'numeric_state':\n    "),
-        "{message}"
-    );
+    // 2025.12 never answers a condition that fails: its error handler raises.
+    if at_least(&client, (2026, 1)) {
+        let undecided = client
+            .send(&TestCondition::new(
+                json!({"condition": "or", "conditions": [&not_a_number, &nonsense_state]}),
+            ))
+            .await
+            .unwrap_err();
+        let message = &undecided.refusal().expect("a refusal").message;
+        assert!(
+            message.starts_with("In 'or' (item 1 of 2):\n  In 'numeric_state':\n    "),
+            "{message}"
+        );
+    }
 
     let target = TargetSelector::new().entity(FLAG).area("nowhere_fictional");
     let extracted = client
@@ -196,19 +219,23 @@ async fn every_reading_command_reads_into_its_type() {
         .expect("extract_from_target");
     assert_eq!(extracted.referenced_entities, [FLAG]);
     assert_eq!(extracted.missing_areas, ["nowhere_fictional"]);
-    let without_flag = client
-        .send(&ExtractFromTarget::new(
-            target.clone().excluding(Exclusion::new().entity(FLAG)),
-        ))
-        .await
-        .expect("extract_from_target with an exclusion");
-    assert_eq!(without_flag.referenced_entities, Vec::<String>::new());
-    let explained = client
-        .send(&ExplainTarget::new(target.clone()))
-        .await
-        .expect("explain_target");
-    assert_eq!(explained.includes[0].item.kind, "entity");
-    assert_eq!(explained.includes[0].item.entities, [FLAG]);
+    if at_least(&client, (2026, 11)) {
+        let without_flag = client
+            .send(&ExtractFromTarget::new(
+                target.clone().excluding(Exclusion::new().entity(FLAG)),
+            ))
+            .await
+            .expect("extract_from_target with an exclusion");
+        assert_eq!(without_flag.referenced_entities, Vec::<String>::new());
+        let explained = client
+            .send(&ExplainTarget::new(target.clone()))
+            .await
+            .expect("explain_target");
+        assert_eq!(explained.includes[0].item.kind, "entity");
+        assert_eq!(explained.includes[0].item.entities, [FLAG]);
+    } else {
+        too_new(&client, &ExplainTarget::new(target.clone())).await;
+    }
     let services = client
         .send(&GetServicesForTarget::new(target.clone()))
         .await
@@ -238,6 +265,9 @@ async fn every_reading_command_reads_into_its_type() {
         .expect("the flag");
     assert_eq!(flag.platform.as_deref(), Some("input_boolean"));
     assert_eq!(flag.name.as_deref(), Some("Test flag"));
+    if !at_least(&client, (2026, 12)) {
+        return;
+    }
     let only = client
         .send(&ListEntitiesForDisplay::only([FLAG]))
         .await
@@ -377,6 +407,15 @@ async fn a_condition_is_followed_as_the_helper_changes() {
     let Some(env) = env() else { return };
     let client = connect(&env).await;
     let initial = flag(&client).await;
+    if !at_least(&client, (2026, 6)) {
+        let condition = json!({"condition": "state", "entity_id": FLAG, "state": "on"});
+        let refused = client
+            .subscribe_to(&SubscribeCondition::new(condition))
+            .await
+            .unwrap_err();
+        assert_eq!(refused.code(), Some(&ErrorCode::UnknownCommand));
+        return;
+    }
     let mut followed = client
         .subscribe_to(&SubscribeCondition::new(
             json!({"condition": "state", "entity_id": FLAG, "state": "on"}),
@@ -420,13 +459,6 @@ async fn an_entity_is_exposed_and_unexposed_again() {
     let client = connect(&env).await;
     let before = client.send(&ListExposedEntities).await.expect("the list");
     let was_exposed = before.is_exposed(FICTIONAL, &Assistant::Conversation);
-    let changed_when = |changes: bool| {
-        if changes {
-            vec![FICTIONAL.to_owned()]
-        } else {
-            Vec::new()
-        }
-    };
     let exposed = client
         .send(&ExposeEntities::expose(
             [FICTIONAL],
@@ -434,12 +466,18 @@ async fn an_entity_is_exposed_and_unexposed_again() {
         ))
         .await
         .expect("expose");
-    assert_eq!(
-        exposed
+    let answers = at_least(&client, (2026, 11));
+    if answers {
+        let changed = exposed
             .expect("2026.11 and later answer")
-            .changed_entity_ids,
-        changed_when(!was_exposed)
-    );
+            .changed_entity_ids;
+        assert!(changed.iter().all(|id| id == FICTIONAL), "{changed:?}");
+        if was_exposed {
+            assert_eq!(changed, Vec::<String>::new());
+        }
+    } else {
+        assert!(exposed.is_none());
+    }
     let list = client.send(&ListExposedEntities).await.expect("the list");
     assert!(list.is_exposed(FICTIONAL, &Assistant::Conversation));
     let unexposed = client
@@ -449,12 +487,16 @@ async fn an_entity_is_exposed_and_unexposed_again() {
         ))
         .await
         .expect("unexpose");
-    assert_eq!(
-        unexposed
-            .expect("2026.11 and later answer")
-            .changed_entity_ids,
-        changed_when(true)
-    );
+    if answers {
+        assert_eq!(
+            unexposed
+                .expect("2026.11 and later answer")
+                .changed_entity_ids,
+            [FICTIONAL]
+        );
+    } else {
+        assert!(unexposed.is_none());
+    }
     let list = client.send(&ListExposedEntities).await.expect("the list");
     assert!(!list.is_exposed(FICTIONAL, &Assistant::Conversation));
     if was_exposed {
