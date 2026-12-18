@@ -634,10 +634,11 @@ impl FakeHa {
     ///
     /// # Panics
     ///
-    /// If the fake [refuses connections](Self::refuse_connections) when this is called, if the
-    /// automation panics, or if the runtime ends before the automation returned (the token is
-    /// rejected). A refusal that begins later makes the runtime try again for ever, and this
-    /// wait for ever: put the call under [`within`].
+    /// If the fake [refuses connections](Self::refuse_connections) when the returned future is
+    /// first polled, if the automation panics, or if the runtime ends before the automation
+    /// returned (the token is rejected). A refusal that begins later makes the runtime try
+    /// again for ever, and this wait for ever: put the call under [`within`].
+    ///
     /// # Cancel safety
     ///
     /// Cancel safe: dropping the future stops the runtime and the automation.

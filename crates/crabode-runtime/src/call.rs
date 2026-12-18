@@ -326,6 +326,10 @@ pub enum Mode {
 #[non_exhaustive]
 pub struct CallerOptions {
     /// Whether calls are sent. Default: [`Mode::Live`].
+    ///
+    /// [`RuntimeBuilder::caller_options`](crate::runtime::RuntimeBuilder::caller_options) takes
+    /// only `DryRun` from it (like `dry_run(true)`); a `Live` here does not override a dry-run
+    /// choice made with the builder.
     pub mode: Mode,
     /// How many context ids of sent calls are remembered, for [`Caller::is_own`]. When
     /// there are more, the oldest is forgotten. Zero: none are remembered. Default: 4096.

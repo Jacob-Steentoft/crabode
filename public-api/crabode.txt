@@ -3345,6 +3345,7 @@ pub mod crabode_runtime::ha
 pub crabode_runtime::ha::MqttUnavailable::Closed(crabode_mqtt::error::CloseReason)
 pub crabode_runtime::ha::MqttUnavailable::NotConfigured
 pub crabode_runtime::ha::MqttUnavailable::SetupFailed(alloc::string::String)
+pub crabode_runtime::ha::MqttUnavailable::Starting
 pub struct crabode_runtime::ha::Ha
 impl crabode_runtime::ha::Ha
 pub fn crabode_runtime::ha::Ha::act<C: crabode_client::command::Acts + ?core::marker::Sized + 'static>(&self, &C) -> impl core::future::future::Future<Output = core::result::Result<crabode_runtime::CommandOutcome<<C as crabode_client::command::Command>::Output>, crabode_runtime::CommandError>> + core::marker::Send + use<C> where <C as crabode_client::command::Command>::Output: core::marker::Send + 'static
