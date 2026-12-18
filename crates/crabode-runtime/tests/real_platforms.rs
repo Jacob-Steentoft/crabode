@@ -99,6 +99,20 @@ struct Rig {
 }
 
 impl Rig {
+    /// Whether Home Assistant is at least `release`; says so and why when it is not.
+    fn needs(&self, (year, month): (u32, u32), what: &str) -> bool {
+        let version = self.ha.ha_version();
+        let mut parts = version
+            .split('.')
+            .map(|part| part.parse::<u32>().unwrap_or(0));
+        let found = (parts.next().unwrap_or(0), parts.next().unwrap_or(0));
+        if found >= (year, month) {
+            return true;
+        }
+        eprintln!("skipped: {what} needs Home Assistant >= {year}.{month}, this is {version}");
+        false
+    }
+
     async fn new() -> Option<Self> {
         let env = env()?;
         let ha = timeout(WAIT, HaClient::connect(&env.url, &env.token))
@@ -1560,6 +1574,9 @@ async fn date_time_and_datetime() {
     use jiff::civil::{Date, Time};
 
     let Some(rig) = Rig::new().await else { return };
+    if !rig.needs((2026, 5), "MQTT date, time and datetime") {
+        return;
+    }
     let entities = rig.owner().await;
     let holiday = entities
         .date(rig.oid("holiday"))
@@ -1766,6 +1783,9 @@ async fn device_tracker() {
 #[ignore = "needs a throwaway Home Assistant and broker, see the module documentation"]
 async fn lawn_mower() {
     let Some(rig) = Rig::new().await else { return };
+    if !rig.needs((2026, 10), "the MQTT lawn mower's stop") {
+        return;
+    }
     let entities = rig.owner().await;
     let mower = entities
         .lawn_mower(rig.oid("mower"))
@@ -1821,6 +1841,9 @@ async fn lawn_mower() {
 #[ignore = "needs a throwaway Home Assistant and broker, see the module documentation"]
 async fn vacuum() {
     let Some(rig) = Rig::new().await else { return };
+    if !rig.needs((2026, 5), "the MQTT vacuum's clean_area") {
+        return;
+    }
     let entities = rig.owner().await;
     let robot = entities
         .vacuum(rig.oid("robot"))
@@ -2069,6 +2092,9 @@ async fn camera_and_image() {
 #[ignore = "needs a throwaway Home Assistant and broker, see the module documentation"]
 async fn infrared() {
     let Some(rig) = Rig::new().await else { return };
+    if !rig.needs((2026, 8), "MQTT infrared and LED Infrared") {
+        return;
+    }
     let entities = rig.owner().await;
     let emitter = entities
         .infrared_emitter(rig.oid("blaster"))

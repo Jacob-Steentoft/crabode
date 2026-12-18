@@ -197,8 +197,8 @@ async fn every_reading_command_reads_into_its_type() {
         .await
         .expect("an and that a false condition decides");
     assert!(!decided.result);
-    // 2025.12 never answers a condition that fails: its error handler raises.
-    if at_least(&client, (2026, 1)) {
+    // Before 2026.6 Home Assistant never answers a condition that fails: its error handler raises.
+    if at_least(&client, (2026, 6)) {
         let undecided = client
             .send(&TestCondition::new(
                 json!({"condition": "or", "conditions": [&not_a_number, &nonsense_state]}),

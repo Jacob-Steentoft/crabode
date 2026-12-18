@@ -313,6 +313,8 @@ macro_rules! platform_builders {
         }
 
         /// An infrared emitter: integrations of Home Assistant send infrared commands through it.
+        ///
+        /// Needs Home Assistant 2026.8 or later.
         pub fn infrared_emitter(
             &self,
             object_id: impl Into<String>,
@@ -321,6 +323,8 @@ macro_rules! platform_builders {
         }
 
         /// An infrared receiver: the program reports the signals it hears.
+        ///
+        /// Needs Home Assistant 2026.8 or later.
         pub fn infrared_receiver(
             &self,
             object_id: impl Into<String>,
@@ -365,16 +369,22 @@ macro_rules! platform_builders {
         }
 
         /// A date that the program sets and Home Assistant can change.
+        ///
+        /// Needs Home Assistant 2026.5 or later.
         pub fn date(&self, object_id: impl Into<String>) -> $crate::entities::DateBuilder {
             $crate::entities::DateBuilder::new(self.view(), object_id.into())
         }
 
         /// A time of day that the program sets and Home Assistant can change.
+        ///
+        /// Needs Home Assistant 2026.5 or later.
         pub fn time(&self, object_id: impl Into<String>) -> $crate::entities::TimeBuilder {
             $crate::entities::TimeBuilder::new(self.view(), object_id.into())
         }
 
         /// A date and time that the program sets and Home Assistant can change.
+        ///
+        /// Needs Home Assistant 2026.5 or later.
         pub fn datetime(&self, object_id: impl Into<String>) -> $crate::entities::DateTimeBuilder {
             $crate::entities::DateTimeBuilder::new(self.view(), object_id.into())
         }

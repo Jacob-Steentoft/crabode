@@ -206,6 +206,8 @@ impl VacuumBuilder {
 
     /// Whether it cleans segments (`vacuum.clean_area`, once someone has mapped the areas of
     /// Home Assistant to the segments the state reports). Default: no.
+    ///
+    /// Needs Home Assistant 2026.5 or later; an older one does not offer `clean_area`.
     #[must_use]
     pub fn segments(mut self, segments: bool) -> Self {
         self.segments = segments;

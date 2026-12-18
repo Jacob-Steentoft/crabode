@@ -163,7 +163,7 @@ add_mqtt() {
 }
 
 up() {
-  if [[ -n "$("$ENGINE" ps -a --format '{{.Names}}' --filter "name=^($HA|$BROKER)\$")" ]]; then
+  if "$ENGINE" ps -a --format '{{.Names}}' | grep -qx -e "$HA" -e "$BROKER"; then
     die "already there: \`env\` prints the variables, \`down\` removes it"
   fi
   mkdir -p "$DIR/config" "$DIR/broker"

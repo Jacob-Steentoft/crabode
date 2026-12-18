@@ -89,6 +89,9 @@ Nothing is published yet.
 - `scripts/throwaway.sh`: a throwaway Home Assistant and Mosquitto in podman or docker, onboarded without a
   person, with a token and the MQTT integration; `scripts/real-world-tests.sh` runs every test that needs them.
   The CI workflow `Real world` runs both against the oldest and the newest supported Home Assistant.
+- `crabode-mqtt`: the documentation of `Entities::date`, `time`, `datetime`, `infrared_emitter` and
+  `infrared_receiver`, `LawnMowerCommand::Stop` and `VacuumBuilder::segments` says which Home Assistant they need;
+  `docs/compliance.md` lists them under "Minimum versions".
 - `crabode-client`: the example `long_lived_token`, which turns a short-lived access token into a long-lived one.
 
 ### Changed
@@ -117,7 +120,7 @@ Nothing is published yet.
   event for every change of state; refuses a call that asks for a response with `service_validation_error` when
   the test gives none (`respond_to_next_call`, `CallReply::Response`); refuses a trigger of a platform it does
   not know; words a missing key and a refused trigger as the release set with `set_ha_version` does; renders text
-  with `{{ name }}` of variables; and its `get_config` has `logging` from 2026.
+  with `{{ name }}` of variables; and its `get_config` has `logging` from 2026.8.
 - `crabode-mqtt`: `FakeBroker` sends the copies for overlapping filters of one client in Mosquitto's order
   (`+` before `#`), not in the order of the filters' names.
 - `crabode-codegen`: the generated code names `::crabode` by default (it was `::crabode_runtime`), so a
