@@ -212,29 +212,39 @@ fn method_names(domain: &str, ids: &[&str]) -> Vec<Name> {
 /// The selectors whose value is a string.
 const TEXT_SELECTORS: &[&str] = &[
     "addon",
+    "app",
     "assist_pipeline",
     "attribute",
+    "automation_behavior",
     "backup_location",
     "config_entry",
     "conversation_agent",
     "country",
     "device",
+    "device_class",
+    "file",
     "icon",
     "language",
+    "serial_port",
     "state",
+    "state_class",
     "statistic",
     "template",
     "text",
     "theme",
+    "unit_of_measurement",
 ];
 
 /// The selectors whose value has a shape of its own, which is passed on as JSON.
 const JSON_SELECTORS: &[&str] = &[
     "action",
+    "choose",
     "condition",
     "location",
     "media",
+    "numeric_threshold",
     "object",
+    "qr_code",
     "trigger",
 ];
 
@@ -754,30 +764,31 @@ fn restrictions(target: &Value) -> Restrictions<'_> {
     }
 }
 
-/// What a field's `filter` asks of an entity of `domain`. `None` when it asks for nothing that
-/// can be checked.
+/// What a field's `filter` asks of an entity of `domain`. `None` when it asks for nothing, and when it
+/// asks for something that cannot be checked.
+///
+/// The frontend shows a field when an entity has one of the feature bits or an attribute with one
+/// of the values (`_filterField`), and Core checks no field. So a part of the filter that is not
+/// understood (a feature that is not a number, an attribute whose values are not all text) leaves
+/// the field unchecked: a half of the filter would refuse entities that the frontend accepts.
 fn field_need(filter: &Value, domain: &str) -> Option<FieldNeed> {
-    let features = filter
-        .get("supported_features")
-        .and_then(feature_numbers)
-        .map_or(0, |bits| bits.into_iter().fold(0, |all, bit| all | bit));
-    let attributes: Vec<(String, Vec<String>)> = filter
-        .get("attribute")
-        .and_then(Value::as_object)
-        .map(|attributes| {
-            attributes
+    let features = match filter.get("supported_features") {
+        None => 0,
+        Some(value) => feature_numbers(value)?
+            .into_iter()
+            .fold(0, |all, bit| all | bit),
+    };
+    let mut attributes: Vec<(String, Vec<String>)> = Vec::new();
+    if let Some(wanted) = filter.get("attribute") {
+        for (attribute, values) in wanted.as_object()? {
+            let values: Option<Vec<String>> = values
+                .as_array()?
                 .iter()
-                .filter_map(|(attribute, values)| {
-                    let values: Option<Vec<String>> = values
-                        .as_array()?
-                        .iter()
-                        .map(|value| value.as_str().map(str::to_owned))
-                        .collect();
-                    Some((attribute.clone(), values?))
-                })
-                .collect()
-        })
-        .unwrap_or_default();
+                .map(|value| value.as_str().map(str::to_owned))
+                .collect();
+            attributes.push((attribute.clone(), values?));
+        }
+    }
     (features != 0 || !attributes.is_empty()).then(|| FieldNeed {
         domain: domain.to_owned(),
         features,

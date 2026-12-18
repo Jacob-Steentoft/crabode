@@ -51,6 +51,16 @@ impl RawDump {
     ///
     /// [`Error::Io`] if a file cannot be read (a missing `service_translations.json` is not an
     /// error), and [`Error::Json`] if a file is not JSON.
+    ///
+    /// # Examples
+    ///
+    /// ```
+    /// use crabode_codegen::{Error, RawDump};
+    ///
+    /// // A folder that is not there is an error that names it.
+    /// let error = RawDump::from_dir("no-such-folder").unwrap_err();
+    /// assert!(matches!(error, Error::Io { .. }));
+    /// ```
     pub fn from_dir(dir: impl AsRef<Path>) -> Result<Self, Error> {
         let dir = dir.as_ref();
         let load_optional = |name: &str| -> Result<Option<Value>, Error> {
@@ -114,6 +124,32 @@ impl RawDump {
     /// # Errors
     ///
     /// [`Error::Io`] if the directory cannot be created or a file cannot be written or removed.
+    ///
+    /// # Examples
+    ///
+    /// ```
+    /// use crabode_codegen::RawDump;
+    /// use serde_json::json;
+    ///
+    /// let dump = RawDump {
+    ///     config: json!({"version": "2026.1.0", "state": "RUNNING"}),
+    ///     states: json!([]),
+    ///     services: json!({}),
+    ///     entity_registry: json!([]),
+    ///     device_registry: json!([]),
+    ///     area_registry: json!([]),
+    ///     floor_registry: json!([]),
+    ///     label_registry: json!([]),
+    ///     service_translations: None,
+    /// };
+    /// // In a program: "raw", a folder that is never committed.
+    /// let dir = std::env::temp_dir().join(format!("crabode-codegen-doc-raw-{}", std::process::id()));
+    ///
+    /// dump.write_dir(&dir)?;
+    /// assert_eq!(RawDump::from_dir(&dir)?, dump);
+    /// # std::fs::remove_dir_all(&dir)?;
+    /// # Ok::<(), Box<dyn std::error::Error>>(())
+    /// ```
     pub fn write_dir(&self, dir: impl AsRef<Path>) -> Result<(), Error> {
         let dir = dir.as_ref();
         fs::create_dir_all(dir).map_err(|source| Error::Io {

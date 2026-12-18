@@ -2,13 +2,13 @@
 #![doc(test(attr(deny(warnings), allow(dead_code, unused_variables))))]
 #![doc = include_str!("../README.md")]
 //!
-//! It works in two steps. `fetch` asks Home Assistant for its states, registries and services (a
-//! [`raw::RawDump`]) and writes a [`schema::Snapshot`]: a file with the schema and no live values, meant to
-//! be committed. `generate` turns a snapshot into Rust without needing Home Assistant.
+//! # How it works
 //!
-//! Both steps are here: the fetch, the snapshot and the conversion from raw responses, and
-//! [`generate`], which writes the entities, areas, floors and labels as constants, a handle type for
-//! every domain the runtime has none for, and a type per service.
+//! In two steps. The first asks Home Assistant for its states, registries and services (a [`RawDump`],
+//! with [`fetch::fetch_raw`]) and makes a [`Snapshot`] of them (with [`fetch::fetch_snapshot`]): a file with
+//! the schema and no live values, meant to be committed. The second, [`generate::generate`], turns a
+//! snapshot into Rust without needing Home Assistant, and [`generate::write`] puts the files in a folder.
+//! What the output looks like is described in [`generate`].
 //!
 //! # Usage
 //!
@@ -45,8 +45,9 @@
 //! crabode-codegen snapshot --raw-dir DIR --out snapshot.json
 //! ```
 //!
-//! From Rust the same steps are `fetch::fetch_raw`, [`Snapshot::from_raw`],
-//! [`Snapshot::merge_previous`] and [`Snapshot::to_json_string`].
+//! From Rust the same steps are [`fetch::fetch_snapshot`] (or [`fetch::fetch_raw`] and
+//! [`fetch::snapshot_from_dump`], to keep the dump), [`Snapshot::from_raw`], [`Snapshot::merge_previous`],
+//! [`Snapshot::read`] and [`Snapshot::write`].
 //!
 //! Turn the snapshot into Rust. This needs no Home Assistant and always writes the same bytes for the
 //! same snapshot:
@@ -83,21 +84,18 @@
 //!   name that could not be the plain id (a leading digit, a Rust keyword, two ids with the same
 //!   name) and for every service field whose selector the generator has no type for.
 //!
-//! From Rust that is [`generate::generate`]; what the output looks like is described in [`generate`].
-//!
-//! # Cargo features
-//!
-//! - `cli` (default): the `crabode-codegen` program.
-//! - `fetch` (default): the network step, `fetch::fetch_raw` and the `fetch` subcommand. Without it
-//!   the crate is the snapshot model and the generator, and needs neither tokio nor the WebSocket
-//!   client.
-//! - `rustls`: `https://` and `wss://` addresses for `fetch`.
+//! From Rust that is [`generate::generate`] and [`generate::write`], with [`generate::WriteMode::Check`]
+//! for `--check`. [`generate::Options::regenerate_command`] names the command that the header of every file
+//! gives for making it again, for a tool of your own.
 //!
 //! See `docs/design.md` in the repository root.
 
+#[cfg(doctest)]
+mod compile_checks;
 pub mod error;
 #[cfg(feature = "fetch")]
 pub mod fetch;
+mod files;
 pub mod generate;
 pub mod raw;
 pub mod schema;

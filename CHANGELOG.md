@@ -11,6 +11,24 @@ Nothing is published yet.
 
 ### Changed
 
+- `crabode-codegen`: **breaking.** `generate::Options` is `#[non_exhaustive]`; make one with `Options::default()` and
+  `with_runtime_crate` / `with_regenerate_command`. `generate::GenerateError` is `#[non_exhaustive]` and has a new variant,
+  `RegenerateCommand`. `fetch::FetchError` has five new variants (`NotRunning`, `UnexpectedShape`, `TokenInAnswers`,
+  `TokenInSnapshot`, `Unreadable`).
+- `crabode-codegen`: the header of every generated file reads "Do not edit by hand; regenerate with
+  `crabode-codegen generate`" (it said "Do not edit: run crabode-codegen generate", which read as if running the
+  command were the way not to edit) and is written in one place. The generated `mod.rs` no longer names the
+  command-line option for the runtime crate. Generated files change by that line.
+- `crabode-codegen`: the command `fetch` reads the previous snapshot before it connects, so a snapshot that cannot
+  be used no longer costs a fetch.
+- `crabode-codegen`: a service field whose `filter` is not read whole (a feature that is not a number, an attribute
+  whose values are not all text) is no longer checked with the half that was understood; the frontend shows such a
+  field when either half matches, and Core checks no field.
+- `crabode-codegen`: the selectors `app`, `automation_behavior`, `device_class`, `file`, `serial_port`,
+  `state_class` and `unit_of_measurement` are text, and `choose`, `numeric_threshold` and `qr_code` are JSON, without
+  a note: Home Assistant 2026.12 registers all of them.
+- `crabode-codegen`: the crate documentation is the README, which has a map of the modules, a features table and
+  links; every public async function has `# Cancel safety`, and the items a user reaches for first have examples that run.
 - `crabode-runtime`: `spawn_each` aborts the other tasks on the first error and when its future is dropped;
   an empty iterator returns `Ok(())` at once.
 - `crabode-runtime`: `connect_from_env` prefers an explicitly set `HASS_SERVER` (with its own token variables)
@@ -33,6 +51,22 @@ Nothing is published yet.
 
 ### Added
 
+- `crabode-codegen`: `generate::write(dir, &Generated, WriteMode)` puts the generated files in a folder: it knows
+  which files are the generator's, writes only those that changed (a file that differs only by `\r\n` counts as
+  unchanged), removes the ones no longer produced and the leftovers of a killed run, refuses a folder that holds
+  anything else, and returns a `WriteReport` (`changed`, `removed` with the reason, `unchanged`).
+  `WriteMode::Check` changes nothing. Errors are `WriteError`. The command line tool uses it.
+- `crabode-codegen`: `Snapshot::read`, `Snapshot::write` (atomic), `Snapshot::summary`, `Snapshot::new`,
+  `Generated::summary` and `Warning::summarize`, which the tool had as private code.
+- `crabode-codegen`: `fetch::fetch_snapshot(&Client, token, previous)` fetches, converts and merges in one call, and
+  `fetch::snapshot_from_dump` does the second half for a dump that was already taken. Both refuse, with
+  `FetchError::TokenInAnswers` or `TokenInSnapshot`, a result that contains the access token, because a snapshot is
+  meant to be committed.
+- `crabode-codegen`: `Options::regenerate_command` names the command that the header of the generated files gives for
+  making them again, for a tool of the user's own.
+- `crabode-codegen`: `compile_fail` doctests on generated code (a misspelled entity, an entity of the wrong domain, a
+  field of the wrong type, an unknown field, a choice that is not one, a required field left out), and doctests
+  that compile the same home against `::crabode` and against `::crabode_runtime`.
 - `crabode`: the crate that most programs depend on. It re-exports `crabode-runtime` under the same module
   names, adds `crabode::prelude` and `crabode::AutomationResult`, re-exports `crabode-client` as
   `crabode::client` and, with the feature `mqtt`, `crabode-mqtt` as `crabode::mqtt`. The features `mqtt`,
@@ -244,6 +278,8 @@ Nothing is published yet.
 
 ### Fixed
 
+- `crabode-codegen`: telling apart ids that become the same Rust name took time in proportion to the square of how
+  many there were (eight thousand entities with long common names took eleven seconds); it is linear now.
 - `crabode-mqtt`: moving an entity that had no device into a device deleted it in Home Assistant, which
   refuses `migrate_discovery` for an entity without a device; the empty config on the old topic then removed
   it. The old config is now published once more with the device's mapping first.
