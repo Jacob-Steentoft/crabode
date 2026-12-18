@@ -9,6 +9,22 @@ adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
 Nothing is published yet.
 
+### Changed
+
+- `crabode-runtime`: `spawn_each` aborts the other tasks on the first error and when its future is dropped;
+  an empty iterator returns `Ok(())` at once.
+- `crabode-runtime`: `connect_from_env` prefers an explicitly set `HASS_SERVER` (with its own token variables)
+  over `SUPERVISOR_TOKEN`, and logs at info which source it chose. `mqtt_from_env` likewise prefers `MQTT_HOST`.
+  A `SUPERVISOR_TOKEN` that is not UTF-8 is `BuildError::SupervisorTokenNotUtf8`.
+- `crabode-runtime`: transient failures while fetching the Supervisor's MQTT service (I/O, timeout, 5xx,
+  "Service not enabled") are retried with the reconnect backoff; the others are final.
+- `crabode-runtime`: `RuntimeBuilder::caller_options` leaves the choice made with `dry_run`/`dry_run_except` alone.
+- `crabode-runtime`: the documentation says a call is sent on its first poll; `# Panics` and `# Cancel safety`
+  sections cover the public async items.
+- `crabode-runtime`: `FakeHa::run_automation` panics when the fake refuses connections instead of waiting forever.
+- `crabode-runtime`: `CRABODE_TESTKIT_REAL_TIME_LIMIT` accepts `off`; `0` and non-UTF-8 values panic naming the variable; a blank value is unset.
+- `crabode-testkit`: `Scenario::starting_at` is `#[track_caller]`.
+
 ### Added
 
 - `crabode`: the crate that most programs depend on. It re-exports `crabode-runtime` under the same module

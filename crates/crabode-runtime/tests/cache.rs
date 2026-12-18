@@ -840,3 +840,19 @@ fn iteration_is_ordered_and_can_be_by_domain() {
     assert_eq!(cache.entities::<Switch>().count(), 1);
     assert_eq!(cache.entities::<Sensor<f64>>().count(), 1);
 }
+
+/// `applyDiff` of home-assistant-js-websocket skips the keys of `-.a` also when it copies the
+/// added ones: an attribute that is added and removed in one change is gone.
+#[test]
+fn an_attribute_that_is_added_and_removed_in_one_change_is_gone() {
+    let mut cache = cache();
+    let _ = cache
+        .apply(&json!({"c": {"light.porch": {
+            "+": {"a": {"color_mode": "hs", "brightness": 10}},
+            "-": {"a": ["brightness"]},
+        }}}))
+        .expect("a change");
+    let porch = raw(&cache, PORCH);
+    assert!(!porch.attributes.contains_key("brightness"));
+    assert_eq!(porch.attributes["color_mode"], "hs");
+}

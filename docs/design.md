@@ -339,7 +339,7 @@ target was an empty list) or *only logged* (dry run). Errors are returned to the
 retried. An error names the service and says which of three things is true: the call was certainly **not
 sent**; it was sent and the **outcome is unknown** (the connection ended before the reply); or Home
 Assistant **answered with an error** (code and message). The last does not prove that nothing changed: a
-service that fails half-way reports its error the same way.
+service that fails half-way reports its error the same way. `ServiceError::delivery()` (and `CommandError::delivery()`) say the same as the client's `Delivery`: `NotSent`, `Unknown`, `Refused` or `Done`; a refusal with the code `timeout` is `Unknown`, because Core sends it when a handler timed out after it started.
 
 Two things a call can be are mistakes that only show at run time, and the sender refuses both instead of
 sending them, in this order and the same in dry-run mode. A number field that was given a NaN or an infinity
@@ -459,7 +459,10 @@ program's own.
 
 *Per automation (implemented).* `RuntimeBuilder::dry_run(bool)` is the default for every automation;
 `dry_run_for("porch_light", true)` overrides it for the one registered under that name, so a new automation
-can run in dry-run next to live ones. A name nobody registered is an error from `build()`, whatever the order
+can run in dry-run next to live ones. `dry_run_except(["porch_light"])` is the same the other way round: every
+automation but the ones named is in dry-run mode (it, and `dry_run`, set the default, and the last of the two counts).
+`caller_options` leaves the choice alone. A name nobody registered, here or in `dry_run_for`, is an error from `build()`
+(`BuildError::UnknownAutomation`, which lists the names there are), whatever the order
 of the builder's calls. `Ha::is_dry_run`, `call`, `call_for_response`, `query` and `ha.caller()` all follow the
 automation's own mode. The runtime keeps one `Caller` as the base and makes one clone per automation with
 `Caller::with_mode`, so the memory of the program's own call contexts stays shared by all automations and across
@@ -514,11 +517,11 @@ keep running. Structured logs through `tracing`. Clean shutdown on SIGTERM / Ctr
 cancelled, the runtime waits until each future has been dropped and the connection is closed, and only then
 connects again: two generations never overlap. Reconnect backoff is 1 s doubling to 60 s with no random part, so
 it is exact on the paused clock; it is retried forever, except for a rejected token and configuration errors
-(`InvalidUrl`, `InvalidOptions`, `TlsNotEnabled`), which end `run` with an error after one attempt. A failed
+(`InvalidUrl`, `InvalidOptions`, `TlsNotEnabled`, and `NoSupervisorToken`), which end `run` with an error after one attempt. Where Home Assistant is can come from `connect_to(url, token)`, from the environment (`connect_from_env`: `HASS_SERVER` with `HASS_TOKEN` or `HASS_TOKEN_FILE` when `HASS_SERVER` is set, otherwise `SUPERVISOR_TOKEN` through the Supervisor's proxy; an address that is set wins, and the choice is logged) or from `connect_to_supervisor`. A failed
 automation restarts after 1 s doubling to 5 min, and a run that lasted as long as the longest wait starts the
 count over; an error that is only the connection ending is not a failure, and `Ok(())` means finished until the
 next generation. A panic in the function itself is caught like one in its future. `Ha::spawn` tasks belong to one
-start of one automation; a panic in one is logged and ends only that task. A task that never awaits cannot be
+start of one automation; a panic in one is logged and ends only that task. `Ha::spawn_each(items, f)` starts one task per item: the first error is returned after the others have been cancelled, and dropping it cancels all of them. `Task::detach` says that a handle is let go (the task runs on until the generation ends). A task that never awaits cannot be
 cancelled and holds up the reconnect (a warning is logged every 10 s).
 
 **What an automation is given (implemented).** `Ha` puts the parts together: `ha.wait_until(cond)` and
@@ -538,9 +541,16 @@ automation), so an automation in dry run has no way to publish through it. The M
 runtime, not to a generation: a reconnect to Home Assistant restarts the automations and leaves the session
 alone, and an automation that starts again (new generation, or restarted by the supervisor) declares its
 entities again, which sends nothing new and keeps delivering commands. When the runtime shuts down it
-publishes `offline` and disconnects cleanly. If the client ends while the runtime runs (the broker refused the
-credentials, which is fatal for `crabode-mqtt`), `run` ends with `RunError::Mqtt`, like a rejected token; a broker
-that is only away is waited for. Without `.mqtt(..)` the call `ha.mqtt()` is an `Err(MqttUnavailable::NotConfigured)` (and `Ha::mqtt_opt()` is an `Option` for an automation that can do without), not a
+publishes `offline` and disconnects cleanly. The owner can also come from the environment when the run starts
+(`mqtt_from_env`: the `MQTT_*` variables when `MQTT_HOST` is set, otherwise the Supervisor's broker when `SUPERVISOR_TOKEN`
+is set; `mqtt_from_supervisor`: always the Supervisor's). The Supervisor is asked again, after the reconnect backoff,
+while the answer can change (not reachable, slow, 5xx, 400 "Service not enabled" because the broker app has not started);
+a missing token, a 403, an unreadable answer, TLS this build lacks and a wrong environment end the setup at once. The
+automations start after the setup. If the client ends while the runtime runs (the broker refused the
+credentials, which is fatal for `crabode-mqtt`), or the setup ended at once, what happens is the `MqttPolicy`: with `Required`
+(the default) `run` ends with `RunError::Mqtt` (or `RunError::MqttSetup`), like a rejected token; with `Optional` the runtime
+logs an error and runs on without MQTT, `ha.mqtt()` says why not, and an automation that was running and then sees its command
+stream end has to return an error to be started again. A broker that is only away is waited for. Without `.mqtt(..)` the call `ha.mqtt()` is an `Err(MqttUnavailable::NotConfigured)` (and `Ha::mqtt_opt()` is an `Option` for an automation that can do without), not a
 panic: it is a mistake in the program's setup, and `?` puts it into the log like any failure of an automation. Without
 the feature the method does not exist. There is no call limit for MQTT.
 

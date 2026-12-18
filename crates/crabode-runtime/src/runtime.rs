@@ -261,6 +261,9 @@ pub enum BuildError {
     /// `homeassistant_api: true`.
     #[error("SUPERVISOR_TOKEN is not set: run as an app (add-on) with `homeassistant_api: true`")]
     NoSupervisorToken,
+    /// `SUPERVISOR_TOKEN` is set, and is not UTF-8.
+    #[error("SUPERVISOR_TOKEN is set, but its value is not UTF-8")]
+    SupervisorTokenNotUtf8,
     /// Two automations were registered with the same name.
     #[error("two automations are called `{name}`")]
     DuplicateAutomation {
@@ -316,8 +319,31 @@ pub enum MqttPolicy {
     Required,
     /// The program is worth running without MQTT. The runtime logs an error and keeps running
     /// every automation. [`Ha::mqtt`](crate::Ha::mqtt) then says why there is no MQTT
-    /// ([`MqttUnavailable`](crate::ha::MqttUnavailable)), so an automation that needs it fails
-    /// with that, and is started again after its backoff, while the others are not disturbed.
+    /// ([`MqttUnavailable`](crate::ha::MqttUnavailable)), so an automation that asks for it
+    /// *after* that fails with that error, and is started again after its backoff.
+    ///
+    /// An automation that is already running when the client ends is not told: its command
+    /// streams end (`next` gives `None`). If it returns `Ok` then, it has *finished*, and the
+    /// runtime does not start it again until the next generation. To be started again, it has
+    /// to return an error when its commands end:
+    ///
+    /// ```
+    /// use crabode::ha::Ha;
+    /// use crabode::runtime::AutomationResult;
+    ///
+    /// async fn porch_mode(ha: Ha) -> AutomationResult {
+    ///     let mode = ha.mqtt()?.select("porch_mode", ["auto", "on", "off"]).declare().await?;
+    ///     let commands = mode.commands();
+    ///     loop {
+    ///         // `None`: the MQTT client has ended. An error, so that the automation is
+    ///         // started again, and `ha.mqtt()?` above says why there is no MQTT.
+    ///         let Some(chosen) = commands.next().await else {
+    ///             return Err("the MQTT client has ended".into());
+    ///         };
+    ///         let _ = chosen; // handle the command
+    ///     }
+    /// }
+    /// ```
     Optional,
 }
 
@@ -503,9 +529,11 @@ impl RuntimeBuilder {
     }
 
     /// Gives the automations entities over MQTT ([`Ha::mqtt`]) from the environment, when
-    /// the runtime runs: from the Supervisor's broker when `SUPERVISOR_TOKEN` is set (an app;
-    /// see [`MqttService`](crabode_mqtt::supervisor::MqttService)), and from the `MQTT_*`
-    /// variables of [`Broker`](crabode_mqtt::env::Broker) (`MQTT_HOST` and so on) otherwise.
+    /// the runtime runs: from the `MQTT_*` variables of [`Broker`](crabode_mqtt::env::Broker)
+    /// when `MQTT_HOST` is set, otherwise from the Supervisor's broker when `SUPERVISOR_TOKEN`
+    /// is set (an app; see [`MqttService`](crabode_mqtt::supervisor::MqttService)). A host that
+    /// is set wins, as `HASS_SERVER` does for Home Assistant. Which one is used is logged at
+    /// info level.
     ///
     /// `entities` holds the topics and the discovery settings (`Entities::builder("porch")`),
     /// and `client_id` is the MQTT client's ID: one broker connection per ID. Everything else
@@ -542,6 +570,16 @@ impl RuntimeBuilder {
     /// the program runs as an app whose `config.yaml` has `services: ["mqtt:need"]` (or
     /// `"mqtt:want"`).
     ///
+    /// The Supervisor is asked when the run starts, and the automations start after it has
+    /// answered. An answer that waiting can change is asked for again, after the
+    /// [reconnect backoff](Self::reconnect_backoff), for as long as it takes: the Supervisor
+    /// could not be reached or was slow, it failed (5xx), or no app provides a broker yet
+    /// (400 "Service not enabled": the broker app has not started, which is usual at boot).
+    /// These end the setup at once, under either [`MqttPolicy`]: no `SUPERVISOR_TOKEN`, a
+    /// refusal (403: `config.yaml` does not ask for the service), an answer that cannot be
+    /// read, TLS that this build lacks, and a broker or option that is wrong
+    /// ([`MqttSetupError`]).
+    ///
     /// # Examples
     ///
     /// ```
@@ -567,7 +605,9 @@ impl RuntimeBuilder {
     }
 
     /// What the runtime does when MQTT is gone for good or cannot be started. Default:
-    /// [`MqttPolicy::Required`].
+    /// [`MqttPolicy::Required`]. A broker that is only away, or not yet provided (the app that
+    /// runs it has not started), is not gone for good: see
+    /// [`mqtt_from_supervisor`](Self::mqtt_from_supervisor).
     ///
     /// # Examples
     ///
@@ -626,9 +666,12 @@ impl RuntimeBuilder {
         self
     }
 
-    /// Connects as the environment says: through the Supervisor when `SUPERVISOR_TOKEN` is
-    /// set, and otherwise to the server in `HASS_SERVER` with the token in `HASS_TOKEN` or
-    /// `HASS_TOKEN_FILE`, the variables that Home Assistant's own command-line tool uses. See
+    /// Connects as the environment says: to the server in `HASS_SERVER` when that is set, with
+    /// the token in `HASS_TOKEN` or `HASS_TOKEN_FILE` (the variables that Home Assistant's own
+    /// command-line tool uses), and otherwise through the Supervisor when `SUPERVISOR_TOKEN` is
+    /// set. An address that is set wins also where `SUPERVISOR_TOKEN` is (the terminal and
+    /// editor apps of Home Assistant have it). Which one was chosen is logged at info level,
+    /// without the token. See
     /// [`env::HomeAssistant`](crate::env::HomeAssistant) for the rules.
     ///
     /// The token file is read now, once.
@@ -643,8 +686,7 @@ impl RuntimeBuilder {
     /// ```no_run
     /// use crabode::runtime::{AutomationResult, Runtime};
     ///
-    /// async fn porch_light(ha: crabode::Ha) -> AutomationResult {
-    ///     # let _ = ha;
+    /// async fn porch_light(_ha: crabode::Ha) -> AutomationResult {
     ///     Ok(())
     /// }
     ///
@@ -659,7 +701,20 @@ impl RuntimeBuilder {
     /// # }
     /// ```
     pub fn connect_from_env(self) -> Result<Self, crate::env::EnvError> {
-        Ok(self.connect_from(crate::env::HomeAssistant::from_env()?))
+        let home_assistant = crate::env::HomeAssistant::from_env()?;
+        match &home_assistant {
+            crate::env::HomeAssistant::Supervisor { .. } => {
+                tracing::info!(
+                    source = "SUPERVISOR_TOKEN",
+                    url = crabode_client::SUPERVISOR_URL,
+                    "connecting through the Supervisor"
+                );
+            }
+            crate::env::HomeAssistant::Url { url, .. } => {
+                tracing::info!(source = "HASS_SERVER", %url, "connecting to the server the environment names");
+            }
+        }
+        Ok(self.connect_from(home_assistant))
     }
 
     /// Connects as `home_assistant` says: [`connect_from_env`](Self::connect_from_env) with
@@ -803,11 +858,11 @@ impl RuntimeBuilder {
     /// automation without risk, and how it is switched on later by adding its name.
     /// [`dry_run_for`](Self::dry_run_for) still has the last word for an automation it names.
     ///
-    /// The order of the builder's calls does not matter, and the last of this and
-    /// [`dry_run`](Self::dry_run) counts. [`build`](Self::build) fails with
+    /// The order of the builder's calls does not matter, except between this and
+    /// [`dry_run`](Self::dry_run), which both say what the automations are by default: the
+    /// last of the two counts. [`build`](Self::build) fails with
     /// [`BuildError::UnknownAutomation`], which lists the names there are, if a name is not
     /// that of an automation. No automation named (an empty list) is [`dry_run(true)`](Self::dry_run).
-    ///
     /// # Examples
     ///
     /// ```
@@ -886,15 +941,17 @@ impl RuntimeBuilder {
         self
     }
 
-    /// How service calls are sent: the mode, and how many of the program's own calls are
-    /// remembered and for how long. Replaces what [`dry_run`](Self::dry_run) set.
+    /// How service calls are sent: how many of the program's own calls are remembered and for
+    /// how long. The [mode](CallerOptions::mode) in the options is not used, and the choice
+    /// made by [`dry_run`](Self::dry_run), [`dry_run_except`](Self::dry_run_except) and
+    /// [`dry_run_for`](Self::dry_run_for) stays, whichever comes first.
     ///
     /// The [`limit`](CallerOptions::limit) in the options is not used by a runtime: each
     /// automation gets its limit from [`call_limit`](Self::call_limit) and
     /// [`call_limit_for`](Self::call_limit_for).
     pub fn caller_options(mut self, options: CallerOptions) -> Self {
-        self.caller_options = options;
-        self.live.clear();
+        let mode = self.caller_options.mode;
+        self.caller_options = options.with_mode(mode);
         self
     }
 
@@ -950,11 +1007,8 @@ impl RuntimeBuilder {
                 options: self.client_options,
             }),
             Some(Connection::Supervisor) => {
-                let token = std::env::var(crabode_client::SUPERVISOR_TOKEN_VARIABLE)
-                    .ok()
-                    .map(|token| token.trim().to_owned())
-                    .filter(|token| !token.is_empty())
-                    .ok_or(BuildError::NoSupervisorToken)?;
+                let token =
+                    supervisor_token(std::env::var_os(crabode_client::SUPERVISOR_TOKEN_VARIABLE))?;
                 Arc::new(UrlConnector {
                     url: crabode_client::SUPERVISOR_URL.to_owned(),
                     token,
@@ -1269,7 +1323,7 @@ impl Runtime {
                 let started = tokio::select! {
                     biased;
                     _ = shutdown.as_mut() => return Ok(()),
-                    started = start_mqtt(source, &|name| std::env::var_os(name)) => started,
+                    started = start_mqtt(source, &|name| std::env::var_os(name), self.settings.reconnect) => started,
                 };
                 match started {
                     Ok(owner) => self.mqtt_owner = Some(owner),
@@ -1607,6 +1661,7 @@ impl Runtime {
 async fn start_mqtt(
     source: MqttSource,
     lookup: &(dyn Fn(&str) -> Option<std::ffi::OsString> + Sync),
+    backoff: Backoff,
 ) -> Result<Arc<crabode_mqtt::entities::EntitiesOwner>, MqttSetupError> {
     use crabode_mqtt::env::Broker;
     use crabode_mqtt::supervisor::MqttService;
@@ -1621,13 +1676,20 @@ async fn start_mqtt(
             entities,
             client_id,
         } => {
-            let app = lookup(crabode_client::SUPERVISOR_TOKEN_VARIABLE)
-                .is_some_and(|token| !token.to_string_lossy().trim().is_empty());
+            let app = broker_is_the_supervisors(lookup);
             (entities, client_id, app)
         }
     };
+    tracing::info!(
+        source = if from_supervisor {
+            "the Supervisor"
+        } else {
+            "MQTT_HOST and the variables beside it"
+        },
+        "starting MQTT"
+    );
     let owner = if from_supervisor {
-        let service = MqttService::fetch().await?;
+        let service = fetch_with_retry(backoff, MqttService::fetch).await?;
         entities.start(service.connector()?, service.options(client_id))?
     } else {
         let broker = Broker::from_lookup("MQTT", lookup)?;
@@ -1636,6 +1698,72 @@ async fn start_mqtt(
     Ok(Arc::new(owner))
 }
 
+/// Whether asking the Supervisor for the broker again can end differently: it could not be
+/// reached or was slow, it failed (5xx), or no app provides a broker *yet* (400 "Service not
+/// enabled": the broker app has not started, which is usual at boot). Not a missing token, a
+/// refusal (403: `config.yaml` does not ask for the service), an answer that cannot be read,
+/// or TLS that this build lacks.
+#[cfg(feature = "mqtt")]
+fn is_transient(error: &crabode_mqtt::supervisor::ServiceError) -> bool {
+    use crabode_mqtt::supervisor::ServiceError;
+    match error {
+        ServiceError::Io(_) | ServiceError::Timeout => true,
+        ServiceError::Refused { status, message } => {
+            *status >= 500
+                || (*status == 400
+                    && message
+                        .as_deref()
+                        .is_some_and(|text| text.to_ascii_lowercase().contains("not enabled")))
+        }
+        _ => false,
+    }
+}
+
+/// Runs `fetch` until it succeeds or fails in a way that waiting does not fix, waiting
+/// between the tries as `backoff` says, like the connection to Home Assistant.
+#[cfg(feature = "mqtt")]
+async fn fetch_with_retry<T, F, Fut>(
+    backoff: Backoff,
+    mut fetch: F,
+) -> Result<T, crabode_mqtt::supervisor::ServiceError>
+where
+    F: FnMut() -> Fut,
+    Fut: Future<Output = Result<T, crabode_mqtt::supervisor::ServiceError>>,
+{
+    let mut failures = Failures::new(backoff);
+    loop {
+        let began = Instant::now();
+        match fetch().await {
+            Err(error) if is_transient(&error) => {
+                let delay = failures.failed_after(began.elapsed());
+                tracing::warn!(%error, ?delay, "no MQTT broker from the Supervisor yet; trying again");
+                tokio::time::sleep(delay).await;
+            }
+            result => return result,
+        }
+    }
+}
+
+/// Whether the broker is the Supervisor's: `SUPERVISOR_TOKEN` is set and `MQTT_HOST` is not.
+/// A host that is set wins, as `HASS_SERVER` does.
+#[cfg(feature = "mqtt")]
+fn broker_is_the_supervisors(lookup: &dyn Fn(&str) -> Option<std::ffi::OsString>) -> bool {
+    let set =
+        |name: &str| lookup(name).is_some_and(|value| !value.to_string_lossy().trim().is_empty());
+    set(crabode_client::SUPERVISOR_TOKEN_VARIABLE) && !set("MQTT_HOST")
+}
+/// The token of the Supervisor from the value of `SUPERVISOR_TOKEN`: trimmed, and not empty.
+fn supervisor_token(value: Option<std::ffi::OsString>) -> Result<String, BuildError> {
+    let value = value.ok_or(BuildError::NoSupervisorToken)?;
+    let value = value
+        .into_string()
+        .map_err(|_| BuildError::SupervisorTokenNotUtf8)?;
+    let token = value.trim();
+    if token.is_empty() {
+        return Err(BuildError::NoSupervisorToken);
+    }
+    Ok(token.to_owned())
+}
 /// The connection errors that trying again cannot fix.
 fn is_final(error: &ConnectError) -> bool {
     matches!(
@@ -1917,5 +2045,123 @@ mod tests {
         }));
         assert!(!is_final(&ConnectError::Closed));
         assert!(!is_final(&ConnectError::Protocol("made up".to_owned())));
+    }
+}
+
+#[cfg(all(test, feature = "mqtt"))]
+mod mqtt_setup_tests {
+    use std::cell::Cell;
+    use std::time::Duration;
+
+    use crabode_mqtt::supervisor::ServiceError;
+
+    use super::{Backoff, broker_is_the_supervisors, fetch_with_retry, is_transient};
+
+    fn refused(status: u16, message: Option<&str>) -> ServiceError {
+        ServiceError::Refused {
+            status,
+            message: message.map(str::to_owned),
+        }
+    }
+
+    #[test]
+    fn a_broker_host_that_is_set_beats_the_supervisor() {
+        let with = |pairs: &'static [(&'static str, &'static str)]| {
+            move |name: &str| {
+                pairs
+                    .iter()
+                    .find(|(known, _)| *known == name)
+                    .map(|(_, value)| std::ffi::OsString::from(*value))
+            }
+        };
+        assert!(broker_is_the_supervisors(&with(&[(
+            "SUPERVISOR_TOKEN",
+            "app"
+        )])));
+        assert!(!broker_is_the_supervisors(&with(&[
+            ("SUPERVISOR_TOKEN", "app"),
+            ("MQTT_HOST", "broker.example"),
+        ])));
+        assert!(!broker_is_the_supervisors(&with(&[(
+            "MQTT_HOST",
+            "broker.example"
+        )])));
+        assert!(!broker_is_the_supervisors(&with(&[])));
+    }
+
+    #[test]
+    fn the_supervisor_token_is_trimmed_and_must_be_text() {
+        use super::{BuildError, supervisor_token};
+        use std::ffi::OsString;
+
+        assert_eq!(supervisor_token(Some(" app\n".into())).unwrap(), "app");
+        assert!(matches!(
+            supervisor_token(None),
+            Err(BuildError::NoSupervisorToken)
+        ));
+        assert!(matches!(
+            supervisor_token(Some("  ".into())),
+            Err(BuildError::NoSupervisorToken)
+        ));
+        #[cfg(unix)]
+        let bad: OsString = std::os::unix::ffi::OsStringExt::from_vec(vec![0x66, 0xFF]);
+        #[cfg(windows)]
+        let bad: OsString = std::os::windows::ffi::OsStringExt::from_wide(&[0x66, 0xD800]);
+        assert!(matches!(
+            supervisor_token(Some(bad)),
+            Err(BuildError::SupervisorTokenNotUtf8)
+        ));
+    }
+    #[test]
+    fn only_what_waiting_can_fix_is_transient() {
+        let io = std::io::Error::from(std::io::ErrorKind::ConnectionRefused);
+        assert!(is_transient(&ServiceError::Io(io)));
+        assert!(is_transient(&ServiceError::Timeout));
+        assert!(is_transient(&refused(500, None)));
+        assert!(is_transient(&refused(503, Some("busy"))));
+        assert!(is_transient(&refused(400, Some("Service not enabled"))));
+        assert!(!is_transient(&refused(400, Some("something else"))));
+        assert!(!is_transient(&refused(400, None)));
+        assert!(!is_transient(&refused(403, None)));
+        assert!(!is_transient(&ServiceError::NoSupervisorToken));
+        assert!(!is_transient(&ServiceError::TlsNotEnabled));
+        assert!(!is_transient(&ServiceError::InvalidAnswer(String::new())));
+    }
+
+    #[tokio::test(start_paused = true)]
+    async fn a_transient_failure_is_tried_again_with_the_backoff_and_a_final_one_ends_it() {
+        let backoff = Backoff::new(Duration::from_secs(1), Duration::from_secs(60));
+        let tries = Cell::new(0_u32);
+        let began = tokio::time::Instant::now();
+        let result: Result<(), ServiceError> = fetch_with_retry(backoff, || {
+            tries.set(tries.get() + 1);
+            let error = match tries.get() {
+                1 => ServiceError::Timeout,
+                2 => refused(400, Some("Service not enabled")),
+                _ => ServiceError::NoSupervisorToken,
+            };
+            std::future::ready(Err(error))
+        })
+        .await;
+        assert!(matches!(result, Err(ServiceError::NoSupervisorToken)));
+        assert_eq!(tries.get(), 3);
+        // 1 s after the first failure, 2 s after the second.
+        assert_eq!(began.elapsed(), Duration::from_secs(3));
+    }
+
+    #[tokio::test(start_paused = true)]
+    async fn a_broker_that_comes_up_ends_the_retries() {
+        let backoff = Backoff::new(Duration::from_secs(1), Duration::from_secs(60));
+        let tries = Cell::new(0_u32);
+        let result: Result<u32, ServiceError> = fetch_with_retry(backoff, || {
+            tries.set(tries.get() + 1);
+            std::future::ready(if tries.get() < 4 {
+                Err(refused(400, Some("Service not enabled")))
+            } else {
+                Ok(tries.get())
+            })
+        })
+        .await;
+        assert_eq!(result.unwrap(), 4);
     }
 }

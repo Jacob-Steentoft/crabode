@@ -184,6 +184,11 @@ impl Scenario {
 
     /// The time at the start, in Home Assistant's time zone.
     ///
+    /// # Panics
+    ///
+    /// If `time_zone` is not a name of the time zone database. The panic points at the call of
+    /// this method.
+    ///
     /// ```
     /// use crabode_runtime::jiff::civil::date;
     /// use crabode_testkit::Scenario;
@@ -193,6 +198,7 @@ impl Scenario {
     /// # let _ = scenario;
     /// ```
     #[must_use]
+    #[track_caller]
     pub fn starting_at(self, local: DateTime, time_zone: &str) -> Self {
         self.fake.set_time_zone(time_zone);
         self.fake.set_local_time(local);

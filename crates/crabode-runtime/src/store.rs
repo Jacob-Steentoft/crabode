@@ -92,6 +92,43 @@
 //! - There is no read-modify-write in one step: two tasks that each `get` a counter and
 //!   `set` it one higher can count once.
 //! - If the path is a symbolic link, the first write replaces the link with a file.
+//!
+//! A value is kept as JSON, so its type has to be serialisable and, to be read back,
+//! deserialisable. Anything else is refused by the compiler (E0277), and the twin keeps a
+//! type that is both:
+//!
+//! ```
+//! # #[tokio::main(flavor = "current_thread")] async fn main() -> Result<(), Box<dyn std::error::Error>> {
+//! use crabode::Store;
+//! use serde::{Deserialize, Serialize};
+//!
+//! #[derive(Serialize, Deserialize, PartialEq, Debug)]
+//! struct Visit { count: u32 }
+//!
+//! let store = Store::in_memory();
+//! store.set("visit", &Visit { count: 1 }).await?;
+//! assert_eq!(store.get::<Visit>("visit")?, Some(Visit { count: 1 }));
+//! # Ok(())
+//! # }
+//! ```
+//!
+//! ```compile_fail,E0277
+//! # use crabode::Store;
+//! struct Visit { count: u32 }
+//!
+//! # async fn example(store: &Store) {
+//! let _ = store.set("visit", &Visit { count: 1 }); // does not compile
+//! # }
+//! ```
+//!
+//! ```compile_fail,E0277
+//! # use crabode::Store;
+//! struct Visit { count: u32 }
+//!
+//! # fn example(store: &Store) {
+//! let _ = store.get::<Visit>("visit"); // does not compile
+//! # }
+//! ```
 
 use std::borrow::Cow;
 use std::collections::BTreeMap;

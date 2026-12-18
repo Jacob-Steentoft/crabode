@@ -634,9 +634,10 @@ impl FakeHa {
     ///
     /// # Panics
     ///
-    /// If the automation panics, or the runtime ends before it returned (it cannot connect:
-    /// the fake [refuses connections](Self::refuse_connections), or the token is rejected).
-    ///
+    /// If the fake [refuses connections](Self::refuse_connections) when this is called, if the
+    /// automation panics, or if the runtime ends before the automation returned (the token is
+    /// rejected). A refusal that begins later makes the runtime try again for ever, and this
+    /// wait for ever: put the call under [`within`].
     /// # Cancel safety
     ///
     /// Cancel safe: dropping the future stops the runtime and the automation.
@@ -666,6 +667,10 @@ impl FakeHa {
         Fut: Future<Output = T> + Send + 'static,
         T: Send + 'static,
     {
+        assert!(
+            !self.step(|state| state.refusing),
+            "`run_automation`: the fake refuses connections, so the runtime could never start the automation"
+        );
         let (output, answer) = oneshot::channel();
         let once = Mutex::new(Some((automation, output)));
         let runtime = crate::Runtime::builder()
@@ -2297,9 +2302,14 @@ pub const REAL_TIME_LIMIT_VARIABLE: &str = "CRABODE_TESTKIT_REAL_TIME_LIMIT";
 /// The real-time limit to arm a watchdog with: `limit`, unless
 /// [`REAL_TIME_LIMIT_VARIABLE`] says otherwise; `None` for `off`.
 ///
+/// The variable is a whole number of seconds, at least 1 (a limit of 0 s would end every test
+/// at once, so it is refused), or `off`. It is trimmed, and empty or only white space counts as
+/// not set.
+///
 /// # Panics
 ///
-/// If the variable is set to something that is neither a whole number of seconds nor `off`.
+/// If the variable is set to something that is neither a whole number of seconds above 0 nor
+/// `off`, or is not UTF-8. The message names the variable.
 ///
 /// # Examples
 ///
@@ -2311,17 +2321,90 @@ pub const REAL_TIME_LIMIT_VARIABLE: &str = "CRABODE_TESTKIT_REAL_TIME_LIMIT";
 /// # let _ = limit;
 /// ```
 #[must_use]
-#[expect(clippy::panic)]
 pub fn real_time_limit(limit: Duration) -> Option<Duration> {
-    match std::env::var(REAL_TIME_LIMIT_VARIABLE) {
-        Ok(value) if value.trim().eq_ignore_ascii_case("off") => None,
-        Ok(value) => match value.trim().parse::<u64>() {
-            Ok(seconds) => Some(Duration::from_secs(seconds)),
-            Err(error) => panic!(
-                "{REAL_TIME_LIMIT_VARIABLE} is `{value}`: give a number of seconds, or `off` ({error})"
-            ),
-        },
-        Err(_) => Some(limit),
+    real_time_limit_from(limit, std::env::var_os(REAL_TIME_LIMIT_VARIABLE))
+}
+
+/// [`real_time_limit`] for a value that is already read.
+#[expect(clippy::panic)]
+fn real_time_limit_from(limit: Duration, value: Option<std::ffi::OsString>) -> Option<Duration> {
+    let Some(value) = value else {
+        return Some(limit);
+    };
+    let Ok(value) = value.into_string() else {
+        panic!("{REAL_TIME_LIMIT_VARIABLE} is not UTF-8: give a number of seconds, or `off`");
+    };
+    let text = value.trim();
+    if text.is_empty() {
+        return Some(limit);
+    }
+    if text.eq_ignore_ascii_case("off") {
+        return None;
+    }
+    match text.parse::<u64>() {
+        Ok(0) => panic!(
+            "{REAL_TIME_LIMIT_VARIABLE} is `{value}`: a limit of 0 seconds would end every test at once; give 1 or more, or `off`"
+        ),
+        Ok(seconds) => Some(Duration::from_secs(seconds)),
+        Err(error) => panic!(
+            "{REAL_TIME_LIMIT_VARIABLE} is `{value}`: give a number of seconds, or `off` ({error})"
+        ),
+    }
+}
+
+#[cfg(test)]
+mod real_time_limit_tests {
+    use std::ffi::OsString;
+    use std::time::Duration;
+
+    use super::{REAL_TIME_LIMIT_VARIABLE, real_time_limit_from};
+
+    const LIMIT: Duration = Duration::from_secs(20);
+
+    fn read(value: &str) -> Option<Duration> {
+        real_time_limit_from(LIMIT, Some(OsString::from(value)))
+    }
+
+    #[test]
+    fn not_set_empty_and_blank_leave_the_limit_alone() {
+        assert_eq!(real_time_limit_from(LIMIT, None), Some(LIMIT));
+        assert_eq!(read(""), Some(LIMIT));
+        assert_eq!(read("  \n"), Some(LIMIT));
+    }
+
+    #[test]
+    fn seconds_and_off_are_read_trimmed() {
+        assert_eq!(read(" 90 "), Some(Duration::from_secs(90)));
+        assert_eq!(read("OFF"), None);
+        assert_eq!(read(" off\n"), None);
+    }
+
+    #[test]
+    #[should_panic(expected = "a limit of 0 seconds")]
+    fn zero_is_refused() {
+        let _ = read("0");
+    }
+
+    #[test]
+    #[should_panic(expected = "CRABODE_TESTKIT_REAL_TIME_LIMIT is `soon`")]
+    fn text_is_refused_with_the_name() {
+        let _ = read("soon");
+    }
+
+    #[test]
+    fn a_value_that_is_not_utf8_is_refused_with_the_name() {
+        #[cfg(unix)]
+        let bad: OsString = std::os::unix::ffi::OsStringExt::from_vec(vec![0x31, 0xFF]);
+        #[cfg(windows)]
+        let bad: OsString = std::os::windows::ffi::OsStringExt::from_wide(&[0x31, 0xD800]);
+        let panic = std::panic::catch_unwind(|| real_time_limit_from(LIMIT, Some(bad)))
+            .expect_err("a value that is not UTF-8 is refused");
+        let message = panic
+            .downcast_ref::<String>()
+            .map(String::as_str)
+            .or_else(|| panic.downcast_ref::<&str>().copied())
+            .unwrap_or_default();
+        assert!(message.contains(REAL_TIME_LIMIT_VARIABLE), "{message}");
     }
 }
 
@@ -2425,7 +2508,8 @@ pub struct HangGuard {
 
 impl HangGuard {
     /// Starts watching: the process ends if this is still alive after `real_limit` of real
-    /// time (see [`REAL_TIME_LIMIT`] for the usual one).
+    /// time (see [`REAL_TIME_LIMIT`] for the usual one). [`REAL_TIME_LIMIT_VARIABLE`] overrides
+    /// `real_limit` (`off` takes the watch away), and a value it cannot read panics.
     #[must_use]
     #[track_caller]
     pub fn arm(real_limit: Duration) -> Self {
@@ -2434,9 +2518,10 @@ impl HangGuard {
         }
     }
 
-    /// Like [`arm`](Self::arm), and `report` is called on the watching thread when the limit is
-    /// reached: what it returns is printed with the message, so that a harness can say where the
-    /// test was (the steps so far, the automations that run). It must not wait for the thread of
+    /// Like [`arm`](Self::arm) (the variable overrides the limit in the same way), and `report` is
+    /// called on the watching thread when the limit is reached: what it returns is printed with
+    /// the message, so that a harness can say where the test was (the steps so far, the
+    /// automations that run). It must not wait for the thread of
     /// the test.
     #[must_use]
     #[track_caller]

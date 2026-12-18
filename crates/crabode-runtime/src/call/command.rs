@@ -1,7 +1,6 @@
 //! Typed WebSocket commands through a [`Caller`]: see [`Caller::command`] and [`Caller::act`].
 
 use std::future::Future;
-use std::task::Poll;
 
 use crabode_client::command::{
     Acts, Command, Observes, ReadOnly, RenderTemplate, SubscribeCommand, TemplateEvent,
@@ -11,7 +10,7 @@ use crabode_client::{CallError, Delivery, ErrorCode, Refusal};
 use serde_json::Value;
 use tracing::Instrument;
 
-use super::{Caller, Mode};
+use super::{Caller, Mode, finish_in_order, refusal_delivery};
 
 /// Why a command sent through a [`Caller`] or [`Ha`](crate::Ha) failed.
 #[derive(Debug, Clone, PartialEq, thiserror::Error)]
@@ -91,10 +90,7 @@ impl CommandError {
             CommandErrorKind::NotSent
             | CommandErrorKind::RateLimited
             | CommandErrorKind::InvalidFields => Delivery::NotSent,
-            CommandErrorKind::Refused(refusal) if refusal.code == ErrorCode::Timeout => {
-                Delivery::Unknown
-            }
-            CommandErrorKind::Refused(_) => Delivery::Refused,
+            CommandErrorKind::Refused(refusal) => refusal_delivery(refusal),
             CommandErrorKind::InvalidResult(_) => Delivery::Done,
             CommandErrorKind::OutcomeUnknown => Delivery::Unknown,
         }
@@ -202,10 +198,14 @@ impl Caller {
     ///
     /// See [`CommandErrorKind`]. Nothing is retried.
     ///
+    /// # Panics
+    ///
+    /// If the future is polled outside a Tokio runtime.
+    ///
     /// # Cancel safety
     ///
-    /// Cancel safe: the command is sent when `command` is called, and dropping the future gives
-    /// up the result only.
+    /// Cancel safe: the command is sent on the first poll. Dropped before that, nothing is sent;
+    /// after it, dropping the future gives up only the result.
     pub fn command<C: ReadOnly + ?Sized>(
         &self,
         command: &C,
@@ -248,11 +248,15 @@ impl Caller {
     ///
     /// See [`CommandErrorKind`]. Nothing is retried.
     ///
+    /// # Panics
+    ///
+    /// If the future is polled outside a Tokio runtime.
+    ///
     /// # Cancel safety
     ///
-    /// Cancel safe, and not undone: the command is sent when `act` is called, and dropping the
-    /// future gives up the result only. In the runtime's own memory the command stays recorded
-    /// as its own.
+    /// Cancel safe, and not undone once sent: the command is sent on the first poll. Dropped
+    /// before that, nothing is sent; after it, dropping the future gives up only the result, and
+    /// the command stays recorded as the program's own.
     pub fn act<C: Acts + ?Sized + 'static>(
         &self,
         command: &C,
@@ -371,14 +375,9 @@ impl Caller {
                 }
             }
         };
-        let mut exchange = Box::pin(exchange.in_current_span());
-        let first = std::future::poll_fn(|cx| Poll::Ready(exchange.as_mut().poll(cx))).await;
-        match first {
-            Poll::Ready(result) => result,
-            Poll::Pending => match tokio::spawn(exchange).await {
-                Ok(result) => result,
-                Err(_) => Err(CommandError::new(C::TYPE, CommandErrorKind::OutcomeUnknown)),
-            },
+        match finish_in_order(exchange.in_current_span()).await {
+            Some(result) => result,
+            None => Err(CommandError::new(C::TYPE, CommandErrorKind::OutcomeUnknown)),
         }
     }
 }

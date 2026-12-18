@@ -103,6 +103,76 @@
 //! For code that is generic over the handle type, the first row is also here as functions:
 //! [`is`], [`state_is`], [`has_value`], [`unavailable`], [`unknown`], [`not_loaded`] and
 //! [`missing`].
+//!
+//! # What does not compile
+//!
+//! A condition is a method of the handle type, so a question that makes no sense for a
+//! domain is not there (E0599). A switch has no level, a cover is not on, and a light has no
+//! options. The twin of each asks what the domain can be asked:
+//!
+//! ```
+//! use crabode::entity::{Cover, Sensor};
+//!
+//! let _ = Sensor::<f64>::new("sensor.attic_temperature").above(28.0);
+//! let _ = Cover::new("cover.garage").open();
+//! ```
+//!
+//! ```compile_fail,E0599
+//! use crabode::entity::Switch;
+//!
+//! let _ = Switch::new("switch.heater").above(28.0); // does not compile
+//! ```
+//!
+//! ```compile_fail,E0599
+//! use crabode::entity::Cover;
+//!
+//! let _ = Cover::new("cover.garage").on(); // does not compile
+//! ```
+//!
+//! ```compile_fail,E0599
+//! use crabode::entity::Light;
+//!
+//! let _ = Light::new("light.porch").option_is("warm"); // does not compile
+//! ```
+//!
+//! The type a sensor is read as decides too: a number can be compared, text cannot
+//! (E0599: `above` exists for `Sensor<f64>` and `Sensor<i64>`).
+//!
+//! ```compile_fail,E0599
+//! use crabode::entity::Sensor;
+//!
+//! let _ = Sensor::<String>::new("sensor.washer_state").above(3.0); // does not compile
+//! ```
+//!
+//! The closure of [`when`] is given the readings of exactly the entities it names, as the type
+//! of each says. A closure for one entity cannot be given two (E0308), and a number is not
+//! text (E0277). The twin takes two and compares numbers:
+//!
+//! ```
+//! use crabode::condition::when;
+//! use crabode::entity::Sensor;
+//!
+//! const ATTIC: Sensor<f64> = Sensor::new("sensor.attic_temperature");
+//! const CELLAR: Sensor<f64> = Sensor::new("sensor.cellar_temperature");
+//! let _ = when((ATTIC, CELLAR), |(attic, cellar)| attic.is_and(|a| cellar.is_and(|c| a.value() > c.value())));
+//! ```
+//!
+//! ```compile_fail,E0308
+//! use crabode::condition::when;
+//! use crabode::entity::Sensor;
+//!
+//! const ATTIC: Sensor<f64> = Sensor::new("sensor.attic_temperature");
+//! const CELLAR: Sensor<f64> = Sensor::new("sensor.cellar_temperature");
+//! let _ = when((ATTIC, CELLAR), |(attic,)| attic.is_unavailable()); // does not compile
+//! ```
+//!
+//! ```compile_fail,E0277
+//! use crabode::condition::when;
+//! use crabode::entity::Sensor;
+//!
+//! const ATTIC: Sensor<f64> = Sensor::new("sensor.attic_temperature");
+//! let _ = when(ATTIC, |attic| attic.is_and(|attic| *attic.value() == "warm")); // does not compile
+//! ```
 
 use std::collections::BTreeSet;
 use std::fmt;

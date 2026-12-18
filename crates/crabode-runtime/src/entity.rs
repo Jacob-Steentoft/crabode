@@ -51,6 +51,34 @@
 //! const D: Sensor<f64> = Sensor::new("binary_sensor.porch_motion"); // nor a sensor
 //! # let _ = D;
 //! ```
+//!
+//! A handle type is one domain, and a function that wants a light does not take a switch
+//! (E0308). The way between them is the id, which any handle can give:
+//!
+//! ```
+//! use crabode::entity::{EntityId, Light, Switch};
+//!
+//! fn dim(_light: Light) {}
+//! fn name(_entity: EntityId) {}
+//!
+//! dim(Light::new("light.porch"));
+//! name(Switch::new("switch.heater").id());
+//! ```
+//!
+//! ```compile_fail,E0308
+//! use crabode::entity::{Light, Switch};
+//!
+//! fn dim(_light: Light) {}
+//!
+//! dim(Switch::new("switch.heater")); // does not compile
+//! ```
+//!
+//! ```compile_fail,E0308
+//! use crabode::entity::Sensor;
+//!
+//! // What a sensor is read as is part of its type.
+//! let _: Sensor<i64> = Sensor::<f64>::new("sensor.attic_temperature"); // does not compile
+//! ```
 
 use std::borrow::Borrow;
 use std::collections::BTreeSet;

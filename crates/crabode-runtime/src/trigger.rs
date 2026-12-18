@@ -71,6 +71,26 @@
 //! ends, the stream ends after the firings it already has;
 //! [`Triggers::next`] then never returns (the automation is cancelled at that point and
 //! started again in the next generation), and as a [`Stream`] it ends.
+//!
+//! The configuration is anything that serialises (E0277 for what does not), and the stream is
+//! of firings, not of states. The twin passes a `json!` value:
+//!
+//! ```
+//! # use crabode::Ha;
+//! # async fn example(ha: Ha) -> Result<(), Box<dyn std::error::Error>> {
+//! let _rings = ha.triggers(serde_json::json!({"trigger": "event", "event_type": "doorbell"})).await?;
+//! # Ok(())
+//! # }
+//! ```
+//!
+//! ```compile_fail,E0277
+//! # use crabode::Ha;
+//! struct Config;
+//!
+//! # async fn example(ha: Ha) {
+//! let _ = ha.triggers(Config).await; // does not compile
+//! # }
+//! ```
 
 use std::future::pending;
 use std::pin::Pin;
@@ -125,8 +145,8 @@ pub struct Firing {
 
 impl Firing {
     /// Reads the `event` of one `subscribe_trigger` message.
-    fn from_event(event: &Value) -> Self {
-        let variables = event.get("variables").cloned().unwrap_or(Value::Null);
+    fn from_event(mut event: Value) -> Self {
+        let variables = event.get_mut("variables").map_or(Value::Null, Value::take);
         let context = event
             .get("context")
             .filter(|context| context.is_object())
@@ -184,7 +204,9 @@ impl Firing {
 
     /// The `id` of the trigger. One that was given in the configuration, or else the position of
     /// the trigger in the list as text (`"0"` for the first and for a single one): Home Assistant
-    /// (2026.12) fills it in, so a trigger without an `id` does not give `None`.
+    /// (2026.12) fills it in, so a trigger without an `id` does not give `None`. Tried on
+    /// 2026.12 only; whether the oldest of the [supported releases](https://github.com/Jacob-Steentoft/crabode/blob/main/docs/compliance.md#supported-releases) does the
+    /// same is not known, and `None` is possible there.
     #[must_use]
     pub fn id(&self) -> Option<&str> {
         self.text("id")
@@ -314,7 +336,7 @@ impl Triggers {
         self.events
             .next()
             .await
-            .map(|event| event.map(|event| Firing::from_event(&event)))
+            .map(|event| event.map(Firing::from_event))
     }
 
     /// These firings without the gaps: a [`Lagged`] is logged as a warning that says `what`
@@ -366,7 +388,7 @@ impl Stream for Triggers {
     ) -> Poll<Option<Result<Firing, Lagged>>> {
         Pin::new(&mut self.events)
             .poll_next(cx)
-            .map(|event| event.map(|event| event.map(|event| Firing::from_event(&event))))
+            .map(|event| event.map(|event| event.map(Firing::from_event)))
     }
 }
 
@@ -401,7 +423,7 @@ mod tests {
             json!({"variables": {"trigger": "text"}, "context": {"id": 7}}),
             json!({"variables": {"trigger": ["a"]}}),
         ] {
-            let firing = Firing::from_event(&event);
+            let firing = Firing::from_event(event.clone());
             assert_eq!(firing.platform(), None, "{event}");
             assert_eq!(firing.description(), None, "{event}");
             assert_eq!(firing.get("platform"), None, "{event}");
@@ -410,7 +432,7 @@ mod tests {
                 event.pointer("/variables/trigger").unwrap_or(&Value::Null)
             );
         }
-        let firing = Firing::from_event(&json!({"variables": {"trigger": {"platform": 3}}}));
+        let firing = Firing::from_event(json!({"variables": {"trigger": {"platform": 3}}}));
         assert_eq!(firing.platform(), None);
         assert_eq!(firing.get("platform"), Some(&json!(3)));
     }
@@ -418,7 +440,7 @@ mod tests {
     #[test]
     fn a_context_with_missing_fields_keeps_what_it_has() {
         let firing = Firing::from_event(
-            &json!({"variables": {}, "context": {"id": "c1", "parent_id": null}}),
+            json!({"variables": {}, "context": {"id": "c1", "parent_id": null}}),
         );
         let context = firing.context().expect("a context");
         assert_eq!(context.id.as_deref(), Some("c1"));

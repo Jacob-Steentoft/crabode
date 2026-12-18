@@ -3502,6 +3502,7 @@ pub crabode_runtime::runtime::BuildError::InvalidSetting::reason: &'static str
 pub crabode_runtime::runtime::BuildError::InvalidSetting::setting: &'static str
 pub crabode_runtime::runtime::BuildError::NoConnection
 pub crabode_runtime::runtime::BuildError::NoSupervisorToken
+pub crabode_runtime::runtime::BuildError::SupervisorTokenNotUtf8
 pub crabode_runtime::runtime::BuildError::UnknownAutomation
 pub crabode_runtime::runtime::BuildError::UnknownAutomation::known: alloc::vec::Vec<alloc::string::String>
 pub crabode_runtime::runtime::BuildError::UnknownAutomation::name: alloc::string::String

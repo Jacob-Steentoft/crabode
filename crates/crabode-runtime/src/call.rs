@@ -427,6 +427,33 @@ pub struct ServiceError {
     kind: ServiceErrorKind,
 }
 
+/// What a refusal says about whether the call was carried out: Home Assistant answers
+/// `timeout` when a handler ran out of time after it had started, so then it is not known.
+pub(crate) fn refusal_delivery(refusal: &Refusal) -> Delivery {
+    if refusal.code == ErrorCode::Timeout {
+        Delivery::Unknown
+    } else {
+        Delivery::Refused
+    }
+}
+
+/// Polls `exchange` once, here, so that what it sends goes out in the order of the first polls,
+/// and if it is not done then runs it on a task of its own to the end: what it records
+/// (the context of a call that was sent) is recorded even if the caller stops waiting.
+/// `None` if that task was stopped, with the Tokio runtime.
+pub(crate) async fn finish_in_order<F>(exchange: F) -> Option<F::Output>
+where
+    F: Future + Send + 'static,
+    F::Output: Send + 'static,
+{
+    let mut exchange = Box::pin(exchange);
+    let first = std::future::poll_fn(|cx| Poll::Ready(exchange.as_mut().poll(cx))).await;
+    match first {
+        Poll::Ready(result) => Some(result),
+        Poll::Pending => tokio::spawn(exchange).await.ok(),
+    }
+}
+
 impl ServiceError {
     fn new(call: &ServiceCall, kind: ServiceErrorKind) -> Self {
         Self {
@@ -492,10 +519,7 @@ impl ServiceError {
             | ServiceErrorKind::DryRun
             | ServiceErrorKind::EmptyTarget
             | ServiceErrorKind::RateLimited => Delivery::NotSent,
-            ServiceErrorKind::Refused(refusal) if refusal.code == ErrorCode::Timeout => {
-                Delivery::Unknown
-            }
-            ServiceErrorKind::Refused(_) => Delivery::Refused,
+            ServiceErrorKind::Refused(refusal) => refusal_delivery(refusal),
             ServiceErrorKind::NoResponse => Delivery::Done,
             ServiceErrorKind::OutcomeUnknown => Delivery::Unknown,
         }
@@ -749,16 +773,19 @@ impl Caller {
     /// does not take back a call that was sent, and its context is still remembered when
     /// the reply comes.
     ///
-    /// Must be polled from within a Tokio runtime.
-    ///
     /// # Errors
     ///
     /// See [`ServiceErrorKind`]. Nothing is retried.
     ///
+    /// # Panics
+    ///
+    /// If the future is polled outside a Tokio runtime.
+    ///
     /// # Cancel safety
     ///
-    /// Cancel safe, and not undone: the call is sent when `call` is called, and dropping the
-    /// future gives up the answer only. What it caused is still the program's own.
+    /// Cancel safe, and not undone once sent: the call is sent on the first poll. Dropped before
+    /// that, nothing is sent; after it, dropping the future gives up only the answer. What it
+    /// caused is still the program's own.
     pub fn call<C: ToServiceCall + ?Sized>(
         &self,
         call: &C,
@@ -794,10 +821,14 @@ impl Caller {
     /// [`query`](Self::query) for a service that only reads), and
     /// [`EmptyTarget`](ServiceErrorKind::EmptyTarget) for a target with nothing in it.
     ///
+    /// # Panics
+    ///
+    /// If the future is polled outside a Tokio runtime.
+    ///
     /// # Cancel safety
     ///
-    /// Cancel safe: the call is sent when `call_for_response` is called, and dropping the future
-    /// gives up the data only.
+    /// Cancel safe: the call is sent on the first poll. Dropped before that, nothing is sent;
+    /// after it, dropping the future gives up only the data.
     pub fn call_for_response<C: ToServiceCall + ?Sized>(
         &self,
         call: &C,
@@ -822,10 +853,14 @@ impl Caller {
     ///
     /// As [`call_for_response`](Self::call_for_response), without the dry-run error.
     ///
+    /// # Panics
+    ///
+    /// If the future is polled outside a Tokio runtime.
+    ///
     /// # Cancel safety
     ///
-    /// Cancel safe: the call is sent when `query` is called, and dropping the future gives up
-    /// the data only.
+    /// Cancel safe: the call is sent on the first poll. Dropped before that, nothing is sent;
+    /// after it, dropping the future gives up only the data.
     pub fn query<C: ToServiceCall + ?Sized>(
         &self,
         call: &C,
@@ -1048,20 +1083,11 @@ impl Caller {
                 }
             }
         };
-        let mut exchange = Box::pin(exchange.in_current_span());
-
-        // The first poll is made here, so that commands reach the connection in the order
-        // the calls were first polled. If the reply is not there yet (it never is, unless
-        // nothing was sent), a task of its own waits for it: the context of a call that was
-        // sent is recorded even if the caller stops waiting.
-        let first = std::future::poll_fn(|cx| Poll::Ready(exchange.as_mut().poll(cx))).await;
-        match first {
-            Poll::Ready(result) => result,
-            Poll::Pending => match tokio::spawn(exchange).await {
-                Ok(result) => result,
-                // The task was stopped with the Tokio runtime, after the command was sent.
-                Err(_) => Err(ServiceError::new(call, ServiceErrorKind::OutcomeUnknown)),
-            },
+        // Commands reach the connection in the order the calls were first polled. The task
+        // is stopped only with the Tokio runtime, after the command was sent.
+        match finish_in_order(exchange.in_current_span()).await {
+            Some(result) => result,
+            None => Err(ServiceError::new(call, ServiceErrorKind::OutcomeUnknown)),
         }
     }
 }
