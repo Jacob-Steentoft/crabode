@@ -728,6 +728,108 @@ async fn closing_fails_the_calls_that_wait() {
 }
 
 #[tokio::test]
+async fn shutdown_closes_the_connection_and_returns_once_the_close_frame_is_out() {
+    within(REAL, async {
+        let (client, mut ha) = connect().await;
+        let other = client.clone();
+        let (mut subscription, _) = subscribe(&client, &mut ha).await;
+        let (reason, ()) = tokio::join!(client.shutdown(), ha.expect_close_frame());
+        assert_eq!(reason, CloseReason::Requested);
+        assert_eq!(other.close_reason(), Some(CloseReason::Requested));
+        assert_eq!(
+            other.call("get_config", Value::Null).await,
+            Err(CallError::NotSent)
+        );
+        assert_eq!(subscription.next().await, None);
+    })
+    .await;
+}
+
+#[tokio::test(start_paused = true)]
+async fn shutdown_does_not_wait_for_ever_for_a_peer_that_stopped_reading() {
+    within(VIRTUAL, async {
+        // A pipe so small that the close frame cannot be written while nobody reads.
+        let (client, _ha) = connect_piped(ClientOptions::default(), 4).await;
+        let started = Instant::now();
+        assert_eq!(client.shutdown().await, CloseReason::Requested);
+        assert_eq!(started.elapsed(), Duration::from_secs(5));
+    })
+    .await;
+}
+
+#[test]
+fn the_handles_and_the_errors_can_be_shared_between_threads() {
+    fn is_send_and_sync<T: Send + Sync>() {}
+    is_send_and_sync::<Client>();
+    is_send_and_sync::<Subscription>();
+    is_send_and_sync::<crabode_client::command::TypedSubscription<crabode_client::command::HaEvent>>(
+    );
+    is_send_and_sync::<CallError>();
+    is_send_and_sync::<ConnectError>();
+    is_send_and_sync::<CloseReason>();
+    is_send_and_sync::<ClientOptions>();
+}
+
+#[test]
+fn a_failed_command_says_whether_it_may_be_sent_again() {
+    use crabode_client::Delivery;
+    let refusal = Refusal::new(ErrorCode::NotFound, "not found");
+    for (error, delivery) in [
+        (CallError::NotSent, Delivery::NotSent),
+        (CallError::InvalidFields, Delivery::NotSent),
+        (CallError::OutcomeUnknown, Delivery::Unknown),
+        (CallError::Refused(refusal), Delivery::Refused),
+        (
+            CallError::Refused(Refusal::new(ErrorCode::Timeout, "Timeout")),
+            Delivery::Unknown,
+        ),
+        (
+            CallError::InvalidResult("a made-up reason".to_owned()),
+            Delivery::Done,
+        ),
+    ] {
+        assert_eq!(error.delivery(), delivery, "{error}");
+        assert_eq!(error.not_sent(), delivery == Delivery::NotSent, "{error}");
+        assert_eq!(
+            error.outcome_unknown(),
+            delivery == Delivery::Unknown,
+            "{error}"
+        );
+    }
+}
+
+#[tokio::test(start_paused = true)]
+async fn the_reason_is_there_as_soon_as_a_requested_close_has_ended_everything_else() {
+    within(VIRTUAL, async {
+        // A pipe so small that the close frame cannot be written while nobody reads.
+        let (client, _ha) = connect_piped(ClientOptions::default(), 4).await;
+        assert_eq!(client.close_reason(), None);
+        client.close();
+        tokio::time::sleep(Duration::from_secs(1)).await;
+        assert_eq!(client.close_reason(), Some(CloseReason::Requested));
+        assert_eq!(
+            client.call("get_config", Value::Null).await,
+            Err(CallError::NotSent)
+        );
+        let mut closed = Box::pin(client.closed());
+        assert_eq!(poll_once(&mut closed).await, None);
+        tokio::time::sleep(Duration::from_secs(5)).await;
+        assert_eq!(closed.await, CloseReason::Requested);
+    })
+    .await;
+}
+
+#[tokio::test]
+async fn an_invalid_url_is_reported_without_its_password_and_query() {
+    let error = Client::connect("http://admin:secret@127.0.0.1:1/?token=abc", TOKEN)
+        .await
+        .unwrap_err();
+    let text = format!("{error} {error:?}");
+    assert!(!text.contains("secret") && !text.contains("abc"), "{text}");
+    assert!(text.contains("127.0.0.1:1"), "{text}");
+}
+
+#[tokio::test]
 async fn subscriptions_end_when_the_connection_ends() {
     within(REAL, async {
         // The server goes away: the events that arrived are still delivered, then the end.
@@ -1207,7 +1309,6 @@ async fn options_that_make_no_sense_are_refused_before_connecting() {
         for options in [
             ClientOptions::default().with_ping_interval(Duration::ZERO),
             ClientOptions::default().with_pong_timeout(Duration::ZERO),
-            ClientOptions::default().with_max_message_size(0),
         ] {
             // Nobody listens on either: the options are checked first.
             let (client_end, _server_end) = tokio::io::duplex(1024);
@@ -1229,7 +1330,8 @@ async fn options_that_make_no_sense_are_refused_before_connecting() {
 #[tokio::test]
 async fn a_message_up_to_the_size_limit_is_accepted() {
     within(REAL, async {
-        let options = ClientOptions::default().with_max_message_size(4096);
+        let options =
+            ClientOptions::default().with_max_message_size(NonZeroUsize::new(4096).unwrap());
         let (client, mut ha) = connect_with(options).await;
 
         let fits = "x".repeat(3000);
@@ -1246,7 +1348,8 @@ async fn a_message_up_to_the_size_limit_is_accepted() {
 #[tokio::test]
 async fn a_message_over_the_size_limit_ends_the_connection() {
     within(REAL, async {
-        let options = ClientOptions::default().with_max_message_size(4096);
+        let options =
+            ClientOptions::default().with_max_message_size(NonZeroUsize::new(4096).unwrap());
         let (client, mut ha) = connect_with(options).await;
 
         let (result, ()) = tokio::join!(client.call("get_states", Value::Null), async {
@@ -1263,7 +1366,8 @@ async fn a_message_over_the_size_limit_ends_the_connection() {
 async fn the_size_limit_applies_over_tcp_as_well() {
     within(REAL, async {
         let (url, server) = listen().await;
-        let options = ClientOptions::default().with_max_message_size(4096);
+        let options =
+            ClientOptions::default().with_max_message_size(NonZeroUsize::new(4096).unwrap());
         let client = Client::connect_with(&url, TOKEN, options)
             .await
             .expect("connecting");

@@ -7,23 +7,22 @@
 //! [`Client::call`](crate::Client::call) and [`Client::subscribe`](crate::Client::subscribe) stay
 //! the way to send anything else, as JSON.
 //!
-//! ```no_run
-//! use crabode_client::Client;
+//! ```
+//! # #[tokio::main(flavor = "current_thread")] async fn main() -> Result<(), Box<dyn std::error::Error>> {
 //! use crabode_client::command::{GetConfig, RenderTemplate, TemplateEvent};
+//! use crabode_runtime::testing::FakeHa;
 //!
-//! # async fn example(client: Client) -> Result<(), crabode_client::CallError> {
+//! let ha = FakeHa::new();
+//! // In a program: Client::connect("http://homeassistant.local:8123", "long-lived token").await?
+//! let client = ha.connect().await?;
+//!
 //! let config = client.send(&GetConfig).await?;
 //! println!("{:?} runs Home Assistant {:?}", config.location_name, config.version);
 //!
-//! let mut rendered = client
-//!     .subscribe_to(&RenderTemplate::new("{{ states('sensor.porch_temperature') }}"))
-//!     .await?;
-//! while let Some(event) = rendered.next().await {
-//!     // An `Err` says renderings were dropped while this reader was behind; the next one is
-//!     // whole again.
-//!     if let Ok(TemplateEvent::Rendered { result, .. }) = event {
-//!         println!("the porch is at {result}");
-//!     }
+//! let mut rendered = client.subscribe_to(&RenderTemplate::new("Welcome home")).await?;
+//! // An `Err` says renderings were dropped while this reader was behind; the next one is whole again.
+//! if let Some(Ok(TemplateEvent::Rendered { result, .. })) = rendered.next().await {
+//!     assert_eq!(result, "Welcome home");
 //! }
 //! # Ok(())
 //! # }
@@ -41,7 +40,29 @@
 //! # Requests and results
 //!
 //! A request is built from its required fields (`FireEvent::new("doorbell_pressed")`), so a
-//! required field cannot be left out; the optional ones are methods. Results are read leniently:
+//! required field cannot be left out, and nothing else can build one (the fields are private, or
+//! the struct is `#[non_exhaustive]`); the optional ones are methods.
+//!
+//! ```compile_fail,E0061
+//! use crabode_client::command::FireEvent;
+//!
+//! let event = FireEvent::new();
+//! ```
+//!
+//! ```compile_fail,E0451
+//! use crabode_client::command::FireEvent;
+//!
+//! let event = FireEvent { event_type: "doorbell_pressed".to_owned(), event_data: None };
+//! ```
+//!
+//! ```
+//! use crabode_client::command::FireEvent;
+//!
+//! let event = FireEvent::new("doorbell_pressed");
+//! assert_eq!(event.event_type(), "doorbell_pressed");
+//! ```
+//!
+//! Results are read leniently:
 //! a field that Home Assistant adds later is ignored, and one that an older release does not send
 //! is empty or `None`. A result that does not fit at all is
 //! [`CallError::InvalidResult`](crate::CallError::InvalidResult): the command was carried out.
@@ -109,6 +130,41 @@ pub use target::{
 ///
 /// Implement it for a command of an integration that this crate has no type for; the client fills
 /// in `id` and `type`.
+///
+/// # Examples
+///
+/// ```
+/// use crabode_client::ErrorCode;
+/// use crabode_client::command::Command;
+/// use crabode_runtime::testing::FakeHa;
+/// use serde::{Deserialize, Serialize};
+///
+/// #[derive(Serialize)]
+/// struct LockStatus {
+///     lock_id: String,
+/// }
+///
+/// #[derive(Deserialize)]
+/// struct Locked {
+///     locked: bool,
+/// }
+///
+/// impl Command for LockStatus {
+///     const TYPE: &'static str = "my_integration/lock_status";
+///     type Output = Locked;
+/// }
+///
+/// # #[tokio::main(flavor = "current_thread")] async fn main() -> Result<(), Box<dyn std::error::Error>> {
+/// let ha = FakeHa::new();
+/// // In a program: Client::connect("http://homeassistant.local:8123", "long-lived token").await?
+/// let client = ha.connect().await?;
+///
+/// // The fake has no such integration, as a Home Assistant without it.
+/// let refused = client.send(&LockStatus { lock_id: "front_door".to_owned() }).await;
+/// assert_eq!(refused.err().and_then(|e| e.code().cloned()), Some(ErrorCode::UnknownCommand));
+/// # Ok(())
+/// # }
+/// ```
 pub trait Command: Serialize {
     /// The `type` of the command, such as `get_config`.
     const TYPE: &'static str;
@@ -119,13 +175,42 @@ pub trait Command: Serialize {
 /// A command that changes nothing in Home Assistant: it only reads or computes. The runtime sends
 /// these in dry-run mode too.
 ///
-/// That a command changes nothing is the implementer's promise; nothing checks it.
+/// That a command changes nothing is the implementer's promise; nothing checks it. Code that
+/// must only send such commands asks for the bound, and the compiler holds it to it:
+///
+/// ```
+/// use crabode_client::command::{GetConfig, ReadOnly};
+///
+/// fn send_in_dry_run<C: ReadOnly>(_command: &C) {}
+/// send_in_dry_run(&GetConfig);
+/// ```
+///
+/// ```compile_fail,E0277
+/// use crabode_client::command::{FireEvent, ReadOnly};
+///
+/// fn send_in_dry_run<C: ReadOnly>(_command: &C) {}
+/// send_in_dry_run(&FireEvent::new("doorbell_pressed"));
+/// ```
 pub trait ReadOnly: Command {}
 
 /// A command that does something in Home Assistant and answers with the [`Context`] it did it in.
 ///
 /// Such commands are `fire_event`, `execute_script` and `call_service`. The states and events
 /// they cause carry that context, so a program can tell its own doing from someone else's.
+///
+/// ```
+/// use crabode_client::command::{Acts, CallService};
+///
+/// fn remember_context<C: Acts>(_command: &C) {}
+/// remember_context(&CallService::new("light", "turn_on"));
+/// ```
+///
+/// ```compile_fail,E0277
+/// use crabode_client::command::{Acts, GetConfig};
+///
+/// fn remember_context<C: Acts>(_command: &C) {}
+/// remember_context(&GetConfig);
+/// ```
 pub trait Acts: Command {
     /// The context in the result.
     fn context(output: &Self::Output) -> Option<&Context>;
@@ -133,6 +218,23 @@ pub trait Acts: Command {
 
 /// A command that subscribes: `type`, the fields (this value, serialised), and the type its
 /// events are read as.
+///
+/// Sent with [`Client::subscribe_to`](crate::Client::subscribe_to), which is the only place that
+/// takes one; a [`Command`] goes to [`Client::send`](crate::Client::send).
+///
+/// ```
+/// use crabode_client::command::SubscribeCommand;
+/// use serde::Serialize;
+/// use serde_json::Value;
+///
+/// #[derive(Serialize)]
+/// struct WatchLocks;
+///
+/// impl SubscribeCommand for WatchLocks {
+///     const TYPE: &'static str = "my_integration/subscribe_locks";
+///     type Event = Value;
+/// }
+/// ```
 pub trait SubscribeCommand: Serialize {
     /// The `type` of the command, such as `subscribe_events`.
     const TYPE: &'static str;
@@ -145,11 +247,64 @@ pub trait SubscribeCommand: Serialize {
 /// The runtime sends these in dry-run mode too, and outside its call limit; a subscription that
 /// acts (such as `assist_pipeline/run`) must not have it.
 ///
-/// That a subscription changes nothing is the implementer's promise; nothing checks it.
+/// That a subscription changes nothing is the implementer's promise; nothing checks it. A
+/// subscription that does not make it is not `Observes`, and the compiler keeps it out of what
+/// asks for the bound:
+///
+/// ```compile_fail,E0277
+/// use crabode_client::command::{Observes, SubscribeCommand};
+/// use serde::Serialize;
+///
+/// #[derive(Serialize)]
+/// struct RunPipeline;
+///
+/// impl SubscribeCommand for RunPipeline {
+///     const TYPE: &'static str = "assist_pipeline/run";
+///     type Event = serde_json::Value;
+/// }
+///
+/// fn watch<C: Observes>(_command: &C) {}
+/// watch(&RunPipeline);
+/// ```
+///
+/// ```
+/// use crabode_client::command::{Observes, SubscribeCommand};
+/// use serde::Serialize;
+///
+/// #[derive(Serialize)]
+/// struct WatchLocks;
+///
+/// impl SubscribeCommand for WatchLocks {
+///     const TYPE: &'static str = "my_integration/subscribe_locks";
+///     type Event = serde_json::Value;
+/// }
+/// impl Observes for WatchLocks {}
+///
+/// fn watch<C: Observes>(_command: &C) {}
+/// watch(&WatchLocks);
+/// ```
 pub trait Observes: SubscribeCommand {}
 
 /// Reads the `event` of an event message. It never fails: what does not fit is kept as it came
 /// (an `Unknown` variant, or a field that holds the raw value).
+///
+/// ```
+/// use crabode_client::command::FromEvent;
+/// use serde_json::{Value, json};
+///
+/// struct Press {
+///     button: String,
+/// }
+///
+/// impl FromEvent for Press {
+///     fn from_event(event: Value) -> Self {
+///         Self { button: event["data"]["button"].as_str().unwrap_or_default().to_owned() }
+///     }
+/// }
+///
+/// let press = Press::from_event(json!({"event_type": "doorbell_pressed", "data": {"button": "front"}}));
+/// assert_eq!(press.button, "front");
+/// ```
 pub trait FromEvent: Sized {
     /// Reads one event.
     fn from_event(event: Value) -> Self;
@@ -182,6 +337,15 @@ pub struct Context {
 
 impl Context {
     /// A context with this id and nothing else.
+    ///
+    /// # Examples
+    ///
+    /// ```
+    /// use crabode_client::command::Context;
+    ///
+    /// let context = Context::new("01JF0000000000000000000000").with_user("a-user-id");
+    /// assert_eq!(context.user_id.as_deref(), Some("a-user-id"));
+    /// ```
     pub fn new(id: impl Into<String>) -> Self {
         Self {
             id: Some(id.into()),
@@ -225,12 +389,45 @@ impl<E: FromEvent> TypedSubscription<E> {
     }
 
     /// Waits for the next event: `Err` where events were dropped (see
-    /// [`Subscription::next`]), `None` when the connection has ended. Cancel-safe.
+    /// [`Subscription::next`]), `None` when the connection has ended.
+    ///
+    /// # Cancel safety
+    ///
+    /// Cancel safe: a call that is dropped before it completes has taken no event.
     pub async fn next(&mut self) -> Option<Result<E, crate::Lagged>> {
         self.events
             .next()
             .await
             .map(|event| event.map(E::from_event))
+    }
+
+    /// The events alone, as a stream: a gap is logged as a warning that names `what`, and
+    /// skipped. See [`SkipLagged`](crabode_queue::SkipLagged).
+    ///
+    /// ```
+    /// use crabode_client::command::SubscribeEvents;
+    /// use crabode_runtime::testing::FakeHa;
+    /// use serde_json::json;
+    ///
+    /// # #[tokio::main(flavor = "current_thread")] async fn main() -> Result<(), Box<dyn std::error::Error>> {
+    /// let ha = FakeHa::new();
+    /// // In a program: Client::connect("http://homeassistant.local:8123", "long-lived token").await?
+    /// let client = ha.connect().await?;
+    ///
+    /// let mut presses = client
+    ///     .subscribe_to(&SubscribeEvents::of("doorbell_pressed"))
+    ///     .await?
+    ///     .skip_lagged("doorbell presses");
+    /// ha.fire_event("doorbell_pressed", json!({}));
+    /// assert_eq!(presses.next().await.expect("the connection is open").event_type, "doorbell_pressed");
+    /// # Ok(())
+    /// # }
+    /// ```
+    pub fn skip_lagged(
+        self,
+        what: impl Into<std::borrow::Cow<'static, str>>,
+    ) -> crabode_queue::SkipLagged<Self> {
+        crabode_queue::SkipLagged::new(self, what)
     }
 
     /// The subscription underneath, whose events are JSON.
@@ -268,6 +465,21 @@ impl<E: FromEvent> Stream for TypedSubscription<E> {
 ///
 /// [`CallError::InvalidResult`](crate::CallError::InvalidResult) if the result does not fit. The
 /// message names the command and does not quote the result.
+///
+/// # Examples
+///
+/// ```
+/// use crabode_client::CallError;
+/// use crabode_client::command::{GetConfig, read_result};
+/// use serde_json::json;
+///
+/// let config = read_result::<GetConfig>(json!({"version": "2026.12.2", "state": "RUNNING"}))?;
+/// assert_eq!(config.version.as_deref(), Some("2026.12.2"));
+///
+/// let unreadable = read_result::<GetConfig>(json!("not a configuration"));
+/// assert!(matches!(unreadable, Err(CallError::InvalidResult(_))));
+/// # Ok::<(), CallError>(())
+/// ```
 pub fn read_result<C: Command + ?Sized>(result: Value) -> Result<C::Output, crate::CallError> {
     serde_json::from_value(result).map_err(|error| {
         crate::CallError::InvalidResult(format!(

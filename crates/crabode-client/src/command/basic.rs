@@ -11,6 +11,24 @@ use super::{Acts, Command, Context, ReadOnly, TargetSelector, null_is_default};
 // ---- get_config ----
 
 /// `get_config`: the configuration of Home Assistant. Read with [`Config`].
+///
+/// # Examples
+///
+/// ```
+/// # #[tokio::main(flavor = "current_thread")] async fn main() -> Result<(), Box<dyn std::error::Error>> {
+/// use crabode_client::command::GetConfig;
+/// use crabode_runtime::testing::FakeHa;
+///
+/// let ha = FakeHa::new();
+/// // In a program: Client::connect("http://homeassistant.local:8123", "long-lived token").await?
+/// let client = ha.connect().await?;
+///
+/// let config = client.send(&GetConfig).await?;
+/// assert_eq!(config.state.as_deref(), Some("RUNNING"));
+/// println!("Home Assistant {}", config.version.unwrap_or_default());
+/// # Ok(())
+/// # }
+/// ```
 #[derive(Debug, Clone, Copy, Default, PartialEq, Eq, Serialize)]
 pub struct GetConfig;
 
@@ -80,6 +98,20 @@ pub struct Config {
 // ---- get_states ----
 
 /// `get_states`: the state of every entity the user may read. Read with [`EntityState`].
+///
+/// # Examples
+///
+/// ```
+/// use crabode_client::command::{GetStates, read_result};
+/// use serde_json::json;
+/// // What Home Assistant answers is read as a list of `EntityState`.
+/// let states = read_result::<GetStates>(json!([
+///     {"entity_id": "light.porch", "state": "on", "attributes": {"brightness": 128}},
+/// ]))?;
+/// assert_eq!(states[0].entity_id, "light.porch");
+/// assert_eq!(states[0].attributes["brightness"], 128);
+/// # Ok::<(), crabode_client::CallError>(())
+/// ```
 #[derive(Debug, Clone, Copy, Default, PartialEq, Eq, Serialize)]
 pub struct GetStates;
 
@@ -245,6 +277,27 @@ pub struct MfaModule {
 ///
 /// The runtime has a typed way to call services (`crabode_runtime::service`); this is the
 /// command itself.
+///
+/// # Examples
+///
+/// ```
+/// # #[tokio::main(flavor = "current_thread")] async fn main() -> Result<(), Box<dyn std::error::Error>> {
+/// use crabode_client::command::{CallService, TargetSelector};
+/// use crabode_runtime::testing::FakeHa;
+///
+/// let ha = FakeHa::new();
+/// // In a program: Client::connect("http://homeassistant.local:8123", "long-lived token").await?
+/// let client = ha.connect().await?;
+///
+/// let turn_on = CallService::new("light", "turn_on")
+///     .target(TargetSelector::new().entity("light.porch"))
+///     .data(serde_json::json!({"brightness_pct": 80}).as_object().cloned().unwrap_or_default());
+/// let called = client.send(&turn_on).await?;
+/// assert!(called.context.id.is_some());
+/// assert_eq!(ha.calls()[0].service, "turn_on");
+/// # Ok(())
+/// # }
+/// ```
 #[derive(Debug, Clone, PartialEq, Serialize)]
 pub struct CallService {
     domain: String,
@@ -317,6 +370,23 @@ pub struct ServiceCalled {
 /// `fire_event`: fires an event on Home Assistant's event bus. Read with [`EventFired`].
 ///
 /// Needs an **admin** token.
+///
+/// # Examples
+///
+/// ```
+/// # #[tokio::main(flavor = "current_thread")] async fn main() -> Result<(), Box<dyn std::error::Error>> {
+/// use crabode_client::command::FireEvent;
+/// use crabode_runtime::testing::FakeHa;
+///
+/// let ha = FakeHa::new();
+/// // In a program: Client::connect("http://homeassistant.local:8123", "long-lived token").await?
+/// let client = ha.connect().await?;
+///
+/// client.send(&FireEvent::new("doorbell_pressed")).await?;
+/// assert_eq!(ha.received("fire_event"), 1);
+/// # Ok(())
+/// # }
+/// ```
 #[derive(Debug, Clone, PartialEq, Serialize)]
 pub struct FireEvent {
     event_type: String,
@@ -375,6 +445,27 @@ pub struct EventFired {
 /// Read with [`ScriptRun`].
 ///
 /// Needs an **admin** token.
+///
+/// # Examples
+///
+/// ```
+/// # #[tokio::main(flavor = "current_thread")] async fn main() -> Result<(), Box<dyn std::error::Error>> {
+/// use crabode_client::command::ExecuteScript;
+/// use serde_json::json;
+/// use crabode_runtime::testing::FakeHa;
+///
+/// let ha = FakeHa::new();
+/// // In a program: Client::connect("http://homeassistant.local:8123", "long-lived token").await?
+/// let client = ha.connect().await?;
+///
+/// let run = client
+///     .send(&ExecuteScript::new(json!([{"action": "light.turn_off", "target": {"entity_id": "light.porch"}}])))
+///     .await?;
+/// assert!(run.context.id.is_some());
+/// assert_eq!(ha.calls()[0].service, "turn_off");
+/// # Ok(())
+/// # }
+/// ```
 #[derive(Debug, Clone, PartialEq, Serialize)]
 pub struct ExecuteScript {
     sequence: Value,
@@ -431,6 +522,23 @@ pub struct ScriptRun {
 /// `test_condition`: whether a condition holds now. Read with [`ConditionTested`].
 ///
 /// Needs an **admin** token.
+///
+/// Home Assistant before 2026.6 never answers a condition that fails (its error handler breaks),
+/// so the call then waits for good: give it a timeout when the condition can fail. See the
+/// [recordings](https://github.com/Jacob-Steentoft/crabode/blob/main/docs/compliance.md#conformance-recordings).
+///
+/// # Examples
+///
+/// ```
+/// use crabode_client::command::TestCondition;
+/// use serde_json::json;
+/// let condition = TestCondition::new(json!({"condition": "state", "entity_id": "light.porch", "state": "on"}));
+/// assert_eq!(
+///     serde_json::to_value(&condition)?,
+///     json!({"condition": {"condition": "state", "entity_id": "light.porch", "state": "on"}}),
+/// );
+/// # Ok::<(), serde_json::Error>(())
+/// ```
 #[derive(Debug, Clone, PartialEq, Serialize)]
 pub struct TestCondition {
     condition: Value,
@@ -466,7 +574,7 @@ pub struct ConditionTested {
     /// Whether the condition holds.
     pub result: bool,
     /// Errors of templates in the condition, which Home Assistant reports instead of logging
-    /// them. From Home Assistant 2026.6; empty before.
+    /// them. From Home Assistant 2026.6 ([supported releases](https://github.com/Jacob-Steentoft/crabode/blob/main/docs/compliance.md#supported-releases)); empty before.
     #[serde(default, deserialize_with = "null_is_default")]
     pub template_errors: Vec<Value>,
 }
@@ -482,6 +590,26 @@ pub struct ConditionTested {
 ///
 /// It is built from at least one part ([`triggers`](Self::triggers),
 /// [`conditions`](Self::conditions) or [`actions`](Self::actions)); the others can be added.
+///
+/// # Examples
+///
+/// ```
+/// # #[tokio::main(flavor = "current_thread")] async fn main() -> Result<(), Box<dyn std::error::Error>> {
+/// use crabode_client::command::ValidateConfig;
+/// use serde_json::json;
+/// use crabode_runtime::testing::FakeHa;
+///
+/// let ha = FakeHa::new();
+/// // In a program: Client::connect("http://homeassistant.local:8123", "long-lived token").await?
+/// let client = ha.connect().await?;
+///
+/// let results = client
+///     .send(&ValidateConfig::actions(json!([{"action": "light.turn_on"}])))
+///     .await?;
+/// assert!(results.actions.is_some_and(|actions| actions.valid));
+/// # Ok(())
+/// # }
+/// ```
 #[derive(Debug, Clone, PartialEq, Serialize)]
 pub struct ValidateConfig {
     #[serde(skip_serializing_if = "Option::is_none")]
@@ -493,37 +621,28 @@ pub struct ValidateConfig {
 }
 
 impl ValidateConfig {
+    const NOTHING: Self = Self {
+        triggers: None,
+        conditions: None,
+        actions: None,
+    };
+
     /// Checks triggers: one, or a list.
     #[must_use]
     pub fn triggers(triggers: Value) -> Self {
-        Self {
-            triggers: None,
-            conditions: None,
-            actions: None,
-        }
-        .and_triggers(triggers)
+        Self::NOTHING.and_triggers(triggers)
     }
 
     /// Checks conditions: one, or a list.
     #[must_use]
     pub fn conditions(conditions: Value) -> Self {
-        Self {
-            triggers: None,
-            conditions: None,
-            actions: None,
-        }
-        .and_conditions(conditions)
+        Self::NOTHING.and_conditions(conditions)
     }
 
     /// Checks actions: one, or a list.
     #[must_use]
     pub fn actions(actions: Value) -> Self {
-        Self {
-            triggers: None,
-            conditions: None,
-            actions: None,
-        }
-        .and_actions(actions)
+        Self::NOTHING.and_actions(actions)
     }
 
     /// Checks triggers too.
@@ -579,12 +698,12 @@ pub struct Validation {
     /// What is wrong, as one message; `None` when it is valid.
     #[serde(default)]
     pub error: Option<String>,
-    /// Each thing that is wrong, with where it is. From Home Assistant 2026.12; empty before.
+    /// Each thing that is wrong, with where it is. From Home Assistant 2026.12 ([supported releases](https://github.com/Jacob-Steentoft/crabode/blob/main/docs/compliance.md#supported-releases)); empty before.
     #[serde(default, deserialize_with = "null_is_default")]
     pub errors: Vec<ValidationIssue>,
 }
 
-/// One thing that is wrong in a part of a [`ValidateConfig`] (Home Assistant 2026.12).
+/// One thing that is wrong in a part of a [`ValidateConfig`] (Home Assistant 2026.12, see the [supported releases](https://github.com/Jacob-Steentoft/crabode/blob/main/docs/compliance.md#supported-releases)).
 #[derive(Debug, Clone, PartialEq, Deserialize)]
 #[non_exhaustive]
 pub struct ValidationIssue {
@@ -613,7 +732,24 @@ pub struct ValidationIssue {
 /// `slugify`: Home Assistant's slug of a text (`Living Room` → `living_room`), the way it makes
 /// entity ids. Read with [`Slug`].
 ///
-/// From Home Assistant **2026.8**.
+/// From Home Assistant **2026.8** ([supported releases](https://github.com/Jacob-Steentoft/crabode/blob/main/docs/compliance.md#supported-releases)).
+///
+/// # Examples
+///
+/// ```
+/// # #[tokio::main(flavor = "current_thread")] async fn main() -> Result<(), Box<dyn std::error::Error>> {
+/// use crabode_client::command::Slugify;
+/// use crabode_runtime::testing::FakeHa;
+///
+/// let ha = FakeHa::new();
+/// // In a program: Client::connect("http://homeassistant.local:8123", "long-lived token").await?
+/// let client = ha.connect().await?;
+///
+/// let slug = client.send(&Slugify::new("Living Room")).await?;
+/// assert_eq!(slug.slug, "living_room");
+/// # Ok(())
+/// # }
+/// ```
 #[derive(Debug, Clone, PartialEq, Eq, Serialize)]
 pub struct Slugify {
     text: String,

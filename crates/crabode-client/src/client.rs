@@ -7,6 +7,7 @@ use std::task::{Context, Poll};
 use std::time::Duration;
 
 use futures_util::Stream;
+use serde::Serialize;
 use serde_json::{Map, Value};
 use tokio::io::{AsyncRead, AsyncWrite};
 use tokio::sync::{mpsc, oneshot, watch};
@@ -15,13 +16,42 @@ use tokio_tungstenite::tungstenite::client::IntoClientRequest;
 use tokio_tungstenite::tungstenite::protocol::WebSocketConfig;
 
 use crate::Lagged;
-use crate::connection::{Command, Connection, authenticate};
+use crate::connection::{Command, Connection, Phase, authenticate};
 use crate::{CallError, CloseReason, ConnectError};
+
+const DEFAULT_MAX_MESSAGE_SIZE: NonZeroUsize = match NonZeroUsize::new(64 * 1024 * 1024) {
+    Some(size) => size,
+    None => NonZeroUsize::MIN,
+};
 
 /// Settings of a connection. Start from [`ClientOptions::default`].
 ///
-/// The settings are checked when connecting: a zero `ping_interval`, `pong_timeout` or
-/// `max_message_size` is refused with [`ConnectError::InvalidOptions`].
+/// The settings are checked when connecting: a zero `ping_interval` or `pong_timeout` is
+/// refused with [`ConnectError::InvalidOptions`]. (`max_message_size` and `queue_limit` are
+/// `NonZeroUsize`, so that a zero cannot be written.)
+///
+/// The struct is `#[non_exhaustive]`, so that a setting can be added without breaking a program:
+/// it is built from the default, with the `with_` methods.
+///
+/// ```compile_fail,E0639
+/// use crabode_client::ClientOptions;
+///
+/// let options = ClientOptions {
+///     ping_interval: None,
+///     ..ClientOptions::default()
+/// };
+/// ```
+///
+/// ```
+/// use std::num::NonZeroUsize;
+/// use std::time::Duration;
+/// use crabode_client::ClientOptions;
+///
+/// let options = ClientOptions::default()
+///     .with_ping_interval(Duration::from_secs(60))
+///     .with_queue_limit(NonZeroUsize::new(256).unwrap());
+/// assert_eq!(options.pong_timeout, Duration::from_secs(10));
+/// ```
 #[derive(Debug, Clone, PartialEq, Eq)]
 #[non_exhaustive]
 pub struct ClientOptions {
@@ -42,7 +72,7 @@ pub struct ClientOptions {
     /// Home Assistant sends the result of a command as one message, so this bounds the
     /// largest result (all states, a registry, a long history) and the memory one message
     /// can take.
-    pub max_message_size: usize,
+    pub max_message_size: NonZeroUsize,
     /// How many events a [`Subscription`] holds for a reader that has not taken them yet.
     /// When a reader is that far behind, the newer events are dropped and the reader gets one
     /// [`Lagged`] with their number in their place. Default: 4096, the number of messages
@@ -55,7 +85,7 @@ impl Default for ClientOptions {
         Self {
             ping_interval: Some(Duration::from_secs(30)),
             pong_timeout: Duration::from_secs(10),
-            max_message_size: 64 * 1024 * 1024,
+            max_message_size: DEFAULT_MAX_MESSAGE_SIZE,
             queue_limit: crabode_queue::DEFAULT_LIMIT,
         }
     }
@@ -78,7 +108,7 @@ impl ClientOptions {
 
     /// Sets [`max_message_size`](Self::max_message_size).
     #[must_use]
-    pub fn with_max_message_size(mut self, max_message_size: usize) -> Self {
+    pub fn with_max_message_size(mut self, max_message_size: NonZeroUsize) -> Self {
         self.max_message_size = max_message_size;
         self
     }
@@ -98,8 +128,6 @@ impl ClientOptions {
             "ping_interval must not be zero (None turns the heartbeat off)"
         } else if self.pong_timeout.is_zero() {
             "pong_timeout must not be zero"
-        } else if self.max_message_size == 0 {
-            "max_message_size must not be zero"
         } else {
             return Ok(());
         };
@@ -109,8 +137,8 @@ impl ClientOptions {
     fn websocket_config(&self) -> WebSocketConfig {
         // Home Assistant does not split a message into frames: one limit for both.
         WebSocketConfig::default()
-            .max_message_size(Some(self.max_message_size))
-            .max_frame_size(Some(self.max_message_size))
+            .max_message_size(Some(self.max_message_size.get()))
+            .max_frame_size(Some(self.max_message_size.get()))
     }
 }
 
@@ -135,10 +163,32 @@ impl ClientOptions {
 ///
 /// The events of a subscription wait in a queue of their own, up to
 /// [`ClientOptions::queue_limit`]: see [`Subscription`].
+///
+/// # Examples
+///
+/// ```
+/// # #[tokio::main(flavor = "current_thread")] async fn main() -> Result<(), Box<dyn std::error::Error>> {
+/// use crabode_client::Client;
+/// use crabode_client::command::GetConfig;
+/// use crabode_runtime::testing::FakeHa;
+///
+/// let ha = FakeHa::new();
+/// // In a program: Client::connect("http://homeassistant.local:8123", "long-lived token").await?
+/// let client: Client = ha.connect().await?;
+///
+/// let config = client.send(&GetConfig).await?;
+/// assert_eq!(config.version.as_deref(), Some(client.ha_version()));
+///
+/// client.shutdown().await;
+/// # Ok(())
+/// # }
+/// ```
+///
+/// A `Client` is `Send`, `Sync` and cheap to clone: give a clone to each task.
 #[derive(Debug, Clone)]
 pub struct Client {
     commands: mpsc::UnboundedSender<Command>,
-    closed: watch::Receiver<Option<CloseReason>>,
+    closed: watch::Receiver<Phase>,
     ha_version: Arc<str>,
     queue_limit: NonZeroUsize,
 }
@@ -167,6 +217,26 @@ impl Client {
     /// # Panics
     ///
     /// When polled outside a Tokio runtime.
+    ///
+    /// # Cancel safety
+    ///
+    /// Cancel safe: dropping the future before it completes closes what it had opened, and
+    /// nothing else is kept or lost.
+    ///
+    /// # Examples
+    ///
+    /// ```no_run
+    /// use crabode_client::Client;
+    ///
+    /// # async fn example() -> Result<(), crabode_client::ConnectError> {
+    /// let client = Client::connect("http://homeassistant.local:8123", "long-lived token").await?;
+    /// println!("connected to Home Assistant {}", client.ha_version());
+    /// # Ok(())
+    /// # }
+    /// ```
+    ///
+    /// To connect to something that is not a Home Assistant, see
+    /// [`connect_over`](Self::connect_over), which the examples of this crate use with a fake.
     pub async fn connect(url: &str, token: &str) -> Result<Self, ConnectError> {
         Self::connect_with(url, token, ClientOptions::default()).await
     }
@@ -183,6 +253,25 @@ impl Client {
     ///
     /// [`ConnectError::NoSupervisorToken`] if the variable is not set or empty, and otherwise as
     /// for [`connect`](Self::connect).
+    ///
+    /// # Panics
+    ///
+    /// When polled outside a Tokio runtime.
+    ///
+    /// # Cancel safety
+    ///
+    /// Cancel safe, as [`connect`](Self::connect).
+    ///
+    /// # Examples
+    ///
+    /// ```no_run
+    /// use crabode_client::Client;
+    ///
+    /// # async fn example() -> Result<(), crabode_client::ConnectError> {
+    /// let client = Client::connect_to_supervisor().await?;
+    /// # Ok(())
+    /// # }
+    /// ```
     pub async fn connect_to_supervisor() -> Result<Self, ConnectError> {
         let token = crate::url::supervisor_token(|name| std::env::var(name).ok())?;
         Self::connect(crate::SUPERVISOR_URL, &token).await
@@ -194,6 +283,27 @@ impl Client {
     ///
     /// [`ConnectError::InvalidOptions`] if a setting in `options` makes no sense (nothing is
     /// sent), and otherwise as for [`connect`](Self::connect).
+    ///
+    /// # Panics
+    ///
+    /// When polled outside a Tokio runtime.
+    ///
+    /// # Cancel safety
+    ///
+    /// Cancel safe, as [`connect`](Self::connect).
+    ///
+    /// # Examples
+    ///
+    /// ```no_run
+    /// use std::time::Duration;
+    /// use crabode_client::{Client, ClientOptions};
+    ///
+    /// # async fn example() -> Result<(), crabode_client::ConnectError> {
+    /// let options = ClientOptions::default().with_ping_interval(Duration::from_secs(10));
+    /// let client = Client::connect_with("http://homeassistant.local:8123", "long-lived token", options).await?;
+    /// # Ok(())
+    /// # }
+    /// ```
     pub async fn connect_with(
         url: &str,
         token: &str,
@@ -204,14 +314,14 @@ impl Client {
         let tls = websocket_url.starts_with("wss://");
         if tls && cfg!(not(feature = "rustls")) {
             return Err(ConnectError::TlsNotEnabled {
-                url: url.to_owned(),
+                url: crate::url::shown(url),
             });
         }
         let request =
             websocket_url
                 .into_client_request()
                 .map_err(|_| ConnectError::InvalidUrl {
-                    url: url.to_owned(),
+                    url: crate::url::shown(url),
                     reason: "it is not a valid URL",
                 })?;
         let config = Some(options.websocket_config());
@@ -251,6 +361,25 @@ impl Client {
     /// # Panics
     ///
     /// When polled outside a Tokio runtime.
+    ///
+    /// # Cancel safety
+    ///
+    /// Cancel safe, as [`connect`](Self::connect): the stream is dropped with the future.
+    ///
+    /// # Examples
+    ///
+    /// ```
+    /// # #[tokio::main(flavor = "current_thread")] async fn main() -> Result<(), Box<dyn std::error::Error>> {
+    /// use crabode_client::Client;
+    /// use crabode_runtime::testing::FakeHa;
+    ///
+    /// let ha = FakeHa::new();
+    /// let stream = ha.open_stream();
+    /// let client = Client::connect_over(stream, "fake-token").await?;
+    /// # client.shutdown().await;
+    /// # Ok(())
+    /// # }
+    /// ```
     pub async fn connect_over<S>(stream: S, token: &str) -> Result<Self, ConnectError>
     where
         S: AsyncRead + AsyncWrite + Unpin + Send + 'static,
@@ -264,6 +393,14 @@ impl Client {
     ///
     /// [`ConnectError::InvalidOptions`] if a setting in `options` makes no sense (nothing is
     /// sent), and otherwise as for [`connect_over`](Self::connect_over).
+    ///
+    /// # Panics
+    ///
+    /// When polled outside a Tokio runtime.
+    ///
+    /// # Cancel safety
+    ///
+    /// Cancel safe, as [`connect_over`](Self::connect_over).
     pub async fn connect_over_with<S>(
         stream: S,
         token: &str,
@@ -294,7 +431,7 @@ impl Client {
     {
         let ha_version = authenticate(&mut ws, token).await?;
         let (commands, command_queue) = mpsc::unbounded_channel();
-        let (close_reason, closed) = watch::channel(None);
+        let (close_reason, closed) = watch::channel(Phase::Open);
         let handles = commands.downgrade();
         let queue_limit = options.queue_limit;
         tokio::spawn(Connection::new(ws, command_queue, handles, close_reason, options).run());
@@ -327,14 +464,38 @@ impl Client {
     /// Any number of calls can be in flight at once; replies are matched by id. Nothing is
     /// retried: see [`CallError`] for what each failure says about the command.
     ///
-    /// Dropping the returned future does not take the command back if it was already sent.
-    ///
     /// # Errors
     ///
     /// [`CallError::InvalidFields`] if `fields` is neither a JSON object nor `null` (nothing is
     /// sent), [`CallError::NotSent`] if the connection had already ended,
     /// [`CallError::OutcomeUnknown`] if it ended before the reply, and [`CallError::Refused`]
     /// if Home Assistant answered `success: false`.
+    ///
+    /// # Cancel safety
+    ///
+    /// Not undone by dropping: the command is queued when the future is first polled, and is
+    /// sent whether or not the future is polled again. What is lost when it is dropped is the
+    /// reply, and with it the outcome. To keep the outcome, spawn the call as a task, or await
+    /// it to the end.
+    ///
+    /// # Examples
+    ///
+    /// ```
+    /// # #[tokio::main(flavor = "current_thread")] async fn main() -> Result<(), Box<dyn std::error::Error>> {
+    /// use crabode_runtime::testing::FakeHa;
+    /// use serde_json::json;
+    ///
+    /// let ha = FakeHa::new();
+    /// // In a program: Client::connect("http://homeassistant.local:8123", "long-lived token").await?
+    /// let client = ha.connect().await?;
+    ///
+    /// let fields = json!({"domain": "light", "service": "turn_on", "target": {"entity_id": "light.porch"}});
+    /// let result = client.call("call_service", fields).await?;
+    /// assert!(result["context"]["id"].is_string());
+    /// assert_eq!(ha.calls()[0].domain, "light");
+    /// # Ok(())
+    /// # }
+    /// ```
     pub async fn call(&self, command_type: &str, fields: Value) -> Result<Value, CallError> {
         let (reply, outcome) = oneshot::channel();
         self.queue(Command::Call {
@@ -347,29 +508,62 @@ impl Client {
 
     /// Sends a [typed command](crate::command) and reads its result.
     ///
-    /// Like [`call`](Self::call), with the fields and the result as types:
-    ///
-    /// ```no_run
-    /// use crabode_client::Client;
-    /// use crabode_client::command::{ExtractFromTarget, TargetSelector};
-    ///
-    /// # async fn example(client: Client) -> Result<(), crabode_client::CallError> {
-    /// let porch = client.send(&ExtractFromTarget::new(TargetSelector::new().area("porch"))).await?;
-    /// println!("the porch has {:?}", porch.referenced_entities);
-    /// # Ok(())
-    /// # }
-    /// ```
+    /// Like [`call`](Self::call), with the fields and the result as types.
     ///
     /// # Errors
     ///
     /// As for [`call`](Self::call), and [`CallError::InvalidResult`] if the result does not
     /// fit `C::Output` (the command was carried out), or [`CallError::InvalidFields`] if the
     /// command does not serialise to a JSON object (nothing was sent).
+    ///
+    /// # Cancel safety
+    ///
+    /// As for [`call`](Self::call): the command is sent whether or not the future is dropped,
+    /// and the result is lost.
+    ///
+    /// # Examples
+    ///
+    /// ```
+    /// # #[tokio::main(flavor = "current_thread")] async fn main() -> Result<(), Box<dyn std::error::Error>> {
+    /// use crabode_client::command::{CallService, TargetSelector};
+    /// use crabode_runtime::testing::FakeHa;
+    ///
+    /// let ha = FakeHa::new();
+    /// // In a program: Client::connect("http://homeassistant.local:8123", "long-lived token").await?
+    /// let client = ha.connect().await?;
+    ///
+    /// let turn_on = CallService::new("light", "turn_on").target(TargetSelector::new().entity("light.porch"));
+    /// let called = client.send(&turn_on).await?;
+    /// assert!(called.context.id.is_some());
+    /// # Ok(())
+    /// # }
+    /// ```
+    ///
+    /// A subscribing command is not a [`Command`](crate::command::Command): it goes to
+    /// [`subscribe_to`](Self::subscribe_to), and the compiler refuses it here.
+    ///
+    /// ```compile_fail,E0277
+    /// use crabode_client::Client;
+    /// use crabode_client::command::SubscribeEvents;
+    ///
+    /// async fn example(client: Client) {
+    ///     let _ = client.send(&SubscribeEvents::all()).await;
+    /// }
+    /// ```
+    ///
+    /// ```
+    /// use crabode_client::Client;
+    /// use crabode_client::command::SubscribeEvents;
+    ///
+    /// async fn example(client: Client) {
+    ///     let _ = client.subscribe_to(&SubscribeEvents::all()).await;
+    /// }
+    /// ```
     pub async fn send<C: crate::command::Command + ?Sized>(
         &self,
         command: &C,
     ) -> Result<C::Output, CallError> {
-        let fields = serde_json::to_value(command).map_err(|_| CallError::InvalidFields)?;
+        let fields = fields_of(command)?;
         let result = self.call(C::TYPE, fields).await?;
         crate::command::read_result::<C>(result)
     }
@@ -380,11 +574,55 @@ impl Client {
     /// # Errors
     ///
     /// As for [`subscribe`](Self::subscribe).
+    ///
+    /// # Cancel safety
+    ///
+    /// Cancel safe, as [`subscribe`](Self::subscribe): the subscription is ended again.
+    ///
+    /// # Examples
+    ///
+    /// ```
+    /// # #[tokio::main(flavor = "current_thread")] async fn main() -> Result<(), Box<dyn std::error::Error>> {
+    /// use crabode_client::command::{HaEvent, SubscribeEvents};
+    /// use crabode_runtime::testing::FakeHa;
+    /// use serde_json::json;
+    ///
+    /// let ha = FakeHa::new();
+    /// // In a program: Client::connect("http://homeassistant.local:8123", "long-lived token").await?
+    /// let client = ha.connect().await?;
+    ///
+    /// let mut events = client.subscribe_to(&SubscribeEvents::of("doorbell_pressed")).await?;
+    /// ha.fire_event("doorbell_pressed", json!({"button": "front"}));
+    /// let event: HaEvent = events.next().await.expect("the connection is open")?;
+    /// assert_eq!(event.data["button"], "front");
+    /// # Ok(())
+    /// # }
+    /// ```
+    ///
+    /// A command that does not subscribe goes to [`send`](Self::send):
+    ///
+    /// ```compile_fail,E0277
+    /// use crabode_client::Client;
+    /// use crabode_client::command::GetConfig;
+    ///
+    /// async fn example(client: Client) {
+    ///     let _ = client.subscribe_to(&GetConfig).await;
+    /// }
+    /// ```
+    ///
+    /// ```
+    /// use crabode_client::Client;
+    /// use crabode_client::command::GetConfig;
+    ///
+    /// async fn example(client: Client) {
+    ///     let _ = client.send(&GetConfig).await;
+    /// }
+    /// ```
     pub async fn subscribe_to<C: crate::command::SubscribeCommand + ?Sized>(
         &self,
         command: &C,
     ) -> Result<crate::command::TypedSubscription<C::Event>, CallError> {
-        let fields = serde_json::to_value(command).map_err(|_| CallError::InvalidFields)?;
+        let fields = fields_of(command)?;
         let events = self.subscribe(C::TYPE, fields).await?;
         Ok(crate::command::TypedSubscription::new(events))
     }
@@ -395,12 +633,36 @@ impl Client {
     /// `fields` is as for [`call`](Self::call). No event is lost between the command and the
     /// first poll of the stream. See [`Subscription`].
     ///
-    /// Dropping the returned future is safe at any point: if Home Assistant accepts the
-    /// command all the same, the client unsubscribes again.
-    ///
     /// # Errors
     ///
     /// As for [`call`](Self::call).
+    ///
+    /// # Cancel safety
+    ///
+    /// Cancel safe: dropping the returned future at any point leaves nothing behind. If Home
+    /// Assistant accepts the command all the same, the client unsubscribes again, and the
+    /// events that came in the meantime are dropped.
+    ///
+    /// # Examples
+    ///
+    /// ```
+    /// # #[tokio::main(flavor = "current_thread")] async fn main() -> Result<(), Box<dyn std::error::Error>> {
+    /// use crabode_runtime::testing::FakeHa;
+    /// use serde_json::json;
+    ///
+    /// let ha = FakeHa::new();
+    /// // In a program: Client::connect("http://homeassistant.local:8123", "long-lived token").await?
+    /// let client = ha.connect().await?;
+    ///
+    /// let mut events = client
+    ///     .subscribe("subscribe_events", json!({"event_type": "doorbell_pressed"}))
+    ///     .await?;
+    /// ha.fire_event("doorbell_pressed", json!({}));
+    /// let event = events.next().await.expect("the connection is open")?;
+    /// assert_eq!(event["event_type"], "doorbell_pressed");
+    /// # Ok(())
+    /// # }
+    /// ```
     pub async fn subscribe(
         &self,
         command_type: &str,
@@ -421,9 +683,62 @@ impl Client {
     ///
     /// Calls that wait for a reply fail with [`CallError::OutcomeUnknown`], every
     /// [`Subscription`] ends, and later calls fail with [`CallError::NotSent`]. Closing a
-    /// connection that has already ended does nothing.
+    /// connection that has already ended does nothing. To wait until it is done, use
+    /// [`shutdown`](Self::shutdown).
     pub fn close(&self) {
         let _ = self.commands.send(Command::Close);
+    }
+
+    /// Closes the connection, as [`close`](Self::close), and waits until it has ended.
+    ///
+    /// After a requested close the reason is [`CloseReason::Requested`] (unless the peer ended the
+    /// connection first, and then its reason wins), and it is given once
+    /// the WebSocket close frame has been sent (or after five seconds, if Home Assistant has
+    /// stopped reading), so that a program that exits next does not cut it short. It
+    /// closes the connection for every clone of the `Client`, and is the way to end a program's
+    /// use of it: the `Client` is consumed, so that it cannot be used afterwards.
+    ///
+    /// ```compile_fail,E0382
+    /// use crabode_client::Client;
+    ///
+    /// async fn example(client: Client) {
+    ///     client.shutdown().await;
+    ///     client.close();
+    /// }
+    /// ```
+    ///
+    /// ```
+    /// use crabode_client::Client;
+    ///
+    /// async fn example(client: Client) {
+    ///     let other = client.clone();
+    ///     client.shutdown().await;
+    ///     other.close();
+    /// }
+    /// ```
+    ///
+    /// # Cancel safety
+    ///
+    /// Cancel safe: the close has been asked for when the future is first polled and happens
+    /// whether or not it is polled again; what is lost is the reason.
+    ///
+    /// # Examples
+    ///
+    /// ```
+    /// # #[tokio::main(flavor = "current_thread")] async fn main() -> Result<(), Box<dyn std::error::Error>> {
+    /// use crabode_client::CloseReason;
+    /// use crabode_runtime::testing::FakeHa;
+    ///
+    /// let ha = FakeHa::new();
+    /// // In a program: Client::connect("http://homeassistant.local:8123", "long-lived token").await?
+    /// let client = ha.connect().await?;
+    /// assert_eq!(client.shutdown().await, CloseReason::Requested);
+    /// # Ok(())
+    /// # }
+    /// ```
+    pub async fn shutdown(self) -> CloseReason {
+        self.close();
+        self.closed().await
     }
 
     /// Waits until the connection has ended and says why.
@@ -431,24 +746,56 @@ impl Client {
     /// Resolves at once, with the same reason, if the connection has already ended. By then
     /// every pending call has failed and every subscription stream has ended (after the
     /// events it had already received).
+    ///
+    /// # Cancel safety
+    ///
+    /// Cancel safe: nothing is lost when the future is dropped before it completes.
+    ///
+    /// # Examples
+    ///
+    /// ```
+    /// # #[tokio::main(flavor = "current_thread")] async fn main() -> Result<(), Box<dyn std::error::Error>> {
+    /// use crabode_client::CloseReason;
+    /// use crabode_runtime::testing::FakeHa;
+    ///
+    /// let ha = FakeHa::new();
+    /// // In a program: Client::connect("http://homeassistant.local:8123", "long-lived token").await?
+    /// let client = ha.connect().await?;
+    /// ha.drop_connection();
+    /// assert_eq!(client.closed().await, CloseReason::PeerClosed);
+    /// # Ok(())
+    /// # }
+    /// ```
     pub async fn closed(&self) -> CloseReason {
         let mut closed = self.closed.clone();
-        let reason = match closed.wait_for(Option::is_some).await {
-            Ok(reason) => reason.clone(),
-            Err(_) => None,
+        let ended = closed
+            .wait_for(|phase| matches!(phase, Phase::Closed(_)))
+            .await
+            .map(|phase| phase.reason().cloned());
+        let reason = match ended {
+            Ok(reason) => reason,
+            Err(_) => closed.borrow().reason().cloned(),
         };
         // Without a reason the task was torn down from outside (the runtime shut down).
         reason.unwrap_or_else(|| CloseReason::Io("the connection task was stopped".to_owned()))
     }
 
     /// Why the connection ended, or `None` while it is open. Does not wait.
+    ///
+    /// The reason is there as soon as the connection has ended for its users: calls fail with
+    /// [`CallError::NotSent`] and the streams end. [`closed`](Self::closed) resolves a little
+    /// later after a close that says goodbye, when the WebSocket close frame is out.
     pub fn close_reason(&self) -> Option<CloseReason> {
-        self.closed.borrow().clone()
+        self.closed.borrow().reason().cloned()
     }
 
     fn queue(&self, command: Command) -> Result<(), CallError> {
         self.commands.send(command).map_err(|_| CallError::NotSent)
     }
+}
+
+fn fields_of<T: Serialize + ?Sized>(command: &T) -> Result<Value, CallError> {
+    serde_json::to_value(command).map_err(|_| CallError::InvalidFields)
 }
 
 fn object(fields: Value) -> Result<Map<String, Value>, CallError> {
@@ -473,7 +820,40 @@ fn object(fields: Value) -> Result<Map<String, Value>, CallError> {
 /// dropped and counted, and after the events it still has the reader gets one
 /// `Err(`[`Lagged`]`)` with the number it missed, then the events that came after it,
 /// in order. What was missed is gone: read a state again, or subscribe again, to know where
-/// things stand.
+/// things stand. A reader that cannot do anything about a gap but say so reads the events
+/// through [`skip_lagged`](Self::skip_lagged).
+///
+/// # Examples
+///
+/// ```
+/// # #[tokio::main(flavor = "current_thread")] async fn main() -> Result<(), Box<dyn std::error::Error>> {
+/// use crabode_runtime::testing::FakeHa;
+/// use serde_json::json;
+///
+/// let ha = FakeHa::new();
+/// // In a program: Client::connect("http://homeassistant.local:8123", "long-lived token").await?
+/// let client = ha.connect().await?;
+///
+/// let mut events = client.subscribe("subscribe_events", json!({"event_type": "doorbell_pressed"})).await?;
+/// ha.fire_event("doorbell_pressed", json!({}));
+/// match events.next().await {
+///     Some(Ok(event)) => assert_eq!(event["event_type"], "doorbell_pressed"),
+///     Some(Err(lagged)) => eprintln!("{lagged}"),
+///     None => eprintln!("the connection ended"),
+/// }
+/// # Ok(())
+/// # }
+/// ```
+///
+/// A subscription is one reader's: it cannot be cloned.
+///
+/// ```compile_fail,E0599
+/// use crabode_client::Subscription;
+///
+/// fn example(events: Subscription) {
+///     let second_reader = events.clone();
+/// }
+/// ```
 #[derive(Debug)]
 pub struct Subscription {
     id: u64,
@@ -498,9 +878,41 @@ impl Subscription {
     /// reader was too far behind (see [A slow reader](Self#a-slow-reader)), `None` when the
     /// connection has ended and every event before that has been read.
     ///
-    /// The same as `StreamExt::next`, without the import. Cancel-safe.
+    /// The same as `StreamExt::next`, without the import.
+    ///
+    /// # Cancel safety
+    ///
+    /// Cancel safe: a call that is dropped before it completes has taken no event.
     pub async fn next(&mut self) -> Option<Result<Value, Lagged>> {
         self.events.recv().await
+    }
+
+    /// The events alone, as a stream: a gap is logged as a warning that names `what`, and
+    /// skipped. See [`SkipLagged`](crabode_queue::SkipLagged).
+    ///
+    /// ```
+    /// # #[tokio::main(flavor = "current_thread")] async fn main() -> Result<(), Box<dyn std::error::Error>> {
+    /// use crabode_runtime::testing::FakeHa;
+    /// use serde_json::json;
+    ///
+    /// let ha = FakeHa::new();
+    /// // In a program: Client::connect("http://homeassistant.local:8123", "long-lived token").await?
+    /// let client = ha.connect().await?;
+    ///
+    /// let mut events = client
+    ///     .subscribe("subscribe_events", json!({"event_type": "doorbell_pressed"}))
+    ///     .await?
+    ///     .skip_lagged("doorbell presses");
+    /// ha.fire_event("doorbell_pressed", json!({}));
+    /// assert_eq!(events.next().await.expect("the connection is open")["event_type"], "doorbell_pressed");
+    /// # Ok(())
+    /// # }
+    /// ```
+    pub fn skip_lagged(
+        self,
+        what: impl Into<std::borrow::Cow<'static, str>>,
+    ) -> crabode_queue::SkipLagged<Self> {
+        crabode_queue::SkipLagged::new(self, what)
     }
 }
 

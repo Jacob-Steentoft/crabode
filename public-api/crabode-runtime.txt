@@ -1,5 +1,6 @@
 pub mod crabode_runtime
 pub use crabode_runtime::Lagged
+pub use crabode_runtime::SkipLagged
 pub use crabode_runtime::Timestamp
 pub use crabode_runtime::jiff
 pub mod crabode_runtime::cache

@@ -93,6 +93,18 @@ Nothing is published yet.
   `infrared_receiver`, `LawnMowerCommand::Stop` and `VacuumBuilder::segments` says which Home Assistant they need;
   `docs/compliance.md` lists them under "Minimum versions".
 - `crabode-client`: the example `long_lived_token`, which turns a short-lived access token into a long-lived one.
+- `crabode-client`: `Client::shutdown`, which closes the connection and waits until it has ended (`close` and
+  `closed` in one call), and `CallError::delivery` with the enum `Delivery` (`NotSent`, `Unknown`, `Refused`,
+  `Done`): what is known of what Home Assistant did with a failed command, which decides whether sending it
+  again is safe (a refusal with the code `timeout` is `Unknown`). `CallError::not_sent` and `CallError::outcome_unknown` are the same question as a `bool`.
+- `crabode-client`: `Subscription::skip_lagged` and `TypedSubscription::skip_lagged`: the events alone, with each
+  gap logged as a warning.
+- `crabode-queue`: `SkipLagged` (re-exported by `crabode-client`, `crabode-runtime` and `crabode`; and `Receiver::skip_lagged`): a stream of `Result<T, Lagged>` read as a stream of
+  `T`, with each gap logged once as a `tracing` warning; `Receiver` implements `Stream`.
+- `crabode-client`, `crabode-queue`: the documentation of every public item has its `# Cancel safety`, the
+  `connect*` functions their `# Panics`, and the items a user reaches for first an `# Examples` that runs
+  (against `FakeHa` for the client). Every promise the compiler keeps has a `compile_fail` doctest with a twin
+  that compiles. The READMEs are the crate documentation, with a map and a feature table.
 
 ### Changed
 
@@ -126,6 +138,18 @@ Nothing is published yet.
 - `crabode-codegen`: the generated code names `::crabode` by default (it was `::crabode_runtime`), so a
   program that depends on `crabode` alone compiles it. `--runtime-crate ::crabode_runtime` (or
   `Options::runtime_crate`) gives the old output for a program that depends on the runtime directly.
+
+- `crabode-client`: after a close that says goodbye (`close`, `shutdown`, or the peer's close frame) `closed` and
+  `shutdown` resolve once the WebSocket close frame has been sent (after five seconds at the latest), so that a
+  program that exits right after `shutdown` has said goodbye. `close_reason` has the reason from the moment calls
+  fail and streams end.
+- `crabode-client`: `ConnectError::InvalidUrl` and `TlsNotEnabled` show a user and password as `***` (everything up to
+  the last `@`) and leave the query and the fragment out of the URL they show, so that a token in a URL does not end up in a log.
+- `crabode-client`: `EntityFilter::matches` matches globs in time proportional to the glob times the id (it was
+  exponential in the number of `*`).
+- `crabode-queue` depends on `futures-core` and `tracing`, both already in the build of every other crate.
+- `crabode-client` (breaking): `ClientOptions::max_message_size` and `with_max_message_size` take a
+  `NonZeroUsize`, like `queue_limit`, so a limit of zero no longer compiles.
 
 ### Fixed
 
