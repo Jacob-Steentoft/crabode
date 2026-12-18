@@ -7,6 +7,28 @@ Write Home Assistant automations in Rust.
 - **Runtime**: keeps a local copy of all states and provides waits ("off for at least 30 s"),
   timers and service calls, and restarts automations cleanly when Home Assistant reconnects.
 
+## Goals
+
+crabode follows Home Assistant's official APIs and the MQTT specification, and keeps up with them as they
+change. In order of priority:
+
+1. **Compliance.** It talks to Home Assistant and to an MQTT broker the way their documentation and the
+   specification say, and only that way. Each rule is listed, with its source and the version read, in
+   [docs/compliance.md](docs/compliance.md).
+2. **Ease of use.** The compiler catches mistakes: an unknown entity, a service field of the wrong type
+   or a feature the device lacks fails to compile, or is refused before anything is sent. The common case
+   is short.
+3. **Performance.** Few resources: memory, CPU, dependencies and binary size.
+
+When two goals conflict, the earlier one wins.
+
+**Supported Home Assistant releases:** the last 12 monthly releases, the same window as Home Assistant's
+deprecation period for developers. CI runs the tests against a real Home Assistant and a real Mosquitto,
+for the oldest and the newest release in the window. Every monthly release gets the
+[checklist](docs/compliance.md#keeping-up): what changed in the APIs crabode uses, the sources updated, the
+recordings of the real servers made again, and the window moved on. A feature that needs a newer release
+than the oldest says which one in its documentation.
+
 ## Start here
 
 [docs/getting-started.md](docs/getting-started.md) goes from an empty project to a tested automation
@@ -43,8 +65,9 @@ How the parts work and why: [docs/design.md](docs/design.md).
 
 ## Status
 
-Early, and not yet published: not on crates.io, and the repository is private for now. Everything above
-is built and tested against fakes; nothing has run against a real Home Assistant for longer than a test.
+Before its first release: not on crates.io yet, and the API may still change in any 0.x release.
+Everything above is tested against the test kit's fakes and, in CI, against real Home Assistant releases
+and Mosquitto. Not yet tried: running as a Home Assistant add-on under a real Supervisor.
 
 ## Minimum supported Rust version
 

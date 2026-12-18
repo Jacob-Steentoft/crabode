@@ -41,6 +41,28 @@ and the *(real)* tests skip themselves below it with a message that names both r
 
 The typed WebSocket commands that came after 2025.12 say their release in their documentation.
 
+### Keeping up
+
+A pass for every monthly Home Assistant release, once its first patch release (`.1`) is out:
+
+1. **Read what changed** in Core between the newest supported release and the new one, in the components
+   this page lists under Sources: `websocket_api`, `mqtt` and its platforms, the `*EntityFeature` flags and
+   `ColorMode`, `helpers/service.py`, and the error handling in `exceptions.py`. Read the changes to the
+   developer docs, the MQTT integration pages and home-assistant-js-websocket too.
+2. **Bring the crates up to date** with every change found, each with its test-kit support: the fakes play
+   it and the test kit has a verb or a state for it. A deprecation in Core is followed by a deprecation here.
+3. **Update this page**: the Sources table (commits and tags read), the rows that changed, the Minimum
+   versions table, and "Supported releases".
+4. **Move the window**: the newest release goes into the matrix of `.github/workflows/real-world.yml` and
+   into `scripts/throwaway.sh`. The oldest becomes the release 12 months before it. Something that only the
+   dropped release needed is removed. Something that now exists in every supported release leaves the
+   Minimum versions table.
+5. **Record again**: run the ignored `record` tests of both conformance suites against both ends of the
+   window and commit the fixtures. Every difference from the last recording is either a change in Home
+   Assistant, handled in step 2, or a gap in a fake, fixed or listed under Gaps.
+6. **Release**: one minor release (0.x) carries the pass, with a CHANGELOG entry that names the Home
+   Assistant releases it supports.
+
 ## Conformance recordings
 
 `crabode-runtime/tests/conformance.rs` plays 22 conversations over the WebSocket API with a real Home Assistant
