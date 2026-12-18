@@ -25,8 +25,9 @@ use std::time::Duration;
 
 use crabode_client::Client as HaClient;
 use crabode_mqtt::entities::{
-    ColorMode, Commands, CoverCommand, CoverState, Device, Entities, EntitiesOwner, FanCommand,
-    FanDirection, LightColor, LightState, LockAction, LockState, ValveCommand, ValveState,
+    AlarmAction, AlarmCode, AlarmState, ColorMode, Commands, CoverCommand, CoverState, Device,
+    Entities, EntitiesOwner, FanCommand, FanDirection, LightColor, LightState, LockAction,
+    LockState, SirenState, ValveCommand, ValveState,
 };
 use crabode_mqtt::{Client as MqttClient, Options, Publish, QoS, Tcp};
 use serde_json::{Value, json};
@@ -330,6 +331,25 @@ async fn no_command<C: Send + std::fmt::Debug>(commands: &Commands<C>) {
     if let Ok(command) = timeout(Duration::from_millis(700), commands.next()).await {
         panic!("no command was expected, got {command:?}");
     }
+}
+
+/// Fires until Home Assistant hears it: it subscribes to a trigger's topic a moment after
+/// `subscribe_trigger` has answered.
+async fn fire_until_heard<F, Fut>(fire: F, heard: &mut crabode_client::Subscription) -> Value
+where
+    F: Fn() -> Fut,
+    Fut: Future<Output = Result<(), crabode_mqtt::PublishError>>,
+{
+    timeout(WAIT, async {
+        loop {
+            fire().await.expect("fire");
+            if let Ok(event) = timeout(Duration::from_millis(500), heard.next()).await {
+                return event.expect("open").expect("not lagged");
+            }
+        }
+    })
+    .await
+    .expect("the trigger fires")
 }
 
 fn strings(value: &Value) -> Vec<String> {
@@ -785,6 +805,337 @@ async fn lock() {
         complaints
             .iter()
             .all(|complaint| complaint.contains("doesn't match pattern")),
+        "{complaints:?}"
+    );
+    rig.finish(&entities).await;
+}
+
+// ---------------------------------------------------------------------------------------
+// Event and device trigger
+
+#[tokio::test]
+#[ignore = "needs a throwaway Home Assistant and broker, see the module documentation"]
+async fn event() {
+    let Some(rig) = Rig::new().await else { return };
+    let entities = rig.owner().await;
+    let bell = entities
+        .event(rig.oid("bell"), ["ring", "double_press"])
+        .device(rig.device())
+        .device_class("doorbell")
+        .declare()
+        .await
+        .expect("declared");
+    rig.find(bell.unique_id()).await;
+    let id = rig.id("event", "bell");
+    let state = rig.expect_state(&id, "unknown").await;
+    assert_eq!(
+        strings(&state["attributes"]["event_types"]),
+        ["ring", "double_press"]
+    );
+    assert_eq!(state["attributes"]["device_class"], "doorbell");
+
+    bell.trigger("ring").await.expect("trigger");
+    let first = rig
+        .state_where(&id, |state| state["attributes"]["event_type"] == "ring")
+        .await;
+    let mut attributes = serde_json::Map::new();
+    attributes.insert("count".into(), json!(2));
+    bell.trigger_with("double_press", attributes)
+        .await
+        .expect("trigger");
+    let second = rig
+        .state_where(&id, |state| {
+            state["attributes"]["event_type"] == "double_press"
+        })
+        .await;
+    assert_eq!(second["attributes"]["count"], 2);
+    // The same event again is a new event: the state is the time it happened.
+    sleep(Duration::from_millis(20)).await;
+    bell.trigger("double_press").await.expect("trigger");
+    let third = rig
+        .state_where(&id, |state| state["state"] != second["state"])
+        .await;
+    assert_ne!(first["state"], third["state"]);
+
+    bell.remove().await.expect("remove");
+    rig.gone(&id).await;
+    assert_eq!(rig.complaints().await, [] as [String; 0]);
+    rig.finish(&entities).await;
+}
+
+#[tokio::test]
+#[ignore = "needs a throwaway Home Assistant and broker, see the module documentation"]
+async fn device_trigger() {
+    let Some(rig) = Rig::new().await else { return };
+    let entities = rig.owner().await;
+    let short = entities
+        .device_trigger(rig.oid("short"), "button_short_press", "button_1")
+        .device(rig.device())
+        .declare()
+        .await
+        .expect("declared");
+    let remote = entities
+        .device(
+            rig.oid("remote"),
+            Device::new(format!("{}-device-remote", rig.run)),
+        )
+        .expect("a device");
+    let long = remote
+        .device_trigger("long", "button_long_press", "button_2")
+        .declare()
+        .await
+        .expect("declared");
+
+    let device_id = |identifier: String| {
+        let rig = &rig;
+        async move {
+            wait(&format!("the device {identifier}"), || async {
+                let devices = rig.ws("config/device_registry/list", Value::Null).await;
+                devices.as_array()?.iter().find_map(|device| {
+                    (device["identifiers"] == json!([["mqtt", identifier]]))
+                        .then(|| device["id"].as_str().unwrap().to_owned())
+                })
+            })
+            .await
+        }
+    };
+    let own = device_id(format!("{}-device", rig.run)).await;
+    let other = device_id(format!("{}-device-remote", rig.run)).await;
+    for (device, kind, subtype) in [
+        (&own, "button_short_press", "button_1"),
+        (&other, "button_long_press", "button_2"),
+    ] {
+        let triggers = wait("the device triggers", || async {
+            let list = rig
+                .ws(
+                    "device_automation/trigger/list",
+                    json!({"device_id": device}),
+                )
+                .await;
+            (!list.as_array()?.is_empty()).then_some(list)
+        })
+        .await;
+        assert_eq!(triggers.as_array().unwrap().len(), 1, "{triggers}");
+        assert_eq!(triggers[0]["domain"], "mqtt");
+        assert_eq!(triggers[0]["type"], kind);
+        assert_eq!(triggers[0]["subtype"], subtype);
+    }
+
+    let mut fired = rig
+        .ha
+        .subscribe(
+            "subscribe_trigger",
+            json!({"trigger": {"platform": "device", "domain": "mqtt", "device_id": own,
+                               "type": "button_short_press", "subtype": "button_1"}}),
+        )
+        .await
+        .expect("subscribed");
+    let mut fired_long = rig
+        .ha
+        .subscribe(
+            "subscribe_trigger",
+            json!({"trigger": {"platform": "device", "domain": "mqtt", "device_id": other,
+                               "type": "button_long_press", "subtype": "button_2"}}),
+        )
+        .await
+        .expect("subscribed");
+    let event = fire_until_heard(|| short.fire(), &mut fired).await;
+    assert_eq!(
+        event["variables"]["trigger"]["payload"],
+        "button_short_press_button_1"
+    );
+    let event = fire_until_heard(|| long.fire(), &mut fired_long).await;
+    assert_eq!(
+        event["variables"]["trigger"]["payload"],
+        "button_long_press_button_2"
+    );
+    drop((fired, fired_long));
+
+    short.remove().await.expect("remove");
+    remote.remove().await.expect("remove");
+    // A device that only had triggers is removed with its last one.
+    for device in [&own, &other] {
+        wait("the device to be gone", || async {
+            let devices = rig.ws("config/device_registry/list", Value::Null).await;
+            devices
+                .as_array()?
+                .iter()
+                .all(|known| known["id"] != *device)
+                .then_some(())
+        })
+        .await;
+    }
+    assert_eq!(rig.complaints().await, [] as [String; 0]);
+    rig.finish(&entities).await;
+}
+
+// ---------------------------------------------------------------------------------------
+// Siren and alarm control panel
+
+#[tokio::test]
+#[ignore = "needs a throwaway Home Assistant and broker, see the module documentation"]
+async fn siren() {
+    let Some(rig) = Rig::new().await else { return };
+    let entities = rig.owner().await;
+    let siren = entities
+        .siren(rig.oid("alarm"))
+        .device(rig.device())
+        .tones(["fire", "bell"])
+        .declare()
+        .await
+        .expect("declared");
+    rig.find(siren.unique_id()).await;
+    let id = rig.id("siren", "alarm");
+    let commands = siren.commands();
+
+    siren.set(&SirenState::off()).await.expect("set");
+    let state = rig.expect_state(&id, "off").await;
+    assert_eq!(
+        strings(&state["attributes"]["available_tones"]),
+        ["fire", "bell"]
+    );
+    assert_ne!(state["attributes"]["assumed_state"], true);
+    siren
+        .set(&SirenState::on().tone("bell").duration(30).volume(0.5))
+        .await
+        .expect("set");
+    let state = rig.expect_state(&id, "on").await;
+    assert_eq!(state["attributes"]["tone"], "bell");
+    assert_eq!(state["attributes"]["duration"], 30);
+    assert_eq!(state["attributes"]["volume_level"], 0.5);
+
+    rig.service(
+        "siren",
+        "turn_on",
+        &id,
+        json!({"tone": "fire", "duration": 5, "volume_level": 0.25}),
+    )
+    .await;
+    let command = next(&commands).await;
+    assert!(command.on);
+    assert_eq!(command.tone.as_deref(), Some("fire"));
+    assert_eq!(command.duration, Some(5));
+    assert_eq!(command.volume, Some(0.25));
+    rig.service("siren", "turn_on", &id, json!({})).await;
+    let command = next(&commands).await;
+    assert!(command.on && command.tone.is_none());
+    rig.service("siren", "turn_off", &id, json!({})).await;
+    assert!(!next(&commands).await.on);
+    no_command(&commands).await;
+
+    drop(commands);
+    siren.remove().await.expect("remove");
+    rig.gone(&id).await;
+    assert_eq!(rig.complaints().await, [] as [String; 0]);
+    rig.finish(&entities).await;
+}
+
+#[tokio::test]
+#[ignore = "needs a throwaway Home Assistant and broker, see the module documentation"]
+async fn alarm_control_panel() {
+    let Some(rig) = Rig::new().await else { return };
+    let entities = rig.owner().await;
+    let house = entities
+        .alarm_control_panel(rig.oid("house"))
+        .device(rig.device())
+        .declare()
+        .await
+        .expect("declared");
+    let panel = entities
+        .alarm_control_panel(rig.oid("panel"))
+        .device(rig.device())
+        .actions([AlarmAction::ArmAway, AlarmAction::ArmHome])
+        .code(AlarmCode::Number)
+        .code_required(true, true, false)
+        .declare()
+        .await
+        .expect("declared");
+    rig.find(house.unique_id()).await;
+    rig.find(panel.unique_id()).await;
+    let (house_id, panel_id) = (
+        rig.id("alarm_control_panel", "house"),
+        rig.id("alarm_control_panel", "panel"),
+    );
+
+    for state in [
+        AlarmState::Disarmed,
+        AlarmState::Arming,
+        AlarmState::ArmedCustomBypass,
+        AlarmState::Triggered,
+    ] {
+        house.set(state).await.expect("set");
+        rig.expect_state(&house_id, state.as_str()).await;
+    }
+    let state = rig.state(&house_id).await.unwrap();
+    // Every feature: arm home, away, night, trigger, custom bypass, vacation.
+    assert_eq!(state["attributes"]["supported_features"], 63);
+    assert!(state["attributes"]["code_format"].is_null());
+    let commands = house.commands();
+    for (service, action) in [
+        ("alarm_arm_home", AlarmAction::ArmHome),
+        ("alarm_arm_away", AlarmAction::ArmAway),
+        ("alarm_arm_night", AlarmAction::ArmNight),
+        ("alarm_arm_vacation", AlarmAction::ArmVacation),
+        ("alarm_arm_custom_bypass", AlarmAction::ArmCustomBypass),
+        ("alarm_trigger", AlarmAction::Trigger),
+        ("alarm_disarm", AlarmAction::Disarm),
+    ] {
+        rig.service("alarm_control_panel", service, &house_id, json!({}))
+            .await;
+        let command = next(&commands).await;
+        assert_eq!(command.action, action, "{service}");
+        assert_eq!(command.code, None);
+    }
+    drop(commands);
+
+    panel.set(AlarmState::Disarmed).await.expect("set");
+    let state = rig.expect_state(&panel_id, "disarmed").await;
+    assert_eq!(state["attributes"]["code_format"], "number");
+    // Arm home and arm away.
+    assert_eq!(state["attributes"]["supported_features"], 3);
+    let commands = panel.commands();
+    rig.service(
+        "alarm_control_panel",
+        "alarm_arm_away",
+        &panel_id,
+        json!({"code": "1234"}),
+    )
+    .await;
+    let command = next(&commands).await;
+    assert_eq!(command.action, AlarmAction::ArmAway);
+    assert_eq!(command.code.as_deref(), Some("1234"));
+    rig.service(
+        "alarm_control_panel",
+        "alarm_disarm",
+        &panel_id,
+        json!({"code": "9876"}),
+    )
+    .await;
+    let command = next(&commands).await;
+    assert_eq!(command.action, AlarmAction::Disarm);
+    assert_eq!(command.code.as_deref(), Some("9876"));
+    // Arming without the required code is refused.
+    let refused = rig
+        .ha
+        .call(
+            "call_service",
+            json!({"domain": "alarm_control_panel", "service": "alarm_arm_home",
+                   "service_data": {}, "target": {"entity_id": panel_id}}),
+        )
+        .await;
+    assert!(refused.is_err(), "{refused:?}");
+    no_command(&commands).await;
+    drop(commands);
+
+    house.remove().await.expect("remove");
+    panel.remove().await.expect("remove");
+    rig.gone(&house_id).await;
+    rig.gone(&panel_id).await;
+    let complaints = rig.complaints().await;
+    assert!(
+        complaints
+            .iter()
+            .all(|complaint| complaint.contains("code")),
         "{complaints:?}"
     );
     rig.finish(&entities).await;

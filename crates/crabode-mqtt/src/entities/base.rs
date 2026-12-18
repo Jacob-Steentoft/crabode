@@ -9,7 +9,7 @@ use tokio::sync::Mutex as AsyncMutex;
 
 use super::{DeclareError, Entities, Shared, retained};
 use crate::topic;
-use crate::{Lagged, Message, PublishError, SubscribeError, Subscription};
+use crate::{Lagged, Message, Publish, PublishError, SubscribeError, Subscription};
 
 /// A device that entities belong to. Entities that give the same identifiers (or connections)
 /// are shown together in Home Assistant.
@@ -1000,6 +1000,28 @@ impl Core {
             self.set(&topic, payload, true).await?;
         }
         Ok(())
+    }
+
+    /// Publishes a message that is news, not state: not retained (QoS 1), not remembered and
+    /// not sent again after a reconnect.
+    pub(crate) async fn fire(&self, topic: &str, payload: Vec<u8>) -> Result<(), PublishError> {
+        let removed = self
+            .shared()
+            .registry(self.entities.dry_run)
+            .entries
+            .get(&self.key)
+            .is_none_or(|entry| entry.config.is_none());
+        if removed {
+            return Err(PublishError::Invalid("the entity was removed"));
+        }
+        if self.entities.dry_run {
+            tracing::info!(topic, payload = %show(&payload), retain = false, "dry run: MQTT message not published");
+            return Ok(());
+        }
+        self.shared()
+            .client
+            .publish(Publish::new(topic, payload).qos(crate::QoS::AtLeastOnce))
+            .await
     }
 
     /// The payload published last on a state topic, if any.
