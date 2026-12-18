@@ -339,6 +339,7 @@ dependencies = [
  "aws-lc-rs",
  "crabode-mqtt",
  "crabode-queue",
+ "jiff",
  "rcgen",
  "rustls",
  "rustls-native-certs",

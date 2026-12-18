@@ -1539,3 +1539,171 @@ async fn an_update_restores_and_is_a_component_of_a_device() {
         .unwrap();
     assert_eq!(config["components"]["app"]["platform"], "update");
 }
+
+// ---------------------------------------------------------------------------------------
+// Notify
+
+#[tokio::test(start_paused = true)]
+async fn a_notify_entity_receives_messages() {
+    let (broker, entities) = start().await;
+    let notify = entities.notify("speaker").declare().await.unwrap();
+    assert_eq!(
+        own_keys(&broker, "homeassistant/notify/speaker/config"),
+        json!({ "command_topic": "porch-automations/speaker/set" })
+    );
+    let messages = notify.commands();
+    send(&broker, "porch-automations/speaker/set", "The post is here");
+    within(broker.settle()).await;
+    assert_eq!(next(&messages).await, "The post is here");
+
+    porch(&entities).notify("panel").declare().await.unwrap();
+    let config = broker
+        .retained_json("homeassistant/device/porch/config")
+        .unwrap();
+    assert_eq!(config["components"]["panel"]["platform"], "notify");
+}
+
+// ---------------------------------------------------------------------------------------
+// Tag scanner
+
+#[tokio::test(start_paused = true)]
+async fn a_tag_scanner_on_its_own_and_on_a_device() {
+    let (broker, entities) = start().await;
+    let scanner = entities.tag_scanner("reader").declare().await.unwrap();
+    let mut config = broker
+        .retained_json("homeassistant/tag/reader/config")
+        .unwrap();
+    assert_eq!(config["origin"]["name"], "porch-automations");
+    config.as_object_mut().unwrap().remove("origin");
+    assert_eq!(config, json!({ "topic": "porch-automations/reader/tag" }));
+    broker.take_published();
+    scanner.scanned("04-a1-b2").await.unwrap();
+    scanner.scanned("04-a1-b2").await.unwrap();
+    within(broker.settle()).await;
+    let sent: Vec<_> = broker
+        .take_published()
+        .into_iter()
+        .filter(|message| message.topic == "porch-automations/reader/tag")
+        .collect();
+    assert_eq!(sent.len(), 2);
+    assert!(!sent[0].retain);
+    assert_eq!(sent[0].payload, b"04-a1-b2");
+    assert!(matches!(
+        scanner.scanned(" ").await,
+        Err(PublishError::Invalid(_))
+    ));
+
+    let on_device = porch(&entities)
+        .tag_scanner("door")
+        .declare()
+        .await
+        .unwrap();
+    let config = broker
+        .retained_json("homeassistant/device/porch/config")
+        .unwrap();
+    assert_eq!(config["components"]["door"]["platform"], "tag");
+    assert_eq!(
+        config["components"]["door"]["topic"],
+        "porch-automations/porch/door/tag"
+    );
+    assert!(config["components"]["door"].get("unique_id").is_none());
+    on_device.remove().await.unwrap();
+    within(broker.settle()).await;
+    assert!(
+        broker
+            .retained_json("homeassistant/device/porch/config")
+            .is_none(),
+        "the device had no other component"
+    );
+}
+
+// ---------------------------------------------------------------------------------------
+// Date, time, datetime
+
+#[tokio::test(start_paused = true)]
+async fn the_config_state_and_commands_of_a_date_a_time_and_a_datetime() {
+    use jiff::Timestamp;
+    use jiff::civil::{Date, Time};
+
+    let (broker, entities) = start().await;
+    let date = entities.date("holiday").declare().await.unwrap();
+    let time = entities.time("alarm").declare().await.unwrap();
+    let datetime = entities.datetime("visit").declare().await.unwrap();
+    for (component, id) in [
+        ("date", "holiday"),
+        ("time", "alarm"),
+        ("datetime", "visit"),
+    ] {
+        assert_eq!(
+            own_keys(&broker, &format!("homeassistant/{component}/{id}/config")),
+            json!({
+                "state_topic": format!("porch-automations/{id}/state"),
+                "command_topic": format!("porch-automations/{id}/set"),
+            })
+        );
+    }
+
+    date.set(Some(Date::constant(2026, 12, 24))).await.unwrap();
+    time.set(Some(Time::constant(7, 30, 0, 0))).await.unwrap();
+    let at: Timestamp = "2026-12-24T18:00:00Z".parse().unwrap();
+    datetime.set(Some(at)).await.unwrap();
+    within(broker.settle()).await;
+    assert_eq!(
+        state(&broker, "porch-automations/holiday/state"),
+        "2026-12-24"
+    );
+    assert_eq!(state(&broker, "porch-automations/alarm/state"), "07:30:00");
+    assert_eq!(
+        state(&broker, "porch-automations/visit/state"),
+        "2026-12-24T18:00:00Z"
+    );
+    date.set(None).await.unwrap();
+    assert_eq!(state(&broker, "porch-automations/holiday/state"), "None");
+
+    let (dates, times, datetimes) = (date.commands(), time.commands(), datetime.commands());
+    for (topic, payload) in [
+        ("holiday", "christmas"),
+        ("holiday", "2027-01-01"),
+        ("alarm", "25:00"),
+        ("alarm", "06:45:00"),
+        ("visit", "2027-01-01T10:00:00"),
+        ("visit", "2027-01-01T10:00:00+00:00"),
+    ] {
+        send(&broker, &format!("porch-automations/{topic}/set"), payload);
+        within(broker.settle()).await;
+    }
+    assert_eq!(next(&dates).await, Date::constant(2027, 1, 1));
+    assert_eq!(next(&times).await, Time::constant(6, 45, 0, 0));
+    assert_eq!(
+        next(&datetimes).await,
+        "2027-01-01T10:00:00Z".parse::<Timestamp>().unwrap()
+    );
+    nothing_more(&dates).await;
+    nothing_more(&datetimes).await;
+}
+
+#[tokio::test(start_paused = true)]
+async fn a_date_restores_and_is_a_component_of_a_device() {
+    let broker = FakeBroker::new();
+    broker.publish(retained_msg(
+        "porch-automations/porch/day/state",
+        "2026-05-01",
+    ));
+    broker.publish(retained_msg("porch-automations/porch/hour/state", "None"));
+    let entities = Entities::builder("porch-automations")
+        .start(broker.connector(), Options::new("porch-automations"))
+        .unwrap();
+    let porch = porch(&entities);
+    let day = porch.date("day").declare().await.unwrap();
+    let hour = porch.time("hour").declare().await.unwrap();
+    assert_eq!(
+        day.restored(),
+        Some(jiff::civil::Date::constant(2026, 5, 1))
+    );
+    assert_eq!(hour.restored(), None);
+    let config = broker
+        .retained_json("homeassistant/device/porch/config")
+        .unwrap();
+    assert_eq!(config["components"]["day"]["platform"], "date");
+    assert_eq!(config["components"]["hour"]["platform"], "time");
+}

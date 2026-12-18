@@ -34,7 +34,8 @@ Nothing is published yet.
 - `crabode-mqtt`: typed MQTT platforms beyond the first eight, each on its own and as a component of a
   device: `light` (Home Assistant's `json` schema), `cover`, `fan`, `lock`, `valve`,
   `event`, `device_trigger`, `siren`, `alarm_control_panel`, `humidifier`, `water_heater`,
-  `scene`, `update`.
+  `scene`, `update`, `notify`, `tag` (`tag_scanner`), `date`, `time`, `datetime` (the last three
+  with `jiff` values).
 - `crabode-mqtt`: `supervisor::MqttService`, the broker the Supervisor's Services API gives an app
   (`GET http://supervisor/services/mqtt`), with its connector (TLS when it says `ssl`) and `Options`.
 - `crabode-runtime`: typed `supported_features` (`features`): a flags type per domain for the 24 domains that

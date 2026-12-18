@@ -1459,3 +1459,174 @@ async fn update() {
     assert_eq!(rig.complaints().await, [] as [String; 0]);
     rig.finish(&entities).await;
 }
+
+#[tokio::test]
+#[ignore = "needs a throwaway Home Assistant and broker, see the module documentation"]
+async fn notify() {
+    let Some(rig) = Rig::new().await else { return };
+    let entities = rig.owner().await;
+    let speaker = entities
+        .notify(rig.oid("speaker"))
+        .device(rig.device())
+        .declare()
+        .await
+        .expect("declared");
+    rig.find(speaker.unique_id()).await;
+    let id = rig.id("notify", "speaker");
+    rig.state_where(&id, |state| state["state"] != "unavailable")
+        .await;
+    let messages = speaker.commands();
+    rig.service(
+        "notify",
+        "send_message",
+        &id,
+        json!({"message": "The post is here", "title": "Porch"}),
+    )
+    .await;
+    assert_eq!(next(&messages).await, "The post is here");
+    no_command(&messages).await;
+    let state = rig.state(&id).await.expect("a state");
+    assert_ne!(state["state"], "unknown");
+
+    drop(messages);
+    speaker.remove().await.expect("remove");
+    rig.gone(&id).await;
+    assert_eq!(rig.complaints().await, [] as [String; 0]);
+    rig.finish(&entities).await;
+}
+
+#[tokio::test]
+#[ignore = "needs a throwaway Home Assistant and broker, see the module documentation"]
+async fn tag_scanner() {
+    let Some(rig) = Rig::new().await else { return };
+    let entities = rig.owner().await;
+    let reader = entities
+        .tag_scanner(rig.oid("reader"))
+        .device(rig.device())
+        .declare()
+        .await
+        .expect("declared");
+    let device_name = format!("Rig {}", rig.run);
+    let device_id = wait("the scanner's device", || async {
+        let devices = rig.ws("config/device_registry/list", Value::Null).await;
+        devices
+            .as_array()
+            .expect("a list")
+            .iter()
+            .find(|device| device["name"] == device_name.as_str())
+            .map(|device| device["id"].clone())
+    })
+    .await;
+    let mut scanned = rig
+        .ha
+        .subscribe("subscribe_events", json!({"event_type": "tag_scanned"}))
+        .await
+        .expect("subscribed");
+    let tag = format!("{}-tag", rig.run);
+    let event = fire_until_heard(|| reader.scanned(&tag), &mut scanned).await;
+    assert_eq!(event["data"]["tag_id"], tag.as_str());
+    assert_eq!(event["data"]["device_id"], device_id);
+    let tags = rig.ws("tag/list", Value::Null).await;
+    assert!(
+        tags.as_array()
+            .expect("a list")
+            .iter()
+            .any(|known| known["id"] == tag.as_str()),
+        "Home Assistant keeps the scanned tag: {tags}"
+    );
+
+    drop(scanned);
+    rig.ws("tag/delete", json!({"tag_id": tag})).await;
+    reader.remove().await.expect("remove");
+    wait("the scanner's device to be deleted", || async {
+        let devices = rig.ws("config/device_registry/list", Value::Null).await;
+        (!devices.to_string().contains(&device_name)).then_some(())
+    })
+    .await;
+    assert_eq!(rig.complaints().await, [] as [String; 0]);
+    rig.finish(&entities).await;
+}
+
+#[tokio::test]
+#[ignore = "needs a throwaway Home Assistant and broker, see the module documentation"]
+async fn date_time_and_datetime() {
+    use jiff::Timestamp;
+    use jiff::civil::{Date, Time};
+
+    let Some(rig) = Rig::new().await else { return };
+    let entities = rig.owner().await;
+    let holiday = entities
+        .date(rig.oid("holiday"))
+        .device(rig.device())
+        .declare()
+        .await
+        .expect("declared");
+    let alarm = entities
+        .time(rig.oid("alarm"))
+        .device(rig.device())
+        .declare()
+        .await
+        .expect("declared");
+    let visit = entities
+        .datetime(rig.oid("visit"))
+        .device(rig.device())
+        .declare()
+        .await
+        .expect("declared");
+    for unique_id in [holiday.unique_id(), alarm.unique_id(), visit.unique_id()] {
+        rig.find(unique_id).await;
+    }
+    let ids = [
+        rig.id("date", "holiday"),
+        rig.id("time", "alarm"),
+        rig.id("datetime", "visit"),
+    ];
+
+    holiday
+        .set(Some(Date::constant(2026, 12, 24)))
+        .await
+        .expect("set");
+    alarm
+        .set(Some(Time::constant(7, 30, 0, 0)))
+        .await
+        .expect("set");
+    let at: Timestamp = "2026-12-24T18:00:00Z".parse().unwrap();
+    visit.set(Some(at)).await.expect("set");
+    rig.expect_state(&ids[0], "2026-12-24").await;
+    rig.expect_state(&ids[1], "07:30:00").await;
+    rig.expect_state(&ids[2], "2026-12-24T18:00:00+00:00").await;
+    holiday.set(None).await.expect("set");
+    rig.expect_state(&ids[0], "unknown").await;
+
+    let (dates, times, datetimes) = (holiday.commands(), alarm.commands(), visit.commands());
+    rig.service("date", "set_value", &ids[0], json!({"date": "2027-01-01"}))
+        .await;
+    assert_eq!(next(&dates).await, Date::constant(2027, 1, 1));
+    rig.service("time", "set_value", &ids[1], json!({"time": "06:45:30"}))
+        .await;
+    assert_eq!(next(&times).await, Time::constant(6, 45, 30, 0));
+    rig.service(
+        "datetime",
+        "set_value",
+        &ids[2],
+        json!({"datetime": "2027-01-01T11:00:00+01:00"}),
+    )
+    .await;
+    assert_eq!(
+        next(&datetimes).await,
+        "2027-01-01T10:00:00Z".parse::<Timestamp>().unwrap()
+    );
+    no_command(&dates).await;
+
+    drop((dates, times, datetimes));
+    for (handle, id) in [
+        (holiday.remove().await, &ids[0]),
+        (alarm.remove().await, &ids[1]),
+        (visit.remove().await, &ids[2]),
+    ] {
+        handle.expect("remove");
+        rig.gone(id).await;
+    }
+    assert_eq!(rig.complaints().await, [] as [String; 0]);
+    rig.finish(&entities).await;
+}
