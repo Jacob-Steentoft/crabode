@@ -117,6 +117,7 @@
 
 mod client;
 pub mod entities;
+pub mod env;
 mod error;
 mod options;
 #[cfg_attr(not(fuzzing), allow(unreachable_pub))]

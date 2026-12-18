@@ -3,7 +3,7 @@
 use serde_json::{Map, Value, json};
 
 use super::base::{Common, Core, Spec, common_settings};
-use super::kinds::{attributes_topic, handle_common, insert};
+use super::kinds::{handle_common, insert};
 use super::{DeclareError, Device, Entities};
 use crate::PublishError;
 
@@ -53,6 +53,10 @@ impl EventBuilder {
     /// [`DeclareError::Invalid`] without event types, or for a `doorbell` without the event type
     /// `ring` (Home Assistant 2026.12 warns about one and says it stops working in 2027.4);
     /// otherwise see [`DeclareError`].
+    ///
+    /// # Cancel safety
+    ///
+    /// Cancel safe: see [Declaring](super#cancel-safety-of-declaring).
     pub async fn declare(self) -> Result<Event, DeclareError> {
         if self.event_types.is_empty() {
             return Err(DeclareError::Invalid(
@@ -79,14 +83,7 @@ impl EventBuilder {
         }
         let declared = self
             .entities
-            .declare_spec(Spec {
-                component: "event".into(),
-                attributes_topic: attributes_topic(&self.entities, &self.common),
-                common: self.common,
-                config,
-                state_topics: vec![],
-                commands: vec![],
-            })
+            .declare_kind("event", self.common, config, vec![], vec![])
             .await?;
         Ok(Event {
             core: declared.core,
@@ -114,6 +111,12 @@ impl Event {
     ///
     /// [`PublishError::Invalid`] for a type the entity was not declared with; otherwise see
     /// [`PublishError`].
+    ///
+    /// # Cancel safety
+    ///
+    /// Cancel safe. The message is handed to the connection when the future first runs, so dropping
+    /// it while it waits for the broker loses only the result: the message is still sent. It is not
+    /// retained and not repeated after a reconnect.
     pub async fn trigger(&self, event_type: &str) -> Result<(), PublishError> {
         self.trigger_with(event_type, Map::new()).await
     }
@@ -125,6 +128,12 @@ impl Event {
     /// # Errors
     ///
     /// See [`trigger`](Self::trigger).
+    ///
+    /// # Cancel safety
+    ///
+    /// Cancel safe. The message is handed to the connection when the future first runs, so dropping
+    /// it while it waits for the broker loses only the result: the message is still sent. It is not
+    /// retained and not repeated after a reconnect.
     pub async fn trigger_with(
         &self,
         event_type: &str,
@@ -231,6 +240,10 @@ impl DeviceTriggerBuilder {
     ///
     /// [`DeclareError::Invalid`] for a trigger of its own without a device, a type or subtype
     /// that is empty, or an empty payload; otherwise see [`DeclareError`].
+    ///
+    /// # Cancel safety
+    ///
+    /// Cancel safe: see [Declaring](super#cancel-safety-of-declaring).
     pub async fn declare(self) -> Result<DeviceTrigger, DeclareError> {
         let invalid = |text: &str| Err(DeclareError::Invalid(text.into()));
         if self.trigger_type.is_empty() || self.subtype.is_empty() {
@@ -322,6 +335,12 @@ impl DeviceTrigger {
     /// # Errors
     ///
     /// See [`PublishError`].
+    ///
+    /// # Cancel safety
+    ///
+    /// Cancel safe. The message is handed to the connection when the future first runs, so dropping
+    /// it while it waits for the broker loses only the result: the message is still sent. It is not
+    /// retained and not repeated after a reconnect.
     pub async fn fire(&self) -> Result<(), PublishError> {
         self.core
             .fire(&self.topic, self.payload.as_bytes().to_vec())
@@ -346,6 +365,12 @@ impl DeviceTrigger {
     /// # Errors
     ///
     /// [`PublishError::Closed`] when the client is closed.
+    ///
+    /// # Cancel safety
+    ///
+    /// Not fully cancel safe. The config is cleared first and the retained states after it; dropped
+    /// in between, the states stay on the broker, and calling it again does not clear them (the
+    /// entity is already gone).
     pub async fn remove(&self) -> Result<(), PublishError> {
         self.core.remove().await
     }
@@ -404,6 +429,10 @@ impl TagScannerBuilder {
     ///
     /// [`DeclareError::Invalid`] for a topic that cannot be published to or a device that is
     /// not valid; otherwise see [`DeclareError`].
+    ///
+    /// # Cancel safety
+    ///
+    /// Cancel safe: see [Declaring](super#cancel-safety-of-declaring).
     pub async fn declare(self) -> Result<TagScanner, DeclareError> {
         let on_device = self.entities.device.is_some();
         if let Some(device) = &self.device
@@ -476,6 +505,12 @@ impl TagScanner {
     ///
     /// [`PublishError::Invalid`] for an empty id (Home Assistant ignores it); otherwise see
     /// [`PublishError`].
+    ///
+    /// # Cancel safety
+    ///
+    /// Cancel safe. The message is handed to the connection when the future first runs, so dropping
+    /// it while it waits for the broker loses only the result: the message is still sent. It is not
+    /// retained and not repeated after a reconnect.
     pub async fn scanned(&self, tag_id: &str) -> Result<(), PublishError> {
         if tag_id.trim().is_empty() {
             return Err(PublishError::Invalid("a tag id may not be empty"));
@@ -497,6 +532,12 @@ impl TagScanner {
     /// # Errors
     ///
     /// [`PublishError::Closed`] when the client is closed.
+    ///
+    /// # Cancel safety
+    ///
+    /// Not fully cancel safe. The config is cleared first and the retained states after it; dropped
+    /// in between, the states stay on the broker, and calling it again does not clear them (the
+    /// entity is already gone).
     pub async fn remove(&self) -> Result<(), PublishError> {
         self.core.remove().await
     }

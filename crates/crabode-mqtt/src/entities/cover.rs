@@ -3,12 +3,11 @@
 use serde_json::{Map, Value, json};
 
 use super::base::{
-    Commands, Common, Core, Declared, Spec, accept, command_topic_setting, common_settings,
+    Commands, Common, Core, Declared, accept, command_topic_setting, common_settings,
     state_topic_setting, text,
 };
 use super::kinds::{
-    attributes_topic, command_topic, handle_common, insert, lossy, percent, percent_payload,
-    state_topic, text_enum,
+    command_topic, handle_common, insert, lossy, percent, percent_payload, state_topic, text_enum,
 };
 use super::{DeclareError, Entities};
 use crate::PublishError;
@@ -163,6 +162,10 @@ impl CoverBuilder {
     /// # Errors
     ///
     /// See [`DeclareError`].
+    ///
+    /// # Cancel safety
+    ///
+    /// Cancel safe: see [Declaring](super#cancel-safety-of-declaring).
     pub async fn declare(self) -> Result<Cover, DeclareError> {
         let id = self.common.object_id.clone();
         let topic = |slot: usize, suffix: &str| {
@@ -214,14 +217,7 @@ impl CoverBuilder {
         }
         let Declared { core, commands } = self
             .entities
-            .declare_spec(Spec {
-                component: "cover".into(),
-                attributes_topic: attributes_topic(&self.entities, &self.common),
-                common: self.common,
-                config,
-                state_topics,
-                commands,
-            })
+            .declare_kind("cover", self.common, config, state_topics, commands)
             .await?;
         let stop = self.stop;
         let commands = Commands::new(&core, commands, move |slot, message| {
@@ -269,6 +265,11 @@ impl Cover {
     /// Takes every command as the new state until the client is closed: open and close are
     /// done at once (with the position 100 or 0 when the cover has one), stop is `stopped`, a
     /// position or a tilt is taken as it is.
+    ///
+    /// # Cancel safety
+    ///
+    /// Cancel safe. Commands are read and applied one at a time; dropping the future between two
+    /// loses nothing. One that has been read is not given back, but the state it set is still sent.
     pub async fn accept_commands(&self) {
         accept(&self.commands, |command| async move {
             let has_position = !self.topics[POSITION].is_empty();
@@ -307,6 +308,12 @@ impl Cover {
     /// # Errors
     ///
     /// See [`PublishError`].
+    ///
+    /// # Cancel safety
+    ///
+    /// Cancel safe. The value is remembered and handed to the connection when the future first
+    /// runs, so dropping it while it waits for the broker loses only the result: the message is
+    /// still sent.
     pub async fn set_state(&self, state: CoverState) -> Result<(), PublishError> {
         self.core
             .set(
@@ -322,6 +329,12 @@ impl Cover {
     /// # Errors
     ///
     /// [`PublishError::Invalid`] above 100 or for a cover declared without a position.
+    ///
+    /// # Cancel safety
+    ///
+    /// Cancel safe. The value is remembered and handed to the connection when the future first
+    /// runs, so dropping it while it waits for the broker loses only the result: the message is
+    /// still sent.
     pub async fn set_position(&self, position: u8) -> Result<(), PublishError> {
         self.publish_part(
             POSITION,
@@ -336,6 +349,12 @@ impl Cover {
     /// # Errors
     ///
     /// [`PublishError::Invalid`] above 100 or for a cover declared without a tilt.
+    ///
+    /// # Cancel safety
+    ///
+    /// Cancel safe. The value is remembered and handed to the connection when the future first
+    /// runs, so dropping it while it waits for the broker loses only the result: the message is
+    /// still sent.
     pub async fn set_tilt(&self, tilt: u8) -> Result<(), PublishError> {
         self.publish_part(TILT, tilt, "the cover was declared without a tilt")
             .await
@@ -479,6 +498,10 @@ impl ValveBuilder {
     /// # Errors
     ///
     /// See [`DeclareError`].
+    ///
+    /// # Cancel safety
+    ///
+    /// Cancel safe: see [Declaring](super#cancel-safety-of-declaring).
     pub async fn declare(self) -> Result<Valve, DeclareError> {
         let state_topic = state_topic(&self.entities, &self.common);
         let command_topic = command_topic(&self.entities, &self.common);
@@ -496,14 +519,13 @@ impl ValveBuilder {
         }
         let Declared { core, commands } = self
             .entities
-            .declare_spec(Spec {
-                component: "valve".into(),
-                attributes_topic: attributes_topic(&self.entities, &self.common),
-                common: self.common,
+            .declare_kind(
+                "valve",
+                self.common,
                 config,
-                state_topics: vec![state_topic.clone()],
-                commands: vec![command_topic],
-            })
+                vec![state_topic.clone()],
+                vec![command_topic],
+            )
             .await?;
         let (stop, position) = (self.stop, self.reports_position);
         let commands = Commands::new(&core, commands, move |_, message| {
@@ -545,6 +567,11 @@ impl Valve {
 
     /// Takes every command as the new state until the client is closed: open, close and a
     /// position are done at once; stop changes nothing.
+    ///
+    /// # Cancel safety
+    ///
+    /// Cancel safe. Commands are read and applied one at a time; dropping the future between two
+    /// loses nothing. One that has been read is not given back, but the state it set is still sent.
     pub async fn accept_commands(&self) {
         accept(&self.commands, |command| async move {
             match (command, self.reports_position) {
@@ -565,6 +592,12 @@ impl Valve {
     ///
     /// [`PublishError::Invalid`] for a valve that reports its position (use
     /// [`set_position`](Self::set_position)).
+    ///
+    /// # Cancel safety
+    ///
+    /// Cancel safe. The value is remembered and handed to the connection when the future first
+    /// runs, so dropping it while it waits for the broker loses only the result: the message is
+    /// still sent.
     pub async fn set_state(&self, state: ValveState) -> Result<(), PublishError> {
         if self.reports_position {
             return Err(PublishError::Invalid(
@@ -584,6 +617,12 @@ impl Valve {
     ///
     /// [`PublishError::Invalid`] above 100, for a moving state other than opening or closing,
     /// or for a valve without a position.
+    ///
+    /// # Cancel safety
+    ///
+    /// Cancel safe. The value is remembered and handed to the connection when the future first
+    /// runs, so dropping it while it waits for the broker loses only the result: the message is
+    /// still sent.
     pub async fn set_position(
         &self,
         position: u8,

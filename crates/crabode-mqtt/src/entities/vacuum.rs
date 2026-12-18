@@ -3,12 +3,10 @@
 use serde_json::{Map, Value, json};
 
 use super::base::{
-    Commands, Common, Core, Declared, Spec, command_topic_setting, common_settings,
-    state_topic_setting, text,
+    Commands, Common, Core, Declared, command_topic_setting, common_settings, state_topic_setting,
+    text,
 };
-use super::kinds::{
-    attributes_topic, command_topic, handle_common, insert, state_topic, text_enum,
-};
+use super::kinds::{command_topic, handle_common, insert, state_topic, text_enum};
 use super::{DeclareError, Entities};
 use crate::PublishError;
 
@@ -219,6 +217,10 @@ impl VacuumBuilder {
     /// # Errors
     ///
     /// [`DeclareError::Invalid`] for an empty fan speed; otherwise see [`DeclareError`].
+    ///
+    /// # Cancel safety
+    ///
+    /// Cancel safe: see [Declaring](super#cancel-safety-of-declaring).
     pub async fn declare(self) -> Result<Vacuum, DeclareError> {
         if self.fan_speeds.iter().any(String::is_empty) {
             return Err(DeclareError::Invalid("a fan speed may not be empty".into()));
@@ -272,14 +274,7 @@ impl VacuumBuilder {
         insert(&mut config, "supported_features", json!(features));
         let Declared { core, commands } = self
             .entities
-            .declare_spec(Spec {
-                component: "vacuum".into(),
-                attributes_topic: attributes_topic(&self.entities, &self.common),
-                common: self.common,
-                config,
-                state_topics: vec![state.clone()],
-                commands: topics,
-            })
+            .declare_kind("vacuum", self.common, config, vec![state.clone()], topics)
             .await?;
         let (actions, speeds) = (self.actions.clone(), self.fan_speeds.clone());
         let commands = Commands::new(&core, commands, move |slot, message| {
@@ -355,6 +350,12 @@ impl Vacuum {
     ///
     /// [`PublishError::Invalid`] for a fan speed the vacuum was not declared with; otherwise
     /// see [`PublishError`].
+    ///
+    /// # Cancel safety
+    ///
+    /// Cancel safe. The value is remembered and handed to the connection when the future first
+    /// runs, so dropping it while it waits for the broker loses only the result: the message is
+    /// still sent.
     pub async fn set(&self, state: &VacuumState) -> Result<(), PublishError> {
         let mut map = Map::new();
         insert(

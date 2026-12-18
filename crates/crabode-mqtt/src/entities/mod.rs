@@ -96,7 +96,8 @@
 //! - The defaults of a component have the device's object id in them, so that two devices can
 //!   both have a `mode`: unique id `<base>_<device>_<object_id>`, entity id
 //!   `<platform>.<device>_<object_id>`, topics `<base>/<device>/<object_id>/...`. Each can be
-//!   set, as for any entity.
+//!   set, as for any entity. [`DeviceEntities::flat_ids`] leaves the device's object id out of
+//!   all three, for entities that move onto a device and keep what they had.
 //! - **Removing** a component publishes the device's config with only the component's platform
 //!   (which is what makes Home Assistant remove an entity of a device), then the config without
 //!   it. Leaving it out alone would not remove it. Removing the last component, or
@@ -139,6 +140,23 @@
 //! automation does when the supervisor restarts it, simply works. The program remembers the
 //! last state, so the config is not published again if it has not changed, and the new handle
 //! gets the commands (the old stream is gone with the old handle).
+//!
+//! # Cancel safety of declaring
+//!
+//! Dropping a `declare` future before it completes lets go of the entity, so that it can be
+//! declared again, and loses nothing that was sent: the config is handed to the connection
+//! when the future gets to publish it, and from then on it is sent even if the future is
+//! dropped, and published again after every reconnect. The one thing a drop can leave undone is
+//! a move onto a device that was under way (see [Devices](self#devices)): dropped between its
+//! steps, the migration of the old entity is not finished.
+//!
+//! `declare` waits for what it needs: for the connection (before the first one, and while the
+//! program reconnects) and for the broker's answers. It does not fail because the broker is not
+//! there yet, so a program calls it once, with `?`, and needs no loop of its own around it. It
+//! fails for what waiting does not mend: a setting that is wrong ([`DeclareError::Invalid`]), a
+//! live handle that exists already, a subscription the broker refuses, and a client that is
+//! closed. A connection that ends while the config is on its way is not a failure either: the
+//! config is remembered and sent again on the next connection.
 //!
 //! # Settings you can fix
 //!
@@ -766,6 +784,12 @@ impl EntitiesOwner {
     ///
     /// The `offline` message could not be published (not connected, for one); the session
     /// ends anyway.
+    ///
+    /// # Cancel safety
+    ///
+    /// Cancel safe in the sense that the shutdown is not undone: the request is handed to the
+    /// connection when the future first runs, and the session ends whether or not the future is
+    /// awaited to the end. Dropping it loses only the result.
     pub async fn shutdown(&self) -> Result<(), PublishError> {
         let shared = &self.entities.shared;
         shared
@@ -805,6 +829,26 @@ impl Entities {
     /// Settings for the entities of the program whose topics start with `base_topic`
     /// (`porch-automations`): the defaults for state and command topics are
     /// `<base>/<object_id>/...` and the availability topic is `<base>/status`.
+    ///
+    /// # Examples
+    ///
+    /// ```
+    /// use crabode_mqtt::entities::Entities;
+    /// use crabode_mqtt::testing::FakeBroker;
+    /// use crabode_mqtt::Options;
+    ///
+    /// # tokio::runtime::Builder::new_current_thread().enable_time().start_paused(true).build().unwrap().block_on(async {
+    /// # let broker = FakeBroker::new();
+    /// let entities = Entities::builder("porch-automations")
+    ///     .discovery_prefix("ha")
+    ///     .start(broker.connector(), Options::new("porch-automations"))?;
+    /// assert_eq!(entities.availability_topic(), "porch-automations/status");
+    ///
+    /// entities.button("ring").declare().await?;
+    /// assert!(broker.retained("ha/button/ring/config").is_some());
+    /// # Ok::<(), Box<dyn std::error::Error>>(())
+    /// # }).unwrap();
+    /// ```
     #[must_use]
     pub fn builder(base_topic: impl Into<String>) -> EntitiesBuilder {
         EntitiesBuilder {
@@ -859,6 +903,10 @@ impl Entities {
     /// # Errors
     ///
     /// The client has given up (a refused login) or has been shut down.
+    ///
+    /// # Cancel safety
+    ///
+    /// Cancel safe. Nothing is changed by waiting.
     pub async fn wait_connected(&self) -> Result<(), crate::CloseReason> {
         self.shared.client.wait_connected().await
     }
@@ -886,6 +934,30 @@ impl Entities {
     /// `_` and `-`, or the device has a bad configuration URL or a [`ChildDevice`] (Home
     /// Assistant does not take one in a device's config). Nothing is published until an entity
     /// is declared.
+    ///
+    /// # Examples
+    ///
+    /// ```
+    /// use crabode_mqtt::entities::{Device, Entities};
+    /// use crabode_mqtt::testing::FakeBroker;
+    /// use crabode_mqtt::Options;
+    ///
+    /// # tokio::runtime::Builder::new_current_thread().enable_time().start_paused(true).build().unwrap().block_on(async {
+    /// # let broker = FakeBroker::new();
+    /// # let entities = Entities::builder("porch-automations")
+    /// #     .start(broker.connector(), Options::new("porch-automations"))?;
+    /// let porch = entities.device("porch", Device::new("porch-automations-porch").name("Porch"))?;
+    /// porch.sensor("light").unit_of_measurement("lx").declare().await?;
+    ///
+    /// // Entities that were announced on their own keep their ids and topics on a device:
+    /// let porch = porch.flat_ids();
+    /// assert_eq!(porch.discovery_topic(), "homeassistant/device/porch/config");
+    ///
+    /// // A device with a bad object id is refused.
+    /// assert!(entities.device("no spaces", Device::new("x")).is_err());
+    /// # Ok::<(), Box<dyn std::error::Error>>(())
+    /// # }).unwrap();
+    /// ```
     #[expect(clippy::needless_pass_by_value)]
     pub fn device(
         &self,
@@ -896,6 +968,27 @@ impl Entities {
     }
 
     /// A sensor: a text or a number that the program reports.
+    ///
+    /// ```
+    /// use crabode_mqtt::entities::Entities;
+    /// use crabode_mqtt::testing::FakeBroker;
+    /// use crabode_mqtt::Options;
+    ///
+    /// # tokio::runtime::Builder::new_current_thread().enable_time().start_paused(true).build().unwrap().block_on(async {
+    /// # let broker = FakeBroker::new();
+    /// # let entities = Entities::builder("porch-automations")
+    /// #     .start(broker.connector(), Options::new("porch-automations"))?;
+    /// let temperature = entities
+    ///     .sensor("porch_temperature")
+    ///     .device_class("temperature")
+    ///     .unit_of_measurement("°C")
+    ///     .declare()
+    ///     .await?;
+    /// temperature.set(21.5).await?;
+    /// assert_eq!(broker.retained("porch-automations/porch_temperature/state").unwrap().payload, b"21.5");
+    /// # Ok::<(), Box<dyn std::error::Error>>(())
+    /// # }).unwrap();
+    /// ```
     pub fn sensor(&self, object_id: impl Into<String>) -> SensorBuilder {
         SensorBuilder::new(self, object_id.into())
     }
@@ -906,11 +999,49 @@ impl Entities {
     }
 
     /// A switch that Home Assistant can turn on and off.
+    ///
+    /// ```
+    /// use crabode_mqtt::entities::Entities;
+    /// use crabode_mqtt::testing::FakeBroker;
+    /// use crabode_mqtt::Options;
+    ///
+    /// # tokio::runtime::Builder::new_current_thread().enable_time().start_paused(true).build().unwrap().block_on(async {
+    /// # let broker = FakeBroker::new();
+    /// # let entities = Entities::builder("porch-automations")
+    /// #     .start(broker.connector(), Options::new("porch-automations"))?;
+    /// let heater = entities.switch("porch_heater").declare().await?;
+    /// let commands = heater.commands();
+    ///
+    /// // Home Assistant turns it on: the program does it, and then says what the state is.
+    /// broker.publish(crabode_mqtt::Publish::text("porch-automations/porch_heater/set", "ON"));
+    /// assert_eq!(commands.next().await.expect("a command")?, true);
+    /// heater.set(true).await?;
+    /// # Ok::<(), Box<dyn std::error::Error>>(())
+    /// # }).unwrap();
+    /// ```
     pub fn switch(&self, object_id: impl Into<String>) -> SwitchBuilder {
         SwitchBuilder::new(self, object_id.into())
     }
 
     /// A select with a fixed list of options.
+    ///
+    /// ```
+    /// use crabode_mqtt::entities::Entities;
+    /// use crabode_mqtt::testing::FakeBroker;
+    /// use crabode_mqtt::Options;
+    ///
+    /// # tokio::runtime::Builder::new_current_thread().enable_time().start_paused(true).build().unwrap().block_on(async {
+    /// # let broker = FakeBroker::new();
+    /// # let entities = Entities::builder("porch-automations")
+    /// #     .start(broker.connector(), Options::new("porch-automations"))?;
+    /// let mode = entities.select("porch_mode", ["auto", "on", "off"]).declare().await?;
+    /// mode.set("auto").await?;
+    ///
+    /// // A value that is not one of the options is refused before anything is sent.
+    /// assert!(mode.set("blink").await.is_err());
+    /// # Ok::<(), Box<dyn std::error::Error>>(())
+    /// # }).unwrap();
+    /// ```
     pub fn select<I, S>(&self, object_id: impl Into<String>, options: I) -> SelectBuilder
     where
         I: IntoIterator<Item = S>,
@@ -939,6 +1070,34 @@ impl Entities {
     }
 
     /// A thermostat (a `climate` entity).
+    ///
+    /// With a single mode (a heating-only thermostat) it has no mode topics, see
+    /// [`ClimateBuilder`].
+    ///
+    /// ```
+    /// use crabode_mqtt::entities::Entities;
+    /// use crabode_mqtt::testing::FakeBroker;
+    /// use crabode_mqtt::Options;
+    ///
+    /// # tokio::runtime::Builder::new_current_thread().enable_time().start_paused(true).build().unwrap().block_on(async {
+    /// # let broker = FakeBroker::new();
+    /// # let entities = Entities::builder("porch-automations")
+    /// #     .start(broker.connector(), Options::new("porch-automations"))?;
+    /// use crabode_mqtt::entities::HvacMode;
+    ///
+    /// let floor = entities
+    ///     .climate("floor_heating")
+    ///     .modes([HvacMode::Heat])
+    ///     .min_temp(5.0)
+    ///     .max_temp(30.0)
+    ///     .declare()
+    ///     .await?;
+    /// floor.set_current_temperature(20.5).await?;
+    /// floor.set_target_temperature(22.0).await?;
+    /// assert!(broker.discovered("climate", "floor_heating").unwrap().get("mode_command_topic").is_none());
+    /// # Ok::<(), Box<dyn std::error::Error>>(())
+    /// # }).unwrap();
+    /// ```
     pub fn climate(&self, object_id: impl Into<String>) -> ClimateBuilder {
         ClimateBuilder::new(self, object_id.into())
     }
@@ -959,6 +1118,10 @@ impl Entities {
     /// # Errors
     ///
     /// See [`DeclareError`].
+    ///
+    /// # Cancel safety
+    ///
+    /// Cancel safe: see [Declaring](self#cancel-safety-of-declaring).
     pub async fn declare_raw(
         &self,
         component: &str,
@@ -989,7 +1152,7 @@ impl Entities {
     /// The default topic `<base>/<object_id>/<suffix>`, or `<base>/<device>/<object_id>/<suffix>`
     /// for a component of a device.
     pub(crate) fn default_topic(&self, object_id: &str, suffix: &str) -> String {
-        match &self.device {
+        match self.device.as_deref().filter(|device| !device.flat_ids) {
             Some(device) => format!(
                 "{}/{}/{object_id}/{suffix}",
                 self.shared.base, device.object_id
@@ -1001,7 +1164,7 @@ impl Entities {
     /// The object id, after the device's for a component of a device (`<device>_<object_id>`):
     /// components of two devices may have the same object id.
     fn scoped_id(&self, object_id: &str) -> String {
-        match &self.device {
+        match self.device.as_deref().filter(|device| !device.flat_ids) {
             Some(device) => format!("{}_{object_id}", device.object_id),
             None => object_id.to_owned(),
         }

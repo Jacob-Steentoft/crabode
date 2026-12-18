@@ -2,8 +2,8 @@
 
 use serde_json::Map;
 
-use super::base::{Commands, Common, Core, Declared, Spec, common_settings};
-use super::kinds::{attributes_topic, command_topic, handle_common, insert, lossy};
+use super::base::{Commands, Common, Core, Declared, common_settings};
+use super::kinds::{command_topic, handle_common, insert, lossy};
 use super::{DeclareError, Entities};
 use crate::PublishError;
 
@@ -36,20 +36,17 @@ impl NotifyBuilder {
     /// # Errors
     ///
     /// See [`DeclareError`].
+    ///
+    /// # Cancel safety
+    ///
+    /// Cancel safe: see [Declaring](super#cancel-safety-of-declaring).
     pub async fn declare(self) -> Result<Notify, DeclareError> {
         let topic = command_topic(&self.entities, &self.common);
         let mut config = Map::new();
         insert(&mut config, "command_topic", topic.clone());
         let Declared { core, commands } = self
             .entities
-            .declare_spec(Spec {
-                component: "notify".into(),
-                attributes_topic: attributes_topic(&self.entities, &self.common),
-                common: self.common,
-                config,
-                state_topics: vec![],
-                commands: vec![topic],
-            })
+            .declare_kind("notify", self.common, config, vec![], vec![topic])
             .await?;
         let commands = Commands::new(&core, commands, |_, message| Ok(lossy(&message.payload)));
         Ok(Notify { core, commands })

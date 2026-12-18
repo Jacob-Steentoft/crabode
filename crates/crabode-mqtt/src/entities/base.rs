@@ -15,7 +15,20 @@ use crate::{Lagged, Message, Publish, PublishError, SubscribeError, Subscription
 /// are shown together in Home Assistant.
 ///
 /// A device is known by at least one identifier or one connection, which the two constructors
-/// ([`new`](Self::new), [`from_connection`](Self::from_connection)) require.
+/// ([`new`](Self::new), [`from_connection`](Self::from_connection)) require: there is no
+/// device without either.
+///
+/// ```compile_fail
+/// use crabode_mqtt::entities::Device;
+///
+/// let nameless = Device::default();
+/// ```
+///
+/// ```
+/// use crabode_mqtt::entities::Device;
+///
+/// let known = Device::from_connection("mac", "00:00:5e:00:53:01");
+/// ```
 ///
 /// ```
 /// use crabode_mqtt::entities::{ChildDevice, Device};
@@ -1098,7 +1111,10 @@ impl<C> Commands<C> {
     /// or `None` when the connection has been closed for good (the client was shut down or
     /// gave up).
     ///
-    /// Cancel-safe.
+    /// # Cancel safety
+    ///
+    /// Cancel safe: a command is taken from the stream only when the future returns it. Clones
+    /// wait for each other: a dropped future gives up its place in the line.
     pub async fn next(&self) -> Option<Result<C, Lagged>> {
         let mut receiver = self.receiver.lock().await;
         loop {
@@ -1392,7 +1408,7 @@ impl Entities {
             }
         };
         if let Some(previous) = previous
-            && let Err(error) = self.send(key, payload).await
+            && let Err(error) = self.send_config(key, payload).await
         {
             // What the program remembers must be what it sent.
             if error.not_sent()
@@ -1403,6 +1419,20 @@ impl Entities {
             return Err(error.into());
         }
         Ok(())
+    }
+
+    /// Publishes a config. When the connection ends before the broker has answered, the
+    /// config is in the registry, and the connection's next start publishes it again: that is
+    /// a declaration that has worked.
+    pub(crate) async fn send_config(
+        &self,
+        topic: &str,
+        payload: Vec<u8>,
+    ) -> Result<(), PublishError> {
+        match self.send(topic, payload).await {
+            Err(PublishError::OutcomeUnknown) => Ok(()),
+            other => other,
+        }
     }
 
     /// Publishes a retained QoS 1 message, or logs it in dry run. A message that a newer one on
@@ -1482,6 +1512,12 @@ impl RawEntity {
     /// # Errors
     ///
     /// See [`PublishError`].
+    ///
+    /// # Cancel safety
+    ///
+    /// Cancel safe. The value is remembered and handed to the connection when the future first
+    /// runs, so dropping it while it waits for the broker loses only the result: the message is
+    /// still sent.
     pub async fn publish_state(
         &self,
         topic: &str,
@@ -1495,6 +1531,12 @@ impl RawEntity {
     /// # Errors
     ///
     /// See [`PublishError`].
+    ///
+    /// # Cancel safety
+    ///
+    /// Cancel safe. The value is remembered and handed to the connection when the future first
+    /// runs, so dropping it while it waits for the broker loses only the result: the message is
+    /// still sent.
     pub async fn publish_state_forced(
         &self,
         topic: &str,
@@ -1509,6 +1551,10 @@ impl RawEntity {
     /// # Errors
     ///
     /// See [`SubscribeError`].
+    ///
+    /// # Cancel safety
+    ///
+    /// Cancel safe: see [`Client::subscribe`](crate::Client::subscribe).
     pub async fn subscribe(&self, filter: &str) -> Result<Subscription, SubscribeError> {
         self.core.entities.shared.client.subscribe(filter).await
     }
@@ -1518,6 +1564,12 @@ impl RawEntity {
     /// # Errors
     ///
     /// See [`PublishError`].
+    ///
+    /// # Cancel safety
+    ///
+    /// Not fully cancel safe. The config is cleared first and the retained states after it; dropped
+    /// in between, the states stay on the broker, and calling it again does not clear them (the
+    /// entity is already gone).
     pub async fn remove(&self) -> Result<(), PublishError> {
         self.core.remove().await
     }

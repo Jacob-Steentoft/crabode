@@ -23,6 +23,8 @@ pub(crate) struct Target {
     pub(crate) topic: String,
     /// `device` and `origin`: what the components share.
     root: Map<String, Value>,
+    /// Components get the ids and topics they have as entities of their own.
+    pub(crate) flat_ids: bool,
 }
 
 impl Target {
@@ -194,7 +196,7 @@ pub(crate) async fn declare_component(
         entities.send(old_topic, MIGRATE.to_vec()).await?;
     }
     if let (Some((previous_component, previous_device)), Some(config)) = (previous, device_config)
-        && let Err(error) = entities.send(&target.topic, config).await
+        && let Err(error) = entities.send_config(&target.topic, config).await
     {
         // What the program remembers must be what it sent.
         if error.not_sent() {
@@ -340,9 +342,62 @@ impl DeviceEntities {
                     object_id,
                     topic,
                     root,
+                    flat_ids: false,
                 })),
             },
         })
+    }
+
+    /// Gives the components the unique ids, entity ids and topics that the same entities have
+    /// when they are declared on their own: without the device's object id in them.
+    ///
+    /// By default a component of the device `porch` with the object id `mode` gets the unique id
+    /// `<base>_porch_mode`, the entity id `select.porch_mode` and the topics
+    /// `<base>/porch/mode/...`, so that two devices can both have a `mode`. With `flat_ids` it
+    /// gets `<base>_mode`, `select.mode` and `<base>/mode/...`, which is what an entity of its
+    /// own had: Home Assistant keeps the history of an entity that moves onto a device when it
+    /// keeps its unique id, and the program keeps listening to the topics it had. Settings
+    /// made on the builder (`unique_id`, `state_topic`, ...) still win.
+    ///
+    /// The object ids of the components must then be different across the devices of the
+    /// program, or two of them get the same unique id. Call it before declaring anything
+    /// through the device.
+    ///
+    /// ```
+    /// use crabode_mqtt::entities::{Device, Entities};
+    /// use crabode_mqtt::testing::FakeBroker;
+    /// use crabode_mqtt::Options;
+    ///
+    /// # tokio::runtime::Builder::new_current_thread().enable_time().start_paused(true).build().unwrap().block_on(async {
+    /// # let broker = FakeBroker::new();
+    /// let entities = Entities::builder("porch-automations")
+    ///     .start(broker.connector(), Options::new("porch-automations"))?;
+    /// let porch = entities
+    ///     .device("porch", Device::new("porch-automations-porch"))?
+    ///     .flat_ids();
+    /// let mode = porch.select("mode", ["auto", "on"]).declare().await?;
+    /// assert_eq!(mode.unique_id(), "porch-automations_mode");
+    /// mode.set("auto").await?;
+    /// assert!(broker.retained("porch-automations/mode/state").is_some());
+    /// # Ok::<(), Box<dyn std::error::Error>>(())
+    /// # }).unwrap();
+    /// ```
+    #[must_use]
+    pub fn flat_ids(self) -> Self {
+        let target = self.target();
+        let flat = Target {
+            object_id: target.object_id.clone(),
+            topic: target.topic.clone(),
+            root: target.root.clone(),
+            flat_ids: true,
+        };
+        Self {
+            entities: Entities {
+                shared: Arc::clone(&self.entities.shared),
+                dry_run: self.entities.dry_run,
+                device: Some(Arc::new(flat)),
+            },
+        }
     }
 
     fn target(&self) -> &Target {
@@ -428,6 +483,10 @@ impl DeviceEntities {
     /// See [`DeclareError`]. The config may not have a `device`, `origin` or `platform` of its
     /// own, and needs a `unique_id` unless it is a device trigger (`device_automation`) or a
     /// `tag`.
+    ///
+    /// # Cancel safety
+    ///
+    /// Cancel safe: see [Declaring](super#cancel-safety-of-declaring).
     pub async fn declare_raw(
         &self,
         component: &str,
@@ -449,6 +508,12 @@ impl DeviceEntities {
     /// # Errors
     ///
     /// [`PublishError::Closed`] when the client is closed.
+    ///
+    /// # Cancel safety
+    ///
+    /// Not fully cancel safe. The config is cleared first and the retained states after it; dropped
+    /// in between, the states stay on the broker, and calling it again does not clear them (the
+    /// entity is already gone).
     pub async fn remove(&self) -> Result<(), PublishError> {
         let target = self.target();
         let shared = &self.entities.shared;

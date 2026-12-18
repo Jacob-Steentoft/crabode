@@ -2,8 +2,8 @@
 
 use serde_json::{Map, json};
 
-use super::base::{Common, Core, Spec, common_settings, state_topic_setting};
-use super::kinds::{attributes_topic, handle_common, insert, lossy, state_topic, text_enum};
+use super::base::{Common, Core, common_settings, state_topic_setting};
+use super::kinds::{handle_common, insert, lossy, state_topic, text_enum};
 use super::{DeclareError, Entities};
 use crate::PublishError;
 
@@ -69,6 +69,10 @@ impl DeviceTrackerBuilder {
     /// # Errors
     ///
     /// See [`DeclareError`].
+    ///
+    /// # Cancel safety
+    ///
+    /// Cancel safe: see [Declaring](super#cancel-safety-of-declaring).
     pub async fn declare(mut self) -> Result<DeviceTracker, DeclareError> {
         if self.common.attributes.is_none() {
             self.common.attributes = Some(None);
@@ -81,14 +85,13 @@ impl DeviceTrackerBuilder {
         }
         let declared = self
             .entities
-            .declare_spec(Spec {
-                component: "device_tracker".into(),
-                attributes_topic: attributes_topic(&self.entities, &self.common),
-                common: self.common,
+            .declare_kind(
+                "device_tracker",
+                self.common,
                 config,
-                state_topics: vec![state.clone()],
-                commands: vec![],
-            })
+                vec![state.clone()],
+                vec![],
+            )
             .await?;
         Ok(DeviceTracker {
             core: declared.core,
@@ -113,6 +116,12 @@ impl DeviceTracker {
     /// # Errors
     ///
     /// [`PublishError::Invalid`] for an empty zone name; otherwise see [`PublishError`].
+    ///
+    /// # Cancel safety
+    ///
+    /// Cancel safe. The value is remembered and handed to the connection when the future first
+    /// runs, so dropping it while it waits for the broker loses only the result: the message is
+    /// still sent.
     pub async fn set_location(
         &self,
         location: Option<TrackerLocation>,
@@ -140,6 +149,12 @@ impl DeviceTracker {
     /// [`PublishError::Invalid`] for a latitude outside ±90, a longitude outside ±180 or an
     /// accuracy that is negative or not finite; otherwise as
     /// [`set_attributes`](Self::set_attributes).
+    ///
+    /// # Cancel safety
+    ///
+    /// Cancel safe. The value is remembered and handed to the connection when the future first
+    /// runs, so dropping it while it waits for the broker loses only the result: the message is
+    /// still sent.
     pub async fn set_position(
         &self,
         latitude: f64,

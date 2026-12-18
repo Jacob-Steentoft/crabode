@@ -3,9 +3,9 @@
 use serde_json::{Map, json};
 
 use super::base::{
-    Commands, Common, Core, Declared, Spec, accept, common_settings, number, number_payload, text,
+    Commands, Common, Core, Declared, accept, common_settings, number, number_payload, text,
 };
-use super::kinds::{attributes_topic, handle_common, insert, lossy, text_enum};
+use super::kinds::{handle_common, insert, lossy, text_enum};
 use super::{DeclareError, Entities};
 use crate::PublishError;
 
@@ -212,6 +212,10 @@ impl WaterHeaterBuilder {
     ///
     /// [`DeclareError::Invalid`] for no modes, a temperature that is not finite or a
     /// precision other than 0.1, 0.5 and 1; otherwise see [`DeclareError`].
+    ///
+    /// # Cancel safety
+    ///
+    /// Cancel safe: see [Declaring](super#cancel-safety-of-declaring).
     pub async fn declare(self) -> Result<WaterHeater, DeclareError> {
         if self.modes.is_empty() {
             return Err(DeclareError::Invalid("a water heater needs a mode".into()));
@@ -280,14 +284,7 @@ impl WaterHeaterBuilder {
         }
         let Declared { core, commands } = self
             .entities
-            .declare_spec(Spec {
-                component: "water_heater".into(),
-                attributes_topic: attributes_topic(&self.entities, &self.common),
-                common: self.common,
-                config,
-                state_topics,
-                commands,
-            })
+            .declare_kind("water_heater", self.common, config, state_topics, commands)
             .await?;
         let modes = self.modes.clone();
         let commands = Commands::new(&core, commands, move |slot, message| {
@@ -336,6 +333,11 @@ impl WaterHeater {
     /// Takes every target temperature and mode as the new state, until the client is closed.
     /// [`TurnOn`](WaterHeaterCommand::TurnOn) and [`TurnOff`](WaterHeaterCommand::TurnOff)
     /// have no state in Home Assistant and are left alone.
+    ///
+    /// # Cancel safety
+    ///
+    /// Cancel safe. Commands are read and applied one at a time; dropping the future between two
+    /// loses nothing. One that has been read is not given back, but the state it set is still sent.
     pub async fn accept_commands(&self) {
         accept(&self.commands, |command| async move {
             match command {
@@ -354,6 +356,12 @@ impl WaterHeater {
     /// # Errors
     ///
     /// [`PublishError::Invalid`] for NaN or an infinity; otherwise see [`PublishError`].
+    ///
+    /// # Cancel safety
+    ///
+    /// Cancel safe. The value is remembered and handed to the connection when the future first
+    /// runs, so dropping it while it waits for the broker loses only the result: the message is
+    /// still sent.
     pub async fn set_current_temperature(&self, value: f64) -> Result<(), PublishError> {
         self.core
             .set(&self.topics[CURRENT], number_payload(value)?, false)
@@ -365,6 +373,12 @@ impl WaterHeater {
     /// # Errors
     ///
     /// See [`set_current_temperature`](Self::set_current_temperature).
+    ///
+    /// # Cancel safety
+    ///
+    /// Cancel safe. The value is remembered and handed to the connection when the future first
+    /// runs, so dropping it while it waits for the broker loses only the result: the message is
+    /// still sent.
     pub async fn set_target_temperature(&self, value: f64) -> Result<(), PublishError> {
         self.core
             .set(&self.topics[TARGET], number_payload(value)?, false)
@@ -376,6 +390,12 @@ impl WaterHeater {
     /// # Errors
     ///
     /// [`PublishError::Invalid`] for a mode the water heater was not declared with.
+    ///
+    /// # Cancel safety
+    ///
+    /// Cancel safe. The value is remembered and handed to the connection when the future first
+    /// runs, so dropping it while it waits for the broker loses only the result: the message is
+    /// still sent.
     pub async fn set_mode(&self, mode: WaterHeaterMode) -> Result<(), PublishError> {
         if !self.modes.contains(&mode) {
             return Err(PublishError::Invalid(

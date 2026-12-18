@@ -2,8 +2,8 @@
 
 use serde_json::Map;
 
-use super::base::{Commands, Common, Core, Declared, Spec, accept, common_settings, text};
-use super::kinds::{attributes_topic, handle_common, insert, lossy, text_enum};
+use super::base::{Commands, Common, Core, Declared, accept, common_settings, text};
+use super::kinds::{handle_common, insert, lossy, text_enum};
 use super::{DeclareError, Entities};
 use crate::PublishError;
 
@@ -104,6 +104,10 @@ impl LawnMowerBuilder {
     /// # Errors
     ///
     /// See [`DeclareError`].
+    ///
+    /// # Cancel safety
+    ///
+    /// Cancel safe: see [Declaring](super#cancel-safety-of-declaring).
     pub async fn declare(self) -> Result<LawnMower, DeclareError> {
         let id = self.common.object_id.clone();
         let activity = self
@@ -128,14 +132,13 @@ impl LawnMowerBuilder {
         }
         let Declared { core, commands } = self
             .entities
-            .declare_spec(Spec {
-                component: "lawn_mower".into(),
-                attributes_topic: attributes_topic(&self.entities, &self.common),
-                common: self.common,
+            .declare_kind(
+                "lawn_mower",
+                self.common,
                 config,
-                state_topics: vec![activity.clone()],
-                commands: topics,
-            })
+                vec![activity.clone()],
+                topics,
+            )
             .await?;
         let commands = Commands::new(&core, commands, move |slot, message| {
             let text = text(message)?;
@@ -173,6 +176,11 @@ impl LawnMower {
 
     /// Takes every command as done: publishes the activity Home Assistant assumes after it,
     /// until the client is closed.
+    ///
+    /// # Cancel safety
+    ///
+    /// Cancel safe. Commands are read and applied one at a time; dropping the future between two
+    /// loses nothing. One that has been read is not given back, but the state it set is still sent.
     pub async fn accept_commands(&self) {
         accept(&self.commands, |command| async move {
             self.set_activity(Some(command.activity())).await
@@ -185,6 +193,12 @@ impl LawnMower {
     /// # Errors
     ///
     /// See [`PublishError`].
+    ///
+    /// # Cancel safety
+    ///
+    /// Cancel safe. The value is remembered and handed to the connection when the future first
+    /// runs, so dropping it while it waits for the broker loses only the result: the message is
+    /// still sent.
     pub async fn set_activity(
         &self,
         activity: Option<LawnMowerActivity>,

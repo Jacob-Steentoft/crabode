@@ -34,6 +34,29 @@ pub(crate) fn attributes_topic(entities: &Entities, common: &Common) -> Option<S
     }
 }
 
+impl Entities {
+    /// Declares an entity of the usual shape: the kind's `config` with its state and command
+    /// topics, and the attributes topic that `common` asks for.
+    pub(crate) async fn declare_kind(
+        &self,
+        component: &str,
+        common: Common,
+        config: Map<String, Value>,
+        state_topics: Vec<String>,
+        commands: Vec<String>,
+    ) -> Result<Declared, DeclareError> {
+        self.declare_spec(Spec {
+            component: component.into(),
+            attributes_topic: attributes_topic(self, &common),
+            common,
+            config,
+            state_topics,
+            commands,
+        })
+        .await
+    }
+}
+
 /// A plain value as a payload; not a NaN or an infinity, which Home Assistant cannot read.
 pub(crate) fn display_payload(value: impl Display) -> Result<Vec<u8>, PublishError> {
     let text = value.to_string();
@@ -139,6 +162,12 @@ macro_rules! handle_common {
         ///
         /// [`PublishError::Invalid`] when the entity was declared without
         /// [`attributes`](#method.attributes); otherwise as `set`.
+        ///
+        /// # Cancel safety
+        ///
+        /// Cancel safe. The value is remembered and handed to the connection when the future first
+        /// runs, so dropping it while it waits for the broker loses only the result: the message is
+        /// still sent.
         pub async fn set_attributes(
             &self,
             attributes: &serde_json::Value,
@@ -152,6 +181,11 @@ macro_rules! handle_common {
         /// # Errors
         ///
         /// See [`PublishError`].
+        ///
+        /// # Cancel safety
+        ///
+        /// Cancel safe. The states are handed over one after the other; dropped midway, the rest
+        /// are not sent: call it again.
         pub async fn resend(&self) -> Result<(), PublishError> {
             self.core.resend().await
         }
@@ -163,6 +197,12 @@ macro_rules! handle_common {
         /// # Errors
         ///
         /// [`PublishError::Closed`] when the client is closed.
+        ///
+        /// # Cancel safety
+        ///
+        /// Not fully cancel safe. The config is cleared first and the retained states after it;
+        /// dropped in between, the states stay on the broker, and calling it again does not clear
+        /// them (the entity is already gone).
         pub async fn remove(&self) -> Result<(), PublishError> {
             self.core.remove().await
         }
@@ -244,6 +284,10 @@ impl SensorBuilder {
     /// # Errors
     ///
     /// See [`DeclareError`].
+    ///
+    /// # Cancel safety
+    ///
+    /// Cancel safe: see [Declaring](super#cancel-safety-of-declaring).
     pub async fn declare(self) -> Result<Sensor, DeclareError> {
         let state_topic = state_topic(&self.entities, &self.common);
         let mut config = Map::new();
@@ -270,14 +314,13 @@ impl SensorBuilder {
         }
         let declared = self
             .entities
-            .declare_spec(Spec {
-                component: "sensor".into(),
-                attributes_topic: attributes_topic(&self.entities, &self.common),
-                common: self.common,
+            .declare_kind(
+                "sensor",
+                self.common,
                 config,
-                state_topics: vec![state_topic.clone()],
-                commands: vec![],
-            })
+                vec![state_topic.clone()],
+                vec![],
+            )
             .await?;
         Ok(Sensor {
             core: declared.core,
@@ -307,6 +350,12 @@ impl Sensor {
     /// # Errors
     ///
     /// See [`PublishError`].
+    ///
+    /// # Cancel safety
+    ///
+    /// Cancel safe. The value is remembered and handed to the connection when the future first
+    /// runs, so dropping it while it waits for the broker loses only the result: the message is
+    /// still sent.
     pub async fn set(&self, value: impl Display) -> Result<(), PublishError> {
         self.core
             .set(&self.state_topic, display_payload(value)?, false)
@@ -318,6 +367,12 @@ impl Sensor {
     /// # Errors
     ///
     /// See [`PublishError`].
+    ///
+    /// # Cancel safety
+    ///
+    /// Cancel safe. The value is remembered and handed to the connection when the future first
+    /// runs, so dropping it while it waits for the broker loses only the result: the message is
+    /// still sent.
     pub async fn set_forced(&self, value: impl Display) -> Result<(), PublishError> {
         self.core
             .set(&self.state_topic, display_payload(value)?, true)
@@ -395,6 +450,10 @@ impl BinarySensorBuilder {
     /// # Errors
     ///
     /// See [`DeclareError`].
+    ///
+    /// # Cancel safety
+    ///
+    /// Cancel safe: see [Declaring](super#cancel-safety-of-declaring).
     pub async fn declare(self) -> Result<BinarySensor, DeclareError> {
         let state_topic = state_topic(&self.entities, &self.common);
         let mut config = Map::new();
@@ -410,14 +469,13 @@ impl BinarySensorBuilder {
         }
         let declared = self
             .entities
-            .declare_spec(Spec {
-                component: "binary_sensor".into(),
-                attributes_topic: attributes_topic(&self.entities, &self.common),
-                common: self.common,
+            .declare_kind(
+                "binary_sensor",
+                self.common,
                 config,
-                state_topics: vec![state_topic.clone()],
-                commands: vec![],
-            })
+                vec![state_topic.clone()],
+                vec![],
+            )
             .await?;
         Ok(BinarySensor {
             core: declared.core,
@@ -445,6 +503,12 @@ impl BinarySensor {
     /// # Errors
     ///
     /// See [`PublishError`].
+    ///
+    /// # Cancel safety
+    ///
+    /// Cancel safe. The value is remembered and handed to the connection when the future first
+    /// runs, so dropping it while it waits for the broker loses only the result: the message is
+    /// still sent.
     pub async fn set(&self, on: bool) -> Result<(), PublishError> {
         self.send(on, false).await
     }
@@ -454,6 +518,12 @@ impl BinarySensor {
     /// # Errors
     ///
     /// See [`PublishError`].
+    ///
+    /// # Cancel safety
+    ///
+    /// Cancel safe. The value is remembered and handed to the connection when the future first
+    /// runs, so dropping it while it waits for the broker loses only the result: the message is
+    /// still sent.
     pub async fn set_forced(&self, on: bool) -> Result<(), PublishError> {
         self.send(on, true).await
     }
@@ -534,6 +604,10 @@ impl SwitchBuilder {
     /// # Errors
     ///
     /// See [`DeclareError`].
+    ///
+    /// # Cancel safety
+    ///
+    /// Cancel safe: see [Declaring](super#cancel-safety-of-declaring).
     pub async fn declare(self) -> Result<Switch, DeclareError> {
         let state_topic = state_topic(&self.entities, &self.common);
         let command_topic = command_topic(&self.entities, &self.common);
@@ -551,14 +625,13 @@ impl SwitchBuilder {
         }
         let Declared { core, commands } = self
             .entities
-            .declare_spec(Spec {
-                component: "switch".into(),
-                attributes_topic: attributes_topic(&self.entities, &self.common),
-                common: self.common,
+            .declare_kind(
+                "switch",
+                self.common,
                 config,
-                state_topics: vec![state_topic.clone()],
-                commands: vec![command_topic],
-            })
+                vec![state_topic.clone()],
+                vec![command_topic],
+            )
             .await?;
         let (on, off) = (self.payload_on.clone(), self.payload_off.clone());
         let commands = Commands::new(&core, commands, move |_, message| {
@@ -579,6 +652,22 @@ impl SwitchBuilder {
 /// A switch that Home Assistant can turn on and off. From [`SwitchBuilder::declare`].
 ///
 /// Commands are `bool`: `true` for on.
+///
+/// The state is a `bool` too, so a text is a compile error:
+///
+/// ```compile_fail
+/// # use crabode_mqtt::entities::Switch;
+/// async fn turn_on(switch: &Switch) {
+///     switch.set("ON").await.ok();
+/// }
+/// ```
+///
+/// ```
+/// # use crabode_mqtt::entities::Switch;
+/// async fn turn_on(switch: &Switch) {
+///     switch.set(true).await.ok();
+/// }
+/// ```
 #[derive(Debug, Clone)]
 pub struct Switch {
     core: Core,
@@ -600,6 +689,11 @@ impl Switch {
 
     /// Takes every command as the new state, until the client is closed: the one-line
     /// "do what Home Assistant says" for a switch that has no other meaning.
+    ///
+    /// # Cancel safety
+    ///
+    /// Cancel safe. Commands are read and applied one at a time; dropping the future between two
+    /// loses nothing. One that has been read is not given back, but the state it set is still sent.
     pub async fn accept_commands(&self) {
         accept(&self.commands, |on| self.set(on)).await;
     }
@@ -609,6 +703,12 @@ impl Switch {
     /// # Errors
     ///
     /// See [`PublishError`].
+    ///
+    /// # Cancel safety
+    ///
+    /// Cancel safe. The value is remembered and handed to the connection when the future first
+    /// runs, so dropping it while it waits for the broker loses only the result: the message is
+    /// still sent.
     pub async fn set(&self, on: bool) -> Result<(), PublishError> {
         self.send(on, false).await
     }
@@ -618,6 +718,12 @@ impl Switch {
     /// # Errors
     ///
     /// See [`PublishError`].
+    ///
+    /// # Cancel safety
+    ///
+    /// Cancel safe. The value is remembered and handed to the connection when the future first
+    /// runs, so dropping it while it waits for the broker loses only the result: the message is
+    /// still sent.
     pub async fn set_forced(&self, on: bool) -> Result<(), PublishError> {
         self.send(on, true).await
     }
@@ -680,6 +786,10 @@ impl SelectBuilder {
     ///
     /// [`DeclareError::Invalid`] for a list of options that is empty; otherwise see
     /// [`DeclareError`].
+    ///
+    /// # Cancel safety
+    ///
+    /// Cancel safe: see [Declaring](super#cancel-safety-of-declaring).
     pub async fn declare(self) -> Result<Select, DeclareError> {
         if self.options.is_empty() {
             return Err(DeclareError::Invalid(
@@ -694,14 +804,13 @@ impl SelectBuilder {
         insert(&mut config, "options", json!(self.options));
         let Declared { core, commands } = self
             .entities
-            .declare_spec(Spec {
-                component: "select".into(),
-                attributes_topic: attributes_topic(&self.entities, &self.common),
-                common: self.common,
+            .declare_kind(
+                "select",
+                self.common,
                 config,
-                state_topics: vec![state_topic.clone()],
-                commands: vec![command_topic],
-            })
+                vec![state_topic.clone()],
+                vec![command_topic],
+            )
             .await?;
         let options = self.options.clone();
         let commands = Commands::new(&core, commands, move |_, message| {
@@ -743,6 +852,11 @@ impl Select {
     }
 
     /// Takes every command as the new state, until the client is closed.
+    ///
+    /// # Cancel safety
+    ///
+    /// Cancel safe. Commands are read and applied one at a time; dropping the future between two
+    /// loses nothing. One that has been read is not given back, but the state it set is still sent.
     pub async fn accept_commands(&self) {
         accept(
             &self.commands,
@@ -757,6 +871,12 @@ impl Select {
     ///
     /// [`PublishError::Invalid`] for text that is not one of the options; otherwise see
     /// [`PublishError`].
+    ///
+    /// # Cancel safety
+    ///
+    /// Cancel safe. The value is remembered and handed to the connection when the future first
+    /// runs, so dropping it while it waits for the broker loses only the result: the message is
+    /// still sent.
     pub async fn set(&self, option: &str) -> Result<(), PublishError> {
         self.send(option, false).await
     }
@@ -766,6 +886,12 @@ impl Select {
     /// # Errors
     ///
     /// See [`set`](Self::set).
+    ///
+    /// # Cancel safety
+    ///
+    /// Cancel safe. The value is remembered and handed to the connection when the future first
+    /// runs, so dropping it while it waits for the broker loses only the result: the message is
+    /// still sent.
     pub async fn set_forced(&self, option: &str) -> Result<(), PublishError> {
         self.send(option, true).await
     }
@@ -895,6 +1021,10 @@ impl NumberBuilder {
     ///
     /// [`DeclareError::Invalid`] for a minimum above the maximum, or a value that is not
     /// finite; otherwise see [`DeclareError`].
+    ///
+    /// # Cancel safety
+    ///
+    /// Cancel safe: see [Declaring](super#cancel-safety-of-declaring).
     pub async fn declare(self) -> Result<Number, DeclareError> {
         for value in [self.min, self.max, self.step].into_iter().flatten() {
             if !value.is_finite() {
@@ -941,14 +1071,13 @@ impl NumberBuilder {
         }
         let Declared { core, commands } = self
             .entities
-            .declare_spec(Spec {
-                component: "number".into(),
-                attributes_topic: attributes_topic(&self.entities, &self.common),
-                common: self.common,
+            .declare_kind(
+                "number",
+                self.common,
                 config,
-                state_topics: vec![state_topic.clone()],
-                commands: vec![command_topic],
-            })
+                vec![state_topic.clone()],
+                vec![command_topic],
+            )
             .await?;
         let commands = Commands::new(&core, commands, |_, message| number(text(message)?));
         Ok(Number {
@@ -982,6 +1111,11 @@ impl Number {
     }
 
     /// Takes every command as the new state, until the client is closed.
+    ///
+    /// # Cancel safety
+    ///
+    /// Cancel safe. Commands are read and applied one at a time; dropping the future between two
+    /// loses nothing. One that has been read is not given back, but the state it set is still sent.
     pub async fn accept_commands(&self) {
         accept(&self.commands, |value| self.set(value)).await;
     }
@@ -991,6 +1125,12 @@ impl Number {
     /// # Errors
     ///
     /// [`PublishError::Invalid`] for NaN or an infinity; otherwise see [`PublishError`].
+    ///
+    /// # Cancel safety
+    ///
+    /// Cancel safe. The value is remembered and handed to the connection when the future first
+    /// runs, so dropping it while it waits for the broker loses only the result: the message is
+    /// still sent.
     pub async fn set(&self, value: f64) -> Result<(), PublishError> {
         self.core
             .set(&self.state_topic, number_payload(value)?, false)
@@ -1002,6 +1142,12 @@ impl Number {
     /// # Errors
     ///
     /// See [`set`](Self::set).
+    ///
+    /// # Cancel safety
+    ///
+    /// Cancel safe. The value is remembered and handed to the connection when the future first
+    /// runs, so dropping it while it waits for the broker loses only the result: the message is
+    /// still sent.
     pub async fn set_forced(&self, value: f64) -> Result<(), PublishError> {
         self.core
             .set(&self.state_topic, number_payload(value)?, true)
@@ -1062,6 +1208,10 @@ impl ButtonBuilder {
     /// # Errors
     ///
     /// See [`DeclareError`].
+    ///
+    /// # Cancel safety
+    ///
+    /// Cancel safe: see [Declaring](super#cancel-safety-of-declaring).
     pub async fn declare(self) -> Result<Button, DeclareError> {
         let command_topic = self
             .common
@@ -1075,14 +1225,7 @@ impl ButtonBuilder {
         }
         let Declared { core, commands } = self
             .entities
-            .declare_spec(Spec {
-                component: "button".into(),
-                attributes_topic: attributes_topic(&self.entities, &self.common),
-                common: self.common,
-                config,
-                state_topics: vec![],
-                commands: vec![command_topic],
-            })
+            .declare_kind("button", self.common, config, vec![], vec![command_topic])
             .await?;
         let commands = Commands::new(&core, commands, |_, message| {
             let text = text(message)?;
@@ -1186,6 +1329,10 @@ impl TextBuilder {
     /// # Errors
     ///
     /// See [`DeclareError`].
+    ///
+    /// # Cancel safety
+    ///
+    /// Cancel safe: see [Declaring](super#cancel-safety-of-declaring).
     pub async fn declare(self) -> Result<Text, DeclareError> {
         let state_topic = state_topic(&self.entities, &self.common);
         let command_topic = command_topic(&self.entities, &self.common);
@@ -1213,14 +1360,13 @@ impl TextBuilder {
         }
         let Declared { core, commands } = self
             .entities
-            .declare_spec(Spec {
-                component: "text".into(),
-                attributes_topic: attributes_topic(&self.entities, &self.common),
-                common: self.common,
+            .declare_kind(
+                "text",
+                self.common,
                 config,
-                state_topics: vec![state_topic.clone()],
-                commands: vec![command_topic],
-            })
+                vec![state_topic.clone()],
+                vec![command_topic],
+            )
             .await?;
         // The text is taken as it is, not trimmed.
         let commands = Commands::new(&core, commands, |_, message| {
@@ -1255,6 +1401,11 @@ impl Text {
     }
 
     /// Takes every command as the new state, until the client is closed.
+    ///
+    /// # Cancel safety
+    ///
+    /// Cancel safe. Commands are read and applied one at a time; dropping the future between two
+    /// loses nothing. One that has been read is not given back, but the state it set is still sent.
     pub async fn accept_commands(&self) {
         accept(
             &self.commands,
@@ -1268,6 +1419,12 @@ impl Text {
     /// # Errors
     ///
     /// See [`PublishError`].
+    ///
+    /// # Cancel safety
+    ///
+    /// Cancel safe. The value is remembered and handed to the connection when the future first
+    /// runs, so dropping it while it waits for the broker loses only the result: the message is
+    /// still sent.
     pub async fn set(&self, value: &str) -> Result<(), PublishError> {
         self.core
             .set(&self.state_topic, value.as_bytes().to_vec(), false)
@@ -1279,6 +1436,12 @@ impl Text {
     /// # Errors
     ///
     /// See [`PublishError`].
+    ///
+    /// # Cancel safety
+    ///
+    /// Cancel safe. The value is remembered and handed to the connection when the future first
+    /// runs, so dropping it while it waits for the broker loses only the result: the message is
+    /// still sent.
     pub async fn set_forced(&self, value: &str) -> Result<(), PublishError> {
         self.core
             .set(&self.state_topic, value.as_bytes().to_vec(), true)
@@ -1416,6 +1579,31 @@ impl Display for HvacAction {
 }
 
 /// What Home Assistant asked a thermostat to do. From [`Climate::commands`].
+///
+/// The enum may grow, so a `match` outside this crate needs a catch-all arm:
+///
+/// ```compile_fail
+/// # use crabode_mqtt::entities::ClimateCommand;
+/// fn describe(command: ClimateCommand) -> &'static str {
+///     match command {
+///         ClimateCommand::SetTemperature(_) => "temperature",
+///         ClimateCommand::SetMode(_) => "mode",
+///         ClimateCommand::SetPreset(_) => "preset",
+///     }
+/// }
+/// ```
+///
+/// ```
+/// # use crabode_mqtt::entities::ClimateCommand;
+/// fn describe(command: ClimateCommand) -> &'static str {
+///     match command {
+///         ClimateCommand::SetTemperature(_) => "temperature",
+///         ClimateCommand::SetMode(_) => "mode",
+///         ClimateCommand::SetPreset(_) => "preset",
+///         _ => "something else",
+///     }
+/// }
+/// ```
 #[derive(Debug, Clone, PartialEq)]
 #[non_exhaustive]
 pub enum ClimateCommand {
@@ -1449,6 +1637,11 @@ pub struct ClimateRestored {
 /// A thermostat has a topic for each part. The defaults are `<base>/<object_id>/` followed by
 /// `current_temperature`, `target_temperature` (state) and `target_temperature/set`
 /// (command), `mode` and `mode/set`, `action`, `preset` and `preset/set`; each can be set.
+///
+/// A thermostat with a single mode ([`modes`](Self::modes) with one entry, a heating-only
+/// thermostat) has no mode topics: Home Assistant's `mode_state_topic` and `mode_command_topic`
+/// are optional, and without a state topic it takes the mode to be the first of `modes`
+/// (`off` if that is one of them). [`Climate::set_mode`] with that mode sends nothing then.
 #[derive(Debug, Clone)]
 pub struct ClimateBuilder {
     entities: Entities,
@@ -1607,6 +1800,10 @@ impl ClimateBuilder {
     ///
     /// [`DeclareError::Invalid`] for no modes, or a temperature that is not finite;
     /// otherwise see [`DeclareError`].
+    ///
+    /// # Cancel safety
+    ///
+    /// Cancel safe: see [Declaring](super#cancel-safety-of-declaring).
     pub async fn declare(self) -> Result<Climate, DeclareError> {
         if self.modes.is_empty() {
             return Err(DeclareError::Invalid("a thermostat needs a mode".into()));
@@ -1628,6 +1825,7 @@ impl ClimateBuilder {
                 .unwrap_or_else(|| self.entities.default_topic(&id, suffix))
         };
         let has_presets = !self.preset_modes.is_empty();
+        let has_mode_topics = self.modes.len() > 1;
         let topics = ClimateTopics {
             current: default(CURRENT, "current_temperature"),
             target: default(TARGET, "target_temperature"),
@@ -1651,8 +1849,6 @@ impl ClimateBuilder {
             topics.target.clone(),
         );
         insert(&mut config, "temperature_command_topic", target_set.clone());
-        insert(&mut config, "mode_state_topic", topics.mode.clone());
-        insert(&mut config, "mode_command_topic", mode_set.clone());
         insert(&mut config, "action_topic", topics.action.clone());
         insert(
             &mut config,
@@ -1667,11 +1863,19 @@ impl ClimateBuilder {
         let mut state_topics = vec![
             topics.current.clone(),
             topics.target.clone(),
-            topics.mode.clone(),
             topics.action.clone(),
         ];
-        let mut commands = vec![target_set, mode_set];
+        let mut commands = vec![target_set];
+        let mut slots = vec![Slot::Temperature];
+        if has_mode_topics {
+            insert(&mut config, "mode_state_topic", topics.mode.clone());
+            insert(&mut config, "mode_command_topic", mode_set.clone());
+            state_topics.push(topics.mode.clone());
+            commands.push(mode_set);
+            slots.push(Slot::Mode);
+        }
         if has_presets {
+            slots.push(Slot::Preset);
             insert(
                 &mut config,
                 "preset_mode_state_topic",
@@ -1697,21 +1901,14 @@ impl ClimateBuilder {
         }
         let Declared { core, commands } = self
             .entities
-            .declare_spec(Spec {
-                component: "climate".into(),
-                attributes_topic: attributes_topic(&self.entities, &self.common),
-                common: self.common,
-                config,
-                state_topics,
-                commands,
-            })
+            .declare_kind("climate", self.common, config, state_topics, commands)
             .await?;
         let (modes, presets) = (self.modes.clone(), self.preset_modes.clone());
         let commands = Commands::new(&core, commands, move |slot, message| {
             let text = text(message)?;
-            match slot {
-                0 => number(text).map(ClimateCommand::SetTemperature),
-                1 => HvacMode::parse(text)
+            match slots.get(slot) {
+                Some(Slot::Temperature) => number(text).map(ClimateCommand::SetTemperature),
+                Some(Slot::Mode) => HvacMode::parse(text)
                     .filter(|mode| modes.contains(mode))
                     .map(ClimateCommand::SetMode)
                     .ok_or_else(|| format!("{text:?} is not one of the modes")),
@@ -1736,6 +1933,14 @@ fn is_preset(presets: &[String], preset: &str) -> bool {
     preset == "none" || presets.iter().any(|known| known == preset)
 }
 
+/// What a command topic of a thermostat carries, by position.
+#[derive(Debug, Clone, Copy)]
+enum Slot {
+    Temperature,
+    Mode,
+    Preset,
+}
+
 #[derive(Debug, Clone)]
 struct ClimateTopics {
     current: String,
@@ -1747,6 +1952,22 @@ struct ClimateTopics {
 
 /// A thermostat: current and target temperature, mode, action and presets. From
 /// [`ClimateBuilder::declare`].
+///
+/// The mode is an [`HvacMode`], so a mode that Home Assistant does not know is a compile error:
+///
+/// ```compile_fail
+/// # use crabode_mqtt::entities::Climate;
+/// async fn heat(climate: &Climate) {
+///     climate.set_mode("heating").await.ok();
+/// }
+/// ```
+///
+/// ```
+/// # use crabode_mqtt::entities::{Climate, HvacMode};
+/// async fn heat(climate: &Climate) {
+///     climate.set_mode(HvacMode::Heat).await.ok();
+/// }
+/// ```
 #[derive(Debug, Clone)]
 pub struct Climate {
     core: Core,
@@ -1768,6 +1989,11 @@ impl Climate {
 
     /// Takes every command as the new state (the target temperature, the mode, the preset),
     /// until the client is closed.
+    ///
+    /// # Cancel safety
+    ///
+    /// Cancel safe. Commands are read and applied one at a time; dropping the future between two
+    /// loses nothing. One that has been read is not given back, but the state it set is still sent.
     pub async fn accept_commands(&self) {
         accept(&self.commands, |command| async move {
             match command {
@@ -1784,6 +2010,12 @@ impl Climate {
     /// # Errors
     ///
     /// [`PublishError::Invalid`] for NaN or an infinity; otherwise see [`PublishError`].
+    ///
+    /// # Cancel safety
+    ///
+    /// Cancel safe. The value is remembered and handed to the connection when the future first
+    /// runs, so dropping it while it waits for the broker loses only the result: the message is
+    /// still sent.
     pub async fn set_current_temperature(&self, value: f64) -> Result<(), PublishError> {
         self.core
             .set(&self.topics.current, number_payload(value)?, false)
@@ -1795,6 +2027,12 @@ impl Climate {
     /// # Errors
     ///
     /// See [`set_current_temperature`](Self::set_current_temperature).
+    ///
+    /// # Cancel safety
+    ///
+    /// Cancel safe. The value is remembered and handed to the connection when the future first
+    /// runs, so dropping it while it waits for the broker loses only the result: the message is
+    /// still sent.
     pub async fn set_target_temperature(&self, value: f64) -> Result<(), PublishError> {
         self.core
             .set(&self.topics.target, number_payload(value)?, false)
@@ -1806,11 +2044,20 @@ impl Climate {
     /// # Errors
     ///
     /// [`PublishError::Invalid`] for a mode the thermostat was not declared with.
+    ///
+    /// # Cancel safety
+    ///
+    /// Cancel safe. The value is remembered and handed to the connection when the future first
+    /// runs, so dropping it while it waits for the broker loses only the result: the message is
+    /// still sent.
     pub async fn set_mode(&self, mode: HvacMode) -> Result<(), PublishError> {
         if !self.modes.contains(&mode) {
             return Err(PublishError::Invalid(
                 "not one of the modes of the thermostat",
             ));
+        }
+        if self.modes.len() == 1 {
+            return Ok(());
         }
         self.core
             .set(&self.topics.mode, mode.as_str().as_bytes().to_vec(), false)
@@ -1822,6 +2069,12 @@ impl Climate {
     /// # Errors
     ///
     /// See [`PublishError`].
+    ///
+    /// # Cancel safety
+    ///
+    /// Cancel safe. The value is remembered and handed to the connection when the future first
+    /// runs, so dropping it while it waits for the broker loses only the result: the message is
+    /// still sent.
     pub async fn set_action(&self, action: HvacAction) -> Result<(), PublishError> {
         self.core
             .set(
@@ -1837,6 +2090,12 @@ impl Climate {
     /// # Errors
     ///
     /// [`PublishError::Invalid`] for a preset the thermostat was not declared with.
+    ///
+    /// # Cancel safety
+    ///
+    /// Cancel safe. The value is remembered and handed to the connection when the future first
+    /// runs, so dropping it while it waits for the broker loses only the result: the message is
+    /// still sent.
     pub async fn set_preset(&self, preset: &str) -> Result<(), PublishError> {
         if !is_preset(&self.presets, preset) {
             return Err(PublishError::Invalid(

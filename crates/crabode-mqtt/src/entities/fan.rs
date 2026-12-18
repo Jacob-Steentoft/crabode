@@ -3,12 +3,11 @@
 use serde_json::{Map, json};
 
 use super::base::{
-    Commands, Common, Core, Declared, Spec, accept, command_topic_setting, common_settings,
+    Commands, Common, Core, Declared, accept, command_topic_setting, common_settings,
     state_topic_setting, text,
 };
 use super::kinds::{
-    attributes_topic, command_topic, handle_common, insert, lossy, percent, percent_payload,
-    state_topic, text_enum,
+    command_topic, handle_common, insert, lossy, percent, percent_payload, state_topic, text_enum,
 };
 use super::{DeclareError, Entities};
 use crate::PublishError;
@@ -219,6 +218,10 @@ impl FanBuilder {
     ///
     /// [`DeclareError::Invalid`] for a preset called `None` (Home Assistant's payload for "no
     /// preset"); otherwise see [`DeclareError`].
+    ///
+    /// # Cancel safety
+    ///
+    /// Cancel safe: see [Declaring](super#cancel-safety-of-declaring).
     pub async fn declare(self) -> Result<Fan, DeclareError> {
         if self.presets.iter().any(|preset| preset == "None") {
             return Err(DeclareError::Invalid(
@@ -261,14 +264,7 @@ impl FanBuilder {
         }
         let Declared { core, commands } = self
             .entities
-            .declare_spec(Spec {
-                component: "fan".into(),
-                attributes_topic: attributes_topic(&self.entities, &self.common),
-                common: self.common,
-                config,
-                state_topics,
-                commands,
-            })
+            .declare_kind("fan", self.common, config, state_topics, commands)
             .await?;
         let presets = self.presets.clone();
         let commands = Commands::new(&core, commands, move |slot, message| {
@@ -327,6 +323,11 @@ impl Fan {
     }
 
     /// Takes every command as the new state, until the client is closed.
+    ///
+    /// # Cancel safety
+    ///
+    /// Cancel safe. Commands are read and applied one at a time; dropping the future between two
+    /// loses nothing. One that has been read is not given back, but the state it set is still sent.
     pub async fn accept_commands(&self) {
         accept(&self.commands, |command| async move {
             match command {
@@ -358,6 +359,12 @@ impl Fan {
     /// # Errors
     ///
     /// See [`PublishError`].
+    ///
+    /// # Cancel safety
+    ///
+    /// Cancel safe. The value is remembered and handed to the connection when the future first
+    /// runs, so dropping it while it waits for the broker loses only the result: the message is
+    /// still sent.
     pub async fn set_on(&self, on: bool) -> Result<(), PublishError> {
         let payload = if on { "ON" } else { "OFF" };
         self.publish(STATE, payload.into(), "").await
@@ -368,6 +375,12 @@ impl Fan {
     /// # Errors
     ///
     /// [`PublishError::Invalid`] above 100 or for a fan declared without a speed.
+    ///
+    /// # Cancel safety
+    ///
+    /// Cancel safe. The value is remembered and handed to the connection when the future first
+    /// runs, so dropping it while it waits for the broker loses only the result: the message is
+    /// still sent.
     pub async fn set_percentage(&self, percentage: Option<u8>) -> Result<(), PublishError> {
         let payload = match percentage {
             Some(value) => percent_payload(value)?,
@@ -382,6 +395,12 @@ impl Fan {
     /// # Errors
     ///
     /// [`PublishError::Invalid`] for a preset the fan was not declared with.
+    ///
+    /// # Cancel safety
+    ///
+    /// Cancel safe. The value is remembered and handed to the connection when the future first
+    /// runs, so dropping it while it waits for the broker loses only the result: the message is
+    /// still sent.
     pub async fn set_preset(&self, preset: Option<&str>) -> Result<(), PublishError> {
         let payload = match preset {
             Some(preset) if self.presets.iter().any(|known| known == preset) => preset,
@@ -403,6 +422,12 @@ impl Fan {
     /// # Errors
     ///
     /// [`PublishError::Invalid`] for a fan declared without oscillation.
+    ///
+    /// # Cancel safety
+    ///
+    /// Cancel safe. The value is remembered and handed to the connection when the future first
+    /// runs, so dropping it while it waits for the broker loses only the result: the message is
+    /// still sent.
     pub async fn set_oscillating(&self, oscillating: bool) -> Result<(), PublishError> {
         let payload = if oscillating {
             "oscillate_on"
@@ -422,6 +447,12 @@ impl Fan {
     /// # Errors
     ///
     /// [`PublishError::Invalid`] for a fan declared without a direction.
+    ///
+    /// # Cancel safety
+    ///
+    /// Cancel safe. The value is remembered and handed to the connection when the future first
+    /// runs, so dropping it while it waits for the broker loses only the result: the message is
+    /// still sent.
     pub async fn set_direction(&self, direction: FanDirection) -> Result<(), PublishError> {
         self.publish(
             DIRECTION,

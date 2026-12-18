@@ -102,6 +102,25 @@ impl Client {
     /// # Errors
     ///
     /// When `options` make no sense (see [`Options`]). Nothing is started then.
+    ///
+    /// # Examples
+    ///
+    /// ```
+    /// use crabode_mqtt::testing::FakeBroker;
+    /// use crabode_mqtt::{Client, Options};
+    ///
+    /// # tokio::runtime::Builder::new_current_thread().enable_time().start_paused(true).build().unwrap().block_on(async {
+    /// # let broker = FakeBroker::new();
+    /// // In a program: `Client::start(Tcp::new("localhost:1883"), options)`.
+    /// let client = Client::start(broker.connector(), Options::new("automations"))?;
+    /// client.wait_connected().await?;
+    ///
+    /// // Options that make no sense are refused, and nothing is started.
+    /// let too_long = Options::new("automations").keep_alive(std::time::Duration::from_secs(70_000));
+    /// assert!(Client::start(broker.connector(), too_long).is_err());
+    /// # Ok::<(), Box<dyn std::error::Error>>(())
+    /// # }).unwrap();
+    /// ```
     pub fn start(connector: impl Connect, options: Options) -> Result<Self, OptionsError> {
         options.validate()?;
         let (commands, command_queue) = mpsc::unbounded_channel();
@@ -147,6 +166,32 @@ impl Client {
     /// # Errors
     ///
     /// The [`CloseReason`] when the client has closed or closes while waiting.
+    ///
+    /// # Cancel safety
+    ///
+    /// Cancel safe. Nothing is changed by waiting; dropping the future only stops the waiting.
+    ///
+    /// # Examples
+    ///
+    /// ```
+    /// use std::time::Duration;
+    ///
+    /// use crabode_mqtt::testing::FakeBroker;
+    /// use crabode_mqtt::{Client, Options};
+    ///
+    /// # tokio::runtime::Builder::new_current_thread().enable_time().start_paused(true).build().unwrap().block_on(async {
+    /// # let broker = FakeBroker::new();
+    /// # broker.refuse_connections(true);
+    /// let client = Client::start(broker.connector(), Options::new("automations"))?;
+    ///
+    /// // A broker that is not there is waited for for ever: give up after a while.
+    /// let waited = tokio::time::timeout(Duration::from_secs(30), client.wait_connected()).await;
+    /// assert!(waited.is_err());
+    /// # broker.refuse_connections(false);
+    /// client.wait_connected().await?;
+    /// # Ok::<(), Box<dyn std::error::Error>>(())
+    /// # }).unwrap();
+    /// ```
     pub async fn wait_connected(&self) -> Result<(), CloseReason> {
         let mut state = self.state.clone();
         loop {
@@ -181,6 +226,35 @@ impl Client {
     ///
     /// See [`PublishError`]; [`not_sent`](PublishError::not_sent) says whether the message
     /// certainly did not go out.
+    ///
+    /// # Cancel safety
+    ///
+    /// Cancel safe in the sense that matters: the message is handed to the connection when the
+    /// future first runs, so dropping it while it waits loses only the result. The message is
+    /// still sent (or fails), and nothing is sent twice.
+    ///
+    /// # Examples
+    ///
+    /// ```
+    /// use crabode_mqtt::testing::FakeBroker;
+    /// use crabode_mqtt::{Client, Options, Publish, PublishError, QoS};
+    ///
+    /// # tokio::runtime::Builder::new_current_thread().enable_time().start_paused(true).build().unwrap().block_on(async {
+    /// # let broker = FakeBroker::new();
+    /// let client = Client::start(broker.connector(), Options::new("automations"))?;
+    /// client.wait_connected().await?;
+    ///
+    /// // State: retained, at QoS 1, so that Home Assistant finds it after a restart.
+    /// let state = Publish::text("porch/light/state", "ON").qos(QoS::AtLeastOnce).retain(true);
+    /// client.publish(state).await?;
+    /// assert_eq!(broker.retained("porch/light/state").unwrap().payload, b"ON");
+    ///
+    /// // A topic with a wildcard is refused before anything is sent.
+    /// let refused = client.publish(Publish::text("porch/#", "x")).await;
+    /// assert!(matches!(refused, Err(PublishError::Invalid(_))));
+    /// # Ok::<(), Box<dyn std::error::Error>>(())
+    /// # }).unwrap();
+    /// ```
     pub async fn publish(&self, message: Publish) -> Result<(), PublishError> {
         self.check(&message)?;
         let (reply, answer) = oneshot::channel();
@@ -208,6 +282,31 @@ impl Client {
     /// # Errors
     ///
     /// [`SubscribeError`]: an invalid filter, a refusal by the broker, or a closed client.
+    ///
+    /// # Cancel safety
+    ///
+    /// Cancel safe. The stream is made before the subscription is asked for, so dropping the
+    /// future drops the stream, and that unsubscribes. No message is lost that was not going to
+    /// be: nobody has read the stream yet.
+    ///
+    /// # Examples
+    ///
+    /// ```
+    /// use crabode_mqtt::testing::FakeBroker;
+    /// use crabode_mqtt::{Client, Options, Publish};
+    ///
+    /// # tokio::runtime::Builder::new_current_thread().enable_time().start_paused(true).build().unwrap().block_on(async {
+    /// # let broker = FakeBroker::new();
+    /// let client = Client::start(broker.connector(), Options::new("automations"))?;
+    /// let mut doors = client.subscribe("home/+/door").await?;
+    ///
+    /// broker.publish(Publish::text("home/porch/door", "open"));
+    /// let message = doors.next().await.expect("the client is open")?;
+    /// assert_eq!(message.topic, "home/porch/door");
+    /// assert_eq!(message.payload_str(), Some("open"));
+    /// # Ok::<(), Box<dyn std::error::Error>>(())
+    /// # }).unwrap();
+    /// ```
     pub async fn subscribe(
         &self,
         filter: impl Into<String>,
@@ -313,6 +412,30 @@ impl Client {
     /// # Errors
     ///
     /// The farewell could not be published; see [`PublishError`]. `Ok` when there was none.
+    ///
+    /// # Cancel safety
+    ///
+    /// Cancel safe in the sense that the shutdown is not undone: the request is handed to the
+    /// session when the future first runs, and the session ends whether or not the future is
+    /// awaited to the end. Dropping it loses only the result.
+    ///
+    /// # Examples
+    ///
+    /// ```
+    /// use crabode_mqtt::testing::FakeBroker;
+    /// use crabode_mqtt::{Client, Options, Publish, QoS};
+    ///
+    /// # tokio::runtime::Builder::new_current_thread().enable_time().start_paused(true).build().unwrap().block_on(async {
+    /// # let broker = FakeBroker::new();
+    /// let client = Client::start(broker.connector(), Options::new("automations"))?;
+    /// client.wait_connected().await?;
+    ///
+    /// let farewell = Publish::text("automations/status", "offline").qos(QoS::AtLeastOnce).retain(true);
+    /// client.shutdown(Some(farewell)).await?;
+    /// assert_eq!(broker.retained("automations/status").unwrap().payload, b"offline");
+    /// # Ok::<(), Box<dyn std::error::Error>>(())
+    /// # }).unwrap();
+    /// ```
     pub async fn shutdown(&self, farewell: Option<Publish>) -> Result<(), PublishError> {
         if let Some(farewell) = &farewell {
             self.check(farewell)?;
@@ -356,6 +479,24 @@ impl Client {
 /// up to [`Options::queue_limit`]. When a reader is that far behind, newer messages are
 /// dropped and counted, and after the messages it still has the reader gets one
 /// `Err(`[`Lagged`]`)` with the number it missed, then the messages after them.
+///
+/// There is one reader per stream, so it cannot be cloned: to read a filter in two places,
+/// subscribe twice (the streams share one subscription at the broker).
+///
+/// ```compile_fail
+/// # use crabode_mqtt::Subscription;
+/// fn twice(stream: &Subscription) -> Subscription {
+///     stream.clone()
+/// }
+/// ```
+///
+/// ```
+/// # use crabode_mqtt::Client;
+/// async fn twice(client: &Client) {
+///     let one = client.subscribe("a/b").await;
+///     let two = client.subscribe("a/b").await;
+/// }
+/// ```
 #[derive(Debug)]
 pub struct Subscription {
     id: u64,
@@ -376,7 +517,10 @@ impl Subscription {
     /// The next message, `Err` where messages were dropped because this stream fell too far
     /// behind (see [A slow reader](Self#a-slow-reader)), or `None` when the client has closed.
     ///
-    /// Cancel-safe: a message is never lost by dropping this future.
+    /// # Cancel safety
+    ///
+    /// Cancel safe: a message is taken from the stream only when the future returns it, so
+    /// dropping the future (a `select!` branch that lost) never loses one.
     pub async fn next(&mut self) -> Option<Result<Message, Lagged>> {
         loop {
             if let Some(message) = self.ahead.pop_front() {
@@ -426,7 +570,29 @@ impl Subscription {
     /// More retained messages than [`Options::queue_limit`] do not all fit: the list then
     /// holds those that did, and [`next`](Self::next) reports the rest as [`Lagged`].
     ///
-    /// Cancel-safe.
+    /// # Cancel safety
+    ///
+    /// Cancel safe: the retained messages read so far are kept in the stream, so a call that
+    /// was dropped and made again goes on where it was and returns all of them.
+    ///
+    /// # Examples
+    ///
+    /// ```
+    /// use crabode_mqtt::testing::FakeBroker;
+    /// use crabode_mqtt::{Client, Options, Publish, QoS};
+    ///
+    /// # tokio::runtime::Builder::new_current_thread().enable_time().start_paused(true).build().unwrap().block_on(async {
+    /// # let broker = FakeBroker::new();
+    /// broker.publish(Publish::text("porch/mode", "auto").qos(QoS::AtLeastOnce).retain(true));
+    /// let client = Client::start(broker.connector(), Options::new("automations"))?;
+    /// let mut mode = client.subscribe("porch/mode").await?;
+    ///
+    /// // What was left on the topic before this program started.
+    /// let before = mode.retained().await;
+    /// assert_eq!(before[0].payload_str(), Some("auto"));
+    /// # Ok::<(), Box<dyn std::error::Error>>(())
+    /// # }).unwrap();
+    /// ```
     pub async fn retained(&mut self) -> Vec<Message> {
         while !self.retained_ended {
             match self.events.recv().await {

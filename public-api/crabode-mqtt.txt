@@ -648,6 +648,7 @@ pub fn crabode_mqtt::entities::DeviceEntities::device_trigger(&self, impl core::
 pub fn crabode_mqtt::entities::DeviceEntities::discovery_topic(&self) -> &str
 pub fn crabode_mqtt::entities::DeviceEntities::event<I, S>(&self, impl core::convert::Into<alloc::string::String>, I) -> crabode_mqtt::entities::EventBuilder where I: core::iter::traits::collect::IntoIterator<Item = S>, S: core::convert::Into<alloc::string::String>
 pub fn crabode_mqtt::entities::DeviceEntities::fan(&self, impl core::convert::Into<alloc::string::String>) -> crabode_mqtt::entities::FanBuilder
+pub fn crabode_mqtt::entities::DeviceEntities::flat_ids(self) -> Self
 pub fn crabode_mqtt::entities::DeviceEntities::humidifier(&self, impl core::convert::Into<alloc::string::String>) -> crabode_mqtt::entities::HumidifierBuilder
 pub fn crabode_mqtt::entities::DeviceEntities::image(&self, impl core::convert::Into<alloc::string::String>) -> crabode_mqtt::entities::ImageBuilder
 pub fn crabode_mqtt::entities::DeviceEntities::infrared_emitter(&self, impl core::convert::Into<alloc::string::String>) -> crabode_mqtt::entities::InfraredEmitterBuilder
@@ -1735,6 +1736,32 @@ pub fn crabode_mqtt::entities::WaterHeaterBuilder::without_config(self, impl cor
 pub crabode_mqtt::entities::WaterHeaterRestored::current_temperature: core::option::Option<f64>
 pub crabode_mqtt::entities::WaterHeaterRestored::mode: core::option::Option<crabode_mqtt::entities::WaterHeaterMode>
 pub crabode_mqtt::entities::WaterHeaterRestored::target_temperature: core::option::Option<f64>
+pub mod crabode_mqtt::env
+#[non_exhaustive] pub enum crabode_mqtt::env::EnvError
+pub crabode_mqtt::env::EnvError::Invalid
+pub crabode_mqtt::env::EnvError::Invalid::name: alloc::string::String
+pub crabode_mqtt::env::EnvError::Invalid::reason: &'static str
+pub crabode_mqtt::env::EnvError::Missing
+pub crabode_mqtt::env::EnvError::Missing::name: alloc::string::String
+pub crabode_mqtt::env::EnvError::PasswordFile
+pub crabode_mqtt::env::EnvError::PasswordFile::name: alloc::string::String
+pub crabode_mqtt::env::EnvError::PasswordFile::source: core::io::error::Error
+pub crabode_mqtt::env::EnvError::Tls(crabode_mqtt::TlsError)
+pub crabode_mqtt::env::EnvError::TlsNotEnabled
+#[non_exhaustive] pub struct crabode_mqtt::env::Broker
+pub crabode_mqtt::env::Broker::host: alloc::string::String
+pub crabode_mqtt::env::Broker::password: core::option::Option<alloc::string::String>
+pub crabode_mqtt::env::Broker::port: u16
+pub crabode_mqtt::env::Broker::tls: bool
+pub crabode_mqtt::env::Broker::username: core::option::Option<alloc::string::String>
+impl crabode_mqtt::env::Broker
+pub fn crabode_mqtt::env::Broker::address(&self) -> alloc::string::String
+pub fn crabode_mqtt::env::Broker::connector(&self) -> core::result::Result<alloc::boxed::Box<dyn crabode_mqtt::Connect>, crabode_mqtt::env::EnvError>
+pub fn crabode_mqtt::env::Broker::from_env(&str) -> core::result::Result<Self, crabode_mqtt::env::EnvError>
+pub fn crabode_mqtt::env::Broker::from_lookup(&str, impl core::ops::function::Fn(&str) -> core::option::Option<alloc::string::String>) -> core::result::Result<Self, crabode_mqtt::env::EnvError>
+pub fn crabode_mqtt::env::Broker::options(&self, impl core::convert::Into<alloc::string::String>) -> crabode_mqtt::Options
+impl core::fmt::Debug for crabode_mqtt::env::Broker
+pub fn crabode_mqtt::env::Broker::fmt(&self, &mut core::fmt::Formatter<'_>) -> core::fmt::Result
 pub mod crabode_mqtt::supervisor
 #[non_exhaustive] pub enum crabode_mqtt::supervisor::ServiceError
 pub crabode_mqtt::supervisor::ServiceError::InvalidAnswer(alloc::string::String)
@@ -1780,6 +1807,7 @@ pub fn crabode_mqtt::testing::FakeBroker::connections(&self) -> usize
 pub fn crabode_mqtt::testing::FakeBroker::connector(&self) -> crabode_mqtt::testing::FakeConnector
 pub fn crabode_mqtt::testing::FakeBroker::connects(&self) -> alloc::vec::Vec<crabode_mqtt::testing::ConnectRecord>
 pub fn crabode_mqtt::testing::FakeBroker::delivered_wills(&self) -> alloc::vec::Vec<crabode_mqtt::Publish>
+pub fn crabode_mqtt::testing::FakeBroker::discovered(&self, &str, &str) -> core::option::Option<serde_json::value::Value>
 pub fn crabode_mqtt::testing::FakeBroker::drop_connection(&self)
 pub fn crabode_mqtt::testing::FakeBroker::forget_retained(&self)
 pub fn crabode_mqtt::testing::FakeBroker::home_assistant_restarts(&self)
@@ -1853,6 +1881,7 @@ pub crabode_mqtt::PublishError::OutcomeUnknown
 pub crabode_mqtt::PublishError::Superseded
 impl crabode_mqtt::PublishError
 pub fn crabode_mqtt::PublishError::not_sent(&self) -> bool
+pub fn crabode_mqtt::PublishError::outcome_unknown(&self) -> bool
 pub enum crabode_mqtt::QoS
 pub crabode_mqtt::QoS::AtLeastOnce
 pub crabode_mqtt::QoS::AtMostOnce
