@@ -492,11 +492,11 @@ fn a_domain_that_a_service_is_aimed_at_has_a_handle_type_with_or_without_entitie
 
     let entities = lines(&generated.files["entities.rs"]);
     for line in [
-        "::crabode::define_handle!(pub Camera, \"camera\");",
+        "::crabode::define_handle!(pub Camera, \"camera\", features = CameraFeatures);",
         "pub const ALL: &[Camera] = &[PORCH];",
         // No entity is a siren: the type is there for the service, and the list is empty.
         "pub mod siren {",
-        "::crabode::define_handle!(pub Siren, \"siren\", toggles);",
+        "::crabode::define_handle!(pub Siren, \"siren\", toggles, features = SirenFeatures);",
         "pub const ALL: &[Siren] = &[];",
     ] {
         assert!(entities.contains(&line), "{line}");
@@ -2094,4 +2094,60 @@ fn the_hostile_home_keeps_every_id_and_every_name_exactly() {
     assert!(notes(&generated, NoteKind::Renamed).iter().any(|note| {
         note.ends_with("the id is longer than 80 characters, so the name is cut off there")
     }));
+}
+
+#[test]
+fn what_an_entity_must_support_becomes_requirements_and_says_so() {
+    let mut snapshot = empty();
+    let filtered = |filter: Value| Field {
+        filter: Some(filter),
+        ..text()
+    };
+    add_service(
+        &mut snapshot,
+        "valve",
+        "nudge",
+        service(
+            Some(json!({"entity": [{"domain": ["valve"], "supported_features": [4, 3]}]})),
+            vec![
+                ("speed", filtered(json!({"supported_features": [8]}))),
+                (
+                    "tone",
+                    required(filtered(json!({"attribute": {"tones": ["low", "high"]}}))),
+                ),
+            ],
+        ),
+    );
+    // A second filter for the same domain without features takes every valve; features that are
+    // not numbers cannot be checked.
+    add_service(
+        &mut snapshot,
+        "valve",
+        "wiggle",
+        service(
+            Some(json!({"entity": [
+                {"domain": ["valve"], "supported_features": [1]},
+                {"domain": ["valve"]},
+                {"domain": ["siren"], "supported_features": ["siren.SirenEntityFeature.TONES"]},
+            ]})),
+            Vec::new(),
+        ),
+    );
+    let generated = run(&snapshot);
+    let services = &generated.files["services.rs"];
+    let flat: String = services.split_whitespace().collect::<Vec<_>>().join(" ");
+    for expected in [
+        "fn requirements(&self) -> Vec<service::Requirement> { let mut needs = Vec::from([ \
+         service::Requirement::service(\"valve\", &[4, 3]), \
+         service::Requirement::field(\"tone\", \"valve\") .attribute(\"tones\", &[\"low\", \"high\"]), ]); \
+         if self.speed.is_some() { needs.push(service::Requirement::field(\"speed\", \"valve\").features(8)); } needs }",
+        "/// Each entity it names must report `SET_POSITION`, or `OPEN` and `CLOSE`: a call that \
+         names one that does not is refused before it is sent.",
+        "only for entities that report `STOP`; checked before the call is sent",
+        "only for entities that have `tones` `low` or `high`; checked before the call is sent",
+        "/// Home Assistant takes only entities that support this: the compiler does not check that.",
+    ] {
+        assert!(flat.contains(expected), "{expected}\n\nin\n\n{services}");
+    }
+    assert_eq!(flat.matches("fn requirements").count(), 1, "{services}");
 }

@@ -7,6 +7,7 @@ use proc_macro2::{Literal, TokenStream};
 use quote::quote;
 use serde_json::Value;
 
+use super::features;
 use super::names::{self, Kind, Name, Why};
 use super::{
     Domain, Handle, Note, NoteKind, blank_line, doc_code, doc_text, ident, inner_docs,
@@ -269,9 +270,21 @@ struct Accepted<'a> {
     domains: Option<Vec<&'a str>>,
     /// The handle types of those domains, in their order. A domain whose id is no id has none.
     handles: Vec<HandleRef>,
-    /// Whether Home Assistant restricts the target further, in ways a type cannot show.
+    /// Whether Home Assistant restricts the target further, in ways that are not checked.
     by_integration: bool,
-    by_features: bool,
+    by_device_class: bool,
+    /// A restriction by features that cannot be checked: no domain, or not numbers.
+    unchecked_features: bool,
+    /// The sets of features an entity of a domain must report every bit of one of, by domain.
+    features: Vec<(&'a str, Vec<u64>)>,
+}
+
+/// What an entity must support for a field to be taken: one of the bits, or an attribute with one
+/// of the values. Checked for entities of `domain`.
+struct FieldNeed {
+    domain: String,
+    features: u64,
+    attributes: Vec<(String, Vec<String>)>,
 }
 
 /// The handle type of a domain, as generated code names it.
@@ -334,6 +347,9 @@ struct FieldModel<'a> {
     kind: FieldKind,
     /// Whether the field takes a list of values.
     multiple: bool,
+    /// What an entity must support for the field, when Home Assistant says so in a way that can
+    /// be checked.
+    need: Option<FieldNeed>,
 }
 
 #[derive(Debug, Clone, PartialEq)]
@@ -386,9 +402,9 @@ pub(super) fn target_domains(snapshot: &Snapshot) -> BTreeSet<&str> {
     let mut domains = BTreeSet::new();
     for service in snapshot.services.values().flat_map(BTreeMap::values) {
         if let Some(target) = &service.target {
-            let (aimed_at, ..) = restrictions(target);
             domains.extend(
-                aimed_at
+                restrictions(target)
+                    .domains
                     .into_iter()
                     .flatten()
                     .filter(|domain| is_domain(domain)),
@@ -447,6 +463,20 @@ pub(super) fn model<'a>(
                 let accepted = accepted(target, entity_domains);
                 model.is_method =
                     accepted.domains.as_deref() == Some(&[domain]) && !accepted.handles.is_empty();
+                let checked = match accepted.domains.as_deref() {
+                    Some([only]) => Some(*only),
+                    Some(domains) if domains.contains(&domain) => Some(domain),
+                    _ => None,
+                };
+                if let Some(checked) = checked {
+                    for field in &mut model.fields {
+                        field.need = field
+                            .field
+                            .filter
+                            .as_ref()
+                            .and_then(|filter| field_need(filter, checked));
+                    }
+                }
                 model.accepted = Some(accepted);
             }
             models.push(model);
@@ -529,6 +559,7 @@ fn service_model<'a>(
             name: setter,
             kind,
             multiple,
+            need: None,
         });
     }
     let enums = enums
@@ -644,9 +675,28 @@ fn name_enums(
     }
 }
 
-/// Reads the target description of a service: the domains it is restricted to (`None` for any),
-/// and whether there is a restriction by integration and one by what an entity supports.
-fn restrictions(target: &Value) -> (Option<Vec<&str>>, bool, bool) {
+/// What the target description of a service restricts it to.
+struct Restrictions<'a> {
+    /// The domains, sorted. `None` for any.
+    domains: Option<Vec<&'a str>>,
+    by_integration: bool,
+    by_device_class: bool,
+    unchecked_features: bool,
+    /// The sets of features by domain, for the domains every filter of which asks for some.
+    features: Vec<(&'a str, Vec<u64>)>,
+}
+
+/// The numbers of a `supported_features` filter: one, or a list. `None` if any is not a number.
+fn feature_numbers(value: &Value) -> Option<Vec<u64>> {
+    match value {
+        Value::Number(number) => Some(vec![number.as_u64()?]),
+        Value::Array(list) => list.iter().map(Value::as_u64).collect(),
+        _ => None,
+    }
+}
+
+/// Reads the target description of a service.
+fn restrictions(target: &Value) -> Restrictions<'_> {
     // A list of filters, or a single one as older descriptions have it.
     let filters: Vec<&Value> = match target.get("entity") {
         Some(Value::Array(filters)) => filters.iter().collect(),
@@ -656,38 +706,101 @@ fn restrictions(target: &Value) -> (Option<Vec<&str>>, bool, bool) {
     let mut domains = BTreeSet::new();
     let mut any = filters.is_empty();
     let mut by_integration = false;
-    let mut by_features = false;
+    let mut by_device_class = false;
+    let mut unchecked_features = false;
+    // `None`: some filter of the domain asks for no feature.
+    let mut features: BTreeMap<&str, Option<Vec<u64>>> = BTreeMap::new();
     for filter in filters {
-        match filter.get("domain") {
-            Some(Value::String(domain)) => {
-                domains.insert(domain.as_str());
-            }
+        let named: Vec<&str> = match filter.get("domain") {
+            Some(Value::String(domain)) => vec![domain.as_str()],
             Some(Value::Array(list)) if !list.is_empty() && list.iter().all(Value::is_string) => {
-                domains.extend(list.iter().filter_map(Value::as_str));
+                list.iter().filter_map(Value::as_str).collect()
             }
-            _ => any = true,
-        }
+            _ => {
+                any = true;
+                Vec::new()
+            }
+        };
+        domains.extend(named.iter().copied());
         by_integration |= filter.get("integration").is_some();
-        by_features |=
-            filter.get("supported_features").is_some() || filter.get("device_class").is_some();
+        by_device_class |= filter.get("device_class").is_some();
+        let sets = match filter.get("supported_features") {
+            None => None,
+            Some(value) => {
+                let sets = feature_numbers(value);
+                if sets.is_none() || named.is_empty() {
+                    unchecked_features = true;
+                }
+                sets
+            }
+        };
+        for domain in named {
+            let entry = features.entry(domain).or_insert_with(|| Some(Vec::new()));
+            match (entry.as_mut(), &sets) {
+                (Some(known), Some(sets)) => known.extend(sets),
+                _ => *entry = None,
+            }
+        }
     }
-    let domains = (!any).then(|| domains.into_iter().collect());
-    (domains, by_integration, by_features)
+    Restrictions {
+        domains: (!any).then(|| domains.into_iter().collect()),
+        by_integration,
+        by_device_class,
+        unchecked_features,
+        features: features
+            .into_iter()
+            .filter_map(|(domain, sets)| Some((domain, sets.filter(|sets| !sets.is_empty())?)))
+            .collect(),
+    }
+}
+
+/// What a field's `filter` asks of an entity of `domain`. `None` when it asks for nothing that
+/// can be checked.
+fn field_need(filter: &Value, domain: &str) -> Option<FieldNeed> {
+    let features = filter
+        .get("supported_features")
+        .and_then(feature_numbers)
+        .map_or(0, |bits| bits.into_iter().fold(0, |all, bit| all | bit));
+    let attributes: Vec<(String, Vec<String>)> = filter
+        .get("attribute")
+        .and_then(Value::as_object)
+        .map(|attributes| {
+            attributes
+                .iter()
+                .filter_map(|(attribute, values)| {
+                    let values: Option<Vec<String>> = values
+                        .as_array()?
+                        .iter()
+                        .map(|value| value.as_str().map(str::to_owned))
+                        .collect();
+                    Some((attribute.clone(), values?))
+                })
+                .collect()
+        })
+        .unwrap_or_default();
+    (features != 0 || !attributes.is_empty()).then(|| FieldNeed {
+        domain: domain.to_owned(),
+        features,
+        attributes,
+    })
 }
 
 fn accepted<'a>(target: &'a Value, entity_domains: &[Domain<'_>]) -> Accepted<'a> {
-    let (domains, by_integration, by_features) = restrictions(target);
-    let handles = domains
+    let restrictions = restrictions(target);
+    let handles = restrictions
+        .domains
         .iter()
         .flatten()
         .filter(|domain| is_domain(domain))
         .filter_map(|domain| HandleRef::of(domain, entity_domains))
         .collect();
     Accepted {
-        domains,
+        domains: restrictions.domains,
         handles,
-        by_integration,
-        by_features,
+        by_integration: restrictions.by_integration,
+        by_device_class: restrictions.by_device_class,
+        unchecked_features: restrictions.unchecked_features,
+        features: restrictions.features,
     }
 }
 
@@ -1056,10 +1169,37 @@ fn field_doc(field: &FieldModel<'_>) -> String {
     if let Some(section) = &described.section {
         parts.push(format!("section {}", doc_code(section)));
     }
-    if described.filter.is_some() {
-        parts.push("only for entities that support it".to_owned());
+    match &field.need {
+        Some(need) => parts.push(need_doc(need)),
+        None if described.filter.is_some() => {
+            parts.push("only for entities that support it".to_owned());
+        }
+        None => {}
     }
     parts.join(" · ")
+}
+
+/// What a field needs, for its doc comment: `only for entities that report TRANSITION: …`.
+fn need_doc(need: &FieldNeed) -> String {
+    let mut ways = Vec::new();
+    if need.features != 0 {
+        ways.push(format!(
+            "report {}",
+            features::describe(&need.domain, need.features, " or ")
+        ));
+    }
+    for (attribute, values) in &need.attributes {
+        let values: Vec<String> = values.iter().map(|value| doc_code(value)).collect();
+        ways.push(format!(
+            "have {} {}",
+            doc_code(attribute),
+            values.join(" or ")
+        ));
+    }
+    format!(
+        "only for entities that {}; checked before the call is sent",
+        ways.join(", or ")
+    )
 }
 
 /// `` `light.turn_on` `` in a doc comment.
@@ -1106,12 +1246,37 @@ fn target_doc(accepted: &Accepted<'_>) -> Vec<String> {
         }
         None => "entities of any domain, areas, floors and labels.".to_owned(),
     }];
-    let further = match (accepted.by_integration, accepted.by_features) {
-        (true, true) => Some("of one integration that support this"),
-        (true, false) => Some("of one integration"),
-        (false, true) => Some("that support this"),
-        (false, false) => None,
-    };
+    for (domain, sets) in &accepted.features {
+        let needs: Vec<String> = sets
+            .iter()
+            .map(|set| features::describe(domain, *set, " and "))
+            .collect();
+        let whose = if accepted
+            .domains
+            .as_ref()
+            .is_some_and(|domains| domains.len() > 1)
+        {
+            format!("of the domain {} ", doc_code(domain))
+        } else {
+            String::new()
+        };
+        doc.push(format!(
+            "Each entity {whose}it names must report {}: a call that names one that does not is \
+             refused before it is sent.",
+            needs.join(", or ")
+        ));
+    }
+    let mut unchecked = Vec::new();
+    if accepted.by_integration {
+        unchecked.push("of one integration");
+    }
+    if accepted.by_device_class {
+        unchecked.push("of some device classes");
+    }
+    if accepted.unchecked_features {
+        unchecked.push("that support this");
+    }
+    let further = (!unchecked.is_empty()).then(|| unchecked.join(" and "));
     if let Some(further) = further {
         doc.push(format!(
             "Home Assistant takes only entities {further}: the compiler does not check that."
@@ -1359,6 +1524,67 @@ fn service_items(domain: &str, model: &ServiceModel<'_>, runtime: &TokenStream) 
         }
     };
 
+    // What an entity must support.
+    let mut always: Vec<TokenStream> = model
+        .accepted
+        .iter()
+        .flat_map(|accepted| &accepted.features)
+        .map(|(domain, sets)| {
+            let domain = Literal::string(domain);
+            let sets = sets.iter().map(|set| Literal::u64_unsuffixed(*set));
+            quote! { service::Requirement::service(#domain, &[#(#sets),*]) }
+        })
+        .collect();
+    let mut when_set = Vec::new();
+    for field in &model.fields {
+        let Some(need) = &field.need else {
+            continue;
+        };
+        let key = Literal::string(field.key);
+        let domain = Literal::string(&need.domain);
+        let features = (need.features != 0).then(|| {
+            let bits = Literal::u64_unsuffixed(need.features);
+            quote! { .features(#bits) }
+        });
+        let attributes = need.attributes.iter().map(|(attribute, values)| {
+            let attribute = Literal::string(attribute);
+            let values = values.iter().map(|value| Literal::string(value));
+            quote! { .attribute(#attribute, &[#(#values),*]) }
+        });
+        let requirement =
+            quote! { service::Requirement::field(#key, #domain) #features #(#attributes)* };
+        let member = field.name.ident();
+        if field.field.required {
+            always.push(requirement);
+        } else if field.is_constant() {
+            when_set.push(quote! { if self.#member { needs.push(#requirement); } });
+        } else {
+            when_set.push(quote! { if self.#member.is_some() { needs.push(#requirement); } });
+        }
+    }
+    let requirements = match (always.is_empty(), when_set.is_empty()) {
+        (true, true) => None,
+        (_, true) => Some(quote! { Vec::from([#(#always),*]) }),
+        (true, false) => Some(quote! {
+            let mut needs = Vec::new();
+            #(#when_set)*
+            needs
+        }),
+        (false, false) => Some(quote! {
+            let mut needs = Vec::from([#(#always),*]);
+            #(#when_set)*
+            needs
+        }),
+    };
+    let requirements = requirements.map(|body| {
+        quote! {
+            #blank
+            fn requirements(&self) -> Vec<service::Requirement> {
+                #body
+            }
+        }
+    });
+
     // What it can be aimed at. The type parameters have names that no service can have.
     let accepts = model.accepted.as_ref().map(|accepted| {
         if accepted.domains.is_none() {
@@ -1417,6 +1643,7 @@ fn service_items(domain: &str, model: &ServiceModel<'_>, runtime: &TokenStream) 
             fn data(&self) -> service::Map<String, service::Value> {
                 #data
             }
+            #requirements
         }
         #accepts
         #(#enums)*

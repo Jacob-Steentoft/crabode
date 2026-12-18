@@ -128,6 +128,7 @@ pub fn crabode_testkit::Run::drop(&mut self)
 pub struct crabode_testkit::Scenario
 impl crabode_testkit::Scenario
 pub fn crabode_testkit::Scenario::automation<F, Fut, E>(self, &str, F) -> Self where F: core::ops::function::Fn(crabode_runtime::ha::Ha) -> Fut + core::marker::Send + core::marker::Sync + 'static, Fut: core::future::future::Future<Output = core::result::Result<(), E>> + core::marker::Send + 'static, E: core::convert::Into<crabode_runtime::runtime::BoxError>
+pub fn crabode_testkit::Scenario::color_modes(self, crabode_runtime::entity::Light, impl core::iter::traits::collect::IntoIterator<Item = crabode_runtime::state::ColorMode>) -> Self
 pub fn crabode_testkit::Scenario::devices_obey(self) -> Self
 pub fn crabode_testkit::Scenario::dry_run(self) -> Self
 pub fn crabode_testkit::Scenario::fake_broker(&self) -> &crabode_mqtt::testing::FakeBroker
@@ -147,6 +148,7 @@ pub fn crabode_testkit::Scenario::state<E: crabode_runtime::entity::Entity>(self
 pub fn crabode_testkit::Scenario::states<E: crabode_runtime::entity::Entity, S: crabode_testkit::Show<E> + core::clone::Clone>(self, impl core::iter::traits::collect::IntoIterator<Item = E>, S) -> Self
 pub fn crabode_testkit::Scenario::states_from<E: crabode_runtime::entity::Entity, S: crabode_testkit::Show<E>>(self, impl core::iter::traits::collect::IntoIterator<Item = (E, S)>) -> Self
 pub fn crabode_testkit::Scenario::store(self, crabode_runtime::store::Store) -> Self
+pub fn crabode_testkit::Scenario::supports<E: crabode_runtime::features::HasFeatures>(self, E, <E as crabode_runtime::features::HasFeatures>::Features) -> Self
 pub fn crabode_testkit::Scenario::waiting_for_triggers(self, usize) -> Self
 pub fn crabode_testkit::Scenario::with_mqtt(self, &str) -> Self
 impl core::default::Default for crabode_testkit::Scenario

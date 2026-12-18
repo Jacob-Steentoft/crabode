@@ -51,8 +51,10 @@
 //! `Target`. Those are the two ways around the check; a `GenericEntity` is not one, because the
 //! compiler knows nothing about its domain. A target without a restriction by domain (no filter, a
 //! filter without domains, or a description that is not understood) gives an `Accepts` for every
-//! `Entity`. Restrictions by integration, by supported features and by device class cannot be
-//! types: the doc comment mentions them. A call that is aimed at a list with nothing in it is
+//! `Entity`. Restrictions by integration and by device class cannot be types: the doc comment
+//! mentions them. What an entity must support (the `supported_features` of the target's filter, the
+//! `filter` of a field) becomes the service's `requirements`, which the runtime checks against the
+//! states before it sends the call. A call that is aimed at a list with nothing in it is
 //! not sent: see `ServiceCall::has_empty_target` in the runtime.
 //!
 //! A *field* that takes an entity takes one of any domain, also where the selector names a domain:
@@ -167,6 +169,7 @@ use quote::quote;
 
 use crate::schema::{Area, Entity, EntityId, Snapshot, StateKind};
 
+mod features;
 mod names;
 mod services;
 
@@ -669,13 +672,15 @@ slice of entity ids, because sensors of different types do not fit in one slice 
             Handle::Sensor => quote! { use #runtime::entity::{EntityId, Sensor}; },
             Handle::Typed(_) => quote! { use #runtime::entity::#type_name; },
             Handle::Own => {
-                let toggles = TOGGLE_DOMAINS.contains(&domain.domain);
+                let toggles = TOGGLE_DOMAINS
+                    .contains(&domain.domain)
+                    .then(|| quote! { , toggles });
+                let features = features::type_name(domain.domain).map(|features| {
+                    let features = ident(features);
+                    quote! { , features = #features }
+                });
                 let domain = Literal::string(domain.domain);
-                if toggles {
-                    quote! { #runtime::define_handle!(pub #type_name, #domain, toggles); }
-                } else {
-                    quote! { #runtime::define_handle!(pub #type_name, #domain); }
-                }
+                quote! { #runtime::define_handle!(pub #type_name, #domain #toggles #features); }
             }
         };
         let constants = domain.constants.iter().map(|constant| {

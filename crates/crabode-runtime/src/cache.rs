@@ -38,6 +38,7 @@ use jiff::Timestamp;
 use serde_json::{Map, Value};
 
 use crate::entity::{Entity, EntityId, InvalidEntityId, TypedEntity};
+use crate::features::{Features, HasFeatures};
 use crate::state::{Context, RawState, Reading, TypedState};
 
 /// An event that the cache could not apply.
@@ -433,6 +434,29 @@ impl StateCache {
     /// ```
     pub fn get<E: Entity>(&self, entity: E) -> Reading<E::State> {
         Reading::from_raw(self.get_raw(entity.id()))
+    }
+
+    /// What an entity can do: its `supported_features` as the flags of its domain. `None`
+    /// if the cache has no such entity or the entity reports no features. Read whatever the
+    /// state is, `unavailable` included, as Home Assistant keeps the attribute then.
+    ///
+    /// ```
+    /// use crabode_runtime::cache::StateCache;
+    /// use crabode_runtime::entity::Cover;
+    /// use crabode_runtime::features::CoverFeatures;
+    /// use serde_json::json;
+    ///
+    /// const GATE: Cover = Cover::new("cover.gate");
+    ///
+    /// let mut cache = StateCache::new();
+    /// cache.apply(&json!({"a": {"cover.gate": {"s": "unavailable", "a": {"supported_features": 3}, "c": "01J0", "lc": 1.0}}}))?;
+    /// assert_eq!(cache.supported_features(GATE), Some(CoverFeatures::OPEN | CoverFeatures::CLOSE));
+    /// # Ok::<(), crabode_runtime::cache::CacheError>(())
+    /// ```
+    #[must_use]
+    pub fn supported_features<E: HasFeatures>(&self, entity: E) -> Option<E::Features> {
+        let bits = self.get_raw(entity.id())?.supported_features()?;
+        Some(<E::Features as Features>::from_bits(bits))
     }
 
     /// Whether the cache has this entity.

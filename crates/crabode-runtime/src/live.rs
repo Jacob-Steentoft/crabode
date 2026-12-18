@@ -16,6 +16,7 @@ use tokio::sync::watch;
 use crate::Error;
 use crate::cache::{CacheError, Change, StateCache};
 use crate::entity::{Entity, EntityId};
+use crate::features::HasFeatures;
 use crate::state::{RawState, Reading};
 
 /// Why the feed of a [`LiveStates`] ended.
@@ -204,6 +205,14 @@ impl LiveStates {
     pub fn get<E: Entity>(&self, entity: E) -> Reading<E::State> {
         self.note_reads([entity.id()]);
         self.read(|cache| cache.get(entity))
+    }
+
+    /// What an entity can do, as it reports right now. See
+    /// [`StateCache::supported_features`].
+    #[must_use]
+    pub fn supported_features<E: HasFeatures>(&self, entity: E) -> Option<E::Features> {
+        self.note_reads([entity.id()]);
+        self.read(|cache| cache.supported_features(entity))
     }
 
     /// The state of one entity as Home Assistant reported it, as it is right now. See

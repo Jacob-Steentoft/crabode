@@ -98,7 +98,7 @@ pub mod acme_heater {
             self
         }
 
-        /// Power limit · The most power to draw, in percent. · 10–100 · section `expert` · only for entities that support it
+        /// Power limit · The most power to draw, in percent. · 10–100 · section `expert` · only for entities that report `OPERATION_MODE`; checked before the call is sent
         #[must_use]
         pub fn power_limit(mut self, value: impl Into<f64>) -> Self {
             self.power_limit = Some(value.into());
@@ -160,6 +160,18 @@ pub mod acme_heater {
             service::codegen::put_some(&mut data, "schedule", &self.schedule);
             service::codegen::put_some(&mut data, "temperature", &self.temperature);
             data
+        }
+
+        fn requirements(&self) -> Vec<service::Requirement> {
+            let mut needs = Vec::new();
+            if self.power_limit.is_some() {
+                needs
+                    .push(
+                        service::Requirement::field("power_limit", "water_heater")
+                            .features(2),
+                    );
+            }
+            needs
         }
     }
     impl service::Accepts<super::super::entities::water_heater::WaterHeater> for Boost {}
@@ -276,7 +288,7 @@ pub mod climate {
     /// Sets the target temperature of a thermostat.
     ///
     /// Aimed at entities of the domain `climate`, or areas, floors and labels.
-    /// Home Assistant takes only entities that support this: the compiler does not check that.
+    /// Each entity it names must report `TARGET_TEMPERATURE`, or `TARGET_TEMPERATURE_RANGE`: a call that names one that does not is refused before it is sent.
     #[derive(Debug, Clone, PartialEq)]
     pub struct SetTemperature {
         target: service::Target,
@@ -306,21 +318,21 @@ pub mod climate {
             self
         }
 
-        /// Upper target temperature · The max temperature setpoint. · 0–250 · section `temperature_range` · only for entities that support it
+        /// Upper target temperature · The max temperature setpoint. · 0–250 · section `temperature_range` · only for entities that report `TARGET_TEMPERATURE_RANGE`; checked before the call is sent
         #[must_use]
         pub fn target_temp_high(mut self, value: impl Into<f64>) -> Self {
             self.target_temp_high = Some(value.into());
             self
         }
 
-        /// Lower target temperature · The min temperature setpoint. · 0–250 · section `temperature_range` · only for entities that support it
+        /// Lower target temperature · The min temperature setpoint. · 0–250 · section `temperature_range` · only for entities that report `TARGET_TEMPERATURE_RANGE`; checked before the call is sent
         #[must_use]
         pub fn target_temp_low(mut self, value: impl Into<f64>) -> Self {
             self.target_temp_low = Some(value.into());
             self
         }
 
-        /// Target temperature · The temperature setpoint. · 0–250 · only for entities that support it
+        /// Target temperature · The temperature setpoint. · 0–250 · only for entities that report `TARGET_TEMPERATURE`; checked before the call is sent
         #[must_use]
         pub fn temperature(mut self, value: impl Into<f64>) -> Self {
             self.temperature = Some(value.into());
@@ -352,6 +364,33 @@ pub mod climate {
             );
             service::codegen::put_some(&mut data, "temperature", &self.temperature);
             data
+        }
+
+        fn requirements(&self) -> Vec<service::Requirement> {
+            let mut needs = Vec::from([
+                service::Requirement::service("climate", &[1, 2]),
+            ]);
+            if self.target_temp_high.is_some() {
+                needs
+                    .push(
+                        service::Requirement::field("target_temp_high", "climate")
+                            .features(2),
+                    );
+            }
+            if self.target_temp_low.is_some() {
+                needs
+                    .push(
+                        service::Requirement::field("target_temp_low", "climate")
+                            .features(2),
+                    );
+            }
+            if self.temperature.is_some() {
+                needs
+                    .push(
+                        service::Requirement::field("temperature", "climate").features(1),
+                    );
+            }
+            needs
         }
     }
     impl service::Accepts<entity::Climate> for SetTemperature {}
@@ -453,14 +492,14 @@ pub mod light {
             }
         }
 
-        /// Flash · Tell light to flash, can be either value short or long. · section `additional_fields` · only for entities that support it
+        /// Flash · Tell light to flash, can be either value short or long. · section `additional_fields` · only for entities that report `FLASH`; checked before the call is sent
         #[must_use]
         pub fn flash(mut self, value: TurnOffFlash) -> Self {
             self.flash = Some(value);
             self
         }
 
-        /// Transition · Duration it takes to get to next state. · 0–300 seconds · only for entities that support it
+        /// Transition · Duration it takes to get to next state. · 0–300 seconds · only for entities that report `TRANSITION`; checked before the call is sent
         #[must_use]
         pub fn transition(mut self, value: impl Into<f64>) -> Self {
             self.transition = Some(value.into());
@@ -482,6 +521,20 @@ pub mod light {
             service::codegen::put_some(&mut data, "flash", &self.flash);
             service::codegen::put_some(&mut data, "transition", &self.transition);
             data
+        }
+
+        fn requirements(&self) -> Vec<service::Requirement> {
+            let mut needs = Vec::new();
+            if self.flash.is_some() {
+                needs.push(service::Requirement::field("flash", "light").features(8));
+            }
+            if self.transition.is_some() {
+                needs
+                    .push(
+                        service::Requirement::field("transition", "light").features(32),
+                    );
+            }
+            needs
         }
     }
     impl service::Accepts<entity::Light> for TurnOff {}
@@ -564,63 +617,63 @@ pub mod light {
             }
         }
 
-        /// Brightness value · Number indicating brightness, where 0 turns the light off, 1 is the minimum brightness, and 255 is the maximum brightness. · 0–255 · section `additional_fields` · only for entities that support it
+        /// Brightness value · Number indicating brightness, where 0 turns the light off, 1 is the minimum brightness, and 255 is the maximum brightness. · 0–255 · section `additional_fields` · only for entities that have `supported_color_modes` `brightness` or `color_temp` or `hs` or `xy` or `rgb` or `rgbw` or `rgbww`; checked before the call is sent
         #[must_use]
         pub fn brightness(mut self, value: impl Into<f64>) -> Self {
             self.brightness = Some(value.into());
             self
         }
 
-        /// Brightness · Number indicating the percentage of full brightness, where 0 turns the light off, 1 is the minimum brightness, and 100 is the maximum brightness. · 0–100 % · only for entities that support it
+        /// Brightness · Number indicating the percentage of full brightness, where 0 turns the light off, 1 is the minimum brightness, and 100 is the maximum brightness. · 0–100 % · only for entities that have `supported_color_modes` `brightness` or `color_temp` or `hs` or `xy` or `rgb` or `rgbw` or `rgbww`; checked before the call is sent
         #[must_use]
         pub fn brightness_pct(mut self, value: impl Into<f64>) -> Self {
             self.brightness_pct = Some(value.into());
             self
         }
 
-        /// Brightness step value · Change brightness by an amount. · -255–255 · section `additional_fields` · only for entities that support it
+        /// Brightness step value · Change brightness by an amount. · -255–255 · section `additional_fields` · only for entities that have `supported_color_modes` `brightness` or `color_temp` or `hs` or `xy` or `rgb` or `rgbw` or `rgbww`; checked before the call is sent
         #[must_use]
         pub fn brightness_step(mut self, value: impl Into<f64>) -> Self {
             self.brightness_step = Some(value.into());
             self
         }
 
-        /// Brightness step · Change brightness by a percentage. · -100–100 % · only for entities that support it
+        /// Brightness step · Change brightness by a percentage. · -100–100 % · only for entities that have `supported_color_modes` `brightness` or `color_temp` or `hs` or `xy` or `rgb` or `rgbw` or `rgbww`; checked before the call is sent
         #[must_use]
         pub fn brightness_step_pct(mut self, value: impl Into<f64>) -> Self {
             self.brightness_step_pct = Some(value.into());
             self
         }
 
-        /// Color name · A human-readable color name. · section `additional_fields` · only for entities that support it
+        /// Color name · A human-readable color name. · section `additional_fields` · only for entities that have `supported_color_modes` `hs` or `xy` or `rgb` or `rgbw` or `rgbww`; checked before the call is sent
         #[must_use]
         pub fn color_name(mut self, value: TurnOnColorName) -> Self {
             self.color_name = Some(value);
             self
         }
 
-        /// Color temperature · Color temperature in Kelvin. · 2000–6500 K · only for entities that support it
+        /// Color temperature · Color temperature in Kelvin. · 2000–6500 K · only for entities that have `supported_color_modes` `color_temp` or `hs` or `xy` or `rgb` or `rgbw` or `rgbww`; checked before the call is sent
         #[must_use]
         pub fn color_temp_kelvin(mut self, value: u32) -> Self {
             self.color_temp_kelvin = Some(value);
             self
         }
 
-        /// Effect · Light effect. · only for entities that support it
+        /// Effect · Light effect. · only for entities that report `EFFECT`; checked before the call is sent
         #[must_use]
         pub fn effect(mut self, value: impl Into<String>) -> Self {
             self.effect = Some(value.into());
             self
         }
 
-        /// Flash · Tell light to flash, can be either value short or long. · section `additional_fields` · only for entities that support it
+        /// Flash · Tell light to flash, can be either value short or long. · section `additional_fields` · only for entities that report `FLASH`; checked before the call is sent
         #[must_use]
         pub fn flash(mut self, value: TurnOnFlash) -> Self {
             self.flash = Some(value);
             self
         }
 
-        /// Hue/Sat color · Color in hue/sat format. A list of two integers. Hue is 0-360 and Sat is 0-100. · JSON for the selector `object` · section `additional_fields` · only for entities that support it
+        /// Hue/Sat color · Color in hue/sat format. A list of two integers. Hue is 0-360 and Sat is 0-100. · JSON for the selector `object` · section `additional_fields` · only for entities that have `supported_color_modes` `hs` or `xy` or `rgb` or `rgbw` or `rgbww`; checked before the call is sent
         #[must_use]
         pub fn hs_color(mut self, value: impl Into<service::Value>) -> Self {
             self.hs_color = Some(value.into());
@@ -634,42 +687,42 @@ pub mod light {
             self
         }
 
-        /// Color · The color in RGB format. A list of three integers between 0 and 255 representing the values of red, green, and blue. · only for entities that support it
+        /// Color · The color in RGB format. A list of three integers between 0 and 255 representing the values of red, green, and blue. · only for entities that have `supported_color_modes` `hs` or `xy` or `rgb` or `rgbw` or `rgbww`; checked before the call is sent
         #[must_use]
         pub fn rgb_color(mut self, value: impl Into<service::Rgb>) -> Self {
             self.rgb_color = Some(value.into());
             self
         }
 
-        /// RGBW-color · The color in RGBW format. A list of four integers between 0 and 255 representing the values of red, green, blue, and white. · JSON for the selector `object` · section `additional_fields` · only for entities that support it
+        /// RGBW-color · The color in RGBW format. A list of four integers between 0 and 255 representing the values of red, green, blue, and white. · JSON for the selector `object` · section `additional_fields` · only for entities that have `supported_color_modes` `hs` or `xy` or `rgb` or `rgbw` or `rgbww`; checked before the call is sent
         #[must_use]
         pub fn rgbw_color(mut self, value: impl Into<service::Value>) -> Self {
             self.rgbw_color = Some(value.into());
             self
         }
 
-        /// RGBWW-color · The color in RGBWW format. A list of five integers between 0 and 255 representing the values of red, green, blue, cold white, and warm white. · JSON for the selector `object` · section `additional_fields` · only for entities that support it
+        /// RGBWW-color · The color in RGBWW format. A list of five integers between 0 and 255 representing the values of red, green, blue, cold white, and warm white. · JSON for the selector `object` · section `additional_fields` · only for entities that have `supported_color_modes` `hs` or `xy` or `rgb` or `rgbw` or `rgbww`; checked before the call is sent
         #[must_use]
         pub fn rgbww_color(mut self, value: impl Into<service::Value>) -> Self {
             self.rgbww_color = Some(value.into());
             self
         }
 
-        /// Transition · Duration it takes to get to next state. · 0–300 seconds · only for entities that support it
+        /// Transition · Duration it takes to get to next state. · 0–300 seconds · only for entities that report `TRANSITION`; checked before the call is sent
         #[must_use]
         pub fn transition(mut self, value: impl Into<f64>) -> Self {
             self.transition = Some(value.into());
             self
         }
 
-        /// White · Set the light to white mode. · sends `true` · section `additional_fields` · only for entities that support it
+        /// White · Set the light to white mode. · sends `true` · section `additional_fields` · only for entities that have `supported_color_modes` `white`; checked before the call is sent
         #[must_use]
         pub fn white(mut self) -> Self {
             self.white = true;
             self
         }
 
-        /// XY-color · Color in XY-format. A list of two decimal numbers between 0 and 1. · JSON for the selector `object` · section `additional_fields` · only for entities that support it
+        /// XY-color · Color in XY-format. A list of two decimal numbers between 0 and 1. · JSON for the selector `object` · section `additional_fields` · only for entities that have `supported_color_modes` `hs` or `xy` or `rgb` or `rgbw` or `rgbww`; checked before the call is sent
         #[must_use]
         pub fn xy_color(mut self, value: impl Into<service::Value>) -> Self {
             self.xy_color = Some(value.into());
@@ -723,6 +776,172 @@ pub mod light {
             }
             service::codegen::put_some(&mut data, "xy_color", &self.xy_color);
             data
+        }
+
+        fn requirements(&self) -> Vec<service::Requirement> {
+            let mut needs = Vec::new();
+            if self.brightness.is_some() {
+                needs
+                    .push(
+                        service::Requirement::field("brightness", "light")
+                            .attribute(
+                                "supported_color_modes",
+                                &[
+                                    "brightness",
+                                    "color_temp",
+                                    "hs",
+                                    "xy",
+                                    "rgb",
+                                    "rgbw",
+                                    "rgbww",
+                                ],
+                            ),
+                    );
+            }
+            if self.brightness_pct.is_some() {
+                needs
+                    .push(
+                        service::Requirement::field("brightness_pct", "light")
+                            .attribute(
+                                "supported_color_modes",
+                                &[
+                                    "brightness",
+                                    "color_temp",
+                                    "hs",
+                                    "xy",
+                                    "rgb",
+                                    "rgbw",
+                                    "rgbww",
+                                ],
+                            ),
+                    );
+            }
+            if self.brightness_step.is_some() {
+                needs
+                    .push(
+                        service::Requirement::field("brightness_step", "light")
+                            .attribute(
+                                "supported_color_modes",
+                                &[
+                                    "brightness",
+                                    "color_temp",
+                                    "hs",
+                                    "xy",
+                                    "rgb",
+                                    "rgbw",
+                                    "rgbww",
+                                ],
+                            ),
+                    );
+            }
+            if self.brightness_step_pct.is_some() {
+                needs
+                    .push(
+                        service::Requirement::field("brightness_step_pct", "light")
+                            .attribute(
+                                "supported_color_modes",
+                                &[
+                                    "brightness",
+                                    "color_temp",
+                                    "hs",
+                                    "xy",
+                                    "rgb",
+                                    "rgbw",
+                                    "rgbww",
+                                ],
+                            ),
+                    );
+            }
+            if self.color_name.is_some() {
+                needs
+                    .push(
+                        service::Requirement::field("color_name", "light")
+                            .attribute(
+                                "supported_color_modes",
+                                &["hs", "xy", "rgb", "rgbw", "rgbww"],
+                            ),
+                    );
+            }
+            if self.color_temp_kelvin.is_some() {
+                needs
+                    .push(
+                        service::Requirement::field("color_temp_kelvin", "light")
+                            .attribute(
+                                "supported_color_modes",
+                                &["color_temp", "hs", "xy", "rgb", "rgbw", "rgbww"],
+                            ),
+                    );
+            }
+            if self.effect.is_some() {
+                needs.push(service::Requirement::field("effect", "light").features(4));
+            }
+            if self.flash.is_some() {
+                needs.push(service::Requirement::field("flash", "light").features(8));
+            }
+            if self.hs_color.is_some() {
+                needs
+                    .push(
+                        service::Requirement::field("hs_color", "light")
+                            .attribute(
+                                "supported_color_modes",
+                                &["hs", "xy", "rgb", "rgbw", "rgbww"],
+                            ),
+                    );
+            }
+            if self.rgb_color.is_some() {
+                needs
+                    .push(
+                        service::Requirement::field("rgb_color", "light")
+                            .attribute(
+                                "supported_color_modes",
+                                &["hs", "xy", "rgb", "rgbw", "rgbww"],
+                            ),
+                    );
+            }
+            if self.rgbw_color.is_some() {
+                needs
+                    .push(
+                        service::Requirement::field("rgbw_color", "light")
+                            .attribute(
+                                "supported_color_modes",
+                                &["hs", "xy", "rgb", "rgbw", "rgbww"],
+                            ),
+                    );
+            }
+            if self.rgbww_color.is_some() {
+                needs
+                    .push(
+                        service::Requirement::field("rgbww_color", "light")
+                            .attribute(
+                                "supported_color_modes",
+                                &["hs", "xy", "rgb", "rgbw", "rgbww"],
+                            ),
+                    );
+            }
+            if self.transition.is_some() {
+                needs
+                    .push(
+                        service::Requirement::field("transition", "light").features(32),
+                    );
+            }
+            if self.white {
+                needs
+                    .push(
+                        service::Requirement::field("white", "light")
+                            .attribute("supported_color_modes", &["white"]),
+                    );
+            }
+            if self.xy_color.is_some() {
+                needs
+                    .push(
+                        service::Requirement::field("xy_color", "light")
+                            .attribute(
+                                "supported_color_modes",
+                                &["hs", "xy", "rgb", "rgbw", "rgbww"],
+                            ),
+                    );
+            }
+            needs
         }
     }
     impl service::Accepts<entity::Light> for TurnOn {}
@@ -1228,7 +1447,7 @@ pub mod media_player {
     /// Sends a media player the command to change the input source.
     ///
     /// Aimed at entities of the domain `media_player`, or areas, floors and labels.
-    /// Home Assistant takes only entities that support this: the compiler does not check that.
+    /// Each entity it names must report `SELECT_SOURCE`: a call that names one that does not is refused before it is sent.
     #[derive(Debug, Clone, PartialEq)]
     pub struct SelectSource {
         target: service::Target,
@@ -1264,6 +1483,10 @@ pub mod media_player {
             let mut data = service::Map::new();
             service::codegen::put(&mut data, "source", &self.source);
             data
+        }
+
+        fn requirements(&self) -> Vec<service::Requirement> {
+            Vec::from([service::Requirement::service("media_player", &[2048])])
         }
     }
     impl service::Accepts<entity::MediaPlayer> for SelectSource {}
@@ -1302,7 +1525,7 @@ pub mod notify {
             }
         }
 
-        /// Title · Title for your notification message. · only for entities that support it
+        /// Title · Title for your notification message. · only for entities that report `TITLE`; checked before the call is sent
         #[must_use]
         pub fn title(mut self, value: impl Into<String>) -> Self {
             self.title = Some(value.into());
@@ -1324,6 +1547,14 @@ pub mod notify {
             service::codegen::put(&mut data, "message", &self.message);
             service::codegen::put_some(&mut data, "title", &self.title);
             data
+        }
+
+        fn requirements(&self) -> Vec<service::Requirement> {
+            let mut needs = Vec::new();
+            if self.title.is_some() {
+                needs.push(service::Requirement::field("title", "notify").features(1));
+            }
+            needs
         }
     }
     impl service::Accepts<super::super::entities::notify::Notify> for SendMessage {}
@@ -1430,7 +1661,7 @@ pub mod weather {
     /// Retrieves the forecasts from one or more weather services.
     ///
     /// Aimed at entities of the domain `weather`, or areas, floors and labels.
-    /// Home Assistant takes only entities that support this: the compiler does not check that.
+    /// Each entity it names must report `FORECAST_DAILY`, or `FORECAST_HOURLY`, or `FORECAST_TWICE_DAILY`: a call that names one that does not is refused before it is sent.
     ///
     /// Answers with data, and only works when it is asked to.
     #[derive(Debug, Clone, PartialEq)]
@@ -1468,6 +1699,10 @@ pub mod weather {
             let mut data = service::Map::new();
             service::codegen::put(&mut data, "type", &self.r#type);
             data
+        }
+
+        fn requirements(&self) -> Vec<service::Requirement> {
+            Vec::from([service::Requirement::service("weather", &[1, 2, 4])])
         }
     }
     impl service::Accepts<entity::Weather> for GetForecasts {}

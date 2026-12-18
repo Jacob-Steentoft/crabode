@@ -12,11 +12,12 @@ use std::sync::{Arc, Mutex, PoisonError};
 use std::time::Duration;
 
 use crabode_runtime::call::ToServiceCall;
-use crabode_runtime::entity::Entity;
+use crabode_runtime::entity::{Entity, Light};
+use crabode_runtime::features::HasFeatures;
 use crabode_runtime::jiff::civil::DateTime;
 use crabode_runtime::runtime::{BoxError, RunError};
 use crabode_runtime::service::ServiceCall;
-use crabode_runtime::state::RawState;
+use crabode_runtime::state::{ColorMode, RawState};
 use crabode_runtime::testing::{
     Batch, CallReply, FakeHa, FiredEvent, HangGuard, REAL_TIME_LIMIT, RecordedCall,
 };
@@ -234,6 +235,46 @@ impl Scenario {
         for (entity, shown) in states {
             self = self.state(entity, shown);
         }
+        self
+    }
+
+    /// What an entity can do: its `supported_features`, which it shows in every state from
+    /// now on, as in Home Assistant. Typed by entity: a cover takes `CoverFeatures`.
+    ///
+    /// A call of a generated service that needs a feature the entity lacks then fails in the
+    /// automation, before it is sent, as it would against Home Assistant
+    /// ([`ServiceErrorKind::Unsupported`](crabode_runtime::call::ServiceErrorKind::Unsupported)).
+    /// An entity that is given no features is not checked.
+    ///
+    /// ```
+    /// use crabode_runtime::entity::Cover;
+    /// use crabode_runtime::features::CoverFeatures;
+    /// use crabode_testkit::{Scenario, raw_state};
+    ///
+    /// const GATE: Cover = Cover::new("cover.gate");
+    ///
+    /// # tokio::runtime::Builder::new_current_thread().enable_time().start_paused(true).build().unwrap().block_on(async {
+    /// let run = Scenario::new()
+    ///     .state(GATE, raw_state("closed"))
+    ///     .supports(GATE, CoverFeatures::OPEN | CoverFeatures::CLOSE)
+    ///     .start()
+    ///     .await;
+    /// assert_eq!(run.attribute::<u64>(GATE, "supported_features"), Some(3));
+    /// run.finish().await;
+    /// # });
+    /// ```
+    #[must_use]
+    pub fn supports<E: HasFeatures>(self, entity: E, features: E::Features) -> Self {
+        self.fake.set_supported_features(entity, features);
+        self
+    }
+
+    /// The colour modes a light supports (`supported_color_modes`), shown in every state from
+    /// now on. A call that sets a colour the light has no mode for then fails like one that
+    /// needs a [feature](Self::supports) it lacks.
+    #[must_use]
+    pub fn color_modes(self, light: Light, modes: impl IntoIterator<Item = ColorMode>) -> Self {
+        self.fake.set_supported_color_modes(light, modes);
         self
     }
 

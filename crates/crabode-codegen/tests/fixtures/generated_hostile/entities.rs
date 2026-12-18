@@ -114,7 +114,7 @@ pub mod bool {
 /// Entities of the `camera` domain: `Camera` handles, read as text. The runtime has no handle
 /// type for this domain, so the module has its own.
 pub mod camera {
-    ::crabode::define_handle!(pub Camera, "camera");
+    ::crabode::define_handle!(pub Camera, "camera", features = CameraFeatures);
 
     /// `camera.lost`
     pub const LOST: Camera = Camera::new("camera.lost");
@@ -413,7 +413,7 @@ pub mod sensor {
 /// Entities of the `siren` domain: `Siren` handles, read as text. The runtime has no handle
 /// type for this domain, so the module has its own.
 pub mod siren {
-    ::crabode::define_handle!(pub Siren, "siren", toggles);
+    ::crabode::define_handle!(pub Siren, "siren", toggles, features = SirenFeatures);
 
     /// Every entity of the `siren` domain, in the order of this file.
     pub const ALL: &[Siren] = &[];
