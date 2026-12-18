@@ -12,9 +12,9 @@ use std::future::Future;
 use std::time::Duration;
 
 use crabode_mqtt::entities::{
-    ColorMode, CoverCommand, CoverState, DeclareError, Device, DeviceEntities, Entities,
-    EntitiesOwner, FanCommand, FanDirection, LightColor, LightCommand, LightState, LockAction,
-    LockState, ValveCommand, ValveState,
+    AlarmAction, AlarmCode, AlarmState, ColorMode, CoverCommand, CoverState, DeclareError, Device,
+    DeviceEntities, Entities, EntitiesOwner, FanCommand, FanDirection, LightColor, LightCommand,
+    LightState, LockAction, LockState, SirenState, ValveCommand, ValveState,
 };
 use crabode_mqtt::testing::FakeBroker;
 use crabode_mqtt::{Options, Publish, PublishError, QoS};
@@ -814,5 +814,289 @@ async fn the_config_state_and_commands_of_a_lock() {
     assert_eq!(command.code.as_deref(), Some("1234"));
     let command = next(&commands).await;
     assert_eq!(command.action, LockAction::Lock);
+    assert_eq!(command.code, None);
+}
+
+// ---------------------------------------------------------------------------------------
+// Event and device trigger
+
+#[tokio::test(start_paused = true)]
+async fn an_event_is_published_every_time_and_not_retained() {
+    let (broker, entities) = start().await;
+    let event = entities
+        .event("bell", ["ring", "double_press"])
+        .device_class("doorbell")
+        .declare()
+        .await
+        .unwrap();
+    assert_eq!(
+        own_keys(&broker, "homeassistant/event/bell/config"),
+        json!({
+            "state_topic": "porch-automations/bell/event",
+            "event_types": ["ring", "double_press"],
+            "device_class": "doorbell",
+        })
+    );
+    broker.take_published();
+    event.trigger("ring").await.unwrap();
+    event.trigger("ring").await.unwrap();
+    let mut attributes = serde_json::Map::new();
+    attributes.insert("count".into(), json!(2));
+    event
+        .trigger_with("double_press", attributes)
+        .await
+        .unwrap();
+    assert!(matches!(
+        event.trigger("hold").await,
+        Err(PublishError::Invalid(_))
+    ));
+    within(broker.settle()).await;
+    let published: Vec<(String, bool, QoS)> = broker
+        .take_published()
+        .into_iter()
+        .filter(|message| message.topic == "porch-automations/bell/event")
+        .map(|message| {
+            (
+                String::from_utf8(message.payload).unwrap(),
+                message.retain,
+                message.qos,
+            )
+        })
+        .collect();
+    assert_eq!(
+        published,
+        [
+            (r#"{"event_type":"ring"}"#.into(), false, QoS::AtLeastOnce),
+            (r#"{"event_type":"ring"}"#.into(), false, QoS::AtLeastOnce),
+            (
+                r#"{"count":2,"event_type":"double_press"}"#.into(),
+                false,
+                QoS::AtLeastOnce
+            ),
+        ]
+    );
+    assert!(broker.retained("porch-automations/bell/event").is_none());
+    let result = entities
+        .event("bell2", ["press"])
+        .device_class("doorbell")
+        .declare()
+        .await;
+    assert!(matches!(result, Err(DeclareError::Invalid(_))));
+    let result = entities
+        .event("empty", Vec::<String>::new())
+        .declare()
+        .await;
+    assert!(matches!(result, Err(DeclareError::Invalid(_))));
+
+    // Not sent again after a reconnect.
+    broker.drop_connection();
+    within(entities.wait_connected()).await.unwrap();
+    within(broker.settle()).await;
+    assert!(
+        broker
+            .take_published()
+            .iter()
+            .all(|message| message.topic != "porch-automations/bell/event")
+    );
+}
+
+#[tokio::test(start_paused = true)]
+async fn a_device_trigger_on_its_own_and_on_a_device() {
+    let (broker, entities) = start().await;
+    let result = entities
+        .device_trigger("button", "button_short_press", "button_1")
+        .declare()
+        .await;
+    assert!(matches!(result, Err(DeclareError::Invalid(_))));
+
+    let trigger = entities
+        .device_trigger("button", "button_short_press", "button_1")
+        .device(Device::new("remote").name("Remote"))
+        .declare()
+        .await
+        .unwrap();
+    assert_eq!(
+        broker
+            .retained_json("homeassistant/device_automation/button/config")
+            .unwrap(),
+        json!({
+            "automation_type": "trigger",
+            "topic": "porch-automations/button/action",
+            "type": "button_short_press",
+            "subtype": "button_1",
+            "payload": "button_short_press_button_1",
+            "device": {"identifiers": ["remote"], "name": "Remote"},
+            "origin": {"name": "porch-automations"},
+        })
+    );
+    broker.take_published();
+    trigger.fire().await.unwrap();
+    within(broker.settle()).await;
+    let fired = broker.take_published();
+    assert_eq!(fired.len(), 1);
+    assert_eq!(fired[0].topic, "porch-automations/button/action");
+    assert_eq!(fired[0].payload, b"button_short_press_button_1");
+    assert!(!fired[0].retain);
+
+    let porch = porch(&entities);
+    let long = porch
+        .device_trigger("long", "button_long_press", "button_1")
+        .topic("porch-automations/porch/action")
+        .payload("long")
+        .declare()
+        .await
+        .unwrap();
+    porch.sensor("light").declare().await.unwrap();
+    let config = broker
+        .retained_json("homeassistant/device/porch/config")
+        .unwrap();
+    assert_eq!(
+        config["components"]["long"],
+        json!({
+            "platform": "device_automation",
+            "automation_type": "trigger",
+            "topic": "porch-automations/porch/action",
+            "type": "button_long_press",
+            "subtype": "button_1",
+            "payload": "long",
+        })
+    );
+    long.fire().await.unwrap();
+    long.remove().await.unwrap();
+    let config = broker
+        .retained_json("homeassistant/device/porch/config")
+        .unwrap();
+    assert!(config["components"].get("long").is_none());
+    assert!(matches!(long.fire().await, Err(PublishError::Invalid(_))));
+    trigger.remove().await.unwrap();
+    assert_eq!(
+        broker
+            .retained("homeassistant/device_automation/button/config")
+            .map(|message| message.payload),
+        None
+    );
+}
+
+// ---------------------------------------------------------------------------------------
+// Siren and alarm control panel
+
+#[tokio::test(start_paused = true)]
+async fn the_config_state_and_commands_of_a_siren() {
+    let (broker, entities) = start().await;
+    let siren = entities
+        .siren("alarm")
+        .tones(["fire", "bell"])
+        .volume(false)
+        .declare()
+        .await
+        .unwrap();
+    assert_eq!(
+        own_keys(&broker, "homeassistant/siren/alarm/config"),
+        json!({
+            "state_topic": "porch-automations/alarm/state",
+            "command_topic": "porch-automations/alarm/set",
+            "available_tones": ["fire", "bell"],
+            "support_volume_set": false,
+        })
+    );
+    siren
+        .set(&SirenState::on().tone("bell").duration(10).volume(0.5))
+        .await
+        .unwrap();
+    assert_eq!(
+        state(&broker, "porch-automations/alarm/state"),
+        r#"{"duration":10,"state":"ON","tone":"bell","volume_level":0.5}"#
+    );
+    assert!(matches!(
+        siren.set(&SirenState::on().tone("horn")).await,
+        Err(PublishError::Invalid(_))
+    ));
+    let commands = siren.commands();
+    for payload in [
+        "ON",
+        r#"{"state":"ON","tone":"horn"}"#,
+        r#"{"state":"ON","volume_level":2}"#,
+        r#"{"state":"ON","tone":"fire","duration":5,"volume_level":0.25}"#,
+        r#"{"state":"OFF"}"#,
+    ] {
+        send(&broker, "porch-automations/alarm/set", payload);
+        within(broker.settle()).await;
+    }
+    let command = next(&commands).await;
+    assert!(command.on);
+    assert_eq!(command.tone.as_deref(), Some("fire"));
+    assert_eq!(command.duration, Some(5));
+    assert_eq!(command.volume, Some(0.25));
+    assert!(!next(&commands).await.on);
+    let after = siren.current().unwrap().with_command(&command);
+    assert_eq!(after.tone.as_deref(), Some("fire"));
+    assert_eq!(after.duration, Some(5));
+}
+
+#[tokio::test(start_paused = true)]
+async fn the_config_state_and_commands_of_an_alarm_control_panel() {
+    let (broker, entities) = start().await;
+    let panel = entities
+        .alarm_control_panel("house")
+        .declare()
+        .await
+        .unwrap();
+    assert_eq!(
+        own_keys(&broker, "homeassistant/alarm_control_panel/house/config"),
+        json!({
+            "state_topic": "porch-automations/house/state",
+            "command_topic": "porch-automations/house/set",
+            "code_arm_required": false,
+            "code_disarm_required": false,
+            "code_trigger_required": false,
+        })
+    );
+    panel.set(AlarmState::ArmedNight).await.unwrap();
+    assert_eq!(
+        state(&broker, "porch-automations/house/state"),
+        "armed_night"
+    );
+    let commands = panel.commands();
+    for payload in ["ARM_SOMETIMES", "ARM_VACATION", "DISARM"] {
+        send(&broker, "porch-automations/house/set", payload);
+        within(broker.settle()).await;
+    }
+    assert_eq!(next(&commands).await.action, AlarmAction::ArmVacation);
+    assert_eq!(next(&commands).await.action, AlarmAction::Disarm);
+
+    let panel = porch(&entities)
+        .alarm_control_panel("panel")
+        .actions([AlarmAction::ArmAway, AlarmAction::Trigger])
+        .code(AlarmCode::Number)
+        .code_required(true, true, false)
+        .declare()
+        .await
+        .unwrap();
+    let config = broker
+        .retained_json("homeassistant/device/porch/config")
+        .unwrap();
+    let component = &config["components"]["panel"];
+    assert_eq!(component["platform"], "alarm_control_panel");
+    assert_eq!(
+        component["supported_features"],
+        json!(["arm_away", "trigger"])
+    );
+    assert_eq!(component["code"], "REMOTE_CODE");
+    assert_eq!(component["code_trigger_required"], false);
+    assert!(component.get("code_arm_required").is_none());
+    let commands = panel.commands();
+    for payload in [
+        r#"{"action": "ARM_HOME", "code": "1"}"#,
+        r#"{"action": "ARM_AWAY", "code": "1234"}"#,
+        r#"{"action": "TRIGGER", "code": null}"#,
+    ] {
+        send(&broker, "porch-automations/porch/panel/set", payload);
+        within(broker.settle()).await;
+    }
+    let command = next(&commands).await;
+    assert_eq!(command.action, AlarmAction::ArmAway);
+    assert_eq!(command.code.as_deref(), Some("1234"));
+    let command = next(&commands).await;
+    assert_eq!(command.action, AlarmAction::Trigger);
     assert_eq!(command.code, None);
 }

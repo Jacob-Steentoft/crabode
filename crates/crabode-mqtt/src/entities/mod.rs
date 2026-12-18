@@ -6,7 +6,8 @@
 //! *state* to a topic, and listens to a *command* topic. This module is that, on top of
 //! [`Client`]: an [`Entities`] owner and a typed builder per kind of entity ([`Sensor`],
 //! [`BinarySensor`], [`Switch`], [`Select`], [`Number`], [`Button`], [`Text`], [`Climate`],
-//! [`Light`], [`Cover`], [`Fan`], [`Lock`], [`Valve`]).
+//! [`Light`], [`Cover`], [`Fan`], [`Lock`], [`Valve`], [`Event`], [`DeviceTrigger`], [`Siren`],
+//! [`AlarmControlPanel`]).
 //!
 //! ```
 //! use crabode_mqtt::testing::FakeBroker;
@@ -171,13 +172,16 @@
 //! Unlike service calls in `crabode-runtime`, publishing here has no rate limit. What protects the
 //! broker is that an unchanged state is not sent again.
 
+mod alarm;
 mod base;
 mod cover;
 mod device;
+mod event;
 mod fan;
 mod kinds;
 mod light;
 mod lock;
+mod siren;
 
 use std::collections::BTreeMap;
 use std::sync::atomic::{AtomicBool, AtomicU64, Ordering};
@@ -201,13 +205,18 @@ pub use self::kinds::{
     TextBuilder, TextMode,
 };
 
+pub use self::alarm::{
+    AlarmAction, AlarmCode, AlarmCommand, AlarmControlPanel, AlarmControlPanelBuilder, AlarmState,
+};
 pub use self::cover::{
     Cover, CoverBuilder, CoverCommand, CoverRestored, CoverState, Valve, ValveBuilder,
     ValveCommand, ValveRestored, ValveState,
 };
+pub use self::event::{DeviceTrigger, DeviceTriggerBuilder, Event, EventBuilder};
 pub use self::fan::{Fan, FanBuilder, FanCommand, FanDirection, FanRestored};
 pub use self::light::{ColorMode, Light, LightBuilder, LightColor, LightCommand, LightState};
 pub use self::lock::{Lock, LockAction, LockBuilder, LockCommand, LockState};
+pub use self::siren::{Siren, SirenBuilder, SirenCommand, SirenState};
 
 pub(crate) use self::base::{Common, Spec};
 
@@ -238,6 +247,52 @@ macro_rules! platform_builders {
         /// A valve.
         pub fn valve(&self, object_id: impl Into<String>) -> $crate::entities::ValveBuilder {
             $crate::entities::ValveBuilder::new(self.view(), object_id.into())
+        }
+
+        /// A siren.
+        pub fn siren(&self, object_id: impl Into<String>) -> $crate::entities::SirenBuilder {
+            $crate::entities::SirenBuilder::new(self.view(), object_id.into())
+        }
+
+        /// An alarm control panel.
+        pub fn alarm_control_panel(
+            &self,
+            object_id: impl Into<String>,
+        ) -> $crate::entities::AlarmControlPanelBuilder {
+            $crate::entities::AlarmControlPanelBuilder::new(self.view(), object_id.into())
+        }
+
+        /// An event entity with these event types (`press`, `double_press`, ...).
+        pub fn event<I, S>(
+            &self,
+            object_id: impl Into<String>,
+            event_types: I,
+        ) -> $crate::entities::EventBuilder
+        where
+            I: IntoIterator<Item = S>,
+            S: Into<String>,
+        {
+            $crate::entities::EventBuilder::new(
+                self.view(),
+                object_id.into(),
+                event_types.into_iter().map(Into::into).collect(),
+            )
+        }
+
+        /// A device trigger of this type and subtype (`button_short_press`, `button_1`), for
+        /// automations in Home Assistant.
+        pub fn device_trigger(
+            &self,
+            object_id: impl Into<String>,
+            trigger_type: impl Into<String>,
+            subtype: impl Into<String>,
+        ) -> $crate::entities::DeviceTriggerBuilder {
+            $crate::entities::DeviceTriggerBuilder::new(
+                self.view(),
+                object_id.into(),
+                trigger_type.into(),
+                subtype.into(),
+            )
         }
     };
 }
