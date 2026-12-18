@@ -7,10 +7,15 @@ impl<T> crabode_queue::Receiver<T>
 pub fn crabode_queue::Receiver<T>::poll_recv(&mut self, &mut core::task::wake::Context<'_>) -> core::task::poll::Poll<core::option::Option<core::result::Result<T, crabode_queue::Lagged>>>
 pub async fn crabode_queue::Receiver<T>::recv(&mut self) -> core::option::Option<core::result::Result<T, crabode_queue::Lagged>>
 pub fn crabode_queue::Receiver<T>::try_recv(&mut self) -> core::option::Option<core::result::Result<T, crabode_queue::Lagged>>
+impl<T> crabode_queue::Receiver<T>
+pub fn crabode_queue::Receiver<T>::skip_lagged(self, impl core::convert::Into<alloc::borrow::Cow<'static, str>>) -> crabode_queue::SkipLagged<Self>
 impl<T> core::fmt::Debug for crabode_queue::Receiver<T>
 pub fn crabode_queue::Receiver<T>::fmt(&self, &mut core::fmt::Formatter<'_>) -> core::fmt::Result
 impl<T> core::ops::drop::Drop for crabode_queue::Receiver<T>
 pub fn crabode_queue::Receiver<T>::drop(&mut self)
+impl<T> futures_core::stream::Stream for crabode_queue::Receiver<T>
+pub type crabode_queue::Receiver<T>::Item = core::result::Result<T, crabode_queue::Lagged>
+pub fn crabode_queue::Receiver<T>::poll_next(core::pin::Pin<&mut Self>, &mut core::task::wake::Context<'_>) -> core::task::poll::Poll<core::option::Option<Self::Item>>
 pub struct crabode_queue::Sender<T>
 impl<T> crabode_queue::Sender<T>
 pub async fn crabode_queue::Sender<T>::closed(&self)
@@ -23,5 +28,14 @@ impl<T> core::fmt::Debug for crabode_queue::Sender<T>
 pub fn crabode_queue::Sender<T>::fmt(&self, &mut core::fmt::Formatter<'_>) -> core::fmt::Result
 impl<T> core::ops::drop::Drop for crabode_queue::Sender<T>
 pub fn crabode_queue::Sender<T>::drop(&mut self)
+pub struct crabode_queue::SkipLagged<S>
+impl<S, T> crabode_queue::SkipLagged<S> where S: futures_core::stream::Stream<Item = core::result::Result<T, crabode_queue::Lagged>> + core::marker::Unpin
+pub async fn crabode_queue::SkipLagged<S>::next(&mut self) -> core::option::Option<T>
+impl<S> crabode_queue::SkipLagged<S>
+pub fn crabode_queue::SkipLagged<S>::into_inner(self) -> S
+pub fn crabode_queue::SkipLagged<S>::new(S, impl core::convert::Into<alloc::borrow::Cow<'static, str>>) -> Self
+impl<S, T> futures_core::stream::Stream for crabode_queue::SkipLagged<S> where S: futures_core::stream::Stream<Item = core::result::Result<T, crabode_queue::Lagged>> + core::marker::Unpin
+pub type crabode_queue::SkipLagged<S>::Item = T
+pub fn crabode_queue::SkipLagged<S>::poll_next(core::pin::Pin<&mut Self>, &mut core::task::wake::Context<'_>) -> core::task::poll::Poll<core::option::Option<T>>
 pub const crabode_queue::DEFAULT_LIMIT: core::num::nonzero::NonZeroUsize
 pub fn crabode_queue::channel<T>(core::num::nonzero::NonZeroUsize) -> (crabode_queue::Sender<T>, crabode_queue::Receiver<T>)

@@ -301,6 +301,7 @@ name = "crabode-client"
 version = "0.0.0"
 dependencies = [
  "crabode-queue",
+ "crabode-runtime",
  "futures-util",
  "rustls",
  "rustls-native-certs",
@@ -354,8 +355,10 @@ dependencies = [
 name = "crabode-queue"
 version = "0.0.0"
 dependencies = [
+ "futures-core",
  "thiserror",
  "tokio",
+ "tracing",
 ]
 
 [[package]]
