@@ -122,9 +122,10 @@ pub trait Command: Serialize {
 /// That a command changes nothing is the implementer's promise; nothing checks it.
 pub trait ReadOnly: Command {}
 
-/// A command that does something in Home Assistant and answers with the [`Context`] it did it in
-/// (`fire_event`, `execute_script`, `call_service`): the states and events it causes carry that
-/// context, so a program can tell its own doing from someone else's.
+/// A command that does something in Home Assistant and answers with the [`Context`] it did it in.
+///
+/// Such commands are `fire_event`, `execute_script` and `call_service`. The states and events
+/// they cause carry that context, so a program can tell its own doing from someone else's.
 pub trait Acts: Command {
     /// The context in the result.
     fn context(output: &Self::Output) -> Option<&Context>;
@@ -139,9 +140,10 @@ pub trait SubscribeCommand: Serialize {
     type Event: FromEvent;
 }
 
-/// A [`SubscribeCommand`] that changes nothing in Home Assistant: it only watches. The runtime
-/// sends these in dry-run mode too, and outside its call limit; a subscription that acts (such as
-/// `assist_pipeline/run`) must not have it.
+/// A [`SubscribeCommand`] that changes nothing in Home Assistant: it only watches.
+///
+/// The runtime sends these in dry-run mode too, and outside its call limit; a subscription that
+/// acts (such as `assist_pipeline/run`) must not have it.
 ///
 /// That a subscription changes nothing is the implementer's promise; nothing checks it.
 pub trait Observes: SubscribeCommand {}
@@ -160,8 +162,10 @@ impl FromEvent for Value {
 }
 
 /// Who or what caused something: the context Home Assistant attaches to every state, event and
-/// command result. A command and the states and events it causes share one id, so a program can
-/// tell its own doing from someone else's.
+/// command result.
+///
+/// A command and the states and events it causes share one id, so a program can tell its own
+/// doing from someone else's.
 #[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize)]
 #[non_exhaustive]
 pub struct Context {

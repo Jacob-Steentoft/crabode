@@ -1,3 +1,5 @@
+#![cfg_attr(docsrs, feature(doc_cfg))]
+#![doc(test(attr(deny(warnings), allow(dead_code, unused_variables))))]
 #![doc = include_str!("../README.md")]
 //!
 //! It works in two steps. `fetch` asks Home Assistant for its states, registries and services (a

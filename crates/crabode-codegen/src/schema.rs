@@ -39,9 +39,10 @@ mod merge;
 /// The version of the snapshot format this crate reads and writes.
 pub const SCHEMA_VERSION: u32 = 1;
 
-/// The attributes whose **values** are stored, by domain, because there they describe what the entity
-/// accepts and not what it currently is. Each has an expected shape; a value of another shape, or
-/// `null`, is left out.
+/// The attributes whose **values** are stored, by domain.
+///
+/// There they describe what the entity accepts and not what it currently is. Each has an expected
+/// shape; a value of another shape, or `null`, is left out.
 ///
 /// The same attribute name on another domain is an ordinary attribute: `mode` on a `number` is how it is
 /// entered, `mode` on a `humidifier` is what it is doing right now.
@@ -519,12 +520,16 @@ pub struct Selector {
 impl Snapshot {
     /// Builds a snapshot from raw responses.
     ///
-    /// Returns an error when a whole response is not shaped like Home Assistant sends it, or when Home
-    /// Assistant had not finished starting. Single entries that are skipped or not understood become
-    /// [`Warning`]s (sorted), which say where the problem is and never quote a value.
+    /// Single entries that are skipped or not understood become [`Warning`]s (sorted), which say
+    /// where the problem is and never quote a value.
     ///
     /// The result describes one moment. Merge it with the snapshot before it
     /// ([`Snapshot::merge_previous`]) before writing it.
+    ///
+    /// # Errors
+    ///
+    /// [`Error::UnexpectedShape`] when a whole response is not shaped like Home Assistant sends
+    /// it, and [`Error::NotRunning`] when Home Assistant had not finished starting.
     pub fn from_raw(raw: &RawDump) -> Result<(Self, Vec<Warning>), Error> {
         convert::snapshot_from_raw(raw)
     }
@@ -562,6 +567,11 @@ impl Snapshot {
     }
 
     /// Reads a snapshot written by [`Snapshot::to_json_string`].
+    ///
+    /// # Errors
+    ///
+    /// [`Error::Snapshot`] if `text` is not a snapshot, and [`Error::UnsupportedSchemaVersion`]
+    /// if it was written by a different version of the generator.
     pub fn from_json_str(text: &str) -> Result<Self, Error> {
         #[derive(Deserialize)]
         struct Probe {

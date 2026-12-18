@@ -1,4 +1,4 @@
-//! MQTT over TLS: [`Tls`] (cargo feature `rustls`).
+//! MQTT over TLS: [`Tls`].
 
 use std::fmt;
 use std::sync::Arc;

@@ -4,8 +4,6 @@
 //! authenticated, and returns their results untouched as a [`RawDump`]. Connecting, timeouts and
 //! where the access token comes from are up to the caller (the `crabode-codegen fetch` command does all
 //! three).
-//!
-//! Needs the `fetch` cargo feature, which is on by default.
 
 use crabode_client::{CallError, Client};
 use serde_json::{Value, json};
@@ -65,6 +63,12 @@ const UNKNOWN_COMMAND: &str = "unknown_command";
 ///
 /// The result contains live values (states, locations, serial numbers). Turn it into a
 /// [`Snapshot`](crate::Snapshot) before anything is written where it could be committed.
+///
+/// # Errors
+///
+/// [`FetchError::Refused`] if Home Assistant answers a command with an error (other than the
+/// unknown command of the three optional ones), [`FetchError::ConnectionLost`] if the connection
+/// ends before a command is answered, and [`FetchError::Failed`] for any other failure.
 pub async fn fetch_raw(client: &Client) -> Result<(RawDump, Vec<Warning>), FetchError> {
     const FLOORS: &str = "config/floor_registry/list";
     const LABELS: &str = "config/label_registry/list";

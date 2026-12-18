@@ -46,6 +46,11 @@ impl RawDump {
     /// Loads a dump from a directory with one JSON file per command: `config.json`, `states.json`,
     /// `services.json`, `entity_registry.json`, `device_registry.json`, `area_registry.json`,
     /// `floor_registry.json`, `label_registry.json` and, if it is there, `service_translations.json`.
+    ///
+    /// # Errors
+    ///
+    /// [`Error::Io`] if a file cannot be read (a missing `service_translations.json` is not an
+    /// error), and [`Error::Json`] if a file is not JSON.
     pub fn from_dir(dir: impl AsRef<Path>) -> Result<Self, Error> {
         let dir = dir.as_ref();
         let load_optional = |name: &str| -> Result<Option<Value>, Error> {
@@ -105,6 +110,10 @@ impl RawDump {
     ///
     /// These files contain live values (states, locations, serial numbers): never commit them. On
     /// Unix they are readable and writable by their owner only (mode 0600).
+    ///
+    /// # Errors
+    ///
+    /// [`Error::Io`] if the directory cannot be created or a file cannot be written or removed.
     pub fn write_dir(&self, dir: impl AsRef<Path>) -> Result<(), Error> {
         let dir = dir.as_ref();
         fs::create_dir_all(dir).map_err(|source| Error::Io {

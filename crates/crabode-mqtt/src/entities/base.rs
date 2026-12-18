@@ -54,8 +54,9 @@ pub struct Device {
     child_device: Option<ChildDevice>,
 }
 
-/// A part of a device, such as one outlet of a power strip, with a name and entities of its
-/// own. It takes the area of its parent and goes with it. Set with [`Device::child_device`]; an
+/// A part of a device, such as one outlet of a power strip, with a name and entities of its own.
+///
+/// It takes the area of its parent and goes with it. Set with [`Device::child_device`]; an
 /// entity that has a child device needs a unique id, which every typed entity has.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct ChildDevice {
@@ -538,9 +539,10 @@ impl AvailabilitySource {
 }
 
 /// How Home Assistant files an entity: `config` for something that configures the device,
-/// `diagnostic` for something that says how it is doing. (Home Assistant allows only some
-/// categories for some platforms, for example only `diagnostic` for a sensor; it ignores or
-/// refuses the rest.)
+/// `diagnostic` for something that says how it is doing.
+///
+/// Home Assistant allows only some categories for some platforms, for example only `diagnostic`
+/// for a sensor; it ignores or refuses the rest.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum EntityCategory {
     /// A setting of the device.

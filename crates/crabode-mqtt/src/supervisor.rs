@@ -19,10 +19,12 @@ const PATH: &str = "/services/mqtt";
 const FETCH_TIMEOUT: Duration = Duration::from_secs(10);
 const MAX_ANSWER: usize = 64 * 1024;
 
-/// The MQTT broker that the Supervisor's Services API gives an app (add-on) whose `config.yaml`
-/// has `services: ["mqtt:need"]` (or `"mqtt:want"`): `GET http://supervisor/services/mqtt`,
-/// with the token in the environment variable `SUPERVISOR_TOKEN`. On a usual installation it
-/// is the Mosquitto broker app, with a user of its own for apps.
+/// The MQTT broker that the Supervisor's Services API gives an app (add-on).
+///
+/// The app's `config.yaml` has `services: ["mqtt:need"]` (or `"mqtt:want"`). The request is
+/// `GET http://supervisor/services/mqtt`, with the token in the environment variable
+/// `SUPERVISOR_TOKEN`. On a usual installation the broker is the Mosquitto broker app, with a
+/// user of its own for apps.
 ///
 /// ```no_run
 /// # async fn run() -> Result<(), Box<dyn std::error::Error>> {

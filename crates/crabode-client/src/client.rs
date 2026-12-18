@@ -153,7 +153,20 @@ impl Client {
     /// There is no timeout: wrap the call in `tokio::time::timeout` to give up on a server
     /// that accepts the connection and then says nothing.
     ///
-    /// Must be called from within a Tokio runtime.
+    /// # Errors
+    ///
+    /// [`ConnectError::InvalidUrl`] if `url` is not an address this client understands,
+    /// [`ConnectError::TlsNotEnabled`] for `https` or `wss` without the `rustls` feature,
+    /// [`ConnectError::Transport`] if the TCP connection, the TLS session (also when the operating
+    /// system has no certificate authorities) or the WebSocket fails before authentication is
+    /// finished, [`ConnectError::AuthInvalid`] if Home Assistant rejects `token`,
+    /// [`ConnectError::Protocol`] if the peer sends something other than the authentication
+    /// messages, and [`ConnectError::Closed`] if the connection closes before authentication
+    /// is finished.
+    ///
+    /// # Panics
+    ///
+    /// When polled outside a Tokio runtime.
     pub async fn connect(url: &str, token: &str) -> Result<Self, ConnectError> {
         Self::connect_with(url, token, ClientOptions::default()).await
     }
@@ -176,6 +189,11 @@ impl Client {
     }
 
     /// [`connect`](Self::connect) with other settings than the default.
+    ///
+    /// # Errors
+    ///
+    /// [`ConnectError::InvalidOptions`] if a setting in `options` makes no sense (nothing is
+    /// sent), and otherwise as for [`connect`](Self::connect).
     pub async fn connect_with(
         url: &str,
         token: &str,
@@ -221,6 +239,18 @@ impl Client {
     /// The WebSocket handshake and the authentication run over `stream`. This is how a test
     /// connects to an in-memory Home Assistant (`tokio::io::duplex`); it works with Tokio's
     /// paused clock.
+    ///
+    /// # Errors
+    ///
+    /// [`ConnectError::Transport`] if the WebSocket fails before authentication is finished,
+    /// [`ConnectError::AuthInvalid`] if Home Assistant rejects `token`,
+    /// [`ConnectError::Protocol`] if the peer sends something other than the authentication
+    /// messages, and [`ConnectError::Closed`] if the stream closes before authentication is
+    /// finished.
+    ///
+    /// # Panics
+    ///
+    /// When polled outside a Tokio runtime.
     pub async fn connect_over<S>(stream: S, token: &str) -> Result<Self, ConnectError>
     where
         S: AsyncRead + AsyncWrite + Unpin + Send + 'static,
@@ -229,6 +259,11 @@ impl Client {
     }
 
     /// [`connect_over`](Self::connect_over) with other settings than the default.
+    ///
+    /// # Errors
+    ///
+    /// [`ConnectError::InvalidOptions`] if a setting in `options` makes no sense (nothing is
+    /// sent), and otherwise as for [`connect_over`](Self::connect_over).
     pub async fn connect_over_with<S>(
         stream: S,
         token: &str,
@@ -293,6 +328,13 @@ impl Client {
     /// retried: see [`CallError`] for what each failure says about the command.
     ///
     /// Dropping the returned future does not take the command back if it was already sent.
+    ///
+    /// # Errors
+    ///
+    /// [`CallError::InvalidFields`] if `fields` is neither a JSON object nor `null` (nothing is
+    /// sent), [`CallError::NotSent`] if the connection had already ended,
+    /// [`CallError::OutcomeUnknown`] if it ended before the reply, and [`CallError::Refused`]
+    /// if Home Assistant answered `success: false`.
     pub async fn call(&self, command_type: &str, fields: Value) -> Result<Value, CallError> {
         let (reply, outcome) = oneshot::channel();
         self.queue(Command::Call {
@@ -355,6 +397,10 @@ impl Client {
     ///
     /// Dropping the returned future is safe at any point: if Home Assistant accepts the
     /// command all the same, the client unsubscribes again.
+    ///
+    /// # Errors
+    ///
+    /// As for [`call`](Self::call).
     pub async fn subscribe(
         &self,
         command_type: &str,

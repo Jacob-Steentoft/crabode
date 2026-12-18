@@ -542,9 +542,10 @@ pub fn unknown(entity: impl Entity) -> Condition {
     reading_is(entity.id(), "unknown", None, |reading| reading.is_unknown())
 }
 
-/// True while Home Assistant has only restored `entity` from its registry and the
-/// integration has not loaded (state `unavailable` with the attribute `restored: true`).
-/// The same as the method `not_loaded` of every handle type.
+/// True while Home Assistant has only restored `entity` from its registry.
+///
+/// That is: the integration has not loaded (state `unavailable` with the attribute
+/// `restored: true`). The same as the method `not_loaded` of every handle type.
 pub fn not_loaded(entity: impl Entity) -> Condition {
     reading_is(entity.id(), "not_loaded", None, |reading| {
         reading.is_not_loaded()

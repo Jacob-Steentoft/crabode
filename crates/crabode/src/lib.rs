@@ -1,3 +1,5 @@
+#![cfg_attr(docsrs, feature(doc_cfg))]
+#![doc(test(attr(deny(warnings), allow(dead_code, unused_variables))))]
 #![doc = include_str!("../README.md")]
 
 #[cfg(feature = "testing")]
@@ -12,7 +14,7 @@ pub use crabode_runtime::{
 
 /// The Home Assistant WebSocket API client the runtime is built on: `crabode-client`.
 pub use crabode_client as client;
-/// MQTT and the entities that the program owns: `crabode-mqtt`. Needs the cargo feature `mqtt`.
+/// MQTT and the entities that the program owns: `crabode-mqtt`.
 #[cfg(feature = "mqtt")]
 pub use crabode_mqtt as mqtt;
 
@@ -20,3 +22,7 @@ pub mod prelude;
 
 /// What an automation returns: `Result<(), BoxError>`. Any error converts into it with `?`.
 pub type AutomationResult = Result<(), runtime::BoxError>;
+
+#[cfg(doctest)]
+#[doc = include_str!("../../../README.md")]
+struct RootReadmeDoctests;

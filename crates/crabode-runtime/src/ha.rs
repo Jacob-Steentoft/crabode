@@ -536,8 +536,6 @@ impl Ha {
     /// There is no limit on publishing, unlike on service calls: what protects the broker is
     /// that an unchanged state is not sent again.
     ///
-    /// Only with the cargo feature `mqtt`.
-    ///
     /// # Errors
     ///
     /// [`MqttNotConfigured`] if the runtime was built without

@@ -34,7 +34,7 @@
 //!
 //! // A choice made in Home Assistant arrives as a command; the program decides what it means
 //! // and then says what the state is.
-//! let mut commands = mode.commands();
+//! let commands = mode.commands();
 //! broker.publish(crabode_mqtt::Publish::text("porch-automations/porch_mode/set", "on"));
 //! let command = commands.next().await.expect("a command")?;
 //! assert_eq!(command, "on");
@@ -719,9 +719,10 @@ impl EntitiesBuilder {
     }
 }
 
-/// The owner of the connection and of the entities: what
-/// [`start`](EntitiesBuilder::start) and [`attach`](EntitiesBuilder::attach) return. It
-/// derefs to [`Entities`], so everything that declares entities works on it, and it adds
+/// The owner of the connection and of the entities.
+///
+/// It is what [`start`](EntitiesBuilder::start) and [`attach`](EntitiesBuilder::attach) return.
+/// It derefs to [`Entities`], so everything that declares entities works on it, and it adds
 /// the one thing that must not be in the hands of an automation: [`shutdown`](Self::shutdown).
 ///
 /// It is not `Clone`. A runtime takes it (`RuntimeBuilder::mqtt`) and hands the automations
@@ -775,9 +776,9 @@ impl EntitiesOwner {
 }
 
 /// The entities a program declares, made from a [`Client`] (by the [`EntitiesOwner`]).
+///
 /// Cloning is cheap and every clone is the same set of entities (in the same mode). It
-/// cannot shut the connection down; the owner can. See the [module
-/// documentation](self).
+/// cannot shut the connection down; the owner can. See the [module documentation](self).
 #[derive(Clone)]
 pub struct Entities {
     pub(crate) shared: Arc<Shared>,

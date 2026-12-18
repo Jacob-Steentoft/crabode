@@ -385,9 +385,10 @@ impl<T: AtMoment + ?Sized> AtMoment for &T {
 }
 
 /// A sensor of device class `timestamp` that shows this moment, written as Home Assistant
-/// writes it (ISO 8601 with an offset). It takes a `jiff` [`Timestamp`] or a zoned time
-/// (`crabode_runtime::jiff::ZonedDateTime`, written with its own offset); `unknown()` and `unavailable()`
-/// fit as for any entity.
+/// writes it (ISO 8601 with an offset).
+///
+/// It takes a `jiff` [`Timestamp`] or a zoned time (`crabode_runtime::jiff::ZonedDateTime`,
+/// written with its own offset); `unknown()` and `unavailable()` fit as for any entity.
 ///
 /// ```
 /// use crabode_runtime::Timestamp;

@@ -258,13 +258,19 @@ impl Triggers {
         }
     }
 
-    /// Waits for the next firing. `Err` where firings were dropped because this stream fell
-    /// too far behind (see the [module documentation](self#ending)).
+    /// Waits for the next firing.
     ///
     /// When the connection has ended and every firing before that has been handed out, this
     /// never returns, like the waits of [`Ha`](crate::Ha): the runtime cancels the
     /// automation at that point. [`next_or_end`](Self::next_or_end) says when the stream
     /// has ended instead.
+    ///
+    /// # Errors
+    ///
+    /// [`Lagged`] where firings were dropped because this stream fell too far behind (see the
+    /// [module documentation](self#ending)).
+    ///
+    /// # Cancel safety
     ///
     /// Cancel-safe: a call that is dropped has taken no firing.
     pub async fn next(&mut self) -> Result<Firing, Lagged> {

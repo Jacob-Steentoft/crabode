@@ -235,6 +235,15 @@ impl EntityId {
     /// the memory is bounded: an id longer than 255 characters is refused ([`InvalidEntityId::TooLong`]),
     /// and so is a new one when 131 072 distinct ids are already kept ([`InvalidEntityId::TooMany`]).
     /// The first refusal for that reason is logged at error level; a restart clears the ids.
+    ///
+    /// # Errors
+    ///
+    /// [`InvalidEntityId`] if `id` is not a well-formed entity id: [`NoDot`](InvalidEntityId::NoDot),
+    /// [`SeveralDots`](InvalidEntityId::SeveralDots), [`EmptyDomain`](InvalidEntityId::EmptyDomain),
+    /// [`EmptyObjectId`](InvalidEntityId::EmptyObjectId) or
+    /// [`InvalidCharacter`](InvalidEntityId::InvalidCharacter); [`TooLong`](InvalidEntityId::TooLong)
+    /// above 255 characters; [`TooMany`](InvalidEntityId::TooMany) for a new id when 131 072 are
+    /// already kept.
     pub fn parse(id: &str) -> Result<Self, InvalidEntityId> {
         if id.len() > MAX_ID_LEN {
             return Err(InvalidEntityId::TooLong);
@@ -348,20 +357,27 @@ pub trait Entity: Copy + Send + Sync + 'static {
     fn id(&self) -> EntityId;
 }
 
-/// Marks the handle types whose state is `on` or `off`: lights, switches, binary sensors, and any
-/// handle made with `define_handle!(.., toggles)`. Test tools use it to accept `on()` and `off()`
-/// only for entities that can show them.
+/// Marks the handle types whose state is `on` or `off`.
+///
+/// They are lights, switches, binary sensors, and any handle made with `define_handle!(.., toggles)`.
+/// Test tools use it to accept `on()` and `off()` only for entities that can show them.
 pub trait Toggles: Entity {}
 
-/// A handle type that stands for exactly one domain. Every handle but [`GenericEntity`]: the
-/// ones of this module, and the ones made with [`define_handle!`](crate::define_handle).
+/// A handle type that stands for exactly one domain.
+///
+/// Every handle but [`GenericEntity`] is one: the ones of this module, and the ones made with
+/// [`define_handle!`](crate::define_handle).
 ///
 /// This is what lets the cache list "every light" with the right type.
 pub trait TypedEntity: Entity {
     /// The domain, such as `light`.
     const DOMAIN: &'static str;
 
-    /// The handle for `id`, or an error if `id` is in another domain.
+    /// The handle for `id`.
+    ///
+    /// # Errors
+    ///
+    /// [`WrongDomain`] if `id` is in another domain than [`DOMAIN`](Self::DOMAIN).
     fn from_id(id: EntityId) -> Result<Self, WrongDomain>;
 }
 
@@ -428,6 +444,10 @@ macro_rules! typed_handles {
                 }
 
                 /// A handle from an id that is only known at run time.
+                ///
+                /// # Errors
+                ///
+                /// [`WrongDomain`] if `id` is in another domain.
                 pub fn from_id(id: EntityId) -> Result<Self, WrongDomain> {
                     if id.domain() == $domain {
                         Ok(Self { id })
@@ -598,6 +618,10 @@ impl<T> Sensor<T> {
     }
 
     /// A handle from an id that is only known at run time.
+    ///
+    /// # Errors
+    ///
+    /// [`WrongDomain`] if `id` is not in the `sensor` domain.
     pub fn from_id(id: EntityId) -> Result<Self, WrongDomain> {
         if id.domain() == SENSOR_DOMAIN {
             Ok(Self {
@@ -706,7 +730,7 @@ handle_common!([T] Sensor<T>);
 /// domain do not compile.
 ///
 /// ```
-/// use crabode_runtime::features::{Features, HasFeatures, ValveFeatures};
+/// use crabode_runtime::features::{Features, HasFeatures};
 ///
 /// crabode_runtime::define_handle!(pub Valve, "valve", features = ValveFeatures);
 ///
@@ -822,6 +846,10 @@ macro_rules! define_handle {
             }
 
             /// A handle from an id that is only known at run time.
+            ///
+            /// # Errors
+            ///
+            /// `WrongDomain` if `id` is in another domain than `DOMAIN`.
             pub fn from_id(
                 id: $crate::entity::EntityId,
             ) -> ::core::result::Result<Self, $crate::entity::WrongDomain> {
@@ -887,9 +915,11 @@ macro_rules! define_handle {
     };
 }
 
-/// An entity of whatever domain its id has: the handle for an id that is only known at run
-/// time, or whose domain does not matter. Its state is read as text ([`TextState`]), with
-/// every attribute available through the raw state.
+/// An entity of whatever domain its id has.
+///
+/// It is the handle for an id that is only known at run time, or whose domain does not matter.
+/// Its state is read as text ([`TextState`]), with every attribute available through the raw
+/// state.
 ///
 /// It accepts an id of any domain, the typed ones included. Because the compiler knows
 /// nothing about its domain, a service that is restricted to some domains does not take
