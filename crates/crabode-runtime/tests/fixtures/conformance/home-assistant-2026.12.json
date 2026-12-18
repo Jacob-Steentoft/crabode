@@ -1,0 +1,2262 @@
+{
+  "cases": {
+    "a_command_without_a_needed_key": [
+      {
+        "received": [
+          {
+            "ha_version": "2026.12.2",
+            "type": "auth_required"
+          }
+        ],
+        "sent": null
+      },
+      {
+        "received": [
+          {
+            "ha_version": "2026.12.2",
+            "type": "auth_ok"
+          }
+        ],
+        "sent": {
+          "access_token": "<token>",
+          "type": "auth"
+        }
+      },
+      {
+        "received": [
+          {
+            "id": 1,
+            "result": null,
+            "success": true,
+            "type": "result"
+          }
+        ],
+        "sent": {
+          "features": {
+            "coalesce_messages": 1
+          },
+          "id": 1,
+          "type": "supported_features"
+        }
+      },
+      {
+        "received": [
+          {
+            "error": {
+              "code": "invalid_format",
+              "message": "required key not provided at 'service'. Got None"
+            },
+            "id": 2,
+            "success": false,
+            "type": "result"
+          }
+        ],
+        "sent": {
+          "domain": "input_boolean",
+          "id": 2,
+          "type": "call_service"
+        }
+      }
+    ],
+    "a_fired_event": [
+      {
+        "received": [
+          {
+            "ha_version": "2026.12.2",
+            "type": "auth_required"
+          }
+        ],
+        "sent": null
+      },
+      {
+        "received": [
+          {
+            "ha_version": "2026.12.2",
+            "type": "auth_ok"
+          }
+        ],
+        "sent": {
+          "access_token": "<token>",
+          "type": "auth"
+        }
+      },
+      {
+        "received": [
+          {
+            "id": 1,
+            "result": null,
+            "success": true,
+            "type": "result"
+          }
+        ],
+        "sent": {
+          "features": {
+            "coalesce_messages": 1
+          },
+          "id": 1,
+          "type": "supported_features"
+        }
+      },
+      {
+        "received": [
+          {
+            "id": 2,
+            "result": null,
+            "success": true,
+            "type": "result"
+          }
+        ],
+        "sent": {
+          "event_type": "crabode_conformance",
+          "id": 2,
+          "type": "subscribe_events"
+        }
+      },
+      {
+        "received": [
+          {
+            "event": {
+              "context": {
+                "id": "01ARZ3NDEKTSV4RRFFQ69G5FAV",
+                "parent_id": null,
+                "user_id": "0123456789abcdef0123456789abcdef"
+              },
+              "data": {
+                "level": 3
+              },
+              "event_type": "crabode_conformance",
+              "origin": "LOCAL",
+              "time_fired": "2026-01-01T00:00:00+00:00"
+            },
+            "id": 2,
+            "type": "event"
+          },
+          {
+            "id": 3,
+            "result": {
+              "context": {
+                "id": "01ARZ3NDEKTSV4RRFFQ69G5FAV",
+                "parent_id": null,
+                "user_id": "0123456789abcdef0123456789abcdef"
+              }
+            },
+            "success": true,
+            "type": "result"
+          }
+        ],
+        "sent": {
+          "event_data": {
+            "level": 3
+          },
+          "event_type": "crabode_conformance",
+          "id": 3,
+          "type": "fire_event"
+        }
+      }
+    ],
+    "a_service_call_and_its_context": [
+      {
+        "received": [
+          {
+            "ha_version": "2026.12.2",
+            "type": "auth_required"
+          }
+        ],
+        "sent": null
+      },
+      {
+        "received": [
+          {
+            "ha_version": "2026.12.2",
+            "type": "auth_ok"
+          }
+        ],
+        "sent": {
+          "access_token": "<token>",
+          "type": "auth"
+        }
+      },
+      {
+        "received": [
+          {
+            "id": 1,
+            "result": null,
+            "success": true,
+            "type": "result"
+          }
+        ],
+        "sent": {
+          "features": {
+            "coalesce_messages": 1
+          },
+          "id": 1,
+          "type": "supported_features"
+        }
+      },
+      {
+        "received": [
+          {
+            "id": 2,
+            "result": {
+              "context": {
+                "id": "01ARZ3NDEKTSV4RRFFQ69G5FAV",
+                "parent_id": null,
+                "user_id": "0123456789abcdef0123456789abcdef"
+              }
+            },
+            "success": true,
+            "type": "result"
+          }
+        ],
+        "sent": {
+          "domain": "input_boolean",
+          "id": 2,
+          "service": "toggle",
+          "target": {
+            "entity_id": "input_boolean.test_flag"
+          },
+          "type": "call_service"
+        }
+      },
+      {
+        "received": [
+          {
+            "id": 3,
+            "result": {
+              "context": {
+                "id": "01ARZ3NDEKTSV4RRFFQ69G5FAV",
+                "parent_id": null,
+                "user_id": "0123456789abcdef0123456789abcdef"
+              }
+            },
+            "success": true,
+            "type": "result"
+          }
+        ],
+        "sent": {
+          "domain": "input_boolean",
+          "id": 3,
+          "service": "turn_off",
+          "target": {
+            "entity_id": "input_boolean.test_flag"
+          },
+          "type": "call_service"
+        }
+      },
+      {
+        "received": [
+          {
+            "id": 4,
+            "result": {
+              "context": {
+                "id": "01ARZ3NDEKTSV4RRFFQ69G5FAV",
+                "parent_id": null,
+                "user_id": "0123456789abcdef0123456789abcdef"
+              }
+            },
+            "success": true,
+            "type": "result"
+          }
+        ],
+        "sent": {
+          "domain": "input_boolean",
+          "id": 4,
+          "service": "turn_off",
+          "target": {
+            "entity_id": "input_boolean.test_flag"
+          },
+          "type": "call_service"
+        }
+      },
+      {
+        "received": [
+          {
+            "id": 5,
+            "result": {
+              "context": {
+                "id": "01ARZ3NDEKTSV4RRFFQ69G5FAV",
+                "parent_id": null,
+                "user_id": "0123456789abcdef0123456789abcdef"
+              }
+            },
+            "success": true,
+            "type": "result"
+          }
+        ],
+        "sent": {
+          "domain": "input_boolean",
+          "id": 5,
+          "service": "turn_off",
+          "service_data": {
+            "entity_id": "input_boolean.test_flag"
+          },
+          "type": "call_service"
+        }
+      }
+    ],
+    "a_service_without_a_response_asked_for_one": [
+      {
+        "received": [
+          {
+            "ha_version": "2026.12.2",
+            "type": "auth_required"
+          }
+        ],
+        "sent": null
+      },
+      {
+        "received": [
+          {
+            "ha_version": "2026.12.2",
+            "type": "auth_ok"
+          }
+        ],
+        "sent": {
+          "access_token": "<token>",
+          "type": "auth"
+        }
+      },
+      {
+        "received": [
+          {
+            "id": 1,
+            "result": null,
+            "success": true,
+            "type": "result"
+          }
+        ],
+        "sent": {
+          "features": {
+            "coalesce_messages": 1
+          },
+          "id": 1,
+          "type": "supported_features"
+        }
+      },
+      {
+        "received": [
+          {
+            "id": 2,
+            "result": {
+              "context": {
+                "id": "01ARZ3NDEKTSV4RRFFQ69G5FAV",
+                "parent_id": null,
+                "user_id": "0123456789abcdef0123456789abcdef"
+              }
+            },
+            "success": true,
+            "type": "result"
+          }
+        ],
+        "sent": {
+          "domain": "input_boolean",
+          "id": 2,
+          "service": "toggle",
+          "target": {
+            "entity_id": "input_boolean.test_flag"
+          },
+          "type": "call_service"
+        }
+      },
+      {
+        "received": [
+          {
+            "id": 3,
+            "result": {
+              "context": {
+                "id": "01ARZ3NDEKTSV4RRFFQ69G5FAV",
+                "parent_id": null,
+                "user_id": "0123456789abcdef0123456789abcdef"
+              }
+            },
+            "success": true,
+            "type": "result"
+          }
+        ],
+        "sent": {
+          "domain": "input_boolean",
+          "id": 3,
+          "service": "turn_off",
+          "target": {
+            "entity_id": "input_boolean.test_flag"
+          },
+          "type": "call_service"
+        }
+      },
+      {
+        "received": [
+          {
+            "error": {
+              "code": "service_validation_error",
+              "message": "Validation error: An action which does not return responses can't be called with return_response=True",
+              "translation_domain": "homeassistant",
+              "translation_key": "service_does_not_support_response",
+              "translation_placeholders": {
+                "return_response": "return_response=True"
+              }
+            },
+            "id": 4,
+            "success": false,
+            "type": "result"
+          }
+        ],
+        "sent": {
+          "domain": "input_boolean",
+          "id": 4,
+          "return_response": true,
+          "service": "turn_off",
+          "target": {
+            "entity_id": "input_boolean.test_flag"
+          },
+          "type": "call_service"
+        }
+      }
+    ],
+    "a_state_change_as_entities_and_as_an_event": [
+      {
+        "received": [
+          {
+            "ha_version": "2026.12.2",
+            "type": "auth_required"
+          }
+        ],
+        "sent": null
+      },
+      {
+        "received": [
+          {
+            "ha_version": "2026.12.2",
+            "type": "auth_ok"
+          }
+        ],
+        "sent": {
+          "access_token": "<token>",
+          "type": "auth"
+        }
+      },
+      {
+        "received": [
+          {
+            "id": 1,
+            "result": null,
+            "success": true,
+            "type": "result"
+          }
+        ],
+        "sent": {
+          "features": {
+            "coalesce_messages": 1
+          },
+          "id": 1,
+          "type": "supported_features"
+        }
+      },
+      {
+        "received": [
+          {
+            "id": 2,
+            "result": {
+              "context": {
+                "id": "01ARZ3NDEKTSV4RRFFQ69G5FAV",
+                "parent_id": null,
+                "user_id": "0123456789abcdef0123456789abcdef"
+              }
+            },
+            "success": true,
+            "type": "result"
+          }
+        ],
+        "sent": {
+          "domain": "input_boolean",
+          "id": 2,
+          "service": "toggle",
+          "target": {
+            "entity_id": "input_boolean.test_flag"
+          },
+          "type": "call_service"
+        }
+      },
+      {
+        "received": [
+          {
+            "id": 3,
+            "result": {
+              "context": {
+                "id": "01ARZ3NDEKTSV4RRFFQ69G5FAV",
+                "parent_id": null,
+                "user_id": "0123456789abcdef0123456789abcdef"
+              }
+            },
+            "success": true,
+            "type": "result"
+          }
+        ],
+        "sent": {
+          "domain": "input_boolean",
+          "id": 3,
+          "service": "turn_off",
+          "target": {
+            "entity_id": "input_boolean.test_flag"
+          },
+          "type": "call_service"
+        }
+      },
+      {
+        "received": [
+          {
+            "id": 4,
+            "result": null,
+            "success": true,
+            "type": "result"
+          },
+          {
+            "event": {
+              "a": {
+                "input_boolean.test_flag": {
+                  "a": {
+                    "editable": false,
+                    "friendly_name": "Test flag"
+                  },
+                  "c": {
+                    "id": "01ARZ3NDEKTSV4RRFFQ69G5FAV",
+                    "parent_id": null,
+                    "user_id": "0123456789abcdef0123456789abcdef"
+                  },
+                  "lc": 1767225600.0,
+                  "s": "off"
+                }
+              }
+            },
+            "id": 4,
+            "type": "event"
+          }
+        ],
+        "sent": {
+          "entity_ids": [
+            "input_boolean.test_flag"
+          ],
+          "id": 4,
+          "type": "subscribe_entities"
+        }
+      },
+      {
+        "received": [
+          {
+            "id": 5,
+            "result": null,
+            "success": true,
+            "type": "result"
+          }
+        ],
+        "sent": {
+          "event_type": "state_changed",
+          "id": 5,
+          "type": "subscribe_events"
+        }
+      },
+      {
+        "received": [
+          {
+            "event": {
+              "c": {
+                "input_boolean.test_flag": {
+                  "+": {
+                    "c": "01ARZ3NDEKTSV4RRFFQ69G5FAV",
+                    "lc": 1767225600.0,
+                    "s": "on"
+                  }
+                }
+              }
+            },
+            "id": 4,
+            "type": "event"
+          },
+          {
+            "event": {
+              "context": {
+                "id": "01ARZ3NDEKTSV4RRFFQ69G5FAV",
+                "parent_id": null,
+                "user_id": "0123456789abcdef0123456789abcdef"
+              },
+              "data": {
+                "entity_id": "input_boolean.test_flag",
+                "new_state": {
+                  "attributes": {
+                    "editable": false,
+                    "friendly_name": "Test flag"
+                  },
+                  "context": {
+                    "id": "01ARZ3NDEKTSV4RRFFQ69G5FAV",
+                    "parent_id": null,
+                    "user_id": "0123456789abcdef0123456789abcdef"
+                  },
+                  "entity_id": "input_boolean.test_flag",
+                  "last_changed": "2026-01-01T00:00:00+00:00",
+                  "last_reported": "2026-01-01T00:00:00+00:00",
+                  "last_updated": "2026-01-01T00:00:00+00:00",
+                  "state": "on"
+                },
+                "old_state": {
+                  "attributes": {
+                    "editable": false,
+                    "friendly_name": "Test flag"
+                  },
+                  "context": {
+                    "id": "01ARZ3NDEKTSV4RRFFQ69G5FAV",
+                    "parent_id": null,
+                    "user_id": "0123456789abcdef0123456789abcdef"
+                  },
+                  "entity_id": "input_boolean.test_flag",
+                  "last_changed": "2026-01-01T00:00:00+00:00",
+                  "last_reported": "2026-01-01T00:00:00+00:00",
+                  "last_updated": "2026-01-01T00:00:00+00:00",
+                  "state": "off"
+                }
+              },
+              "event_type": "state_changed",
+              "origin": "LOCAL",
+              "time_fired": "2026-01-01T00:00:00+00:00"
+            },
+            "id": 5,
+            "type": "event"
+          },
+          {
+            "id": 6,
+            "result": {
+              "context": {
+                "id": "01ARZ3NDEKTSV4RRFFQ69G5FAV",
+                "parent_id": null,
+                "user_id": "0123456789abcdef0123456789abcdef"
+              }
+            },
+            "success": true,
+            "type": "result"
+          }
+        ],
+        "sent": {
+          "domain": "input_boolean",
+          "id": 6,
+          "service": "turn_on",
+          "target": {
+            "entity_id": "input_boolean.test_flag"
+          },
+          "type": "call_service"
+        }
+      },
+      {
+        "received": [
+          {
+            "event": {
+              "c": {
+                "input_boolean.test_flag": {
+                  "+": {
+                    "c": "01ARZ3NDEKTSV4RRFFQ69G5FAV",
+                    "lc": 1767225600.0,
+                    "s": "off"
+                  }
+                }
+              }
+            },
+            "id": 4,
+            "type": "event"
+          },
+          {
+            "event": {
+              "context": {
+                "id": "01ARZ3NDEKTSV4RRFFQ69G5FAV",
+                "parent_id": null,
+                "user_id": "0123456789abcdef0123456789abcdef"
+              },
+              "data": {
+                "entity_id": "input_boolean.test_flag",
+                "new_state": {
+                  "attributes": {
+                    "editable": false,
+                    "friendly_name": "Test flag"
+                  },
+                  "context": {
+                    "id": "01ARZ3NDEKTSV4RRFFQ69G5FAV",
+                    "parent_id": null,
+                    "user_id": "0123456789abcdef0123456789abcdef"
+                  },
+                  "entity_id": "input_boolean.test_flag",
+                  "last_changed": "2026-01-01T00:00:00+00:00",
+                  "last_reported": "2026-01-01T00:00:00+00:00",
+                  "last_updated": "2026-01-01T00:00:00+00:00",
+                  "state": "off"
+                },
+                "old_state": {
+                  "attributes": {
+                    "editable": false,
+                    "friendly_name": "Test flag"
+                  },
+                  "context": {
+                    "id": "01ARZ3NDEKTSV4RRFFQ69G5FAV",
+                    "parent_id": null,
+                    "user_id": "0123456789abcdef0123456789abcdef"
+                  },
+                  "entity_id": "input_boolean.test_flag",
+                  "last_changed": "2026-01-01T00:00:00+00:00",
+                  "last_reported": "2026-01-01T00:00:00+00:00",
+                  "last_updated": "2026-01-01T00:00:00+00:00",
+                  "state": "on"
+                }
+              },
+              "event_type": "state_changed",
+              "origin": "LOCAL",
+              "time_fired": "2026-01-01T00:00:00+00:00"
+            },
+            "id": 5,
+            "type": "event"
+          },
+          {
+            "id": 7,
+            "result": {
+              "context": {
+                "id": "01ARZ3NDEKTSV4RRFFQ69G5FAV",
+                "parent_id": null,
+                "user_id": "0123456789abcdef0123456789abcdef"
+              }
+            },
+            "success": true,
+            "type": "result"
+          }
+        ],
+        "sent": {
+          "domain": "input_boolean",
+          "id": 7,
+          "service": "toggle",
+          "target": {
+            "entity_id": "input_boolean.test_flag"
+          },
+          "type": "call_service"
+        }
+      },
+      {
+        "received": [
+          {
+            "id": 8,
+            "result": {
+              "context": {
+                "id": "01ARZ3NDEKTSV4RRFFQ69G5FAV",
+                "parent_id": null,
+                "user_id": "0123456789abcdef0123456789abcdef"
+              }
+            },
+            "success": true,
+            "type": "result"
+          }
+        ],
+        "sent": {
+          "domain": "input_boolean",
+          "id": 8,
+          "service": "turn_off",
+          "target": {
+            "entity_id": "input_boolean.test_flag"
+          },
+          "type": "call_service"
+        }
+      }
+    ],
+    "a_trigger_of_no_platform": [
+      {
+        "received": [
+          {
+            "ha_version": "2026.12.2",
+            "type": "auth_required"
+          }
+        ],
+        "sent": null
+      },
+      {
+        "received": [
+          {
+            "ha_version": "2026.12.2",
+            "type": "auth_ok"
+          }
+        ],
+        "sent": {
+          "access_token": "<token>",
+          "type": "auth"
+        }
+      },
+      {
+        "received": [
+          {
+            "id": 1,
+            "result": null,
+            "success": true,
+            "type": "result"
+          }
+        ],
+        "sent": {
+          "features": {
+            "coalesce_messages": 1
+          },
+          "id": 1,
+          "type": "supported_features"
+        }
+      },
+      {
+        "received": [
+          {
+            "error": {
+              "code": "invalid_format",
+              "message": "Invalid trigger 'crabode_conformance' specified at 'trigger[0]'"
+            },
+            "id": 2,
+            "success": false,
+            "type": "result"
+          }
+        ],
+        "sent": {
+          "id": 2,
+          "trigger": {
+            "platform": "crabode_conformance"
+          },
+          "type": "subscribe_trigger"
+        }
+      }
+    ],
+    "a_trigger_subscription": [
+      {
+        "received": [
+          {
+            "ha_version": "2026.12.2",
+            "type": "auth_required"
+          }
+        ],
+        "sent": null
+      },
+      {
+        "received": [
+          {
+            "ha_version": "2026.12.2",
+            "type": "auth_ok"
+          }
+        ],
+        "sent": {
+          "access_token": "<token>",
+          "type": "auth"
+        }
+      },
+      {
+        "received": [
+          {
+            "id": 1,
+            "result": null,
+            "success": true,
+            "type": "result"
+          }
+        ],
+        "sent": {
+          "features": {
+            "coalesce_messages": 1
+          },
+          "id": 1,
+          "type": "supported_features"
+        }
+      },
+      {
+        "received": [
+          {
+            "id": 2,
+            "result": null,
+            "success": true,
+            "type": "result"
+          }
+        ],
+        "sent": {
+          "id": 2,
+          "trigger": {
+            "entity_id": "input_boolean.test_flag",
+            "platform": "state"
+          },
+          "type": "subscribe_trigger"
+        }
+      },
+      {
+        "received": [
+          {
+            "id": 3,
+            "result": null,
+            "success": true,
+            "type": "result"
+          }
+        ],
+        "sent": {
+          "id": 3,
+          "trigger": {
+            "entity_id": [
+              "input_boolean.test_flag"
+            ],
+            "to": "on",
+            "trigger": "state"
+          },
+          "type": "subscribe_trigger",
+          "variables": {
+            "level": 3
+          }
+        }
+      },
+      {
+        "received": [
+          {
+            "error": {
+              "code": "invalid_format",
+              "message": "expected a mapping at 'trigger'. Got 'state'"
+            },
+            "id": 4,
+            "success": false,
+            "type": "result"
+          }
+        ],
+        "sent": {
+          "id": 4,
+          "trigger": "state",
+          "type": "subscribe_trigger"
+        }
+      }
+    ],
+    "a_wrong_token_is_refused": [
+      {
+        "received": [
+          {
+            "ha_version": "2026.12.2",
+            "type": "auth_required"
+          }
+        ],
+        "sent": null
+      },
+      {
+        "received": [
+          {
+            "message": "Invalid access token or password",
+            "type": "auth_invalid"
+          },
+          {
+            "closed": true
+          }
+        ],
+        "sent": {
+          "access_token": "<token>",
+          "type": "auth"
+        }
+      }
+    ],
+    "an_id_used_again": [
+      {
+        "received": [
+          {
+            "ha_version": "2026.12.2",
+            "type": "auth_required"
+          }
+        ],
+        "sent": null
+      },
+      {
+        "received": [
+          {
+            "ha_version": "2026.12.2",
+            "type": "auth_ok"
+          }
+        ],
+        "sent": {
+          "access_token": "<token>",
+          "type": "auth"
+        }
+      },
+      {
+        "received": [
+          {
+            "id": 1,
+            "result": null,
+            "success": true,
+            "type": "result"
+          }
+        ],
+        "sent": {
+          "features": {
+            "coalesce_messages": 1
+          },
+          "id": 1,
+          "type": "supported_features"
+        }
+      },
+      {
+        "received": [
+          {
+            "id": 2,
+            "type": "pong"
+          }
+        ],
+        "sent": {
+          "id": 2,
+          "type": "ping"
+        }
+      },
+      {
+        "received": [
+          {
+            "error": {
+              "code": "id_reuse",
+              "message": "Identifier values have to increase."
+            },
+            "id": 2,
+            "success": false,
+            "type": "result"
+          }
+        ],
+        "sent": {
+          "id": 2,
+          "type": "ping"
+        }
+      }
+    ],
+    "an_unknown_command": [
+      {
+        "received": [
+          {
+            "ha_version": "2026.12.2",
+            "type": "auth_required"
+          }
+        ],
+        "sent": null
+      },
+      {
+        "received": [
+          {
+            "ha_version": "2026.12.2",
+            "type": "auth_ok"
+          }
+        ],
+        "sent": {
+          "access_token": "<token>",
+          "type": "auth"
+        }
+      },
+      {
+        "received": [
+          {
+            "id": 1,
+            "result": null,
+            "success": true,
+            "type": "result"
+          }
+        ],
+        "sent": {
+          "features": {
+            "coalesce_messages": 1
+          },
+          "id": 1,
+          "type": "supported_features"
+        }
+      },
+      {
+        "received": [
+          {
+            "error": {
+              "code": "unknown_command",
+              "message": "Unknown command."
+            },
+            "id": 2,
+            "success": false,
+            "type": "result"
+          }
+        ],
+        "sent": {
+          "id": 2,
+          "type": "crabode_conformance/nothing"
+        }
+      }
+    ],
+    "an_unknown_service": [
+      {
+        "received": [
+          {
+            "ha_version": "2026.12.2",
+            "type": "auth_required"
+          }
+        ],
+        "sent": null
+      },
+      {
+        "received": [
+          {
+            "ha_version": "2026.12.2",
+            "type": "auth_ok"
+          }
+        ],
+        "sent": {
+          "access_token": "<token>",
+          "type": "auth"
+        }
+      },
+      {
+        "received": [
+          {
+            "id": 1,
+            "result": null,
+            "success": true,
+            "type": "result"
+          }
+        ],
+        "sent": {
+          "features": {
+            "coalesce_messages": 1
+          },
+          "id": 1,
+          "type": "supported_features"
+        }
+      },
+      {
+        "received": [
+          {
+            "error": {
+              "code": "not_found",
+              "message": "Service crabode_conformance.nothing not found.",
+              "translation_domain": "homeassistant",
+              "translation_key": "service_not_found",
+              "translation_placeholders": {
+                "domain": "crabode_conformance",
+                "service": "nothing"
+              }
+            },
+            "id": 2,
+            "success": false,
+            "type": "result"
+          }
+        ],
+        "sent": {
+          "domain": "crabode_conformance",
+          "id": 2,
+          "service": "nothing",
+          "type": "call_service"
+        }
+      }
+    ],
+    "current_user": [
+      {
+        "received": [
+          {
+            "ha_version": "2026.12.2",
+            "type": "auth_required"
+          }
+        ],
+        "sent": null
+      },
+      {
+        "received": [
+          {
+            "ha_version": "2026.12.2",
+            "type": "auth_ok"
+          }
+        ],
+        "sent": {
+          "access_token": "<token>",
+          "type": "auth"
+        }
+      },
+      {
+        "received": [
+          {
+            "id": 1,
+            "result": null,
+            "success": true,
+            "type": "result"
+          }
+        ],
+        "sent": {
+          "features": {
+            "coalesce_messages": 1
+          },
+          "id": 1,
+          "type": "supported_features"
+        }
+      },
+      {
+        "received": [
+          {
+            "id": 2,
+            "result": {
+              "credentials": [
+                {
+                  "auth_provider_id": null,
+                  "auth_provider_type": "homeassistant"
+                }
+              ],
+              "id": "0123456789abcdef0123456789abcdef",
+              "is_admin": true,
+              "is_owner": true,
+              "mfa_modules": [
+                {
+                  "enabled": false,
+                  "id": "totp",
+                  "name": "Authenticator app"
+                }
+              ],
+              "name": "Test"
+            },
+            "success": true,
+            "type": "result"
+          }
+        ],
+        "sent": {
+          "id": 2,
+          "type": "auth/current_user"
+        }
+      }
+    ],
+    "execute_script": [
+      {
+        "received": [
+          {
+            "ha_version": "2026.12.2",
+            "type": "auth_required"
+          }
+        ],
+        "sent": null
+      },
+      {
+        "received": [
+          {
+            "ha_version": "2026.12.2",
+            "type": "auth_ok"
+          }
+        ],
+        "sent": {
+          "access_token": "<token>",
+          "type": "auth"
+        }
+      },
+      {
+        "received": [
+          {
+            "id": 1,
+            "result": null,
+            "success": true,
+            "type": "result"
+          }
+        ],
+        "sent": {
+          "features": {
+            "coalesce_messages": 1
+          },
+          "id": 1,
+          "type": "supported_features"
+        }
+      },
+      {
+        "received": [
+          {
+            "id": 2,
+            "result": null,
+            "success": true,
+            "type": "result"
+          }
+        ],
+        "sent": {
+          "event_type": "crabode_conformance",
+          "id": 2,
+          "type": "subscribe_events"
+        }
+      },
+      {
+        "received": [
+          {
+            "event": {
+              "context": {
+                "id": "01ARZ3NDEKTSV4RRFFQ69G5FAV",
+                "parent_id": null,
+                "user_id": "0123456789abcdef0123456789abcdef"
+              },
+              "data": {
+                "level": 3
+              },
+              "event_type": "crabode_conformance",
+              "origin": "LOCAL",
+              "time_fired": "2026-01-01T00:00:00+00:00"
+            },
+            "id": 2,
+            "type": "event"
+          },
+          {
+            "id": 3,
+            "result": {
+              "context": {
+                "id": "01ARZ3NDEKTSV4RRFFQ69G5FAV",
+                "parent_id": null,
+                "user_id": "0123456789abcdef0123456789abcdef"
+              },
+              "response": {
+                "level": 4
+              }
+            },
+            "success": true,
+            "type": "result"
+          }
+        ],
+        "sent": {
+          "id": 3,
+          "sequence": [
+            {
+              "event": "crabode_conformance",
+              "event_data": {
+                "level": 3
+              }
+            },
+            {
+              "variables": {
+                "answer": {
+                  "level": 4
+                }
+              }
+            },
+            {
+              "response_variable": "answer",
+              "stop": "done"
+            }
+          ],
+          "type": "execute_script"
+        }
+      }
+    ],
+    "extract_from_target": [
+      {
+        "received": [
+          {
+            "ha_version": "2026.12.2",
+            "type": "auth_required"
+          }
+        ],
+        "sent": null
+      },
+      {
+        "received": [
+          {
+            "ha_version": "2026.12.2",
+            "type": "auth_ok"
+          }
+        ],
+        "sent": {
+          "access_token": "<token>",
+          "type": "auth"
+        }
+      },
+      {
+        "received": [
+          {
+            "id": 1,
+            "result": null,
+            "success": true,
+            "type": "result"
+          }
+        ],
+        "sent": {
+          "features": {
+            "coalesce_messages": 1
+          },
+          "id": 1,
+          "type": "supported_features"
+        }
+      },
+      {
+        "received": [
+          {
+            "id": 2,
+            "result": {
+              "missing_areas": [],
+              "missing_devices": [],
+              "missing_floors": [],
+              "missing_labels": [],
+              "referenced_areas": [],
+              "referenced_devices": [],
+              "referenced_entities": [
+                "input_boolean.test_flag",
+                "light.crabode_conformance"
+              ]
+            },
+            "success": true,
+            "type": "result"
+          }
+        ],
+        "sent": {
+          "id": 2,
+          "target": {
+            "entity_id": [
+              "input_boolean.test_flag",
+              "light.crabode_conformance"
+            ]
+          },
+          "type": "extract_from_target"
+        }
+      }
+    ],
+    "get_config": [
+      {
+        "received": [
+          {
+            "ha_version": "2026.12.2",
+            "type": "auth_required"
+          }
+        ],
+        "sent": null
+      },
+      {
+        "received": [
+          {
+            "ha_version": "2026.12.2",
+            "type": "auth_ok"
+          }
+        ],
+        "sent": {
+          "access_token": "<token>",
+          "type": "auth"
+        }
+      },
+      {
+        "received": [
+          {
+            "id": 1,
+            "result": null,
+            "success": true,
+            "type": "result"
+          }
+        ],
+        "sent": {
+          "features": {
+            "coalesce_messages": 1
+          },
+          "id": 1,
+          "type": "supported_features"
+        }
+      },
+      {
+        "received": [
+          {
+            "id": 2,
+            "result": {
+              "allowlist_external_dirs": [
+                "/config/www",
+                "/media"
+              ],
+              "allowlist_external_urls": [],
+              "components": [
+                "voice_support",
+                "wake_word",
+                "backup",
+                "media_player",
+                "humidifier",
+                "input_button",
+                "websocket_api",
+                "vibration",
+                "labs",
+                "google_translate.tts",
+                "number",
+                "input_text",
+                "time",
+                "humidity",
+                "event",
+                "lovelace",
+                "door",
+                "device_automation",
+                "google_translate",
+                "date",
+                "image_processing",
+                "assist_satellite",
+                "input_number",
+                "onboarding",
+                "repairs",
+                "weather",
+                "gate",
+                "valve",
+                "notify",
+                "diagnostics",
+                "ffmpeg",
+                "todo",
+                "brands",
+                "water_heater",
+                "web_rtc",
+                "remote",
+                "counter",
+                "llm",
+                "lock",
+                "script",
+                "assist_pipeline",
+                "trace",
+                "marketplace.update",
+                "update",
+                "radio_frequency",
+                "marketplace",
+                "cover",
+                "radio_browser",
+                "logger",
+                "temperature",
+                "tts",
+                "media_source",
+                "timer",
+                "vacuum",
+                "light",
+                "image_upload",
+                "select",
+                "schedule",
+                "siren",
+                "input_select",
+                "motion",
+                "mqtt",
+                "geo_location",
+                "auth",
+                "file_upload",
+                "marketplace.switch",
+                "hardware",
+                "zone",
+                "climate",
+                "person",
+                "persistent_notification",
+                "api",
+                "image",
+                "illuminance",
+                "battery",
+                "ai_task",
+                "homeassistant",
+                "frontend",
+                "blueprint",
+                "automation",
+                "http",
+                "network",
+                "stt",
+                "fan",
+                "garage_door",
+                "occupancy",
+                "switch",
+                "moisture",
+                "alarm_control_panel",
+                "homeassistant.scene",
+                "search",
+                "system_log",
+                "backup.event",
+                "intent",
+                "shopping_list",
+                "map_tiles",
+                "infrared",
+                "binary_sensor",
+                "air_quality",
+                "sensor",
+                "device_tracker",
+                "input_boolean",
+                "conversation",
+                "button",
+                "config",
+                "text",
+                "timer_list",
+                "lawn_mower",
+                "power",
+                "system_health",
+                "shopping_list.todo",
+                "application_credentials",
+                "datetime",
+                "camera",
+                "backup.sensor",
+                "scene",
+                "input_datetime",
+                "window",
+                "analytics",
+                "tag"
+              ],
+              "config_dir": "/config",
+              "config_source": "yaml",
+              "country": null,
+              "currency": "EUR",
+              "debug": false,
+              "elevation": 0,
+              "external_url": null,
+              "internal_url": null,
+              "language": "en",
+              "latitude": 0.0,
+              "location_name": "Test",
+              "logging": {
+                "log_file_disabled_reason": null
+              },
+              "longitude": 0.0,
+              "radius": 100,
+              "recovery_mode": false,
+              "safe_mode": false,
+              "state": "RUNNING",
+              "time_zone": "UTC",
+              "unit_system": {
+                "accumulated_precipitation": "mm",
+                "area": "m²",
+                "length": "km",
+                "mass": "g",
+                "pressure": "Pa",
+                "temperature": "°C",
+                "volume": "L",
+                "wind_speed": "m/s"
+              },
+              "version": "2026.12.2",
+              "whitelist_external_dirs": [
+                "/config/www",
+                "/media"
+              ]
+            },
+            "success": true,
+            "type": "result"
+          }
+        ],
+        "sent": {
+          "id": 2,
+          "type": "get_config"
+        }
+      }
+    ],
+    "ping": [
+      {
+        "received": [
+          {
+            "ha_version": "2026.12.2",
+            "type": "auth_required"
+          }
+        ],
+        "sent": null
+      },
+      {
+        "received": [
+          {
+            "ha_version": "2026.12.2",
+            "type": "auth_ok"
+          }
+        ],
+        "sent": {
+          "access_token": "<token>",
+          "type": "auth"
+        }
+      },
+      {
+        "received": [
+          {
+            "id": 1,
+            "result": null,
+            "success": true,
+            "type": "result"
+          }
+        ],
+        "sent": {
+          "features": {
+            "coalesce_messages": 1
+          },
+          "id": 1,
+          "type": "supported_features"
+        }
+      },
+      {
+        "received": [
+          {
+            "id": 2,
+            "type": "pong"
+          }
+        ],
+        "sent": {
+          "id": 2,
+          "type": "ping"
+        }
+      }
+    ],
+    "render_template": [
+      {
+        "received": [
+          {
+            "ha_version": "2026.12.2",
+            "type": "auth_required"
+          }
+        ],
+        "sent": null
+      },
+      {
+        "received": [
+          {
+            "ha_version": "2026.12.2",
+            "type": "auth_ok"
+          }
+        ],
+        "sent": {
+          "access_token": "<token>",
+          "type": "auth"
+        }
+      },
+      {
+        "received": [
+          {
+            "id": 1,
+            "result": null,
+            "success": true,
+            "type": "result"
+          }
+        ],
+        "sent": {
+          "features": {
+            "coalesce_messages": 1
+          },
+          "id": 1,
+          "type": "supported_features"
+        }
+      },
+      {
+        "received": [
+          {
+            "id": 2,
+            "result": null,
+            "success": true,
+            "type": "result"
+          },
+          {
+            "event": {
+              "listeners": {
+                "all": false,
+                "domains": [],
+                "entities": [],
+                "time": false
+              },
+              "result": "Hello porch"
+            },
+            "id": 2,
+            "type": "event"
+          }
+        ],
+        "sent": {
+          "id": 2,
+          "report_errors": true,
+          "template": "Hello {{ name }}",
+          "type": "render_template",
+          "variables": {
+            "name": "porch"
+          }
+        }
+      },
+      {
+        "received": [
+          {
+            "id": 3,
+            "result": null,
+            "success": true,
+            "type": "result"
+          },
+          {
+            "event": {
+              "listeners": {
+                "all": false,
+                "domains": [],
+                "entities": [],
+                "time": false
+              },
+              "result": "plain text"
+            },
+            "id": 3,
+            "type": "event"
+          }
+        ],
+        "sent": {
+          "id": 3,
+          "template": "plain text",
+          "type": "render_template"
+        }
+      }
+    ],
+    "slugify": [
+      {
+        "received": [
+          {
+            "ha_version": "2026.12.2",
+            "type": "auth_required"
+          }
+        ],
+        "sent": null
+      },
+      {
+        "received": [
+          {
+            "ha_version": "2026.12.2",
+            "type": "auth_ok"
+          }
+        ],
+        "sent": {
+          "access_token": "<token>",
+          "type": "auth"
+        }
+      },
+      {
+        "received": [
+          {
+            "id": 1,
+            "result": null,
+            "success": true,
+            "type": "result"
+          }
+        ],
+        "sent": {
+          "features": {
+            "coalesce_messages": 1
+          },
+          "id": 1,
+          "type": "supported_features"
+        }
+      },
+      {
+        "received": [
+          {
+            "id": 2,
+            "result": {
+              "slug": "porch_light_2"
+            },
+            "success": true,
+            "type": "result"
+          }
+        ],
+        "sent": {
+          "id": 2,
+          "text": "Porch Light 2",
+          "type": "slugify"
+        }
+      }
+    ],
+    "subscribe_and_unsubscribe": [
+      {
+        "received": [
+          {
+            "ha_version": "2026.12.2",
+            "type": "auth_required"
+          }
+        ],
+        "sent": null
+      },
+      {
+        "received": [
+          {
+            "ha_version": "2026.12.2",
+            "type": "auth_ok"
+          }
+        ],
+        "sent": {
+          "access_token": "<token>",
+          "type": "auth"
+        }
+      },
+      {
+        "received": [
+          {
+            "id": 1,
+            "result": null,
+            "success": true,
+            "type": "result"
+          }
+        ],
+        "sent": {
+          "features": {
+            "coalesce_messages": 1
+          },
+          "id": 1,
+          "type": "supported_features"
+        }
+      },
+      {
+        "received": [
+          {
+            "id": 2,
+            "result": null,
+            "success": true,
+            "type": "result"
+          }
+        ],
+        "sent": {
+          "event_type": "homeassistant_started",
+          "id": 2,
+          "type": "subscribe_events"
+        }
+      },
+      {
+        "received": [
+          {
+            "id": 3,
+            "result": null,
+            "success": true,
+            "type": "result"
+          }
+        ],
+        "sent": {
+          "id": 3,
+          "subscription": 2,
+          "type": "unsubscribe_events"
+        }
+      },
+      {
+        "received": [
+          {
+            "error": {
+              "code": "not_found",
+              "message": "Subscription not found."
+            },
+            "id": 4,
+            "success": false,
+            "type": "result"
+          }
+        ],
+        "sent": {
+          "id": 4,
+          "subscription": 2,
+          "type": "unsubscribe_events"
+        }
+      }
+    ],
+    "test_condition": [
+      {
+        "received": [
+          {
+            "ha_version": "2026.12.2",
+            "type": "auth_required"
+          }
+        ],
+        "sent": null
+      },
+      {
+        "received": [
+          {
+            "ha_version": "2026.12.2",
+            "type": "auth_ok"
+          }
+        ],
+        "sent": {
+          "access_token": "<token>",
+          "type": "auth"
+        }
+      },
+      {
+        "received": [
+          {
+            "id": 1,
+            "result": null,
+            "success": true,
+            "type": "result"
+          }
+        ],
+        "sent": {
+          "features": {
+            "coalesce_messages": 1
+          },
+          "id": 1,
+          "type": "supported_features"
+        }
+      },
+      {
+        "received": [
+          {
+            "id": 2,
+            "result": {
+              "context": {
+                "id": "01ARZ3NDEKTSV4RRFFQ69G5FAV",
+                "parent_id": null,
+                "user_id": "0123456789abcdef0123456789abcdef"
+              }
+            },
+            "success": true,
+            "type": "result"
+          }
+        ],
+        "sent": {
+          "domain": "input_boolean",
+          "id": 2,
+          "service": "toggle",
+          "target": {
+            "entity_id": "input_boolean.test_flag"
+          },
+          "type": "call_service"
+        }
+      },
+      {
+        "received": [
+          {
+            "id": 3,
+            "result": {
+              "context": {
+                "id": "01ARZ3NDEKTSV4RRFFQ69G5FAV",
+                "parent_id": null,
+                "user_id": "0123456789abcdef0123456789abcdef"
+              }
+            },
+            "success": true,
+            "type": "result"
+          }
+        ],
+        "sent": {
+          "domain": "input_boolean",
+          "id": 3,
+          "service": "turn_off",
+          "target": {
+            "entity_id": "input_boolean.test_flag"
+          },
+          "type": "call_service"
+        }
+      },
+      {
+        "received": [
+          {
+            "id": 4,
+            "result": {
+              "result": true
+            },
+            "success": true,
+            "type": "result"
+          }
+        ],
+        "sent": {
+          "condition": {
+            "condition": "state",
+            "entity_id": "input_boolean.test_flag",
+            "state": "off"
+          },
+          "id": 4,
+          "type": "test_condition"
+        }
+      },
+      {
+        "received": [
+          {
+            "id": 5,
+            "result": {
+              "result": false
+            },
+            "success": true,
+            "type": "result"
+          }
+        ],
+        "sent": {
+          "condition": {
+            "condition": "state",
+            "entity_id": "input_boolean.test_flag",
+            "state": "on"
+          },
+          "id": 5,
+          "type": "test_condition"
+        }
+      }
+    ],
+    "the_states_of_some_entities": [
+      {
+        "received": [
+          {
+            "ha_version": "2026.12.2",
+            "type": "auth_required"
+          }
+        ],
+        "sent": null
+      },
+      {
+        "received": [
+          {
+            "ha_version": "2026.12.2",
+            "type": "auth_ok"
+          }
+        ],
+        "sent": {
+          "access_token": "<token>",
+          "type": "auth"
+        }
+      },
+      {
+        "received": [
+          {
+            "id": 1,
+            "result": null,
+            "success": true,
+            "type": "result"
+          }
+        ],
+        "sent": {
+          "features": {
+            "coalesce_messages": 1
+          },
+          "id": 1,
+          "type": "supported_features"
+        }
+      },
+      {
+        "received": [
+          {
+            "id": 2,
+            "result": {
+              "context": {
+                "id": "01ARZ3NDEKTSV4RRFFQ69G5FAV",
+                "parent_id": null,
+                "user_id": "0123456789abcdef0123456789abcdef"
+              }
+            },
+            "success": true,
+            "type": "result"
+          }
+        ],
+        "sent": {
+          "domain": "input_boolean",
+          "id": 2,
+          "service": "toggle",
+          "target": {
+            "entity_id": "input_boolean.test_flag"
+          },
+          "type": "call_service"
+        }
+      },
+      {
+        "received": [
+          {
+            "id": 3,
+            "result": {
+              "context": {
+                "id": "01ARZ3NDEKTSV4RRFFQ69G5FAV",
+                "parent_id": null,
+                "user_id": "0123456789abcdef0123456789abcdef"
+              }
+            },
+            "success": true,
+            "type": "result"
+          }
+        ],
+        "sent": {
+          "domain": "input_boolean",
+          "id": 3,
+          "service": "turn_off",
+          "target": {
+            "entity_id": "input_boolean.test_flag"
+          },
+          "type": "call_service"
+        }
+      },
+      {
+        "received": [
+          {
+            "id": 4,
+            "result": null,
+            "success": true,
+            "type": "result"
+          },
+          {
+            "event": {
+              "a": {
+                "input_boolean.test_flag": {
+                  "a": {
+                    "editable": false,
+                    "friendly_name": "Test flag"
+                  },
+                  "c": {
+                    "id": "01ARZ3NDEKTSV4RRFFQ69G5FAV",
+                    "parent_id": null,
+                    "user_id": "0123456789abcdef0123456789abcdef"
+                  },
+                  "lc": 1767225600.0,
+                  "s": "off"
+                }
+              }
+            },
+            "id": 4,
+            "type": "event"
+          }
+        ],
+        "sent": {
+          "entity_ids": [
+            "input_boolean.test_flag"
+          ],
+          "id": 4,
+          "type": "subscribe_entities"
+        }
+      }
+    ],
+    "validate_config": [
+      {
+        "received": [
+          {
+            "ha_version": "2026.12.2",
+            "type": "auth_required"
+          }
+        ],
+        "sent": null
+      },
+      {
+        "received": [
+          {
+            "ha_version": "2026.12.2",
+            "type": "auth_ok"
+          }
+        ],
+        "sent": {
+          "access_token": "<token>",
+          "type": "auth"
+        }
+      },
+      {
+        "received": [
+          {
+            "id": 1,
+            "result": null,
+            "success": true,
+            "type": "result"
+          }
+        ],
+        "sent": {
+          "features": {
+            "coalesce_messages": 1
+          },
+          "id": 1,
+          "type": "supported_features"
+        }
+      },
+      {
+        "received": [
+          {
+            "id": 2,
+            "result": {
+              "actions": {
+                "error": null,
+                "errors": [],
+                "valid": true
+              },
+              "conditions": {
+                "error": null,
+                "errors": [],
+                "valid": true
+              },
+              "triggers": {
+                "error": null,
+                "errors": [],
+                "valid": true
+              }
+            },
+            "success": true,
+            "type": "result"
+          }
+        ],
+        "sent": {
+          "actions": [
+            {
+              "action": "input_boolean.turn_on",
+              "target": {
+                "entity_id": "input_boolean.test_flag"
+              }
+            }
+          ],
+          "conditions": [
+            {
+              "condition": "state",
+              "entity_id": "input_boolean.test_flag",
+              "state": "on"
+            }
+          ],
+          "id": 2,
+          "triggers": [
+            {
+              "entity_id": "input_boolean.test_flag",
+              "trigger": "state"
+            }
+          ],
+          "type": "validate_config"
+        }
+      }
+    ]
+  },
+  "home_assistant": "2026.12.2"
+}

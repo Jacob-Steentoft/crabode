@@ -14,6 +14,7 @@ use crabode_runtime::service::ServiceCall;
 use crabode_runtime::state::Context;
 use crabode_runtime::testing::{FakeHa, within};
 use crabode_runtime::{Ha, Runtime};
+use serde_json::json;
 use tokio::sync::{mpsc, oneshot};
 use tokio::task::JoinHandle;
 use tokio::time::Instant;
@@ -318,6 +319,7 @@ async fn queries_and_calls_for_a_response_count_too() {
             .await
             .expect_err("dry run");
         assert_eq!(*first.kind(), ServiceErrorKind::DryRun);
+        fake.respond_to_next_call(json!({"weather.porch": {"forecast": []}}));
         assert!(caller.query(&forecast).await.is_ok());
         assert_eq!(short(caller.call(&turn_on()).await), Came::DryRun);
         for result in [

@@ -17,11 +17,65 @@ How the crates follow the specifications they implement, item by item. Audited a
 | [HA add-on ("app") docs](https://developers.home-assistant.io/docs/add-ons/) | `developers.home-assistant.io` commit `50b5188`, `docs/apps/*.md`, `docs/api/supervisor/endpoints.md` |
 | Supervisor WebSocket proxy | `home-assistant/supervisor` commit `6ebc26e` (2026-12-16), `supervisor/api/proxy.py`, `supervisor/api/__init__.py` |
 
+## Supported releases
+
+The last 12 monthly releases of Home Assistant: now 2025.12 to 2026.12, the same window as Home Assistant's
+12-month deprecation period for developers. The CI workflow `.github/workflows/real-world.yml` runs every *(real)*
+test and the conformance comparison against the oldest and the newest of them (2025.12.5 and 2026.12.2), with
+Mosquitto 2, in containers made by `scripts/throwaway.sh`. A command that came after 2025.12 says from which
+release in its documentation; an older release answers it with `unknown_command`.
+
+## Conformance recordings
+
+`crabode-runtime/tests/conformance.rs` plays 22 conversations over the WebSocket API with a real Home Assistant
+and with `FakeHa` set up like the throwaway instance (one `input_boolean.test_flag`); the answers of 2025.12.5
+and 2026.12.2 are committed in `crabode-runtime/tests/fixtures/conformance/`. `crabode-mqtt/tests/conformance.rs`
+does the same with raw MQTT packets between Mosquitto 2.1.4 and `FakeBroker` (11 plays,
+`crabode-mqtt/tests/fixtures/conformance/mosquitto.json`). `cargo test` compares the fakes with the recordings;
+the ignored test `record` in each file makes them again, and the CI workflow records afresh and compares there too.
+
+What the comparison pins:
+
+- Home Assistant: the number and the order of the messages after each command (results, pongs, events of
+  every subscription); `id`, `type`, `success`, `ha_version`, the error code, message and translation fields and
+  the event type always; the keys and JSON types of everything else; and these values: the states and attributes
+  in `subscribe_entities` and `state_changed`, the event data of a fired event and of a script, the response of a
+  script, rendered templates, condition results, `validate_config`'s `valid`, `extract_from_target`, `slugify`,
+  the user's admin and owner flags, and `get_config`'s `state`, `time_zone`, `version` and unit system. The
+  cases: authentication (a wrong token too), `supported_features`, `ping`, an unknown command, a reused id, a
+  missing key, `get_config`, `subscribe_entities` with `entity_ids`, a change of state as a diff and as a
+  `state_changed` event next to the call's result, `call_service` with `target` and with `service_data`, an unknown
+  service, a response asked of a service without one, `subscribe_events` and `unsubscribe_events` (twice),
+  `fire_event`, `subscribe_trigger` (one, a list with variables, a string, an unknown platform),
+  `render_template`, `test_condition`, `execute_script`, `validate_config`, `extract_from_target`, `slugify` and
+  `auth/current_user`.
+- Mosquitto: every packet each client receives after each action and every field of it, except the packet ids
+  the broker chooses: `CONNACK` for a wrong password, `PINGRESP`, retained messages on `SUBSCRIBE` (flag, QoS,
+  deletion by an empty payload, none after it), the lower QoS of a retained delivery, a `PINGREQ` answered after
+  the retained messages of a `SUBSCRIBE` before it, overlapping filters (one copy each, `+` before `#`),
+  `UNSUBSCRIBE`, the will on a dropped connection and none after `DISCONNECT`, a takeover by the same client id,
+  and the end of the connection for a publish to a wildcard and for a malformed filter.
+
+Not pinned: values that differ by instance (`get_config`'s components and location, ids, times); the trigger
+events of `subscribe_trigger` (the fake fires them only when a test says so); `get_states`, `get_services` and
+the registries (the fake has none, or only what a test adds); `supported_features`, colour modes and Core's `service_not_supported` refusal (the throwaway's one entity
+has no features, so the capabilities a test gives `FakeHa` with `set_capability` and the like are not recorded); and the rows of the drift tables below that no
+case covers. Where 2025.12 and 2026.12 word an error differently, the fake words it as 2025.12 for releases
+before 2026.1 and as 2026.12 from 2026.1; the release in between that changed it is not known.
+
+Found by running the *(real)* tests against 2025.12: it never answers a `test_condition` whose condition fails
+(its error handler raises `AttributeError`), so a typed `TestCondition` sent to it waits for good; give it a
+timeout. `real_commands` checks that refusal from 2026.1 only. Commands that came after 2025.12 are checked there
+as `unknown_command`. `real_platforms` fails four tests on 2025.12.5 (left as they are): the MQTT `date`, `time`, `datetime`
+and `infrared` entities never reach the entity registry, a lawn mower lacks the `STOP` feature and a vacuum
+`CLEAN_AREA`; on 2026.12.2 all pass.
+
 ## Reading the tables
 
 - **tested**: implemented, and a test that `cargo test --workspace --all-features` runs checks it.
-  A test marked *(real)* is `#[ignore]`d: it needs a throwaway Home Assistant or broker and does
-  not run in CI (`crates/crabode-runtime/tests/real_home_assistant.rs`, `real_platforms.rs`, `real_commands.rs`,
+  A test marked *(real)* is `#[ignore]`d: it needs a throwaway Home Assistant or broker, and runs in
+  the CI workflow `Real world` against Home Assistant 2025.12 and 2026.12
+  (`crates/crabode-runtime/tests/real_home_assistant.rs`, `real_platforms.rs`, `real_commands.rs`,
   `crates/crabode-mqtt/tests/real_broker.rs`).
 - **untested**: implemented, no test checks it.
 - **partial**: some of the item is implemented.
@@ -71,22 +125,24 @@ Tests are named `file::test`. Paths are relative to `crates/`.
 
 ### `FakeHa` against Home Assistant Core 2026.12.2
 
-`crabode-runtime/src/testing.rs`. Each line is drift that conformance fixtures have to catch.
+`crabode-runtime/src/testing.rs`. Each line is drift that is left; *(pinned)* marks a line that a conformance
+recording covers in part. Closed by the recordings: `state_changed` events, the platform of a trigger, a
+response asked of a service without one, and the wording of missing keys.
 
 | Behaviour | Core | `FakeHa` |
 |---|---|---|
 | `supported_features` | Validates `features` as `{str: int}`; coalesces when the key `coalesce_messages` is present, whatever its value | No validation; coalesces only when the value is `1` |
 | `subscribe_entities` for a non-admin | Sees only the entities the user may read | Sees every entity |
 | `subscribe_entities` snapshot | Leaves out states that cannot be serialised | Never does |
-| `state_changed` events | Sent for every state change | Never sent |
-| `subscribe_trigger` | Validates the trigger schema | Checks only object-or-list; fires only when the test says so |
+| `state_changed` events *(pinned)* | Sent for every state change, in the order of the listeners | Sent for every state change; per connection in the order of the subscriptions, after the diffs of `subscribe_entities` subscriptions made before them. `last_reported` is `last_updated` |
+| `subscribe_trigger` *(pinned)* | Validates the trigger schema | Checks object-or-list and the platform (the names Core has, or any `domain.name`), worded as the release does; does not check the rest of a trigger; fires only when the test says so |
 | `call_service` for an unknown service | `not_found` ("Service x.y not found.") with the `service_not_found` translation | Every service is accepted, unless the test calls `refuse_unknown_services` (`Scenario::only_services` in the kit): then the same. `add_service` only fills `get_services` |
-| `call_service` validation | `invalid_format`, `service_validation_error`, `home_assistant_error` from the service | Only `domain` and `service` presence |
+| `call_service` validation *(pinned)* | `invalid_format`, `service_validation_error`, `home_assistant_error` from the service | `domain` and `service` presence, worded as the release does; a call that asks for a response is refused as Core refuses a service without one unless the test gives a response. A service that only answers with a response, called without asking, is not refused |
 | Auth phase timeout | 10 s for the `auth` message | None |
 | Slow readers | Disconnected above `MAX_PENDING_MSG` (4096) queued messages | No limit |
 | Client JSON arrays (batched commands) | Each element handled as a command | `invalid_format` |
 | `auth` with `api_password` | Accepted | Refused |
-| `render_template` | Renders any template; follows what it reads | Renders plain text, `{{ name }}` of a variable, and what the test scripted (`render_template_as`, `fail_template`); any other template fails |
+| `render_template` *(pinned)* | Renders any template; follows what it reads | Renders plain text, text with `{{ name }}` of variables, and what the test scripted (`render_template_as`, `fail_template`); any other template fails |
 | `test_condition`, `subscribe_condition` | Every condition type | `state`, `numeric_state`, `template`, `and`, `or`, `not` (a sub-condition that decides wins over one that fails, and the failures are worded as Core words them); any other known type is an error that says so |
 | `execute_script` | Every action | `event`, `action`/`service`, `condition`, `variables`, `stop`; any other action is refused with a message that says so |
 | `validate_config` | The full schemas | The platform, condition type or action key only |
@@ -95,6 +151,8 @@ Tests are named `file::test`. Paths are relative to `crates/`.
 | `slugify` | `python-slugify` with `unidecode` | Latin letters only |
 | `get_panels`, `manifest/*`, `integration/*`, `entity/source` | What is installed | A fixed set of panels; the domains of the fake's entities and services as integrations |
 | `call_service` on an entity without the required features | `service_validation_error`, key `service_not_supported` | Accepted: the fake knows no service's `required_features`. A generated call is refused before it reaches the fake, by the caller, from the features the test gave (`set_supported_features`) |
+| `get_states` | Every state | `unknown_command` (codegen has its own fixtures) |
+| `get_config` *(pinned)* | The instance's configuration; `logging` from 2026 | A fixed location; the domains of the fake's entities and services as components; `logging` from 2026.1 |
 
 ## 2. home-assistant-js-websocket
 
@@ -285,20 +343,22 @@ The runtime reads states (`crabode-runtime/src/state.rs`, handles in `entity.rs`
 
 ### `FakeBroker` against the specification and Mosquitto
 
-`crabode-mqtt/src/testing.rs`.
+`crabode-mqtt/src/testing.rs`. *(pinned)*: a conformance recording of Mosquitto 2.1.4 covers the line. Wrong
+credentials (`CONNACK` 5) and retained messages (kept, deleted by an empty payload, the retain flag only on
+the delivery after a `SUBSCRIBE`) are pinned too.
 
 | Behaviour | Specification / Mosquitto | `FakeBroker` |
 |---|---|---|
 | Sessions with CleanSession 0, Session Present | Kept and resumed | None; Session Present always 0 |
 | QoS 2 | Supported | `Unsupported`; the connection is dropped |
 | Retransmission of unacknowledged QoS 1 deliveries | On resumed sessions | None; PUBACKs from the client are not tracked |
-| PINGRESP order relative to queued PUBLISHes | Not specified | Strictly in order; the client's end-of-retained mark (a PINGREQ after SUBACK) relies on it |
-| Retained message QoS on delivery | min(subscription, stored) | Same |
-| Overlapping subscriptions of one client | One copy per matching subscription allowed (Mosquitto sends one per subscription) | One per subscription |
+| PINGRESP order relative to queued PUBLISHes *(pinned)* | Not specified; Mosquitto answers after the retained messages of a `SUBSCRIBE` before it, when there are fewer than its in-flight limit | Strictly in order |
+| Retained message QoS on delivery *(pinned)* | min(subscription, stored) | Same |
+| Overlapping subscriptions of one client *(pinned)* | One copy per matching subscription allowed (Mosquitto sends one per subscription, `+` before `#`) | One per subscription, level by level a name, then `+`, then `#`; a name against `+` is not pinned |
 | Unauthorised PUBLISH or SUBSCRIBE (ACLs) | PUBACK without delivery, or SUBACK `0x80` | Only `refuse_subscriptions_to` |
 | Packet size limit | Broker setting (`message_size_limit`) | 16 MiB, fixed |
-| Protocol violation (MQTT-4.8.0-1) | Close | Close |
-| Will on keep-alive timeout, takeover by the same ClientId | Published | Published; older connection dropped |
+| Protocol violation (MQTT-4.8.0-1) *(pinned)* | Close (a publish to a wildcard, a malformed filter) | Close |
+| Will on a dropped connection, takeover by the same ClientId *(pinned)* | Published; none after `DISCONNECT` | Published; older connection dropped |
 
 ## 6. Home Assistant add-ons and the Supervisor API
 
@@ -323,7 +383,7 @@ In priority order: compliance, then ease of use, then performance.
 2. ~~**Supervisor URL**~~: fixed; `Client::connect_to_supervisor`. Not tried against a real Supervisor.
 3. ~~**MQTT birth message**~~: done. `<discovery prefix>/status` `online` makes the program publish its configs and states again.
 4. ~~**Error translation fields** and untyped error codes~~: fixed (`Refusal`, `ErrorCode`).
-5. **Fake drift** (section 1 and 5 drift tables): `FakeHa` accepts every service until the test gives it services; never sends `state_changed`; answers templates, conditions and scripts only in part; `FakeBroker` has no sessions, ACLs or QoS 2. No conformance fixtures pin either to real HA or a real broker; the real-HA and real-broker tests do not run in CI.
+5. **Fake drift** (section 1 and 5 drift tables): partly closed. Conformance recordings of Home Assistant 2025.12 and 2026.12 and of Mosquitto 2 pin both fakes (see "Conformance recordings"), and the real-HA and real-broker tests run in CI against both releases. Left: `FakeHa` accepts every service until the test gives it services, answers templates, conditions and scripts only in part, and fires triggers only when told; `FakeBroker` has no sessions, ACLs or QoS 2. Those are not recorded.
 6. ~~**MQTT device-based discovery**~~ and the migration to it: done (`Entities::device`, `DeviceEntities`). Left: child devices and shared options in a device's config.
 7. ~~**TLS for MQTT**~~ and the Services API: done (`Tls`, `supervisor::MqttService`). Not tried against a real Supervisor.
 8. ~~**Typed WebSocket commands**~~: done for every documented command and the Core commands the frontend uses (`crabode_client::command`); the bootstrap, system-state and platform subscriptions stay raw only.

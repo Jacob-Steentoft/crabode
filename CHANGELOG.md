@@ -82,6 +82,14 @@ Nothing is published yet.
 - `crabode-mqtt`: devices whose entities are announced together in one config (Home Assistant's device
   discovery): `Entities::device` and `DeviceEntities`, with the same builders. Removing a component, the whole
   device, and moving an entity that was announced on its own into its device, keeping its entity id and history.
+- Conformance recordings: `FakeHa` is compared with answers recorded from Home Assistant 2025.12 and 2026.12,
+  and `FakeBroker` with packets recorded from Mosquitto 2 (`tests/conformance.rs` and
+  `tests/fixtures/conformance/` in `crabode-runtime` and `crabode-mqtt`). An ignored test in each records them
+  again from a throwaway instance.
+- `scripts/throwaway.sh`: a throwaway Home Assistant and Mosquitto in podman or docker, onboarded without a
+  person, with a token and the MQTT integration; `scripts/real-world-tests.sh` runs every test that needs them.
+  The CI workflow `Real world` runs both against the oldest and the newest supported Home Assistant.
+- `crabode-client`: the example `long_lived_token`, which turns a short-lived access token into a long-lived one.
 
 ### Changed
 
@@ -105,6 +113,13 @@ Nothing is published yet.
 - `crabode-runtime` (breaking): `state::Context` is the client's `Context`, whose `id` is an `Option<String>`.
 - `crabode-client` (breaking): a URL ending in `/api` gets `/websocket` added; other paths are kept as given.
 - `crabode-runtime` (breaking): `FakeHa` refuses id 0, checks for an administrator and sends the full `get_config`.
+- `crabode-runtime` (breaking): `FakeHa` answers as the recordings of Home Assistant do: it sends a `state_changed`
+  event for every change of state; refuses a call that asks for a response with `service_validation_error` when
+  the test gives none (`respond_to_next_call`, `CallReply::Response`); refuses a trigger of a platform it does
+  not know; words a missing key and a refused trigger as the release set with `set_ha_version` does; renders text
+  with `{{ name }}` of variables; and its `get_config` has `logging` from 2026.
+- `crabode-mqtt`: `FakeBroker` sends the copies for overlapping filters of one client in Mosquitto's order
+  (`+` before `#`), not in the order of the filters' names.
 - `crabode-codegen`: the generated code names `::crabode` by default (it was `::crabode_runtime`), so a
   program that depends on `crabode` alone compiles it. `--runtime-crate ::crabode_runtime` (or
   `Options::runtime_crate`) gives the old output for a program that depends on the runtime directly.

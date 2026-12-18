@@ -255,12 +255,108 @@ pub(super) struct ConditionSubscription {
 }
 
 /// Whether `version` (`2026.12.0`) is `release` or later.
-fn at_least(version: &str, (year, month): (u32, u32)) -> bool {
+pub(super) fn at_least(version: &str, (year, month): (u32, u32)) -> bool {
     let mut parts = version
         .split('.')
         .map(|part| part.parse::<u32>().unwrap_or(0));
     let found = (parts.next().unwrap_or(0), parts.next().unwrap_or(0));
     found >= (year, month)
+}
+
+/// Whether a release words its validation errors as 2026.12 does (`at 'key'`) rather than as
+/// 2025.12 does (`@ data['key']`).
+pub(super) fn humanized(version: &str) -> bool {
+    at_least(version, (2026, 1))
+}
+
+/// What Home Assistant says about a key that a command lacks.
+pub(super) fn missing_key(version: &str, key: &str) -> String {
+    if humanized(version) {
+        format!("required key not provided at '{key}'. Got None")
+    } else {
+        format!("required key not provided @ data['{key}']. Got None")
+    }
+}
+
+/// A JSON value as Python's `repr` writes the same value.
+pub(super) fn python_repr(value: &Value) -> String {
+    match value {
+        Value::Null => "None".to_owned(),
+        Value::Bool(true) => "True".to_owned(),
+        Value::Bool(false) => "False".to_owned(),
+        Value::Number(number) => number.to_string(),
+        Value::String(text) => {
+            if text.contains('\'') && !text.contains('"') {
+                format!("\"{text}\"")
+            } else {
+                format!("'{}'", text.replace('\\', "\\\\").replace('\'', "\\'"))
+            }
+        }
+        Value::Array(items) => {
+            let items: Vec<String> = items.iter().map(python_repr).collect();
+            format!("[{}]", items.join(", "))
+        }
+        Value::Object(map) => {
+            let items: Vec<String> = map
+                .iter()
+                .map(|(key, value)| format!("'{key}': {}", python_repr(value)))
+                .collect();
+            format!("{{{}}}", items.join(", "))
+        }
+    }
+}
+
+/// Why `subscribe_trigger` refuses a trigger configuration, worded as the release does.
+pub(super) fn trigger_refusal(version: &str, message: &Value) -> Option<String> {
+    let config = message.get("trigger").unwrap_or(&Value::Null);
+    let list = match config {
+        Value::Array(list) => list.clone(),
+        Value::Object(_) => vec![config.clone()],
+        Value::String(text) if !humanized(version) && !text.is_empty() => {
+            let first = text.chars().next().map(String::from).unwrap_or_default();
+            return Some(format!(
+                "expected a dictionary @ data['trigger'][0]. Got {}",
+                python_repr(&Value::String(first))
+            ));
+        }
+        other if humanized(version) => {
+            return Some(format!(
+                "expected a mapping at 'trigger'. Got {}",
+                python_repr(other)
+            ));
+        }
+        _ => {
+            return Some(
+                "expected a dictionary or a list for dictionary value @ data['trigger']".to_owned(),
+            );
+        }
+    };
+    for (index, item) in list.iter().enumerate() {
+        let Some(platform) = item
+            .get("trigger")
+            .or_else(|| item.get("platform"))
+            .and_then(Value::as_str)
+        else {
+            continue;
+        };
+        if TRIGGERS.contains(&platform) || platform.contains('.') {
+            continue;
+        }
+        if humanized(version) {
+            return Some(format!(
+                "Invalid trigger '{platform}' specified at 'trigger[{index}]'"
+            ));
+        }
+        let mut shown = message.clone();
+        if let Some(map) = shown.as_object_mut() {
+            map.insert("trigger".to_owned(), Value::Array(list.clone()));
+        }
+        return Some(format!(
+            "Invalid trigger '{platform}' specified. Got {}",
+            python_repr(&shown)
+        ));
+    }
+    None
 }
 
 fn unauthorized(id: u64) -> Value {
@@ -324,6 +420,27 @@ fn static_result(template: &str) -> Option<Value> {
         return Some(Value::Number(number));
     }
     Some(Value::String(template.to_owned()))
+}
+
+/// A template of plain text and `{{ name }}` of variables, rendered; `None` for anything else.
+fn substitute(template: &str, variables: &Map<String, Value>) -> Option<String> {
+    if template.contains("{%") || template.contains("{#") {
+        return None;
+    }
+    let mut text = String::new();
+    let mut rest = template;
+    while let Some(start) = rest.find("{{") {
+        text.push_str(&rest[..start]);
+        let end = rest[start..].find("}}")? + start;
+        let value = variables.get(rest[start + 2..end].trim())?;
+        match value {
+            Value::String(value) => text.push_str(value),
+            other => text.push_str(&python_repr(other)),
+        }
+        rest = &rest[end + 2..];
+    }
+    text.push_str(rest);
+    Some(text)
 }
 
 /// Home Assistant's `slugify` (`util/__init__.py`), for Latin text.
@@ -583,7 +700,7 @@ impl State {
 
     fn config(&self) -> Value {
         let components: Vec<String> = self.domains().into_iter().collect();
-        json!({
+        let mut config = json!({
             "allowlist_external_dirs": ["/config/www", "/media"],
             "allowlist_external_urls": [],
             "components": components,
@@ -598,6 +715,7 @@ impl State {
             "language": "en",
             "latitude": 52.373_133_9,
             "location_name": "Fake home",
+            "logging": {"log_file_disabled_reason": null},
             "longitude": 4.890_314_7,
             "radius": 100,
             "recovery_mode": false,
@@ -616,7 +734,13 @@ impl State {
             },
             "version": self.ha_version,
             "whitelist_external_dirs": ["/config/www", "/media"],
-        })
+        });
+        if !humanized(&self.ha_version)
+            && let Some(config) = config.as_object_mut()
+        {
+            config.remove("logging");
+        }
+        config
     }
 
     /// The integrations the fake has: those of its entities and services, and the core.
@@ -1022,6 +1146,9 @@ impl State {
             .map(str::trim);
         if let Some(value) = inner.and_then(|name| variables.get(name)) {
             return Ok(value.clone());
+        }
+        if let Some(text) = substitute(template, variables) {
+            return Ok(Value::String(text));
         }
         Err(format!(
             "UndefinedError: FakeHa has no rendering for the template {template:?}; give it one \

@@ -11,7 +11,9 @@ use std::collections::BTreeMap;
 use std::future::Future;
 use std::time::Duration;
 
-use crabode_client::{CallError, Client, ClientOptions, CloseReason, ConnectError, Refusal};
+use crabode_client::{
+    CallError, Client, ClientOptions, CloseReason, ConnectError, ErrorCode, Refusal,
+};
 use crabode_runtime::entity::{BinarySensor, EntityId, Light, Sensor, Switch};
 use crabode_runtime::live::FeedEnd;
 use crabode_runtime::runtime::Connector;
@@ -755,19 +757,31 @@ async fn service_calls_are_recorded_as_they_were_sent() {
         let mut fields = call_service("weather", "get_forecasts");
         fields["return_response"] = json!(true);
         fields["service_data"] = json!({"entity_id": "weather.garden", "type": "daily"});
-        let result = client.call("call_service", fields).await.expect("the call");
-        assert_eq!(result["response"], Value::Null);
-        assert!(
-            result
-                .as_object()
-                .expect("an object")
-                .contains_key("response")
+        fake.respond_to_next_call(json!({"weather.garden": {"forecast": []}}));
+        let result = client
+            .call("call_service", fields.clone())
+            .await
+            .expect("the call");
+        assert_eq!(
+            result["response"],
+            json!({"weather.garden": {"forecast": []}})
+        );
+
+        // Without a response to give, a call that asks for one is refused, as by Home Assistant.
+        let refused = client.call("call_service", fields).await;
+        let Err(CallError::Refused(refusal)) = refused else {
+            panic!("refused: {refused:?}");
+        };
+        assert_eq!(refusal.code, ErrorCode::ServiceValidationError);
+        assert_eq!(
+            refusal.translation.expect("a translation").key,
+            "service_does_not_support_response"
         );
 
         // `calls` looks, `take_calls` takes.
-        assert_eq!(fake.calls().len(), 3);
+        assert_eq!(fake.calls().len(), 4);
         let taken = fake.take_calls();
-        assert_eq!(taken.len(), 3);
+        assert_eq!(taken.len(), 4);
         assert!(taken[1].is("script", "water_the_garden"));
         assert_eq!(taken[1].service_data, Value::Null);
         assert_eq!(taken[1].target, Value::Null);

@@ -1,0 +1,750 @@
+{
+  "broker": "Mosquitto 2",
+  "cases": {
+    "a_malformed_filter_ends_the_connection": [
+      {
+        "act": "a opens with Connect { client_id: \"crabode-conformance-a\", password: Right, will: None }",
+        "received": {
+          "a": [
+            {
+              "code": 0,
+              "packet": "connack",
+              "session_present": false
+            }
+          ]
+        }
+      },
+      {
+        "act": "a sends Subscribe(1, [(\"crabode-conformance/#/x\", 0)])",
+        "received": {
+          "a": [
+            {
+              "closed": true
+            }
+          ]
+        }
+      }
+    ],
+    "a_ping_after_a_subscribe_comes_after_its_retained_messages": [
+      {
+        "act": "a opens with Connect { client_id: \"crabode-conformance-a\", password: Right, will: None }",
+        "received": {
+          "a": [
+            {
+              "code": 0,
+              "packet": "connack",
+              "session_present": false
+            }
+          ]
+        }
+      },
+      {
+        "act": "a sends Publish { topic: \"crabode-conformance/retained\", payload: \"on\", qos: 1, retain: true, id: 1 }",
+        "received": {
+          "a": [
+            {
+              "id": 1,
+              "packet": "puback"
+            }
+          ]
+        }
+      },
+      {
+        "act": "b opens with Connect { client_id: \"crabode-conformance-b\", password: Right, will: None }",
+        "received": {
+          "b": [
+            {
+              "code": 0,
+              "packet": "connack",
+              "session_present": false
+            }
+          ]
+        }
+      },
+      {
+        "act": "b sends Subscribe(1, [(\"crabode-conformance/retained\", 1)])",
+        "received": {
+          "b": [
+            {
+              "codes": [
+                1
+              ],
+              "id": 1,
+              "packet": "suback"
+            },
+            {
+              "dup": false,
+              "id": true,
+              "packet": "publish",
+              "payload": "on",
+              "qos": 1,
+              "retain": true,
+              "topic": "crabode-conformance/retained"
+            }
+          ]
+        }
+      },
+      {
+        "act": "b sends PingReq",
+        "received": {
+          "b": [
+            {
+              "packet": "pingresp"
+            }
+          ]
+        }
+      },
+      {
+        "act": "a sends Publish { topic: \"crabode-conformance/retained\", payload: \"\", qos: 1, retain: true, id: 2 }",
+        "received": {
+          "a": [
+            {
+              "id": 2,
+              "packet": "puback"
+            }
+          ],
+          "b": [
+            {
+              "dup": false,
+              "id": true,
+              "packet": "publish",
+              "payload": "",
+              "qos": 1,
+              "retain": false,
+              "topic": "crabode-conformance/retained"
+            }
+          ]
+        }
+      }
+    ],
+    "a_publish_to_a_wildcard_ends_the_connection": [
+      {
+        "act": "a opens with Connect { client_id: \"crabode-conformance-a\", password: Right, will: None }",
+        "received": {
+          "a": [
+            {
+              "code": 0,
+              "packet": "connack",
+              "session_present": false
+            }
+          ]
+        }
+      },
+      {
+        "act": "a sends Publish { topic: \"crabode-conformance/+\", payload: \"x\", qos: 0, retain: false, id: 0 }",
+        "received": {
+          "a": [
+            {
+              "closed": true
+            }
+          ]
+        }
+      }
+    ],
+    "a_retained_message_comes_at_the_lower_qos": [
+      {
+        "act": "a opens with Connect { client_id: \"crabode-conformance-a\", password: Right, will: None }",
+        "received": {
+          "a": [
+            {
+              "code": 0,
+              "packet": "connack",
+              "session_present": false
+            }
+          ]
+        }
+      },
+      {
+        "act": "a sends Publish { topic: \"crabode-conformance/lower\", payload: \"on\", qos: 1, retain: true, id: 1 }",
+        "received": {
+          "a": [
+            {
+              "id": 1,
+              "packet": "puback"
+            }
+          ]
+        }
+      },
+      {
+        "act": "b opens with Connect { client_id: \"crabode-conformance-b\", password: Right, will: None }",
+        "received": {
+          "b": [
+            {
+              "code": 0,
+              "packet": "connack",
+              "session_present": false
+            }
+          ]
+        }
+      },
+      {
+        "act": "b sends Subscribe(1, [(\"crabode-conformance/lower\", 0)])",
+        "received": {
+          "b": [
+            {
+              "codes": [
+                0
+              ],
+              "id": 1,
+              "packet": "suback"
+            },
+            {
+              "dup": false,
+              "packet": "publish",
+              "payload": "on",
+              "qos": 0,
+              "retain": true,
+              "topic": "crabode-conformance/lower"
+            }
+          ]
+        }
+      },
+      {
+        "act": "a sends Publish { topic: \"crabode-conformance/lower\", payload: \"\", qos: 0, retain: true, id: 0 }",
+        "received": {
+          "b": [
+            {
+              "dup": false,
+              "packet": "publish",
+              "payload": "",
+              "qos": 0,
+              "retain": false,
+              "topic": "crabode-conformance/lower"
+            }
+          ]
+        }
+      }
+    ],
+    "a_second_connection_with_the_same_client_id_takes_over": [
+      {
+        "act": "a opens with Connect { client_id: \"crabode-conformance-same\", password: Right, will: None }",
+        "received": {
+          "a": [
+            {
+              "code": 0,
+              "packet": "connack",
+              "session_present": false
+            }
+          ]
+        }
+      },
+      {
+        "act": "b opens with Connect { client_id: \"crabode-conformance-same\", password: Right, will: None }",
+        "received": {
+          "a": [
+            {
+              "closed": true
+            }
+          ],
+          "b": [
+            {
+              "code": 0,
+              "packet": "connack",
+              "session_present": false
+            }
+          ]
+        }
+      },
+      {
+        "act": "b sends PingReq",
+        "received": {
+          "b": [
+            {
+              "packet": "pingresp"
+            }
+          ]
+        }
+      }
+    ],
+    "a_will_on_a_dropped_connection_and_none_on_a_goodbye": [
+      {
+        "act": "b opens with Connect { client_id: \"crabode-conformance-b\", password: Right, will: None }",
+        "received": {
+          "b": [
+            {
+              "code": 0,
+              "packet": "connack",
+              "session_present": false
+            }
+          ]
+        }
+      },
+      {
+        "act": "b sends Subscribe(1, [(\"crabode-conformance/will\", 0)])",
+        "received": {
+          "b": [
+            {
+              "codes": [
+                0
+              ],
+              "id": 1,
+              "packet": "suback"
+            }
+          ]
+        }
+      },
+      {
+        "act": "a opens with Connect { client_id: \"crabode-conformance-a\", password: Right, will: Some(Will { topic: \"crabode-conformance/will\", payload: \"gone\" }) }",
+        "received": {
+          "a": [
+            {
+              "code": 0,
+              "packet": "connack",
+              "session_present": false
+            }
+          ]
+        }
+      },
+      {
+        "act": "a drops its connection",
+        "received": {
+          "b": [
+            {
+              "dup": false,
+              "packet": "publish",
+              "payload": "gone",
+              "qos": 0,
+              "retain": false,
+              "topic": "crabode-conformance/will"
+            }
+          ]
+        }
+      },
+      {
+        "act": "c opens with Connect { client_id: \"crabode-conformance-c\", password: Right, will: Some(Will { topic: \"crabode-conformance/will\", payload: \"also gone\" }) }",
+        "received": {
+          "c": [
+            {
+              "code": 0,
+              "packet": "connack",
+              "session_present": false
+            }
+          ]
+        }
+      },
+      {
+        "act": "c sends Disconnect",
+        "received": {
+          "c": [
+            {
+              "closed": true
+            }
+          ]
+        }
+      }
+    ],
+    "a_wrong_password_is_refused": [
+      {
+        "act": "a opens with Connect { client_id: \"crabode-conformance-a\", password: Wrong, will: None }",
+        "received": {
+          "a": [
+            {
+              "code": 5,
+              "packet": "connack",
+              "session_present": false
+            },
+            {
+              "closed": true
+            }
+          ]
+        }
+      }
+    ],
+    "connect_and_ping": [
+      {
+        "act": "a opens with Connect { client_id: \"crabode-conformance-a\", password: Right, will: None }",
+        "received": {
+          "a": [
+            {
+              "code": 0,
+              "packet": "connack",
+              "session_present": false
+            }
+          ]
+        }
+      },
+      {
+        "act": "a sends PingReq",
+        "received": {
+          "a": [
+            {
+              "packet": "pingresp"
+            }
+          ]
+        }
+      },
+      {
+        "act": "a sends Disconnect",
+        "received": {
+          "a": [
+            {
+              "closed": true
+            }
+          ]
+        }
+      }
+    ],
+    "overlapping_subscriptions": [
+      {
+        "act": "a opens with Connect { client_id: \"crabode-conformance-a\", password: Right, will: None }",
+        "received": {
+          "a": [
+            {
+              "code": 0,
+              "packet": "connack",
+              "session_present": false
+            }
+          ]
+        }
+      },
+      {
+        "act": "b opens with Connect { client_id: \"crabode-conformance-b\", password: Right, will: None }",
+        "received": {
+          "b": [
+            {
+              "code": 0,
+              "packet": "connack",
+              "session_present": false
+            }
+          ]
+        }
+      },
+      {
+        "act": "b sends Subscribe(1, [(\"crabode-conformance/#\", 1), (\"crabode-conformance/+\", 0)])",
+        "received": {
+          "b": [
+            {
+              "codes": [
+                1,
+                0
+              ],
+              "id": 1,
+              "packet": "suback"
+            }
+          ]
+        }
+      },
+      {
+        "act": "a sends Publish { topic: \"crabode-conformance/plain\", payload: \"one\", qos: 1, retain: false, id: 1 }",
+        "received": {
+          "a": [
+            {
+              "id": 1,
+              "packet": "puback"
+            }
+          ],
+          "b": [
+            {
+              "dup": false,
+              "packet": "publish",
+              "payload": "one",
+              "qos": 0,
+              "retain": false,
+              "topic": "crabode-conformance/plain"
+            },
+            {
+              "dup": false,
+              "id": true,
+              "packet": "publish",
+              "payload": "one",
+              "qos": 1,
+              "retain": false,
+              "topic": "crabode-conformance/plain"
+            }
+          ]
+        }
+      },
+      {
+        "act": "c opens with Connect { client_id: \"crabode-conformance-c\", password: Right, will: None }",
+        "received": {
+          "c": [
+            {
+              "code": 0,
+              "packet": "connack",
+              "session_present": false
+            }
+          ]
+        }
+      },
+      {
+        "act": "c sends Subscribe(1, [(\"crabode-conformance/#\", 0), (\"crabode-conformance/+\", 1)])",
+        "received": {
+          "c": [
+            {
+              "codes": [
+                0,
+                1
+              ],
+              "id": 1,
+              "packet": "suback"
+            }
+          ]
+        }
+      },
+      {
+        "act": "a sends Publish { topic: \"crabode-conformance/plain\", payload: \"two\", qos: 1, retain: false, id: 2 }",
+        "received": {
+          "a": [
+            {
+              "id": 2,
+              "packet": "puback"
+            }
+          ],
+          "b": [
+            {
+              "dup": false,
+              "packet": "publish",
+              "payload": "two",
+              "qos": 0,
+              "retain": false,
+              "topic": "crabode-conformance/plain"
+            },
+            {
+              "dup": false,
+              "id": true,
+              "packet": "publish",
+              "payload": "two",
+              "qos": 1,
+              "retain": false,
+              "topic": "crabode-conformance/plain"
+            }
+          ],
+          "c": [
+            {
+              "dup": false,
+              "id": true,
+              "packet": "publish",
+              "payload": "two",
+              "qos": 1,
+              "retain": false,
+              "topic": "crabode-conformance/plain"
+            },
+            {
+              "dup": false,
+              "packet": "publish",
+              "payload": "two",
+              "qos": 0,
+              "retain": false,
+              "topic": "crabode-conformance/plain"
+            }
+          ]
+        }
+      }
+    ],
+    "retained_messages": [
+      {
+        "act": "a opens with Connect { client_id: \"crabode-conformance-a\", password: Right, will: None }",
+        "received": {
+          "a": [
+            {
+              "code": 0,
+              "packet": "connack",
+              "session_present": false
+            }
+          ]
+        }
+      },
+      {
+        "act": "a sends Publish { topic: \"crabode-conformance/retained\", payload: \"on\", qos: 1, retain: true, id: 1 }",
+        "received": {
+          "a": [
+            {
+              "id": 1,
+              "packet": "puback"
+            }
+          ]
+        }
+      },
+      {
+        "act": "b opens with Connect { client_id: \"crabode-conformance-b\", password: Right, will: None }",
+        "received": {
+          "b": [
+            {
+              "code": 0,
+              "packet": "connack",
+              "session_present": false
+            }
+          ]
+        }
+      },
+      {
+        "act": "b sends Subscribe(1, [(\"crabode-conformance/retained\", 1)])",
+        "received": {
+          "b": [
+            {
+              "codes": [
+                1
+              ],
+              "id": 1,
+              "packet": "suback"
+            },
+            {
+              "dup": false,
+              "id": true,
+              "packet": "publish",
+              "payload": "on",
+              "qos": 1,
+              "retain": true,
+              "topic": "crabode-conformance/retained"
+            }
+          ]
+        }
+      },
+      {
+        "act": "a sends Publish { topic: \"crabode-conformance/retained\", payload: \"off\", qos: 0, retain: false, id: 0 }",
+        "received": {
+          "b": [
+            {
+              "dup": false,
+              "packet": "publish",
+              "payload": "off",
+              "qos": 0,
+              "retain": false,
+              "topic": "crabode-conformance/retained"
+            }
+          ]
+        }
+      },
+      {
+        "act": "a sends Publish { topic: \"crabode-conformance/retained\", payload: \"kept\", qos: 1, retain: true, id: 2 }",
+        "received": {
+          "a": [
+            {
+              "id": 2,
+              "packet": "puback"
+            }
+          ],
+          "b": [
+            {
+              "dup": false,
+              "id": true,
+              "packet": "publish",
+              "payload": "kept",
+              "qos": 1,
+              "retain": false,
+              "topic": "crabode-conformance/retained"
+            }
+          ]
+        }
+      },
+      {
+        "act": "a sends Publish { topic: \"crabode-conformance/retained\", payload: \"\", qos: 1, retain: true, id: 3 }",
+        "received": {
+          "a": [
+            {
+              "id": 3,
+              "packet": "puback"
+            }
+          ],
+          "b": [
+            {
+              "dup": false,
+              "id": true,
+              "packet": "publish",
+              "payload": "",
+              "qos": 1,
+              "retain": false,
+              "topic": "crabode-conformance/retained"
+            }
+          ]
+        }
+      },
+      {
+        "act": "c opens with Connect { client_id: \"crabode-conformance-c\", password: Right, will: None }",
+        "received": {
+          "c": [
+            {
+              "code": 0,
+              "packet": "connack",
+              "session_present": false
+            }
+          ]
+        }
+      },
+      {
+        "act": "c sends Subscribe(1, [(\"crabode-conformance/retained\", 1)])",
+        "received": {
+          "c": [
+            {
+              "codes": [
+                1
+              ],
+              "id": 1,
+              "packet": "suback"
+            }
+          ]
+        }
+      }
+    ],
+    "unsubscribed_messages_do_not_come": [
+      {
+        "act": "a opens with Connect { client_id: \"crabode-conformance-a\", password: Right, will: None }",
+        "received": {
+          "a": [
+            {
+              "code": 0,
+              "packet": "connack",
+              "session_present": false
+            }
+          ]
+        }
+      },
+      {
+        "act": "b opens with Connect { client_id: \"crabode-conformance-b\", password: Right, will: None }",
+        "received": {
+          "b": [
+            {
+              "code": 0,
+              "packet": "connack",
+              "session_present": false
+            }
+          ]
+        }
+      },
+      {
+        "act": "b sends Subscribe(1, [(\"crabode-conformance/plain\", 0)])",
+        "received": {
+          "b": [
+            {
+              "codes": [
+                0
+              ],
+              "id": 1,
+              "packet": "suback"
+            }
+          ]
+        }
+      },
+      {
+        "act": "a sends Publish { topic: \"crabode-conformance/plain\", payload: \"one\", qos: 0, retain: false, id: 0 }",
+        "received": {
+          "b": [
+            {
+              "dup": false,
+              "packet": "publish",
+              "payload": "one",
+              "qos": 0,
+              "retain": false,
+              "topic": "crabode-conformance/plain"
+            }
+          ]
+        }
+      },
+      {
+        "act": "b sends Unsubscribe(2, [\"crabode-conformance/plain\"])",
+        "received": {
+          "b": [
+            {
+              "id": 2,
+              "packet": "unsuback"
+            }
+          ]
+        }
+      },
+      {
+        "act": "a sends Publish { topic: \"crabode-conformance/plain\", payload: \"two\", qos: 0, retain: false, id: 0 }",
+        "received": {}
+      }
+    ]
+  }
+}
