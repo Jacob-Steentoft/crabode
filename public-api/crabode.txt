@@ -3367,6 +3367,7 @@ pub fn crabode_runtime::ha::Ha::is_dry_run(&self) -> bool
 pub fn crabode_runtime::ha::Ha::is_own(&self, &crabode_runtime::cache::Change) -> bool
 pub fn crabode_runtime::ha::Ha::mqtt(&self) -> core::result::Result<&crabode_mqtt::entities::Entities, crabode_runtime::ha::MqttUnavailable>
 pub fn crabode_runtime::ha::Ha::mqtt_opt(&self) -> core::option::Option<&crabode_mqtt::entities::Entities>
+pub async fn crabode_runtime::ha::Ha::mqtt_settled(&self) -> core::result::Result<&crabode_mqtt::entities::Entities, crabode_runtime::ha::MqttUnavailable>
 pub fn crabode_runtime::ha::Ha::name(&self) -> &str
 pub fn crabode_runtime::ha::Ha::now(&self) -> jiff::zoned::ZonedDateTime
 pub fn crabode_runtime::ha::Ha::now_timestamp(&self) -> jiff::timestamp::Timestamp
@@ -4811,6 +4812,7 @@ pub fn crabode_runtime::ha::Ha::is_dry_run(&self) -> bool
 pub fn crabode_runtime::ha::Ha::is_own(&self, &crabode_runtime::cache::Change) -> bool
 pub fn crabode_runtime::ha::Ha::mqtt(&self) -> core::result::Result<&crabode_mqtt::entities::Entities, crabode_runtime::ha::MqttUnavailable>
 pub fn crabode_runtime::ha::Ha::mqtt_opt(&self) -> core::option::Option<&crabode_mqtt::entities::Entities>
+pub async fn crabode_runtime::ha::Ha::mqtt_settled(&self) -> core::result::Result<&crabode_mqtt::entities::Entities, crabode_runtime::ha::MqttUnavailable>
 pub fn crabode_runtime::ha::Ha::name(&self) -> &str
 pub fn crabode_runtime::ha::Ha::now(&self) -> jiff::zoned::ZonedDateTime
 pub fn crabode_runtime::ha::Ha::now_timestamp(&self) -> jiff::timestamp::Timestamp

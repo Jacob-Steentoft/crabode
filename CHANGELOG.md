@@ -19,7 +19,9 @@ Nothing is published yet.
 - `crabode-runtime`: transient failures while fetching the Supervisor's MQTT service (I/O, timeout, 5xx,
   "Service not enabled") are retried with the reconnect backoff; the others are final. Under `MqttPolicy::Required`
   the automations wait for the setup. Under `MqttPolicy::Optional` they start at once and the setup goes on in the
-  background; until it has succeeded `Ha::mqtt()` answers the new `MqttUnavailable::Starting`.
+  background; until it has succeeded `Ha::mqtt()` answers the new `MqttUnavailable::Starting`. An automation that
+  failed with it is started again as soon as the setup ends (logged at info), and the new `Ha::mqtt_settled()`
+  waits for the setup; `mqtt_opt()` can be `None` until then.
 - `crabode-runtime`: a last-updated time of `0` in an added state, and a `lc`/`lu` of `0` in a change, count as
   absent, as in Home Assistant's JavaScript client.
 - `crabode-runtime`: `RuntimeBuilder::caller_options` keeps the choice made with `dry_run`/`dry_run_except`; a `DryRun` mode in the options acts like `dry_run(true)` (an automation named by `dry_run_except` or `dry_run_for` still decides for itself), `Live` changes nothing.

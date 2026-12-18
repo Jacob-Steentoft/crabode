@@ -964,10 +964,10 @@ impl RuntimeBuilder {
     /// how long.
     ///
     /// The [mode](CallerOptions::mode) in the options can only make the runtime safer: `DryRun`
-    /// acts like [`dry_run(true)`](Self::dry_run), and `Live` changes nothing, so that the choice
-    /// made by [`dry_run`](Self::dry_run) stays, whichever comes first. An automation that
-    /// [`dry_run_except`](Self::dry_run_except) or [`dry_run_for`](Self::dry_run_for) names is
-    /// still decided by them.
+    /// makes dry-run the default for every automation (like [`dry_run(true)`](Self::dry_run),
+    /// except that the names given to [`dry_run_except`](Self::dry_run_except) stay live, and
+    /// [`dry_run_for`](Self::dry_run_for) still decides for the automations it names); `Live`
+    /// changes nothing.
     ///
     /// The [`limit`](CallerOptions::limit) in the options is not used by a runtime: each
     /// automation gets its limit from [`call_limit`](Self::call_limit) and
@@ -1413,7 +1413,7 @@ impl Runtime {
         S: Future,
         P: Future<Output = Result<Arc<crabode_mqtt::entities::EntitiesOwner>, MqttSetupError>>,
     {
-        let late = Arc::new(crate::ha::LateMqtt::new());
+        let late = Arc::new(crate::ha::LateMqtt::default());
         let owner = OnceLock::new();
         self.mqtt_late = Some(Arc::clone(&late));
         let targets: Vec<(Arc<str>, Mode)> = self
@@ -1427,14 +1427,13 @@ impl Runtime {
                 Ok(started) => {
                     tracing::info!("MQTT started");
                     owner.set(Arc::clone(&started)).ok();
-                    late.set(Ok(entities_by_name(&started, targets.iter().cloned())))
-                        .ok();
+                    late.set(Ok(entities_by_name(&started, targets.iter().cloned())));
                     let reason = closed(&started).await;
                     tracing::error!(%reason, "the MQTT connection ended; running on without it");
                 }
                 Err(error) => {
                     tracing::error!(%error, "MQTT could not be started; running without it");
-                    late.set(Err(error.to_string().into())).ok();
+                    late.set(Err(error.to_string().into()));
                 }
             }
             std::future::pending::<std::convert::Infallible>().await
@@ -1996,13 +1995,17 @@ async fn supervise(
             .await;
         let ran = started.elapsed();
 
+        let mut starting = false;
         let failure = match outcome {
             Ok(Ok(())) => {
                 tracing::info!(automation = %name, generation = number, "automation finished");
                 // Its tasks stay: they belong to the generation now.
                 return;
             }
-            Ok(Err(error)) => Failure::Error(error_text(error.as_ref())),
+            Ok(Err(error)) => {
+                starting = is_mqtt_starting(error.as_ref());
+                Failure::Error(error_text(error.as_ref()))
+            }
             Err(panic) => Failure::Panic(panic_message(panic.as_ref()).to_owned()),
         };
         if generation.client.close_reason().is_some() || generation.states.is_stale() {
@@ -2018,6 +2021,9 @@ async fn supervise(
             std::future::pending::<()>().await;
         }
         match &failure {
+            Failure::Error(error) if starting => {
+                tracing::info!(automation = %name, generation = number, %error, "automation needs MQTT, which is not up yet");
+            }
             Failure::Error(error) => {
                 tracing::error!(automation = %name, generation = number, %error, "automation failed");
             }
@@ -2035,8 +2041,38 @@ async fn supervise(
             retry_in = ?delay,
             "automation will be started again after a wait",
         );
-        tokio::time::sleep(delay).await;
+        let wake = async {
+            #[cfg(feature = "mqtt")]
+            if starting && let Mqtt::Late(late) = &generation.mqtt {
+                return late.wait().await;
+            }
+            std::future::pending::<()>().await;
+        };
+        tokio::select! {
+            () = tokio::time::sleep(delay) => {}
+            () = wake => {}
+        }
     }
+}
+
+/// Whether `error`, or an error behind it, is [`MqttUnavailable::Starting`](crate::ha::MqttUnavailable::Starting).
+#[cfg(feature = "mqtt")]
+fn is_mqtt_starting(error: &(dyn std::error::Error + 'static)) -> bool {
+    let mut current = Some(error);
+    while let Some(error) = current {
+        if error.downcast_ref::<crate::ha::MqttUnavailable>()
+            == Some(&crate::ha::MqttUnavailable::Starting)
+        {
+            return true;
+        }
+        current = error.source();
+    }
+    false
+}
+
+#[cfg(not(feature = "mqtt"))]
+fn is_mqtt_starting(_error: &(dyn std::error::Error + 'static)) -> bool {
+    false
 }
 
 /// How a run of an automation failed.
@@ -2360,9 +2396,11 @@ mod late_mqtt_tests {
     use crabode_mqtt::testing::FakeBroker;
     use tokio::sync::{mpsc, oneshot};
 
-    use super::{MqttConnection, MqttPolicy, Runtime};
+    use super::{Backoff, MqttConnection, MqttPolicy, Runtime};
     use crate::ha::MqttUnavailable;
     use crate::testing::{FakeHa, within};
+
+    const HOUR: Duration = Duration::from_secs(3600);
 
     /// What `ha.mqtt()` said, and when an automation without MQTT ran.
     #[derive(Debug, PartialEq, Eq)]
@@ -2378,6 +2416,7 @@ mod late_mqtt_tests {
             .connector(fake.connector())
             .mqtt_from_supervisor(Entities::builder("porch-automations"), "porch-automations")
             .mqtt_policy(policy)
+            .restart_backoff(Backoff::new(HOUR, HOUR))
             .automation("asks", move |ha| {
                 let ask = ask.clone();
                 async move {
@@ -2552,5 +2591,213 @@ mod late_mqtt_tests {
             .await;
         })
         .await;
+    }
+
+    #[tokio::test(start_paused = true)]
+    async fn an_automation_that_got_starting_is_started_again_when_the_setup_succeeds_not_after_its_backoff()
+     {
+        within(Duration::from_secs(24 * 3600), async {
+            let fake = FakeHa::new();
+            let broker = FakeBroker::new();
+            let (seen, mut rx) = mpsc::unbounded_channel();
+            // The restart backoff is an hour; the setup succeeds after 1 s + 2 s + 4 s.
+            let runtime = runtime(&fake, MqttPolicy::Optional, &seen);
+            let connection = supervisor(&broker, |attempt| (attempt < 4).then(not_enabled));
+            let began = tokio::time::Instant::now();
+            run(runtime, connection, async || {
+                loop {
+                    if next(&mut rx).await == Seen::Mqtt(Ok(())) {
+                        break;
+                    }
+                }
+                assert!(
+                    began.elapsed() < Duration::from_secs(60),
+                    "{:?}",
+                    began.elapsed()
+                );
+            })
+            .await;
+        })
+        .await;
+    }
+
+    #[tokio::test(start_paused = true)]
+    async fn mqtt_settled_waits_for_the_setup_and_gives_the_entities() {
+        within(Duration::from_secs(24 * 3600), async {
+            let fake = FakeHa::new();
+            let broker = FakeBroker::new();
+            let (seen, mut rx) = mpsc::unbounded_channel();
+            let runtime = Runtime::builder()
+                .connector(fake.connector())
+                .mqtt_from_supervisor(Entities::builder("porch-automations"), "porch-automations")
+                .mqtt_policy(MqttPolicy::Optional)
+                .automation("waits", move |ha| {
+                    let seen = seen.clone();
+                    async move {
+                        let began = tokio::time::Instant::now();
+                        let answer = ha.mqtt_settled().await.map(|_| ());
+                        seen.send((answer, began.elapsed())).ok();
+                        Ok::<(), crate::runtime::BoxError>(())
+                    }
+                })
+                .build()
+                .unwrap();
+            let connection = supervisor(&broker, |attempt| (attempt < 4).then(not_enabled));
+            run(runtime, connection, async || {
+                let (answer, waited) = rx.recv().await.unwrap();
+                assert_eq!(answer, Ok(()));
+                assert_eq!(waited, Duration::from_secs(7));
+            })
+            .await;
+        })
+        .await;
+    }
+
+    #[tokio::test(start_paused = true)]
+    async fn after_a_late_success_shutdown_says_offline() {
+        within(Duration::from_secs(24 * 3600), async {
+            let fake = FakeHa::new();
+            let broker = FakeBroker::new();
+            let (seen, mut rx) = mpsc::unbounded_channel();
+            let runtime = runtime(&fake, MqttPolicy::Optional, &seen);
+            let connection = supervisor(&broker, |attempt| (attempt < 3).then(not_enabled));
+            run(runtime, connection, async || {
+                while next(&mut rx).await != Seen::Mqtt(Ok(())) {}
+                broker.settle().await;
+                assert_eq!(
+                    broker.retained("porch-automations/status").unwrap().payload,
+                    b"online"
+                );
+            })
+            .await;
+            let status = broker.retained("porch-automations/status").unwrap();
+            assert_eq!(status.payload, b"offline");
+            assert_eq!(broker.clean_disconnects(), 1);
+        })
+        .await;
+    }
+
+    #[tokio::test(start_paused = true)]
+    async fn after_a_late_success_a_new_generation_gets_the_entities_too() {
+        within(Duration::from_secs(24 * 3600), async {
+            let fake = FakeHa::new();
+            let observer = fake.clone();
+            let broker = FakeBroker::new();
+            let (seen, mut rx) = mpsc::unbounded_channel();
+            let runtime = runtime(&fake, MqttPolicy::Optional, &seen);
+            let connection = supervisor(&broker, |attempt| (attempt < 3).then(not_enabled));
+            run(runtime, connection, async || {
+                while next(&mut rx).await != Seen::Mqtt(Ok(())) {}
+                let attempts = broker.connection_attempts();
+                observer.drop_connection();
+                // The automation that finished is started again by the new generation.
+                loop {
+                    match next(&mut rx).await {
+                        Seen::Mqtt(Ok(())) => break,
+                        Seen::Mqtt(Err(error)) => panic!("{error:?}"),
+                        Seen::Plain => {}
+                    }
+                }
+                assert_eq!(broker.connection_attempts(), attempts);
+            })
+            .await;
+        })
+        .await;
+    }
+
+    #[tokio::test(start_paused = true)]
+    async fn shutdown_while_the_setup_is_waiting_returns_at_once_and_publishes_nothing() {
+        within(Duration::from_secs(24 * 3600), async {
+            let fake = FakeHa::new();
+            let broker = FakeBroker::new();
+            let (seen, mut rx) = mpsc::unbounded_channel();
+            let runtime = runtime(&fake, MqttPolicy::Optional, &seen);
+            let stopped_at = std::cell::Cell::new(None);
+            // The setup waits for ever: every answer is "not enabled".
+            let connection = supervisor(&broker, |_| Some(not_enabled()));
+            run(runtime, connection, async || {
+                while next(&mut rx).await != Seen::Plain {}
+                tokio::time::sleep(Duration::from_secs(5)).await;
+                stopped_at.set(Some(tokio::time::Instant::now()));
+            })
+            .await;
+            let stopped_at = stopped_at.get().unwrap();
+            assert!(stopped_at.elapsed() < Duration::from_secs(1));
+            assert_eq!(broker.published(), []);
+            assert_eq!(broker.connection_attempts(), 0);
+        })
+        .await;
+    }
+
+    /// Counts the errors that say MQTT could not be started.
+    struct SetupErrors(std::sync::Arc<std::sync::atomic::AtomicUsize>);
+
+    struct HasText(bool);
+
+    impl tracing::field::Visit for HasText {
+        fn record_debug(&mut self, field: &tracing::field::Field, value: &dyn std::fmt::Debug) {
+            if field.name() == "message" {
+                self.0 |= format!("{value:?}").contains("MQTT could not be started");
+            }
+        }
+    }
+
+    impl tracing::Subscriber for SetupErrors {
+        fn register_callsite(
+            &self,
+            _: &'static tracing::Metadata<'static>,
+        ) -> tracing::subscriber::Interest {
+            tracing::subscriber::Interest::sometimes()
+        }
+        fn enabled(&self, metadata: &tracing::Metadata<'_>) -> bool {
+            *metadata.level() == tracing::Level::ERROR
+        }
+        fn new_span(&self, _: &tracing::span::Attributes<'_>) -> tracing::span::Id {
+            tracing::span::Id::from_u64(1)
+        }
+        fn record(&self, _: &tracing::span::Id, _: &tracing::span::Record<'_>) {}
+        fn record_follows_from(&self, _: &tracing::span::Id, _: &tracing::span::Id) {}
+        fn event(&self, event: &tracing::Event<'_>) {
+            let mut text = HasText(false);
+            event.record(&mut text);
+            if text.0 {
+                self.0.fetch_add(1, std::sync::atomic::Ordering::SeqCst);
+            }
+        }
+        fn enter(&self, _: &tracing::span::Id) {}
+        fn exit(&self, _: &tracing::span::Id) {}
+    }
+
+    #[tokio::test(start_paused = true)]
+    async fn a_setup_that_fails_for_good_is_logged_once() {
+        let errors = std::sync::Arc::new(std::sync::atomic::AtomicUsize::new(0));
+        let _guard = tracing::subscriber::set_default(SetupErrors(std::sync::Arc::clone(&errors)));
+        within(Duration::from_secs(24 * 3600), async {
+            let fake = FakeHa::new();
+            let broker = FakeBroker::new();
+            let (seen, mut rx) = mpsc::unbounded_channel();
+            let runtime = runtime(&fake, MqttPolicy::Optional, &seen);
+            let connection = supervisor(&broker, |attempt| {
+                Some(if attempt < 2 {
+                    not_enabled()
+                } else {
+                    ServiceError::Refused {
+                        status: 403,
+                        message: None,
+                    }
+                })
+            });
+            run(runtime, connection, async || {
+                while !matches!(
+                    next(&mut rx).await,
+                    Seen::Mqtt(Err(MqttUnavailable::SetupFailed(_)))
+                ) {}
+                // Long enough for any second report.
+                tokio::time::sleep(Duration::from_secs(3 * 3600)).await;
+            })
+            .await;
+        })
+        .await;
+        assert_eq!(errors.load(std::sync::atomic::Ordering::SeqCst), 1);
     }
 }

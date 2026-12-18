@@ -110,10 +110,46 @@ pub(crate) enum Mqtt {
     Late(Arc<LateMqtt>),
 }
 
-/// What the setup of MQTT in the background has come to.
 #[cfg(feature = "mqtt")]
-pub(crate) type LateMqtt =
-    std::sync::OnceLock<Result<HashMap<Arc<str>, crabode_mqtt::entities::Entities>, Arc<str>>>;
+type LateResult = Result<HashMap<Arc<str>, crabode_mqtt::entities::Entities>, Arc<str>>;
+
+/// What the setup of MQTT in the background has come to: nothing yet, then the entities of
+/// each automation or why it failed for good, and a signal for those who wait for it.
+#[cfg(feature = "mqtt")]
+#[derive(Debug)]
+pub(crate) struct LateMqtt {
+    result: std::sync::OnceLock<LateResult>,
+    settled: tokio::sync::watch::Sender<bool>,
+}
+
+#[cfg(feature = "mqtt")]
+impl Default for LateMqtt {
+    fn default() -> Self {
+        Self {
+            result: std::sync::OnceLock::new(),
+            settled: tokio::sync::watch::channel(false).0,
+        }
+    }
+}
+
+#[cfg(feature = "mqtt")]
+impl LateMqtt {
+    pub(crate) fn get(&self) -> Option<&LateResult> {
+        self.result.get()
+    }
+
+    pub(crate) fn set(&self, result: LateResult) {
+        if self.result.set(result).is_ok() {
+            self.settled.send_replace(true);
+        }
+    }
+
+    /// Returns when the setup has succeeded or failed for good.
+    pub(crate) async fn wait(&self) {
+        let mut settled = self.settled.subscribe();
+        settled.wait_for(|done| *done).await.ok();
+    }
+}
 
 /// Why [`Ha::mqtt`] has no MQTT to give.
 ///
@@ -135,8 +171,9 @@ pub enum MqttUnavailable {
     SetupFailed(String),
     /// MQTT was asked for, the runtime does not wait for it ([`MqttPolicy::Optional`](crate::runtime::MqttPolicy::Optional)),
     /// and the broker is not there yet: the setup keeps trying in the background. An automation
-    /// that returns this error is started again after its backoff, and gets the entities once
-    /// the setup has succeeded.
+    /// that returns this error is started again as soon as the setup has ended (or after its
+    /// backoff, if that comes first), and gets the entities if it has succeeded. The runtime
+    /// logs this failure at info level, not as an error.
     #[error("MQTT is not available yet: the setup is still waiting for the broker")]
     Starting,
     /// The MQTT client has ended for good (the broker refused the login, say), and the
@@ -930,6 +967,12 @@ impl Ha {
     /// [`mqtt`](Self::mqtt) for an automation that can do without: `None` when there is no
     /// MQTT, whatever the reason ([`MqttUnavailable`]).
     ///
+    /// Under [`MqttPolicy::Optional`](crate::runtime::MqttPolicy::Optional) the `None` can be
+    /// temporary: while the setup is still waiting for the broker
+    /// ([`Starting`](MqttUnavailable::Starting)) there is none *yet*, and an automation that
+    /// asks once never gets it. [`mqtt_settled`](Self::mqtt_settled) waits for the setup to
+    /// end first.
+    ///
     /// ```
     /// # #[tokio::main(flavor = "current_thread", start_paused = true)] async fn main() {
     /// use crabode::testing::FakeHa;
@@ -943,6 +986,41 @@ impl Ha {
     #[must_use]
     pub fn mqtt_opt(&self) -> Option<&crabode_mqtt::entities::Entities> {
         self.mqtt().ok()
+    }
+
+    /// [`mqtt`](Self::mqtt), after waiting for the setup of MQTT to end if it is still waiting
+    /// for its broker ([`Starting`](MqttUnavailable::Starting), under
+    /// [`MqttPolicy::Optional`](crate::runtime::MqttPolicy::Optional)). It never answers
+    /// `Starting`; `.await.ok()` is [`mqtt_opt`](Self::mqtt_opt) that does not give up too
+    /// early, and it is the call for an automation that can do without MQTT but wants it when
+    /// it comes. It returns at once when the setup ended before or was waited for.
+    ///
+    /// # Errors
+    ///
+    /// As for [`mqtt`](Self::mqtt), except `Starting`.
+    ///
+    /// # Cancel safety
+    ///
+    /// Cancel safe: it only waits.
+    ///
+    /// # Examples
+    ///
+    /// ```
+    /// # #[tokio::main(flavor = "current_thread", start_paused = true)] async fn main() {
+    /// use crabode::ha::MqttUnavailable;
+    /// use crabode::testing::FakeHa;
+    ///
+    /// let fake = FakeHa::new();
+    /// let error = fake.run_automation(|ha| async move { ha.mqtt_settled().await.map(|_| ()) }).await;
+    /// assert_eq!(error, Err(MqttUnavailable::NotConfigured));
+    /// # }
+    /// ```
+    #[cfg(feature = "mqtt")]
+    pub async fn mqtt_settled(&self) -> Result<&crabode_mqtt::entities::Entities, MqttUnavailable> {
+        if let Mqtt::Late(late) = &self.inner.generation.mqtt {
+            late.wait().await;
+        }
+        self.mqtt()
     }
 
     /// What sends the service calls of this automation: in its mode, under its call limit.
