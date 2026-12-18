@@ -12,6 +12,18 @@ use super::{Command, EntityFilter, ReadOnly, null_is_default};
 
 /// `config/entity_registry/list_for_display`: the enabled entities of the registry, in the short
 /// form the frontend uses. Read with [`DisplayEntities`].
+///
+/// # Examples
+///
+/// ```
+/// use crabode_client::command::{EntityFilter, ListEntitiesForDisplay};
+/// let lights = ListEntitiesForDisplay::all().filtered(EntityFilter::new().include_domain("light"));
+/// assert_eq!(
+///     serde_json::to_value(&lights)?,
+///     serde_json::json!({"include": {"domains": ["light"]}}),
+/// );
+/// # Ok::<(), serde_json::Error>(())
+/// ```
 #[derive(Debug, Clone, Default, PartialEq, Eq, Serialize)]
 pub struct ListEntitiesForDisplay {
     #[serde(skip_serializing_if = "Option::is_none")]
@@ -27,7 +39,7 @@ impl ListEntitiesForDisplay {
         Self::default()
     }
 
-    /// Only these entities. From Home Assistant **2026.12**; an older one refuses the field.
+    /// Only these entities. From Home Assistant **2026.12** ([supported releases](https://github.com/Jacob-Steentoft/crabode/blob/main/docs/compliance.md#supported-releases)); an older one refuses the field.
     pub fn only(entity_ids: impl IntoIterator<Item = impl Into<String>>) -> Self {
         Self {
             entity_ids: Some(entity_ids.into_iter().map(Into::into).collect()),
@@ -35,7 +47,7 @@ impl ListEntitiesForDisplay {
         }
     }
 
-    /// Only the entities that `filter` lets through. From Home Assistant **2026.12**; an older one
+    /// Only the entities that `filter` lets through. From Home Assistant **2026.12** ([supported releases](https://github.com/Jacob-Steentoft/crabode/blob/main/docs/compliance.md#supported-releases)); an older one
     /// refuses the fields.
     #[must_use]
     pub fn filtered(mut self, filter: EntityFilter) -> Self {
@@ -107,7 +119,7 @@ pub struct DisplayEntity {
     #[serde(rename = "hb", default)]
     pub hidden: bool,
     /// `np`: what comes before its own name when it is shown, `area` or `device`; `None` for
-    /// neither. From Home Assistant 2026.11, which no longer sends `hn`.
+    /// neither. From Home Assistant 2026.11 ([supported releases](https://github.com/Jacob-Steentoft/crabode/blob/main/docs/compliance.md#supported-releases)), which no longer sends `hn`.
     #[serde(rename = "np", default)]
     pub next_name_part: Option<String>,
     /// `en`: its name, the user's or the integration's.

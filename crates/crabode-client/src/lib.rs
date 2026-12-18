@@ -6,30 +6,12 @@
 //!
 //! A command that fails was either [not sent](CallError::NotSent), sent with the
 //! [outcome unknown](CallError::OutcomeUnknown), or [refused](CallError::Refused) by Home
-//! Assistant. The client never retries, because only the caller knows whether a command is
-//! safe to repeat.
+//! Assistant, or carried out with a result that could not be read. [`CallError::delivery`]
+//! gives the four as a [`Delivery`]. The client never retries, because only the caller knows
+//! whether a command is safe to repeat.
 //!
 //! A refusal carries Home Assistant's [`ErrorCode`] and, when it has them, the
 //! [`Translation`] fields of the message.
-//!
-//! # Typed commands
-//!
-//! [`command`] has a type for each command of the WebSocket API, sent with [`Client::send`]
-//! and [`Client::subscribe_to`]. [`Client::call`] and [`Client::subscribe`] send any command
-//! as JSON.
-//!
-//! # As a Home Assistant app (add-on)
-//!
-//! [`Client::connect_to_supervisor`] connects through the Supervisor's proxy
-//! ([`SUPERVISOR_URL`]) with the token in `SUPERVISOR_TOKEN`.
-//!
-//! # Cargo features
-//!
-//! - `rustls`: `https://` and `wss://` URLs, through rustls with the `aws-lc-rs` crypto provider
-//!   and the certificate authorities of the operating system. Off by default, so the
-//!   default build has no TLS stack.
-//!
-//! See `docs/design.md` in the repository root.
 
 mod client;
 pub mod command;
@@ -42,9 +24,9 @@ mod tls;
 mod url;
 
 pub use client::{Client, ClientOptions, Subscription};
-pub use crabode_queue::Lagged;
+pub use crabode_queue::{Lagged, SkipLagged};
 pub use error::{
-    CallError, CloseReason, ConnectError, ErrorCode, Refusal, Translation, TransportError,
+    CallError, CloseReason, ConnectError, Delivery, ErrorCode, Refusal, Translation, TransportError,
 };
 pub use url::{SUPERVISOR_TOKEN_VARIABLE, SUPERVISOR_URL};
 

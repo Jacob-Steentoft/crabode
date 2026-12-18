@@ -43,6 +43,24 @@ pub(crate) enum Command {
     Close,
 }
 
+/// Where the connection is in ending: the reason is known from `Closing` on, and `Closed` is
+/// when the socket has been said goodbye to and the task is done.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub(crate) enum Phase {
+    Open,
+    Closing(CloseReason),
+    Closed(CloseReason),
+}
+
+impl Phase {
+    pub(crate) fn reason(&self) -> Option<&CloseReason> {
+        match self {
+            Self::Open => None,
+            Self::Closing(reason) | Self::Closed(reason) => Some(reason),
+        }
+    }
+}
+
 /// Who waits for the reply to a command.
 #[derive(Debug)]
 enum Waiter {
@@ -172,7 +190,7 @@ pub(crate) struct Connection<S> {
     /// The sending side of `commands`, for the subscriptions this task hands out. Weak, so
     /// that the task itself does not keep the connection open.
     handles: mpsc::WeakUnboundedSender<Command>,
-    closed: watch::Sender<Option<CloseReason>>,
+    closed: watch::Sender<Phase>,
     options: ClientOptions,
     next_id: u64,
     /// Commands not yet handed to the socket. If the connection ends they were *not sent*.
@@ -198,7 +216,7 @@ where
         ws: WebSocketStream<S>,
         commands: mpsc::UnboundedReceiver<Command>,
         handles: mpsc::WeakUnboundedSender<Command>,
-        closed: watch::Sender<Option<CloseReason>>,
+        closed: watch::Sender<Phase>,
         options: ClientOptions,
     ) -> Self {
         Self {
@@ -271,11 +289,16 @@ where
     }
 
     /// Gives the command the next id and queues it for sending.
-    fn queue(&mut self, command_type: &str, mut fields: Map<String, Value>, waiter: Waiter) -> u64 {
+    fn queue(
+        &mut self,
+        command_type: impl Into<String>,
+        mut fields: Map<String, Value>,
+        waiter: Waiter,
+    ) -> u64 {
         let id = self.next_id;
         self.next_id += 1;
         fields.insert("id".to_owned(), id.into());
-        fields.insert("type".to_owned(), command_type.into());
+        fields.insert("type".to_owned(), Value::String(command_type.into()));
         self.outbox.push_back(Outgoing {
             id,
             text: Value::Object(fields).to_string(),
@@ -291,7 +314,7 @@ where
                 fields,
                 reply,
             } => {
-                self.queue(&command_type, fields, Waiter::Call(reply));
+                self.queue(command_type, fields, Waiter::Call(reply));
             }
             Command::Subscribe {
                 command_type,
@@ -300,7 +323,7 @@ where
             } => {
                 // The slot exists before the command goes out, so no event can be missed.
                 let (slot, events) = crabode_queue::channel(self.options.queue_limit);
-                let id = self.queue(&command_type, fields, Waiter::Subscribe { reply, events });
+                let id = self.queue(command_type, fields, Waiter::Subscribe { reply, events });
                 self.subscriptions.insert(id, slot);
             }
             Command::Unsubscribe { id } => self.unsubscribe(id),
@@ -416,7 +439,8 @@ where
     }
 
     async fn shut_down(mut self, reason: CloseReason) {
-        // From here on `Client::call` fails with `NotSent` by itself.
+        // From here the connection is over for everyone who asks.
+        self.closed.send_replace(Phase::Closing(reason.clone()));
         self.commands.close();
         for (_, waiter) in self.waiters.drain() {
             waiter.fail(CallError::OutcomeUnknown);
@@ -439,12 +463,15 @@ where
             reason,
             CloseReason::Requested | CloseReason::Protocol(_) | CloseReason::PeerClosed
         );
-        self.closed.send_replace(Some(reason));
+        // `closed` waits for the close frame, so that a program that exits right after
+        // `Client::shutdown` has said goodbye. Only a requested close or one the peer asked for
+        // sends one; `close_reason` has had the reason since the start of this function.
         if say_goodbye {
             // Sends the close frame, or the answer to the peer's. Best effort, and bounded:
             // the peer may have stopped reading.
             let _ = tokio::time::timeout(CLOSE_TIMEOUT, self.ws.close(None)).await;
         }
+        self.closed.send_replace(Phase::Closed(reason));
     }
 }
 

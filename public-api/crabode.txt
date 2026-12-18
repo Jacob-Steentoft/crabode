@@ -20,6 +20,7 @@ pub use crabode::RawState
 pub use crabode::Reading
 pub use crabode::Runtime
 pub use crabode::ServiceError
+pub use crabode::SkipLagged
 pub use crabode::StateCache
 pub use crabode::StateView
 pub use crabode::Store
@@ -78,6 +79,7 @@ pub type crabode::AutomationResult = core::result::Result<(), crabode_runtime::r
 
 pub mod crabode_client
 pub use crabode_client::Lagged
+pub use crabode_client::SkipLagged
 pub mod crabode_client::command
 #[non_exhaustive] pub enum crabode_client::command::Assistant
 pub crabode_client::command::Assistant::CloudAlexa
@@ -548,6 +550,7 @@ pub struct crabode_client::command::TypedSubscription<E>
 impl<E: crabode_client::command::FromEvent> crabode_client::command::TypedSubscription<E>
 pub fn crabode_client::command::TypedSubscription<E>::into_raw(self) -> crabode_client::Subscription
 pub async fn crabode_client::command::TypedSubscription<E>::next(&mut self) -> core::option::Option<core::result::Result<E, crabode_queue::Lagged>>
+pub fn crabode_client::command::TypedSubscription<E>::skip_lagged(self, impl core::convert::Into<alloc::borrow::Cow<'static, str>>) -> crabode_queue::SkipLagged<Self>
 impl<E: crabode_client::command::FromEvent> futures_core::stream::Stream for crabode_client::command::TypedSubscription<E>
 pub type crabode_client::command::TypedSubscription<E>::Item = core::result::Result<E, crabode_queue::Lagged>
 pub fn crabode_client::command::TypedSubscription<E>::poll_next(core::pin::Pin<&mut Self>, &mut core::task::wake::Context<'_>) -> core::task::poll::Poll<core::option::Option<core::result::Result<E, crabode_queue::Lagged>>>
@@ -740,6 +743,9 @@ pub crabode_client::CallError::OutcomeUnknown
 pub crabode_client::CallError::Refused(crabode_client::Refusal)
 impl crabode_client::CallError
 pub fn crabode_client::CallError::code(&self) -> core::option::Option<&crabode_client::ErrorCode>
+pub fn crabode_client::CallError::delivery(&self) -> crabode_client::Delivery
+pub fn crabode_client::CallError::not_sent(&self) -> bool
+pub fn crabode_client::CallError::outcome_unknown(&self) -> bool
 pub fn crabode_client::CallError::refusal(&self) -> core::option::Option<&crabode_client::Refusal>
 #[non_exhaustive] pub enum crabode_client::CloseReason
 pub crabode_client::CloseReason::HeartbeatTimeout
@@ -765,6 +771,11 @@ pub crabode_client::ConnectError::TlsNotEnabled::url: alloc::string::String
 pub crabode_client::ConnectError::Transport(crabode_client::TransportError)
 impl core::convert::From<tungstenite::error::Error> for crabode_client::ConnectError
 pub fn crabode_client::ConnectError::from(tungstenite::error::Error) -> Self
+#[non_exhaustive] pub enum crabode_client::Delivery
+pub crabode_client::Delivery::Done
+pub crabode_client::Delivery::NotSent
+pub crabode_client::Delivery::Refused
+pub crabode_client::Delivery::Unknown
 #[non_exhaustive] pub enum crabode_client::ErrorCode
 pub crabode_client::ErrorCode::HomeAssistantError
 pub crabode_client::ErrorCode::IdReuse
@@ -814,15 +825,16 @@ pub async fn crabode_client::Client::connect_with(&str, &str, crabode_client::Cl
 pub fn crabode_client::Client::ha_version(&self) -> &str
 pub fn crabode_client::Client::queue_limit(&self) -> core::num::nonzero::NonZeroUsize
 pub async fn crabode_client::Client::send<C: crabode_client::command::Command + ?core::marker::Sized>(&self, &C) -> core::result::Result<<C as crabode_client::command::Command>::Output, crabode_client::CallError>
+pub async fn crabode_client::Client::shutdown(self) -> crabode_client::CloseReason
 pub async fn crabode_client::Client::subscribe(&self, &str, serde_json::value::Value) -> core::result::Result<crabode_client::Subscription, crabode_client::CallError>
 pub async fn crabode_client::Client::subscribe_to<C: crabode_client::command::SubscribeCommand + ?core::marker::Sized>(&self, &C) -> core::result::Result<crabode_client::command::TypedSubscription<<C as crabode_client::command::SubscribeCommand>::Event>, crabode_client::CallError>
 #[non_exhaustive] pub struct crabode_client::ClientOptions
-pub crabode_client::ClientOptions::max_message_size: usize
+pub crabode_client::ClientOptions::max_message_size: core::num::nonzero::NonZeroUsize
 pub crabode_client::ClientOptions::ping_interval: core::option::Option<core::time::Duration>
 pub crabode_client::ClientOptions::pong_timeout: core::time::Duration
 pub crabode_client::ClientOptions::queue_limit: core::num::nonzero::NonZeroUsize
 impl crabode_client::ClientOptions
-pub fn crabode_client::ClientOptions::with_max_message_size(self, usize) -> Self
+pub fn crabode_client::ClientOptions::with_max_message_size(self, core::num::nonzero::NonZeroUsize) -> Self
 pub fn crabode_client::ClientOptions::with_ping_interval(self, impl core::convert::Into<core::option::Option<core::time::Duration>>) -> Self
 pub fn crabode_client::ClientOptions::with_pong_timeout(self, core::time::Duration) -> Self
 pub fn crabode_client::ClientOptions::with_queue_limit(self, core::num::nonzero::NonZeroUsize) -> Self
@@ -841,6 +853,7 @@ pub fn crabode_client::Refusal::fmt(&self, &mut core::fmt::Formatter<'_>) -> cor
 pub struct crabode_client::Subscription
 impl crabode_client::Subscription
 pub async fn crabode_client::Subscription::next(&mut self) -> core::option::Option<core::result::Result<serde_json::value::Value, crabode_queue::Lagged>>
+pub fn crabode_client::Subscription::skip_lagged(self, impl core::convert::Into<alloc::borrow::Cow<'static, str>>) -> crabode_queue::SkipLagged<Self>
 impl core::ops::drop::Drop for crabode_client::Subscription
 pub fn crabode_client::Subscription::drop(&mut self)
 impl futures_core::stream::Stream for crabode_client::Subscription
@@ -863,6 +876,7 @@ pub const crabode_client::SUPERVISOR_URL: &str
 
 pub mod crabode_runtime
 pub use crabode_runtime::Lagged
+pub use crabode_runtime::SkipLagged
 pub use crabode_runtime::Timestamp
 pub use crabode_runtime::jiff
 pub mod crabode_runtime::cache

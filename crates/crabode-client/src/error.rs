@@ -12,7 +12,7 @@ pub enum ConnectError {
     /// The URL is not one this client understands.
     #[error("invalid Home Assistant URL `{url}`: {reason}")]
     InvalidUrl {
-        /// The URL as it was given.
+        /// The URL as it was given, without a user and password, query or fragment.
         url: String,
         /// What is wrong with it.
         reason: &'static str,
@@ -26,7 +26,7 @@ pub enum ConnectError {
     /// The URL needs TLS (`https://` or `wss://`), and this build has no TLS support.
     #[error("`{url}` needs TLS, but crabode-client was built without its `rustls` feature")]
     TlsNotEnabled {
-        /// The URL as it was given.
+        /// The URL as it was given, without a user and password, query or fragment.
         url: String,
     },
     /// The TCP connection, the TLS session or the WebSocket handshake failed.
@@ -76,8 +76,38 @@ impl From<tungstenite::Error> for ConnectError {
 /// The variants tell the caller what Home Assistant may have done, which decides whether
 /// repeating the command is safe. The client itself never retries.
 ///
-/// The enum may grow. Code that decides whether to repeat a command should treat a variant
-/// it does not know like [`OutcomeUnknown`](Self::OutcomeUnknown).
+/// To decide whether to repeat the command, ask [`delivery`](Self::delivery): it says what is
+/// known about what Home Assistant did, in four cases that cannot be mistaken for each other.
+///
+/// The enum may grow. Code that matches it needs a `_` arm, and treats a variant it does not
+/// know like [`OutcomeUnknown`](Self::OutcomeUnknown):
+///
+/// ```compile_fail,E0004
+/// use crabode_client::CallError;
+///
+/// fn say(error: &CallError) -> &'static str {
+///     match error {
+///         CallError::NotSent => "not sent",
+///         CallError::OutcomeUnknown => "unknown",
+///         CallError::Refused(_) => "refused",
+///         CallError::InvalidFields => "invalid fields",
+///         CallError::InvalidResult(_) => "invalid result",
+///     }
+/// }
+/// ```
+///
+/// ```
+/// use crabode_client::CallError;
+///
+/// fn say(error: &CallError) -> &'static str {
+///     match error {
+///         CallError::NotSent => "not sent",
+///         CallError::Refused(_) => "refused",
+///         _ => "unknown",
+///     }
+/// }
+/// assert_eq!(say(&CallError::NotSent), "not sent");
+/// ```
 #[derive(Debug, Clone, PartialEq, Eq, thiserror::Error)]
 #[non_exhaustive]
 pub enum CallError {
@@ -104,6 +134,44 @@ pub enum CallError {
 }
 
 impl CallError {
+    /// What is known about what Home Assistant did with the command, which is what decides
+    /// whether repeating it is safe. See [`Delivery`].
+    ///
+    /// # Examples
+    ///
+    /// ```
+    /// use crabode_client::{CallError, Delivery};
+    ///
+    /// let error = CallError::OutcomeUnknown;
+    /// assert_eq!(error.delivery(), Delivery::Unknown);
+    /// assert!(error.outcome_unknown() && !error.not_sent());
+    /// ```
+    #[must_use]
+    pub fn delivery(&self) -> Delivery {
+        match self {
+            Self::NotSent | Self::InvalidFields => Delivery::NotSent,
+            Self::OutcomeUnknown => Delivery::Unknown,
+            Self::Refused(refusal) if refusal.code == ErrorCode::Timeout => Delivery::Unknown,
+            Self::Refused(_) => Delivery::Refused,
+            Self::InvalidResult(_) => Delivery::Done,
+        }
+    }
+
+    /// Whether the command was certainly not sent, so that sending it again cannot make it
+    /// happen twice: [`delivery`](Self::delivery) is [`Delivery::NotSent`].
+    #[must_use]
+    pub fn not_sent(&self) -> bool {
+        self.delivery() == Delivery::NotSent
+    }
+
+    /// Whether the command may or may not have been carried out: it was sent, and the
+    /// connection ended before the reply, or Home Assistant answered `timeout`.
+    /// [`delivery`](Self::delivery) is [`Delivery::Unknown`].
+    #[must_use]
+    pub fn outcome_unknown(&self) -> bool {
+        self.delivery() == Delivery::Unknown
+    }
+
     /// The refusal, if Home Assistant refused the command.
     #[must_use]
     pub fn refusal(&self) -> Option<&Refusal> {
@@ -118,6 +186,60 @@ impl CallError {
     pub fn code(&self) -> Option<&ErrorCode> {
         self.refusal().map(|refusal| &refusal.code)
     }
+}
+
+/// What is known about what Home Assistant did with a command that failed: the answer to "can
+/// I send it again?". From [`CallError::delivery`].
+///
+/// | | Home Assistant carried it out | Sending it again |
+/// |---|---|---|
+/// | [`NotSent`](Self::NotSent) | certainly not | safe; after [`CallError::InvalidFields`] it fails the same way |
+/// | [`Unknown`](Self::Unknown) | maybe, in part or in full | only if the command is idempotent |
+/// | [`Refused`](Self::Refused) | it answered that it failed; with `unknown_error` or `home_assistant_error` it may have done part of it | only if the command is idempotent; a refusal of the request itself comes again unless what it objected to has changed |
+/// | [`Done`](Self::Done) | yes | never: it would happen twice |
+///
+/// A refusal with the code `timeout` is [`Unknown`](Self::Unknown), not `Refused`: Home Assistant
+/// sends it when a handler runs out of time (`websocket_api/connection.py`,
+/// `async_handle_exception`, a `TimeoutError`), and what the handler had begun may have finished.
+///
+/// The enum may grow; treat a variant you do not know like [`Unknown`](Self::Unknown). The
+/// MQTT crate has a `Delivery` of its own with the same names.
+///
+/// ```compile_fail,E0004
+/// use crabode_client::Delivery;
+///
+/// fn may_repeat(delivery: Delivery) -> bool {
+///     match delivery {
+///         Delivery::NotSent => true,
+///         Delivery::Unknown | Delivery::Refused | Delivery::Done => false,
+///     }
+/// }
+/// ```
+///
+/// ```
+/// use crabode_client::Delivery;
+///
+/// fn may_repeat(delivery: Delivery) -> bool {
+///     matches!(delivery, Delivery::NotSent)
+/// }
+/// assert!(may_repeat(Delivery::NotSent) && !may_repeat(Delivery::Unknown));
+/// ```
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
+#[non_exhaustive]
+pub enum Delivery {
+    /// The command never reached Home Assistant: the connection had ended, or the command
+    /// could not be written. Nothing happened.
+    NotSent,
+    /// The command was handed to the socket and the connection ended before the reply. Home
+    /// Assistant may or may not have carried it out.
+    Unknown,
+    /// Home Assistant answered that the command failed, with any code but `timeout`. For
+    /// `unknown_error` and `home_assistant_error` it may have done part of it first; the
+    /// others (`invalid_format`, `unauthorized`, `not_found`, ...) refuse the request itself.
+    Refused,
+    /// Home Assistant carried the command out. The failure is on this side: the result could
+    /// not be read.
+    Done,
 }
 
 /// The `error` of a `result` with `success: false`: why Home Assistant refused a command.
@@ -139,6 +261,17 @@ pub struct Refusal {
 
 impl Refusal {
     /// A refusal with this code and message and no translation.
+    ///
+    /// # Examples
+    ///
+    /// ```
+    /// use crabode_client::{ErrorCode, Refusal, Translation};
+    ///
+    /// let refusal = Refusal::new(ErrorCode::NotFound, "Service light.turn_up not found.")
+    ///     .with_translation(Translation::new("homeassistant", "service_not_found"));
+    /// assert_eq!(refusal.code, ErrorCode::NotFound);
+    /// assert_eq!(refusal.to_string(), "Service light.turn_up not found. (not_found)");
+    /// ```
     pub fn new(code: impl Into<ErrorCode>, message: impl Into<String>) -> Self {
         Self {
             code: code.into(),
@@ -241,6 +374,17 @@ impl Translation {
 /// The enum may grow; a code that becomes a variant is no longer `Other`, so match on the
 /// variants and treat `Other` as "a code this version does not know".
 /// Two codes are equal when their names are: `Other("not_found")` is [`NotFound`](Self::NotFound).
+///
+/// # Examples
+///
+/// ```
+/// use crabode_client::ErrorCode;
+///
+/// let code = ErrorCode::from("service_validation_error");
+/// assert_eq!(code, ErrorCode::ServiceValidationError);
+/// assert_eq!(ErrorCode::from("an_integrations_own_code").as_str(), "an_integrations_own_code");
+/// assert_eq!(ErrorCode::Other("not_found".to_owned()), ErrorCode::NotFound);
+/// ```
 #[derive(Debug, Clone)]
 #[non_exhaustive]
 pub enum ErrorCode {
@@ -366,6 +510,8 @@ impl fmt::Display for ErrorCode {
 }
 
 /// Why the connection ended. See [`Client::closed`](crate::Client::closed).
+///
+/// The enum may grow; match it with a `_` arm.
 #[derive(Debug, Clone, PartialEq, Eq, thiserror::Error)]
 #[non_exhaustive]
 pub enum CloseReason {

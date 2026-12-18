@@ -23,7 +23,7 @@ pub const SUPERVISOR_TOKEN_VARIABLE: &str = "SUPERVISOR_TOKEN";
 /// Supervisor's proxy to the `ws://` or `wss://` URL of the WebSocket API.
 pub fn websocket_url(url: &str) -> Result<String, ConnectError> {
     let invalid = |reason| ConnectError::InvalidUrl {
-        url: url.to_owned(),
+        url: shown(url),
         reason,
     };
 
@@ -57,6 +57,25 @@ pub fn websocket_url(url: &str) -> Result<String, ConnectError> {
         API_PATH
     };
     Ok(format!("{scheme}://{authority}{path}{api_path}"))
+}
+
+/// `url` as an error message may show it: a user and password are replaced by `***`, and a
+/// query and fragment are left out, where a token may be. Everything up to the last `@` is taken
+/// for a user and password, since they may hold any character.
+pub(crate) fn shown(url: &str) -> String {
+    let (scheme, rest) = url
+        .split_once("://")
+        .map_or(("", url), |(scheme, rest)| (scheme, rest));
+    let (hidden, rest) = match rest.rfind('@') {
+        Some(at) => ("***@", &rest[at + 1..]),
+        None => ("", rest),
+    };
+    let rest = rest.split(['?', '#']).next().unwrap_or_default();
+    if scheme.is_empty() {
+        format!("{hidden}{rest}")
+    } else {
+        format!("{scheme}://{hidden}{rest}")
+    }
 }
 
 /// The token of an app from its environment: `lookup` reads a variable.
@@ -180,6 +199,34 @@ mod tests {
                 "{given}"
             );
         }
+    }
+
+    #[test]
+    fn an_error_shows_no_password_and_no_query() {
+        for (given, shown) in [
+            (
+                "http://admin:secret@host:8123/x?token=abc#frag",
+                "http://***@host:8123/x",
+            ),
+            ("ftp://admin:secret@host", "ftp://***@host"),
+            ("admin:secret@host:8123", "***@host:8123"),
+            ("http://admin:pa/ss@host:8123", "http://***@host:8123"),
+            ("http://admin:p?ss@host:8123", "http://***@host:8123"),
+            ("http://admin:p#ss@host:8123", "http://***@host:8123"),
+            (
+                "http://host:8123/api/websocket",
+                "http://host:8123/api/websocket",
+            ),
+            ("http://[::1]:8123/?a=b", "http://[::1]:8123/"),
+        ] {
+            assert_eq!(super::shown(given), shown, "{given}");
+        }
+        let Err(ConnectError::InvalidUrl { url, .. }) =
+            websocket_url("http://admin:secret@host/?token=abc")
+        else {
+            panic!("a query is refused");
+        };
+        assert_eq!(url, "http://***@host/");
     }
 
     #[test]

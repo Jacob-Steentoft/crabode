@@ -25,6 +25,26 @@ macro_rules! subscribe {
 /// `SUBSCRIBE_ALLOWLIST` (`state_changed`, the `*_registry_updated` events, `component_loaded`,
 /// `core_config_updated`, `service_registered`, …); any other type, and all types at once, are
 /// refused with [`ErrorCode::Unauthorized`](crate::ErrorCode::Unauthorized).
+///
+/// # Examples
+///
+/// ```
+/// # #[tokio::main(flavor = "current_thread")] async fn main() -> Result<(), Box<dyn std::error::Error>> {
+/// use crabode_client::command::SubscribeEvents;
+/// use serde_json::json;
+/// use crabode_runtime::testing::FakeHa;
+///
+/// let ha = FakeHa::new();
+/// // In a program: Client::connect("http://homeassistant.local:8123", "long-lived token").await?
+/// let client = ha.connect().await?;
+///
+/// let mut events = client.subscribe_to(&SubscribeEvents::of("doorbell_pressed")).await?;
+/// ha.fire_event("doorbell_pressed", json!({"button": "front"}));
+/// let event = events.next().await.expect("the connection is open")?;
+/// assert_eq!(event.event_type, "doorbell_pressed");
+/// # Ok(())
+/// # }
+/// ```
 #[derive(Debug, Clone, Default, PartialEq, Eq, Serialize)]
 pub struct SubscribeEvents {
     #[serde(skip_serializing_if = "Option::is_none")]
@@ -107,6 +127,21 @@ impl FromEvent for HaEvent {
 /// `subscribe_trigger`: fires each time one of the triggers fires. Read with [`TriggerEvent`].
 ///
 /// Needs an **admin** token. The runtime has this as `Ha::triggers`.
+///
+/// # Examples
+///
+/// ```
+/// use crabode_client::command::SubscribeTrigger;
+/// use serde_json::json;
+/// let trigger = SubscribeTrigger::new(
+///     json!({"trigger": "state", "entity_id": "binary_sensor.porch_motion", "to": "on"}),
+/// );
+/// assert_eq!(
+///     serde_json::to_value(&trigger)?["trigger"]["entity_id"],
+///     "binary_sensor.porch_motion",
+/// );
+/// # Ok::<(), serde_json::Error>(())
+/// ```
 #[derive(Debug, Clone, PartialEq, Serialize)]
 pub struct SubscribeTrigger {
     trigger: Value,
@@ -165,6 +200,18 @@ impl FromEvent for TriggerEvent {
 /// How the parts combine is Home Assistant's: with includes only, an entity must match one; with
 /// excludes only, it must match none; with both, an entity listed in `include.entities` is in, one
 /// in `exclude.entities` out, then the globs and the domains decide.
+///
+/// # Examples
+///
+/// ```
+/// use crabode_client::command::EntityFilter;
+/// let filter = EntityFilter::new()
+///     .include_domain("sensor")
+///     .exclude_glob("sensor.*_battery");
+/// assert!(filter.matches("sensor.porch_temperature"));
+/// assert!(!filter.matches("sensor.porch_battery"));
+/// assert!(!filter.matches("light.porch"));
+/// ```
 #[derive(Debug, Clone, Default, PartialEq, Eq, Serialize)]
 #[non_exhaustive]
 pub struct EntityFilter {
@@ -303,39 +350,94 @@ impl FilterPart {
 
 /// `fnmatch` of Python, for entity ids: `*`, `?` and `[...]`.
 pub(crate) fn glob_matches(glob: &str, text: &str) -> bool {
-    fn matches(glob: &[char], text: &[char]) -> bool {
-        match glob.split_first() {
-            None => text.is_empty(),
-            Some(('*', rest)) => (0..=text.len()).any(|skip| matches(rest, &text[skip..])),
-            Some(('?', rest)) => !text.is_empty() && matches(rest, &text[1..]),
-            Some(('[', rest)) => match (rest.iter().position(|&c| c == ']'), text.first()) {
-                (Some(end), Some(first)) => {
-                    let (set, negated) = match rest[..end].split_first() {
-                        Some(('!', set)) => (set, true),
-                        _ => (&rest[..end], false),
-                    };
+    enum Part {
+        Star,
+        Any,
+        Literal(char),
+        Set { set: Vec<char>, negated: bool },
+    }
+
+    impl Part {
+        fn takes(&self, c: char) -> bool {
+            match self {
+                Self::Star => false,
+                Self::Any => true,
+                Self::Literal(literal) => *literal == c,
+                Self::Set { set, negated } => {
                     let mut found = false;
                     let mut index = 0;
                     while index < set.len() {
                         if index + 2 < set.len() && set[index + 1] == '-' {
-                            found |= (set[index]..=set[index + 2]).contains(first);
+                            found |= (set[index]..=set[index + 2]).contains(&c);
                             index += 3;
                         } else {
-                            found |= set[index] == *first;
+                            found |= set[index] == c;
                             index += 1;
                         }
                     }
-                    found != negated && matches(&rest[end + 1..], &text[1..])
+                    found != *negated
                 }
-                (None, Some('[')) => matches(rest, &text[1..]),
-                _ => false,
-            },
-            Some((literal, rest)) => text.first() == Some(literal) && matches(rest, &text[1..]),
+            }
         }
     }
+
     let glob: Vec<char> = glob.chars().collect();
+    let mut parts = Vec::new();
+    let mut index = 0;
+    while index < glob.len() {
+        let part = match glob[index] {
+            '*' => Part::Star,
+            '?' => Part::Any,
+            '[' => match glob[index + 1..].iter().position(|&c| c == ']') {
+                Some(end) => {
+                    let body = &glob[index + 1..index + 1 + end];
+                    index += end + 1;
+                    match body.split_first() {
+                        Some(('!', set)) => Part::Set {
+                            set: set.to_vec(),
+                            negated: true,
+                        },
+                        _ => Part::Set {
+                            set: body.to_vec(),
+                            negated: false,
+                        },
+                    }
+                }
+                None => Part::Literal('['),
+            },
+            literal => Part::Literal(literal),
+        };
+        parts.push(part);
+        index += 1;
+    }
+
+    // Backs up only to the last `*`: O(glob x text), whatever the number of stars.
     let text: Vec<char> = text.chars().collect();
-    matches(&glob, &text)
+    let (mut at_glob, mut at_text) = (0, 0);
+    let mut star: Option<(usize, usize)> = None;
+    while at_text < text.len() {
+        match parts.get(at_glob) {
+            Some(Part::Star) => {
+                star = Some((at_glob, at_text));
+                at_glob += 1;
+            }
+            Some(part) if part.takes(text[at_text]) => {
+                at_glob += 1;
+                at_text += 1;
+            }
+            _ => match star {
+                Some((star_glob, star_text)) => {
+                    at_glob = star_glob + 1;
+                    at_text = star_text + 1;
+                    star = Some((star_glob, star_text + 1));
+                }
+                None => return false,
+            },
+        }
+    }
+    parts[at_glob..]
+        .iter()
+        .all(|part| matches!(part, Part::Star))
 }
 
 /// `subscribe_entities`: the states of the entities, as one snapshot and then as differences.
@@ -345,6 +447,20 @@ pub(crate) fn glob_matches(glob: &str, text: &str) -> bool {
 ///
 /// Not on the documentation's page; Home Assistant has it from 2022.4, with `entity_ids` and the
 /// [filter](EntityFilter).
+///
+/// # Examples
+///
+/// ```
+/// use crabode_client::command::{EntityFilter, SubscribeEntities};
+/// let lights = SubscribeEntities::all().filtered(EntityFilter::new().include_domain("light"));
+/// assert!(lights.includes("light.porch"));
+/// assert!(!lights.includes("sensor.porch_temperature"));
+/// assert_eq!(
+///     serde_json::to_value(&lights)?,
+///     serde_json::json!({"include": {"domains": ["light"]}}),
+/// );
+/// # Ok::<(), serde_json::Error>(())
+/// ```
 #[derive(Debug, Clone, Default, PartialEq, Eq, Serialize)]
 pub struct SubscribeEntities {
     #[serde(skip_serializing_if = "Option::is_none")]
@@ -423,6 +539,26 @@ subscribe!(SubscribeEntities, "subscribe_entities", Value);
 /// which can come before the result of the command. Only a first rendering that would take longer
 /// than the [`timeout`](Self::timeout) is refused, with
 /// [`ErrorCode::TemplateError`](crate::ErrorCode::TemplateError).
+///
+/// # Examples
+///
+/// ```
+/// # #[tokio::main(flavor = "current_thread")] async fn main() -> Result<(), Box<dyn std::error::Error>> {
+/// use crabode_client::command::{RenderTemplate, TemplateEvent};
+/// use crabode_runtime::testing::FakeHa;
+///
+/// let ha = FakeHa::new();
+/// // In a program: Client::connect("http://homeassistant.local:8123", "long-lived token").await?
+/// let client = ha.connect().await?;
+///
+/// let mut rendered = client.subscribe_to(&RenderTemplate::new("Welcome home")).await?;
+/// let Some(Ok(TemplateEvent::Rendered { result, .. })) = rendered.next().await else {
+///     panic!("the first event is the first rendering");
+/// };
+/// assert_eq!(result, "Welcome home");
+/// # Ok(())
+/// # }
+/// ```
 #[derive(Debug, Clone, PartialEq, Serialize)]
 pub struct RenderTemplate {
     template: String,
@@ -567,7 +703,7 @@ pub struct Listeners {
 /// `subscribe_condition`: whether a condition holds, now and each time that changes. Read with
 /// [`ConditionEvent`].
 ///
-/// From Home Assistant **2026.6**.
+/// From Home Assistant **2026.6** ([supported releases](https://github.com/Jacob-Steentoft/crabode/blob/main/docs/compliance.md#supported-releases)).
 #[derive(Debug, Clone, PartialEq, Serialize)]
 pub struct SubscribeCondition {
     condition: Value,
@@ -641,6 +777,27 @@ mod tests {
         assert!(!glob_matches("light.[!pg]*", "light.garden"));
         assert!(!glob_matches("light.*", "switch.light"));
         assert!(!glob_matches("Light.*", "light.porch"));
+        assert!(glob_matches("a*b*c", "abxbc"));
+        assert!(glob_matches("*", ""));
+        assert!(glob_matches("a[", "a["));
+        assert!(!glob_matches("a[", "ab"));
+        assert!(!glob_matches("a[]b", "a[]b"));
+        assert!(!glob_matches("light.?", "light."));
+        assert!(!glob_matches("light.[a-z]", "light."));
+    }
+
+    #[test]
+    fn many_stars_do_not_take_exponential_time() {
+        let glob = format!("{}b", "*a".repeat(14));
+        let text = "a".repeat(47);
+        let (done, result) = std::sync::mpsc::channel();
+        std::thread::spawn(move || {
+            let _ = done.send(glob_matches(&glob, &text));
+        });
+        let matched = result
+            .recv_timeout(std::time::Duration::from_secs(5))
+            .expect("matching took more than five seconds");
+        assert!(!matched);
     }
 
     #[test]

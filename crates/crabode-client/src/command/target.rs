@@ -63,7 +63,7 @@ pub struct TargetSelector {
         skip_serializing_if = "Vec::is_empty"
     )]
     pub label_id: Vec<String>,
-    /// What to leave out of the rest (Home Assistant 2026.11 and later; an older one refuses a
+    /// What to leave out of the rest (Home Assistant 2026.11 and later, see the [supported releases](https://github.com/Jacob-Steentoft/crabode/blob/main/docs/compliance.md#supported-releases); an older one refuses a
     /// target with it). Home Assistant refuses an exclusion without anything to exclude from where
     /// a target is required.
     #[serde(default, skip_serializing_if = "Option::is_none")]
@@ -120,7 +120,7 @@ impl TargetSelector {
         self
     }
 
-    /// Leaves these out (Home Assistant 2026.11 and later).
+    /// Leaves these out (Home Assistant 2026.11 and later, see the [supported releases](https://github.com/Jacob-Steentoft/crabode/blob/main/docs/compliance.md#supported-releases)).
     #[must_use]
     pub fn excluding(mut self, exclusion: Exclusion) -> Self {
         self.exclude = Some(exclusion);
@@ -138,8 +138,9 @@ impl TargetSelector {
     }
 }
 
-/// What a [`TargetSelector`] leaves out: the same kinds of ids, without an exclusion of its own (Home
-/// Assistant 2026.11 and later).
+/// What a [`TargetSelector`] leaves out: the same kinds of ids, without an exclusion of its own.
+///
+/// From Home Assistant 2026.11 (see the [supported releases](https://github.com/Jacob-Steentoft/crabode/blob/main/docs/compliance.md#supported-releases)).
 #[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize)]
 #[non_exhaustive]
 pub struct Exclusion {
@@ -227,6 +228,18 @@ impl Exclusion {
 
 /// `extract_from_target`: the entities, devices and areas a target comes to, and the ids in it
 /// that do not exist. Read with [`ExtractedTarget`].
+///
+/// # Examples
+///
+/// ```
+/// use crabode_client::command::{ExtractFromTarget, TargetSelector};
+/// let porch = ExtractFromTarget::new(TargetSelector::new().area("porch")).expand_groups();
+/// assert_eq!(
+///     serde_json::to_value(&porch)?,
+///     serde_json::json!({"target": {"area_id": ["porch"]}, "expand_group": true}),
+/// );
+/// # Ok::<(), serde_json::Error>(())
+/// ```
 #[derive(Debug, Clone, PartialEq, Eq, Serialize)]
 pub struct ExtractFromTarget {
     target: TargetSelector,
@@ -257,7 +270,8 @@ impl ExtractFromTarget {
 
     /// Includes the configuration and diagnostic entities of devices and areas too
     /// (`primary_entities_only: false`; by default they are left out). From Home Assistant
-    /// **2026.5**; an older one refuses the field.
+    /// **2026.5** (see the [supported releases](https://github.com/Jacob-Steentoft/crabode/blob/main/docs/compliance.md#supported-releases));
+    /// an older one refuses the field.
     #[must_use]
     pub fn with_secondary_entities(mut self) -> Self {
         self.primary_entities_only = Some(false);
@@ -304,7 +318,7 @@ pub struct ExtractedTarget {
 /// `explain_target`: what each part of a target comes to, and what its exclusion removes. Read
 /// with [`TargetExplanation`].
 ///
-/// From Home Assistant **2026.11**.
+/// From Home Assistant **2026.11** ([supported releases](https://github.com/Jacob-Steentoft/crabode/blob/main/docs/compliance.md#supported-releases)).
 #[derive(Debug, Clone, PartialEq, Eq, Serialize)]
 pub struct ExplainTarget {
     target: TargetSelector,

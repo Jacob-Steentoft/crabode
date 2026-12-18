@@ -165,7 +165,7 @@ pub use call::{Caller, CommandError, CommandOutcome, Outcome, ServiceError};
 pub use clock::Clock;
 pub use condition::Condition;
 pub use cooldown::Cooldown;
-pub use crabode_client::Lagged;
+pub use crabode_client::{Lagged, SkipLagged};
 pub use entity::{Entity, EntityId, GenericEntity};
 pub use error::Error;
 pub use ha::Ha;
