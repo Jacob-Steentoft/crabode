@@ -37,6 +37,7 @@ crabode-runtime = { version = "=0.0.0", path = "../crabode-runtime" }
 crabode-testkit = { path = "../crabode-testkit" }
 serde_json = "1.0.157"
 tokio = { version = "1.54.2", features = ["rt", "rt-multi-thread", "macros", "test-util", "time"] }
+tracing = { version = "0.1.45", default-features = false, features = ["std"] }
 tracing-subscriber = "0.3"
 
 [[example]]

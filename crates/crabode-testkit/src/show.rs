@@ -1,9 +1,44 @@
 //! How a test says what an entity shows: `on()`, `off()`, `unavailable()`, `21.5`, `raw_state("heat")`.
 //!
-//! The words are typed by entity: `on()` is accepted by lights, switches, binary sensors and
-//! the other things that are on or off, and not by a number sensor; a number is accepted by
-//! a `Sensor<f64>` and by nothing else. A word that every entity can show (`unavailable()`,
-//! `unknown()`) and `raw_state`, the way out for anything else, are accepted everywhere.
+//! The words are typed by entity: `on()` is accepted by lights, switches, binary sensors and the
+//! other things that are on or off, and not by a number sensor; a number is accepted by a
+//! `Sensor<f64>` and by nothing else. A word that every entity can show ([`unavailable`],
+//! [`unknown`]) and [`raw_state`], the way out for anything else, are accepted everywhere. See
+//! [`Show`] for the promise the compiler keeps.
+//!
+//! - **On/off**: [`on`] and [`off`] fit lights, switches, fans, binary sensors and the other
+//!   [`Toggles`]; with attributes (`.brightness_pct(60)`, `.attr(key, value)`).
+//! - **Numbers**: [`reading`] fits a `Sensor<f64>`, with `.unit("°C")`.
+//! - **Climate**: [`thermostat`]`("heat").current(20.6).target(21.0)`.
+//! - **Media players**: [`playing`], [`paused`], [`idle`], [`standby`] and [`buffering`]
+//!   (`Media::on()` and `Media::off()` for the plain states), each with optional `.source("HDMI 1")`,
+//!   `.volume(0.35)`, `.muted(false)`, `.title("..")` and `.attr(key, value)`.
+//! - **Timestamps**: [`timestamp`] fits a `Sensor<Timestamp>`: it takes a `jiff` `Timestamp` (written in
+//!   UTC) or a zoned time (written with its own offset), as an ISO 8601 text with offset like Home
+//!   Assistant, and sets the device class `timestamp`.
+//!
+//! ```
+//! use crabode_runtime::Timestamp;
+//! use crabode_runtime::entity::{MediaPlayer, Sensor};
+//! use crabode_runtime::jiff::civil::date;
+//! use crabode_testkit::{Scenario, paused, playing, timestamp, unknown};
+//!
+//! const TV: MediaPlayer = MediaPlayer::new("media_player.living_room_tv");
+//! const WASHER_DONE: Sensor<Timestamp> = Sensor::new("sensor.washer_finish");
+//!
+//! # tokio::runtime::Builder::new_current_thread().enable_time().start_paused(true).build().unwrap().block_on(async {
+//! let done = date(2026, 3, 28).at(19, 30, 0, 0).in_tz("Europe/Berlin").unwrap();
+//! let run = Scenario::new()
+//!     .state(TV, playing().source("HDMI 1").volume(0.35))
+//!     .state(WASHER_DONE, timestamp(&done))
+//!     .start()
+//!     .await;
+//! run.set(TV, paused()).await;
+//! run.set(WASHER_DONE, unknown()).await;
+//! assert_eq!(run.state(TV), "paused");
+//! run.finish().await;
+//! # });
+//! ```
 
 use crabode_runtime::Timestamp;
 use crabode_runtime::entity::{Climate, Entity, MediaPlayer, Sensor, Toggles};
@@ -13,11 +48,11 @@ use serde_json::{Map, Value, json};
 
 /// What a test can make an entity of type `E` show.
 ///
-/// `on()` and `off()` fit only the on/off handles ([`Toggles`](crabode_runtime::entity::Toggles)): a
+/// `on()` and `off()` fit only the on/off handles ([`Toggles`]): a
 /// light, a switch, a binary sensor, and any generated handle of an on/off domain. A number
 /// sensor refuses them at compile time:
 ///
-/// ```compile_fail
+/// ```compile_fail,E0277
 /// use crabode_runtime::entity::Sensor;
 /// use crabode_testkit::{Scenario, on};
 ///

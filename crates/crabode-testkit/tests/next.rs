@@ -25,13 +25,6 @@ const KITCHEN: Light = Light::new("light.kitchen");
 const TV: MediaPlayer = MediaPlayer::new("media_player.living_room_tv");
 const WASHER_DONE: Sensor<Timestamp> = Sensor::new("sensor.washer_finish");
 
-fn has(message: &str, needle: &str) {
-    assert!(
-        message.contains(needle),
-        "the message should contain `{needle}`:\n{message}"
-    );
-}
-
 fn turn_on(lamp: Light) -> ServiceCall {
     ServiceCall::new("light", "turn_on").target(lamp)
 }

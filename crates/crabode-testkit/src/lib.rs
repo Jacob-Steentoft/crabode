@@ -3,21 +3,31 @@
 #![doc = include_str!("../README.md")]
 
 mod devices;
+pub mod expect;
 mod format;
-mod log;
+pub mod home;
+pub mod log;
 #[cfg(feature = "mqtt")]
-mod mqtt;
-mod scenario;
-mod show;
+pub mod mqtt;
+pub mod run;
+pub mod scenario;
+pub mod show;
+pub mod time;
 
 pub use crabode_runtime::entity::Toggles;
-pub use log::Line;
 #[cfg(feature = "mqtt")]
-pub use mqtt::{Mqtt, Retained};
-pub use scenario::{Changes, Run, Scenario, Step, call};
+pub use crabode_runtime::runtime::MqttPolicy;
+pub use expect::call;
+pub use home::Changes;
+pub use log::{Line, LogCapture, Words, capture_log};
+#[cfg(feature = "mqtt")]
+pub use mqtt::{Mqtt, Owned, Retained};
+pub use run::Run;
+pub use scenario::Scenario;
 pub use show::{
     AtMoment, Media, Moment, Power, Raw, Reading, Show, Thermostat, Unavailable, Unknown,
     buffering, idle, off, on, paused, playing, raw_state, reading, standby, thermostat, timestamp,
     unavailable, unknown,
 };
+pub use time::Step;
 pub use tracing::Level;

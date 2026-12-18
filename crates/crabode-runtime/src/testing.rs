@@ -1324,25 +1324,29 @@ impl FakeHa {
 
     // ---- Waiting ----
 
-    /// Waits until everything has reacted to what the test did so far: what the fake
-    /// sent has arrived, the automations have run as far as they can, and what they
-    /// sent in turn has arrived here.
+    /// Lets everything that can happen without time passing happen. Use it before asserting
+    /// that something did *not* happen.
     ///
-    /// This relies on Tokio's **paused clock**, where time only moves when every task
-    /// is waiting: it sleeps for one millisecond, which then ends exactly when nothing
-    /// is left to do. So it moves the clock by 1 ms, and it does not wait for anything
-    /// that is itself waiting for time to pass (a backoff, a `sleep`): sleep past that
-    /// first.
+    /// **The guarantee, the same for `FakeHa::settle`, `FakeBroker::settle` and
+    /// `Run::settle`:** when it returns, the paused clock has moved by exactly 1 ms; every
+    /// task of the runtime that was ready has run until it waits (the clock only moves when
+    /// all of them do); and the tasks that the end of that millisecond woke (a timer that
+    /// ends exactly then, a reaction to a message just delivered) have had eight turns of the
+    /// scheduler, which covers a chain of up to eight hand-overs between tasks. It promises
+    /// nothing for a task that waits on something outside the runtime (a thread, the real
+    /// clock), and nothing for a wait that is itself on a timer: sleep past that first.
     ///
-    /// On a clock that is not paused this is only a sleep of a millisecond and promises
-    /// nothing. Wait for what should happen instead ([`next_call`](Self::next_call),
-    /// [`wait_until_subscribed`](Self::wait_until_subscribed)).
+    /// It needs Tokio's paused clock on the current-thread runtime. On any other clock it is
+    /// only a sleep and a few yields.
     ///
     /// # Cancel safety
     ///
     /// Cancel safe: it only waits, and dropping it changes nothing.
     pub async fn settle(&self) {
         tokio::time::sleep(Duration::from_millis(1)).await;
+        for _ in 0..8 {
+            tokio::task::yield_now().await;
+        }
     }
 
     /// Waits until a client has subscribed to the states and has been sent its

@@ -11,13 +11,6 @@ use crabode_testkit::{Level, Scenario, on};
 
 use common::*;
 
-fn has(message: &str, needle: &str) {
-    assert!(
-        message.contains(needle),
-        "the message should contain `{needle}`:\n{message}"
-    );
-}
-
 /// The hall after motion: two calls (hall, then hall 2) at about +1 ms.
 async fn after_motion() -> crabode_testkit::Run {
     let run = scenario().start().await;

@@ -293,6 +293,7 @@ dependencies = [
  "crabode-testkit",
  "serde_json",
  "tokio",
+ "tracing",
  "tracing-subscriber",
 ]
 

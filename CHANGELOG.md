@@ -48,6 +48,21 @@ Nothing is published yet.
 - `crabode-runtime`: `FakeHa::run_automation` panics when the fake refuses connections instead of waiting forever.
 - `crabode-runtime`: `CRABODE_TESTKIT_REAL_TIME_LIMIT`: `0` and non-UTF-8 values panic naming the variable; a blank value is unset.
 - `crabode-testkit`: `Scenario::starting_at` is `#[track_caller]`.
+- `crabode-testkit`: depends on tokio with `macros` and `test-util`, so a project's tests need no `test-util` feature
+  of their own for the paused clock (`tokio` itself is still a dependency of the project).
+- `crabode-testkit`: the crate documentation is split by topic into the public modules `scenario`, `run`, `time`,
+  `home`, `expect`, `show`, `log` and `mqtt`; the README keeps the first example, a map and the features. Every
+  public async item has a `# Cancel safety` section. Everything is still re-exported at the crate root.
+- `crabode-testkit`, `crabode-runtime`, `crabode-mqtt`: `Run::settle`, `FakeHa::settle` and `FakeBroker::settle` make one
+  documented promise (1 ms on the paused clock, ready tasks run, eight scheduler turns for what the tick woke).
+  `FakeHa::settle` now also gives those eight turns; it used to be the sleep alone.
+- `crabode`: the README has reference links, a table of the features, links to the examples and an example that
+  runs; the prelude documents what it leaves out and why; `connect`, `motion_light`, `morning_routine` and
+  `mode_select` read where Home Assistant is with `connect_from_env` (`HASS_SERVER`, `HASS_TOKEN`), and `connect`
+  shows `dry_run_except` and the Supervisor.
+- `docs/getting-started.md` uses `connect_from_env` and `dry_run_except` (`LIVE_AUTOMATIONS`), and needs no
+  `tokio` dev-dependency; its Rust blocks are marked as covered by `crates/crabode/tests/getting_started.rs`.
+  `docs/migrating-tests.md` holds the table that was in the kit's README.
 
 ### Added
 
@@ -67,6 +82,28 @@ Nothing is published yet.
 - `crabode-codegen`: `compile_fail` doctests on generated code (a misspelled entity, an entity of the wrong domain, a
   field of the wrong type, an unknown field, a choice that is not one, a required field left out), and doctests
   that compile the same home against `::crabode` and against `::crabode_runtime`.
+- `crabode-testkit`: `Run::expect_dry_calls` and `Run::expect_only_dry_calls`; the second says that nothing was
+  sent and that no other dry-run call is left.
+- `crabode-testkit`: `Mqtt::command(&handle, payload)`, `Mqtt::state_of(&handle)`, `Mqtt::config_of(&handle)` and
+  `Mqtt::discovered(component, object_id)`, with the trait `mqtt::Owned` for the handles of
+  `crabode_mqtt::entities` except `RawEntity`, `DeviceTrigger` and `TagScanner` (no state or command topic to
+  address; use `Mqtt::retained` and `Mqtt::publish`). A handle is found by its own `discovery_topic()`, so two
+  devices that both have a `select` called `mode` are told apart; `Mqtt::discovered` panics when several configs
+  match. The topics come from the discovery config the program announced.
+- `crabode-mqtt`: `FakeBroker::discovered_at(key)` reads the discovery config at the `discovery_topic()` of a handle
+  (for a component of a device: the device's topic, a space and the component's id), and `FakeBroker::discovered`
+  panics when several configs match platform and object id instead of returning the first (breaking in behaviour).
+- `crabode-testkit`: `Run::log_lines_with`, and `expect_log`, `expect_warning` and `log_count` take several words
+  (`["lamp", "room=hall"]`) as well as one (`log::Words`; implemented for `&str`, `String`, and slices, arrays and
+  `Vec`s of either; matching is case-sensitive, and an empty list panics); `capture_log()` returns a `LogCapture`
+  that collects the log in a test without a `Scenario` until it is dropped. It panics while a `Run` is alive on the
+  thread, and `Scenario::start` panics while a capture is.
+- `crabode-testkit`: `Scenario::mqtt_policy(MqttPolicy)` chooses what the runtime does when MQTT is gone for good
+  (default `Required`), so a test can show that a broker that refuses the program's login mid-run is an ERROR in the
+  log under `Optional` while the other automations keep running (`start` panics when a policy was set without
+  `with_mqtt`); `MqttPolicy` is re-exported at the crate root,
+  and `Mqtt::fake_broker` returns a borrow that outlives the `Mqtt`.
+- `crabode`: the example `tested_automation`, a test of an automation with the kit, and a test for it.
 - `crabode`: the crate that most programs depend on. It re-exports `crabode-runtime` under the same module
   names, adds `crabode::prelude` and `crabode::AutomationResult`, re-exports `crabode-client` as
   `crabode::client` and, with the feature `mqtt`, `crabode-mqtt` as `crabode::mqtt`. The features `mqtt`,
@@ -211,13 +248,11 @@ Nothing is published yet.
   dropped most missing field features without a word. `ServiceCall::of(&call).unchecked()` sends it as before.
   Code generated by this version needs a runtime of this version (`define_handle!` with `features`,
   `Service::requirements`). `ServiceCall` compares equal on the message alone, as before.
-
 - Every stream that comes in holds at most 4096 items for its reader (breaking): the events of a `Subscription`
   and a `TypedSubscription`, `Changes`, `Watch`, `Triggers`, an MQTT `Subscription` and the `Commands` of an
   entity. Their items are `Result<T, Lagged>`: past the limit the newest are dropped, and the reader gets one
   `Lagged` with their number. A `Watch` that falls behind moves its view to the current states. The state feed
   instead ends with `FeedEnd::Lagged`, and the runtime reconnects and reads every state again.
-
 - `crabode-runtime`: `EntityId::parse` refuses ids longer than 255 characters (`TooLong`) and new ids once
   131,072 are kept (`TooMany`); the state cache skips such an entity and logs the limit once.
 - `crabode-mqtt`: an MQTT command that cannot be read is logged as a short, escaped excerpt.
@@ -250,7 +285,6 @@ Nothing is published yet.
 - `crabode-mqtt`: `FakeBroker::settle` also runs the tasks that the clock tick woke (eight turns of the scheduler),
   like the test kit's `settle`.
 - `crabode-mqtt`: 29 of the declarations of the typed builders go through one `declare_kind` helper (internal).
-
 - `crabode-client`: after a close that says goodbye (`close`, `shutdown`, or the peer's close frame) `closed` and
   `shutdown` resolve once the WebSocket close frame has been sent (after five seconds at the latest), so that a
   program that exits right after `shutdown` has said goodbye. `close_reason` has the reason from the moment calls
@@ -262,7 +296,6 @@ Nothing is published yet.
 - `crabode-queue` depends on `futures-core` and `tracing`, both already in the build of every other crate.
 - `crabode-client` (breaking): `ClientOptions::max_message_size` and `with_max_message_size` take a
   `NonZeroUsize`, like `queue_limit`, so a limit of zero no longer compiles.
-
 - `crabode-runtime` (breaking): `Ha::mqtt()` returns `Result<&Entities, MqttUnavailable>` (`NotConfigured`,
   `SetupFailed`, `Closed`) in place of `MqttNotConfigured`, which is removed.
 - `crabode-runtime` (breaking): `BuildError::UnknownAutomation` has a field `known`; `RunError` has a variant
@@ -280,6 +313,9 @@ Nothing is published yet.
 
 - `crabode-codegen`: telling apart ids that become the same Rust name took time in proportion to the square of how
   many there were (eight thousand entities with long common names took eleven seconds); it is linear now.
+- `crabode-runtime` (test only): `a_watch_is_seeded_and_registered_without_a_gap` could fail with "the feed is live"
+  when the server outran the feed task and the feed ended with `FeedEnd::Lagged`, as documented. The server now
+  stays within what every reader's queue holds, and the helpers say why a feed ended.
 - `crabode-mqtt`: moving an entity that had no device into a device deleted it in Home Assistant, which
   refuses `migrate_discovery` for an entity without a device; the empty config on the old topic then removed
   it. The old config is now published once more with the device's mapping first.

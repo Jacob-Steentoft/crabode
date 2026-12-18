@@ -486,45 +486,69 @@ impl FakeBroker {
     /// the component's own config with the `device` and `origin` of the device in it and without
     /// the `platform`, so that both ways give the same shape. An empty or unreadable config is
     /// `None`.
+    ///
+    /// # Panics
+    ///
+    /// If several configs match: two devices that both have a `select` called `mode`, or an
+    /// entity of its own and a component of a device with the same platform and id. Then
+    /// [`discovered_at`](Self::discovered_at) names the one that is meant.
     #[must_use]
+    #[track_caller]
+    #[expect(clippy::panic)]
     pub fn discovered(&self, component: &str, object_id: &str) -> Option<serde_json::Value> {
         use serde_json::Value;
         let state = self.lock();
+        let mut found: Vec<(String, Value)> = Vec::new();
         for (topic, message) in &state.retained {
             let parts: Vec<&str> = topic.split('/').collect();
-            let [.., last] = parts.as_slice() else {
-                continue;
-            };
-            if *last != "config" {
+            let n = parts.len();
+            if n < 3 || parts[n - 1] != "config" {
                 continue;
             }
-            let Ok(Value::Object(mut config)) = serde_json::from_slice(&message.payload) else {
+            let Some(mut config) = discovery_object(&message.payload) else {
                 continue;
             };
-            let n = parts.len();
-            let alone = (n >= 3 && parts[n - 3] == component && parts[n - 2] == object_id)
+            let alone = (parts[n - 3] == component && parts[n - 2] == object_id)
                 || (n >= 4 && parts[n - 4] == component && parts[n - 2] == object_id);
             if alone {
-                return Some(Value::Object(config));
-            }
-            if n >= 3 && parts[n - 3] == "device" {
-                let Some(Value::Object(components)) = config.remove("components") else {
-                    continue;
-                };
-                let Some(Value::Object(mut found)) = components.get(object_id).cloned() else {
-                    continue;
-                };
-                if found.get("platform").and_then(Value::as_str) != Some(component) {
-                    continue;
-                }
-                found.remove("platform");
-                for (key, value) in config {
-                    found.entry(key).or_insert(value);
-                }
-                return Some(Value::Object(found));
+                found.push((topic.clone(), Value::Object(config)));
+            } else if parts[n - 3] == "device"
+                && let Some(config) = component_of_device(&mut config, object_id, Some(component))
+            {
+                found.push((format!("{topic} {object_id}"), config));
             }
         }
-        None
+        match found.len() {
+            0 => None,
+            1 => found.pop().map(|(_, config)| config),
+            _ => {
+                let topics: Vec<String> = found.into_iter().map(|(topic, _)| topic).collect();
+                panic!(
+                    "several discovery configs match {component} `{object_id}`: {}; ask for one with `discovered_at`",
+                    topics.join(", ")
+                );
+            }
+        }
+    }
+
+    /// The discovery config at exactly this key, shaped as [`discovered`](Self::discovered)
+    /// shapes it, or `None` when there is none.
+    ///
+    /// `key` is what a handle's `discovery_topic()` returns: the topic of an entity that is
+    /// announced on its own, or, for a component of a device, the device's topic, a space and
+    /// the component's id (`homeassistant/device/porch/config mode`).
+    #[must_use]
+    pub fn discovered_at(&self, key: &str) -> Option<serde_json::Value> {
+        use serde_json::Value;
+        let (topic, id) = match key.split_once(' ') {
+            Some((topic, id)) => (topic, Some(id)),
+            None => (key, None),
+        };
+        let mut config = discovery_object(&self.retained(topic)?.payload)?;
+        match id {
+            None => Some(Value::Object(config)),
+            Some(id) => component_of_device(&mut config, id, None),
+        }
     }
 
     /// Every message the clients have published and nobody has [taken](Self::take_published)
@@ -612,19 +636,24 @@ impl FakeBroker {
         .await;
     }
 
-    /// Lets everything that is ready to happen happen, and then runs the tasks that this
-    /// woke. Use it before asserting that something did *not* happen.
+    /// Lets everything that can happen without time passing happen. Use it before asserting
+    /// that something did *not* happen.
     ///
-    /// How: one sleep of a millisecond on the paused clock, which ends only once every task
-    /// is waiting; then eight turns of the scheduler, so that tasks woken by the last of them
-    /// (a timer that ends exactly then, a reaction to a message that was just delivered) run
-    /// before the test goes on. It is as strong as `crabode-testkit`'s `settle`. It
-    /// guarantees nothing for tasks that wait on something outside the runtime (a thread, the
-    /// real clock).
+    /// **The guarantee, the same for `FakeHa::settle`, `FakeBroker::settle` and
+    /// `Run::settle`:** when it returns, the paused clock has moved by exactly 1 ms; every
+    /// task of the runtime that was ready has run until it waits (the clock only moves when
+    /// all of them do); and the tasks that the end of that millisecond woke (a timer that
+    /// ends exactly then, a reaction to a message just delivered) have had eight turns of the
+    /// scheduler, which covers a chain of up to eight hand-overs between tasks. It promises
+    /// nothing for a task that waits on something outside the runtime (a thread, the real
+    /// clock), and nothing for a wait that is itself on a timer: sleep past that first.
+    ///
+    /// It needs Tokio's paused clock on the current-thread runtime. On any other clock it is
+    /// only a sleep and a few yields.
     ///
     /// # Cancel safety
     ///
-    /// Cancel safe.
+    /// Cancel safe: it only waits, and dropping it changes nothing.
     pub async fn settle(&self) {
         tokio::time::sleep(Duration::from_millis(1)).await;
         for _ in 0..8 {
@@ -1026,6 +1055,39 @@ impl std::fmt::Debug for FakeConnector {
     fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
         f.debug_struct("FakeConnector").finish_non_exhaustive()
     }
+}
+
+fn discovery_object(payload: &[u8]) -> Option<serde_json::Map<String, serde_json::Value>> {
+    match serde_json::from_slice(payload) {
+        Ok(serde_json::Value::Object(config)) => Some(config),
+        _ => None,
+    }
+}
+
+/// The config of component `id` of a device config, with what the components share, or `None`
+/// when there is no such component or (given) it is of another platform.
+fn component_of_device(
+    device: &mut serde_json::Map<String, serde_json::Value>,
+    id: &str,
+    component: Option<&str>,
+) -> Option<serde_json::Value> {
+    use serde_json::Value;
+    let Some(Value::Object(components)) = device.remove("components") else {
+        return None;
+    };
+    let Some(Value::Object(mut found)) = components.get(id).cloned() else {
+        return None;
+    };
+    let platform = found.remove("platform");
+    if let Some(component) = component
+        && platform.as_ref().and_then(Value::as_str) != Some(component)
+    {
+        return None;
+    }
+    for (key, value) in std::mem::take(device) {
+        found.entry(key).or_insert(value);
+    }
+    Some(Value::Object(found))
 }
 
 /// The broker is tested with a client written by hand, so that what it says on the wire is

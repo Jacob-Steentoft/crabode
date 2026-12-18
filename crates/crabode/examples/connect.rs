@@ -1,21 +1,27 @@
-//! Connecting to Home Assistant: the address and the access token come from the environment, a
-//! missing one is an error that says what to do, and the program only logs its service calls
-//! until `DRY_RUN=false` is set.
+//! Connecting to Home Assistant, and choosing which automations act for real.
 //!
-//! - `HA_URL`: the address, for example `http://homeassistant.local:8123`.
-//! - `HA_TOKEN`: a long-lived access token (profile page, Security, in Home Assistant).
-//! - `DRY_RUN`: `true` (the default) or `false`.
+//! Where Home Assistant is comes from the environment, through
+//! `RuntimeBuilder::connect_from_env`:
+//!
+//! - on a computer, `HASS_SERVER` (for example `http://homeassistant.local:8123`) and a
+//!   long-lived access token in `HASS_TOKEN` or in the file named by `HASS_TOKEN_FILE`;
+//! - as an app of the Supervisor, `SUPERVISOR_TOKEN`, which the Supervisor sets. Pass `--app` to
+//!   ask for the Supervisor on purpose (`connect_to_supervisor`).
+//!
+//! Every automation only logs its service calls (dry run) until `LIVE_AUTOMATIONS` names it:
+//! a comma-separated list, passed to `dry_run_except`. A name that no automation has is refused
+//! when the runtime is built, with the names there are.
 //!
 //! The automation is a small one: the porch light is turned off when it has been on for eight
 //! hours. The entity is written by hand, in a made-up home. A real project generates them with
 //! `crabode-codegen`.
 //!
-//! `HA_URL=... HA_TOKEN=... cargo run -p crabode --example connect`
+//! `HASS_SERVER=... HASS_TOKEN=... cargo run -p crabode --example connect`
 
-use std::fmt;
 use std::process::ExitCode;
 
 use crabode::prelude::*;
+use crabode::runtime::{BuildError, RuntimeBuilder};
 
 pub(crate) const PORCH: Light = Light::new("light.porch");
 
@@ -33,90 +39,40 @@ pub(crate) async fn lights_out(ha: Ha) -> AutomationResult {
     }
 }
 
-/// What the program needs to know before it connects.
-#[derive(Debug, Clone, PartialEq, Eq)]
-pub(crate) struct Settings {
-    pub(crate) url: String,
-    pub(crate) token: String,
-    pub(crate) dry_run: bool,
+/// The names in `LIVE_AUTOMATIONS`, comma-separated; empty when it is not set.
+pub(crate) fn live_automations(value: Option<&str>) -> Vec<String> {
+    value
+        .unwrap_or_default()
+        .split(',')
+        .map(str::trim)
+        .filter(|name| !name.is_empty())
+        .map(str::to_owned)
+        .collect()
 }
 
-/// Why the settings are not usable. `Display` says what to do about it.
-#[derive(Debug, Clone, PartialEq, Eq)]
-pub(crate) enum SettingsError {
-    Missing(&'static str),
-    DryRun(String),
-}
-
-impl fmt::Display for SettingsError {
-    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
-        match self {
-            Self::Missing("HA_URL") => f.write_str(
-                "HA_URL is not set: give the address of Home Assistant, \
-                 for example http://homeassistant.local:8123",
-            ),
-            Self::Missing(name) => write!(
-                f,
-                "{name} is not set: make a long-lived access token on your profile page in \
-                 Home Assistant (Security) and set {name} to it"
-            ),
-            Self::DryRun(value) => {
-                write!(f, "DRY_RUN is {value:?}: use true or false")
-            }
-        }
-    }
-}
-
-impl std::error::Error for SettingsError {}
-
-impl Settings {
-    pub(crate) fn from_env() -> Result<Self, SettingsError> {
-        Self::from_lookup(|name| std::env::var(name).ok())
-    }
-
-    pub(crate) fn from_lookup(
-        lookup: impl Fn(&str) -> Option<String>,
-    ) -> Result<Self, SettingsError> {
-        let required = |name: &'static str| {
-            lookup(name)
-                .filter(|value| !value.trim().is_empty())
-                .ok_or(SettingsError::Missing(name))
-        };
-        let dry_run = match lookup("DRY_RUN").as_deref() {
-            None | Some("true") => true,
-            Some("false") => false,
-            Some(other) => return Err(SettingsError::DryRun(other.to_owned())),
-        };
-        Ok(Self {
-            url: required("HA_URL")?,
-            token: required("HA_TOKEN")?,
-            dry_run,
-        })
-    }
-}
-
-async fn run(settings: Settings) -> Result<(), BoxError> {
-    Runtime::builder()
-        .connect_to(settings.url, settings.token)
+/// The runtime with its automations, and the ones named in `live` acting for real.
+pub(crate) fn runtime(builder: RuntimeBuilder, live: Vec<String>) -> Result<Runtime, BuildError> {
+    builder
         .automation("lights_out", lights_out)
-        .dry_run(settings.dry_run)
-        .build()?
-        .run()
-        .await?;
+        .dry_run_except(live)
+        .build()
+}
+
+async fn run() -> Result<(), BoxError> {
+    let builder = if std::env::args().any(|argument| argument == "--app") {
+        Runtime::builder().connect_to_supervisor()
+    } else {
+        Runtime::builder().connect_from_env()?
+    };
+    let live = live_automations(std::env::var("LIVE_AUTOMATIONS").ok().as_deref());
+    runtime(builder, live)?.run().await?;
     Ok(())
 }
 
 #[tokio::main]
 #[allow(clippy::print_stderr)]
 async fn main() -> ExitCode {
-    let settings = match Settings::from_env() {
-        Ok(settings) => settings,
-        Err(error) => {
-            eprintln!("error: {error}");
-            return ExitCode::FAILURE;
-        }
-    };
-    match run(settings).await {
+    match run().await {
         Ok(()) => ExitCode::SUCCESS,
         Err(error) => {
             eprintln!("error: {error}");

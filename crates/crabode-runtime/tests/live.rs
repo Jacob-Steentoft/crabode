@@ -200,11 +200,11 @@ async fn start_with(options: ClientOptions) -> (LiveStates, FakeHa, Client, u64)
 
 /// The next change of a stream that must have one.
 async fn next(changes: &mut Changes) -> Change {
-    changes
-        .next()
-        .await
-        .expect("the feed is live")
-        .expect("not lagged")
+    match changes.next().await {
+        Some(Ok(change)) => change,
+        Some(Err(lagged)) => panic!("the reader lagged: {lagged:?}"),
+        None => panic!("the feed is live, but it ended: {:?}", changes.end_reason()),
+    }
 }
 
 /// The attic temperatures of the next `count` changes.
@@ -873,11 +873,11 @@ fn porch_on_and_attic_cold(states: &impl StateView) -> bool {
 
 /// The next change of a watch that must have one.
 async fn step(watch: &mut Watch) -> Change {
-    watch
-        .next()
-        .await
-        .expect("the feed is live")
-        .expect("not lagged")
+    match watch.next().await {
+        Some(Ok(change)) => change,
+        Some(Err(lagged)) => panic!("the watch lagged: {lagged:?}"),
+        None => panic!("the feed is live, but it ended: {:?}", watch.end_reason()),
+    }
 }
 
 #[tokio::test]
@@ -1193,21 +1193,61 @@ async fn a_watch_alone_keeps_the_feed_going() {
 /// Watches made while events pour in, on several threads: each must start exactly where
 /// its view is. The first change a watch hands out starts from the state in its view (no
 /// change was lost in between) and every later one starts from the one before.
+///
+/// The server never gets further ahead of its readers than their queues hold, so no reader
+/// can lag and the feed can only end because of a bug, never because of a slow machine.
 #[tokio::test(flavor = "multi_thread", worker_threads = 4)]
 async fn a_watch_is_seeded_and_registered_without_a_gap() {
+    use std::sync::Mutex;
+    use std::sync::atomic::AtomicU32;
+
+    /// How far the server may be ahead of the reader of every change (its queue holds 4096).
+    const AHEAD_OF_ALL: u32 = 64;
+    /// How far the server may be ahead of the watch under test (its queue holds 4096).
+    const AHEAD_OF_WATCH: u32 = 1000;
+
+    fn behind(sent: u32, taken: &AtomicU32) -> u32 {
+        sent.saturating_sub(taken.load(Ordering::Acquire))
+    }
+
     within(async {
         const WATCHES: u32 = 200;
         let (states, mut ha, _client, id) = start().await;
         let attic = ATTIC_TEMPERATURE.id();
         let mut all = states.changes();
 
+        let drained = Arc::new(AtomicU32::new(0));
+        let watched = Arc::new(AtomicU32::new(0));
+        let seen = Arc::new(Mutex::new(Vec::new()));
+        let mut drain = tokio::spawn({
+            let (drained, seen) = (Arc::clone(&drained), Arc::clone(&seen));
+            async move {
+                loop {
+                    let change = next(&mut all).await;
+                    assert_eq!(change.entity, ATTIC_TEMPERATURE.id());
+                    let state = &change.new.as_ref().expect("a new state").state;
+                    seen.lock()
+                        .unwrap()
+                        .push(state.parse::<f64>().expect("a number"));
+                    drained.fetch_add(1, Ordering::Release);
+                }
+            }
+        });
+
         // The server sends until every watch is done.
         let stop = Arc::new(AtomicBool::new(false));
         let server = tokio::spawn({
             let stop = Arc::clone(&stop);
+            let (drained, watched) = (Arc::clone(&drained), Arc::clone(&watched));
             async move {
                 let mut sent = 0;
                 while !stop.load(Ordering::Relaxed) {
+                    if behind(sent, &drained) > AHEAD_OF_ALL
+                        || behind(sent, &watched) > AHEAD_OF_WATCH
+                    {
+                        tokio::task::yield_now().await;
+                        continue;
+                    }
                     sent += 1;
                     ha.send(event(id, attic_reads(f64::from(sent), sent))).await;
                     if sent % 16 == 0 {
@@ -1218,27 +1258,49 @@ async fn a_watch_is_seeded_and_registered_without_a_gap() {
             }
         });
 
-        for watches in 0..WATCHES {
-            let mut watch = if watches % 2 == 0 {
-                states.watch([attic])
-            } else {
-                states.watch_all()
-            };
-            for _ in 0..3 {
-                let before = watch.view().get_raw(attic).cloned();
-                let change = step(&mut watch).await;
-                assert_eq!(change.entity, attic);
-                assert_eq!(change.old, before, "a watch missed or repeated a change");
-                assert_eq!(watch.view().get_raw(attic), change.new.as_ref());
+        let work = async {
+            for watches in 0..WATCHES {
+                let mut watch = if watches % 2 == 0 {
+                    states.watch([attic])
+                } else {
+                    states.watch_all()
+                };
+                for _ in 0..3 {
+                    let before = watch.view().get_raw(attic).cloned();
+                    let change = step(&mut watch).await;
+                    assert_eq!(change.entity, attic);
+                    assert_eq!(change.old, before, "a watch missed or repeated a change");
+                    assert_eq!(watch.view().get_raw(attic), change.new.as_ref());
+                    let number: u32 = change
+                        .new
+                        .as_ref()
+                        .expect("a new state")
+                        .state
+                        .parse()
+                        .unwrap();
+                    watched.fetch_max(number, Ordering::Release);
+                }
             }
-        }
-        stop.store(true, Ordering::Relaxed);
+            stop.store(true, Ordering::Relaxed);
 
-        let (_ha, sent) = server.await.expect("the server task");
-        // The plain stream saw every change, in order.
-        let seen = temperatures(&mut all, sent as usize).await;
+            let (_ha, sent) = server.await.expect("the server task");
+            // The plain stream saw every change, in order.
+            while drained.load(Ordering::Acquire) < sent {
+                tokio::task::yield_now().await;
+            }
+            sent
+        };
+        // A panic of the drain task would stall every loop above: surface it at once.
+        let sent = tokio::select! {
+            sent = work => sent,
+            ended = &mut drain => match ended {
+                Err(error) if error.is_panic() => std::panic::resume_unwind(error.into_panic()),
+                other => panic!("the drain task ended before the test did: {other:?}"),
+            },
+        };
+        drain.abort();
         let expected: Vec<f64> = (1..=sent).map(f64::from).collect();
-        assert_eq!(seen, expected);
+        assert_eq!(*seen.lock().unwrap(), expected);
     })
     .await;
 }

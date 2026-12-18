@@ -3,6 +3,8 @@
 
 mod common;
 
+use std::sync::Arc;
+use std::sync::atomic::{AtomicBool, Ordering};
 use std::time::Duration;
 
 use crabode_runtime::Ha;
@@ -153,5 +155,55 @@ async fn several_entities_at_once_and_the_fake_before_the_start() {
     // The runtime starts it again after its wait, and the second call goes through.
     run.advance(secs(10)).await;
     run.expect_call(&ServiceCall::new("light", "turn_off").target([GARDEN, PORCH]));
+    run.finish().await;
+}
+
+/// Starts a chain of tasks: the first sleeps for the 1 ms that a settle sleeps, and every one
+/// hands over to the next, five hand-overs in all. True when the last has run.
+fn chain_woken_by_the_tick() -> Arc<AtomicBool> {
+    let done = Arc::new(AtomicBool::new(false));
+    let (first, mut receiver) = tokio::sync::mpsc::channel::<()>(1);
+    tokio::spawn(async move {
+        tokio::time::sleep(Duration::from_millis(1)).await;
+        first.send(()).await.ok();
+    });
+    for _ in 0..4 {
+        let (sender, next) = tokio::sync::mpsc::channel::<()>(1);
+        let mut previous = std::mem::replace(&mut receiver, next);
+        tokio::spawn(async move {
+            previous.recv().await;
+            sender.send(()).await.ok();
+        });
+    }
+    let flag = Arc::clone(&done);
+    tokio::spawn(async move {
+        receiver.recv().await;
+        flag.store(true, Ordering::SeqCst);
+    });
+    done
+}
+
+/// The three `settle`s give the same promise: a chain of hand-overs that the tick of the settle
+/// itself starts has run when they return.
+#[tokio::test(start_paused = true)]
+async fn the_fakes_settle_runs_the_chain_that_its_own_tick_starts() {
+    let done = chain_woken_by_the_tick();
+    crabode_runtime::testing::FakeHa::new().settle().await;
+    assert!(done.load(Ordering::SeqCst), "FakeHa::settle");
+}
+
+#[tokio::test(start_paused = true)]
+async fn the_brokers_settle_runs_the_chain_that_its_own_tick_starts() {
+    let done = chain_woken_by_the_tick();
+    crabode_mqtt::testing::FakeBroker::new().settle().await;
+    assert!(done.load(Ordering::SeqCst), "FakeBroker::settle");
+}
+
+#[tokio::test(start_paused = true)]
+async fn the_runs_settle_runs_the_chain_that_its_own_tick_starts() {
+    let run = Scenario::new().start().await;
+    let done = chain_woken_by_the_tick();
+    run.settle().await;
+    assert!(done.load(Ordering::SeqCst), "Run::settle");
     run.finish().await;
 }

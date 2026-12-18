@@ -7,7 +7,7 @@
 //! `crabode-codegen`.
 //!
 //! This program only logs what it would do. Run it with
-//! `HA_URL=... HA_TOKEN=... MQTT_BROKER=localhost:1883 cargo run -p crabode --features mqtt --example mode_select`.
+//! `HASS_SERVER=... HASS_TOKEN=... MQTT_BROKER=localhost:1883 cargo run -p crabode --features mqtt --example mode_select`.
 
 use crabode::mqtt::entities::Entities;
 use crabode::mqtt::{Options, Tcp};
@@ -58,7 +58,7 @@ async fn main() -> Result<(), BoxError> {
     let entities = Entities::builder("porch-automations")
         .start(Tcp::new(broker), Options::new("porch-automations"))?;
     Runtime::builder()
-        .connect_to(std::env::var("HA_URL")?, std::env::var("HA_TOKEN")?)
+        .connect_from_env()?
         .mqtt(entities)
         .automation("porch_mode", porch_mode)
         .dry_run(true)
