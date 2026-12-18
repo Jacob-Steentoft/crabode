@@ -81,6 +81,9 @@ Nothing is published yet.
 
 ### Fixed
 
+- `crabode-mqtt`: moving an entity that had no device into a device deleted it in Home Assistant, which
+  refuses `migrate_discovery` for an entity without a device; the empty config on the old topic then removed
+  it. The old config is now published once more with the device's mapping first.
 - `crabode-mqtt`: `Subscription::retained` missed retained messages behind a full queue: Mosquitto sends a client
   at most 20 QoS 1 messages before their acknowledgements and answers a ping at once, so a ping did not mark
   their end (20 of 200 came). The client now marks it with a marker on its own topic `<client id>/fence`, and
