@@ -156,6 +156,8 @@ jobs:
       - run: cargo +nightly-2026-11-26 doc --workspace --all-features --no-deps
         env:
           RUSTDOCFLAGS: --cfg docsrs -Z unstable-options --generate-link-to-definition -D warnings
+      # Stable rustdoc ignores the error codes of `compile_fail`; nightly checks them.
+      - run: cargo +nightly-2026-11-26 test --workspace --all-features --doc
 
   fuzz-build:
     runs-on: ubuntu-latest

@@ -592,6 +592,14 @@ generated file shows exactly what changed in Home Assistant. Both files are mean
 automations; builds need neither Home Assistant nor a token. A fetch while Home Assistant is still starting is
 refused: entities whose integration has not loaded yet have no states.
 
+**The library does what the command does.** The command is a thin layer: `fetch::fetch_snapshot` (fetch, convert,
+merge with the previous snapshot), `Snapshot::read`/`write` (the file, written whole or not at all),
+`generate::generate` and `generate::write` (the folder: which files are the generator's, what changes, the
+writing; `WriteMode::Check` changes nothing), and the summaries (`Snapshot::summary`, `Generated::summary`,
+`Warning::summarize`). A tool of a user's own (a `cargo xtask`) takes the same steps and does not copy them.
+`fetch_snapshot` takes the access token only to look for it: a snapshot is meant to be committed, so it is
+refused (`FetchError::TokenInAnswers`, `TokenInSnapshot`) when the answers or the merged result contain the token.
+
 **The snapshot holds schema, never live values.** Entity ids, names, areas, device classes, units, supported
 features and the *keys* of attributes with the JSON type of their value. State values and attribute values
 (which can contain locations, network names and the like) are never written, with one exception: attributes
@@ -703,7 +711,8 @@ camera::PORCH.snapshot("/config/www/porch.jpg");
   as unchanged; `text eol=lf` in `.gitattributes` keeps the bytes the same everywhere), removes generated files
   it no longer produces, and refuses a folder that holds anything it did not write. A generated file is a
   `.rs` file that starts with the generator's header, whatever its name. `--check` writes nothing and fails
-  when a file would change.
+  when a file would change. The header of every file says "Do not edit by hand; regenerate with
+  `crabode-codegen generate`", or with the command of `Options::regenerate_command` for a tool of the user's own.
 - The lints `mod.rs` allows are the ones generated code can set off: `dead_code`, `unreachable_pub`,
   `non_snake_case`, `clippy::module_inception`, `clippy::used_underscore_items`, `clippy::doc_markdown`,
   `rustdoc::bare_urls`, and for the services `clippy::too_many_arguments`, `clippy::wrong_self_convention`,
@@ -755,7 +764,7 @@ camera::PORCH.snapshot("/config/www/porch.jpg");
   |---|---|---|
   | `boolean` | `bool` | |
   | `number` | `f64`, whatever the step (takes `impl Into<f64>`: `2` and `0.5`) | a whole number as an integer (`50`, not `50.0`), another as it is, NaN and the infinities as `null` |
-  | `text`, `template`, `icon`, `theme`, `state`, `attribute`, `config_entry`, `device`, `conversation_agent`, `assist_pipeline`, `addon`, `backup_location`, `language`, `country`, `statistic` | `String` (takes `impl Into<String>`) | |
+  | `text`, `template`, `icon`, `theme`, `state`, `attribute`, `config_entry`, `device`, `conversation_agent`, `assist_pipeline`, `addon`, `app`, `automation_behavior`, `backup_location`, `device_class`, `file`, `language`, `country`, `serial_port`, `state_class`, `statistic`, `unit_of_measurement` | `String` (takes `impl Into<String>`) | |
   | `select` | a generated enum `<Service><Field>` | the value of the option |
   | `select` with `custom_value`, without options, or with options that are not text | `String` | |
   | `entity` | `EntityId` (takes `impl Entity`) | the id |
@@ -841,7 +850,14 @@ camera::PORCH.snapshot("/config/www/porch.jpg");
   kit can control and is documented as a rule. `Toggles` (in `crabode-runtime`, set by `define_handle!(.., toggles)`,
   which the generator uses for on/off domains) decides which handles accept `on()` and `off()`.
 - The generator is tested with a fictional fixture home and snapshot tests; the generated fixture code must
-  compile.
+  compile. A small home (`tests/fixtures/compile`, generated once naming `::crabode` and once
+  `::crabode_runtime`) is mounted by `compile_fail` doctests of the crate: a misspelled entity, an entity of
+  the wrong domain, a field of the wrong type, a choice that is not one, an unknown field and a required field
+  left out do not compile, each next to a twin that does. Doctests, not `trybuild`: no dependency, no expected
+  compiler output to keep in step with the Rust versions, and nightly checks the error code.
+- Generation time grows in line with the size of the home (`tests/scale.rs`, ignored: about 0.1 s per thousand
+  entities with a hundred services, in release); names that the generator has to tell apart are numbered in
+  linear time.
 
 ## Rules for this repository
 

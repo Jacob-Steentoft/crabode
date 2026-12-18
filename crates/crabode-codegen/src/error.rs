@@ -1,6 +1,7 @@
 //! Errors that stop a conversion, and warnings that do not.
 
-use std::fmt;
+use std::collections::BTreeMap;
+use std::fmt::{self, Write as _};
 use std::path::PathBuf;
 
 /// Why a raw dump or a snapshot could not be read.
@@ -179,6 +180,40 @@ impl Warning {
             kind,
             subject: subject.into(),
         }
+    }
+
+    /// What a person wants to see of a list of warnings: how many there are, how many of each
+    /// [`WarningKind`], then each warning on a line of its own, as lines of text that end in `\n`.
+    ///
+    /// # Examples
+    ///
+    /// ```
+    /// use crabode_codegen::{Warning, WarningKind};
+    ///
+    /// let warnings = [Warning {
+    ///     kind: WarningKind::DuplicateId,
+    ///     subject: "light.porch".to_owned(),
+    /// }];
+    /// let summary = Warning::summarize(&warnings);
+    /// assert!(summary.starts_with("1 warnings\n"));
+    /// assert!(summary.ends_with("warning: light.porch: appears more than once, one was kept\n"));
+    /// ```
+    #[must_use]
+    pub fn summarize(warnings: &[Warning]) -> String {
+        let mut per_kind: BTreeMap<WarningKind, usize> = BTreeMap::new();
+        for warning in warnings {
+            *per_kind.entry(warning.kind).or_default() += 1;
+        }
+        let mut out = String::new();
+        // Writing to a String cannot fail.
+        let _ = writeln!(out, "{} warnings", warnings.len());
+        for (kind, count) in &per_kind {
+            let _ = writeln!(out, "  {count:>4}  {}", kind.summary());
+        }
+        for warning in warnings {
+            let _ = writeln!(out, "warning: {warning}");
+        }
+        out
     }
 }
 

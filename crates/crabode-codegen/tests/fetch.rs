@@ -12,7 +12,7 @@ use std::path::{Path, PathBuf};
 use std::time::Duration;
 
 use crabode_client::Client;
-use crabode_codegen::fetch::{FetchError, fetch_raw};
+use crabode_codegen::fetch::{FetchError, fetch_raw, fetch_snapshot, snapshot_from_dump};
 use crabode_codegen::{Error, RawDump, Snapshot, Warning, WarningKind};
 use futures_util::{SinkExt, StreamExt};
 use serde_json::{Value, json};
@@ -420,6 +420,164 @@ async fn a_home_assistant_that_is_still_starting_is_refused_by_the_snapshot() {
     assert!(matches!(Snapshot::from_raw(&raw), Err(Error::NotRunning)));
 }
 
+/// Runs `fetch_snapshot` against the script over an in-memory pipe, with `token` to look for.
+async fn fetch_made(
+    script: Script,
+    token: &str,
+    previous: Option<&Snapshot>,
+) -> Result<(Snapshot, Vec<Warning>), FetchError> {
+    within(async {
+        let (client_end, server_end) = tokio::io::duplex(16 * 1024);
+        let client = async {
+            let client = Client::connect_over(client_end, TOKEN)
+                .await
+                .expect("connecting");
+            let made = fetch_snapshot(&client, token, previous).await;
+            client.close();
+            made
+        };
+        tokio::join!(client, serve(server_end, script)).0
+    })
+    .await
+}
+
+fn fixture_snapshot() -> Snapshot {
+    Snapshot::from_raw(&fixture_raw())
+        .expect("the fixture converts")
+        .0
+}
+
+#[tokio::test]
+async fn fetch_snapshot_gives_the_snapshot_of_the_fixture() {
+    let (snapshot, warnings) = fetch_made(Script::fixture(), TOKEN, None)
+        .await
+        .expect("the fetch works");
+
+    assert_eq!(snapshot, fixture_snapshot());
+    assert_eq!(warnings, Snapshot::from_raw(&fixture_raw()).unwrap().1);
+}
+
+#[tokio::test]
+async fn fetch_snapshot_keeps_what_the_previous_snapshot_knew_and_the_warnings_of_the_fetch() {
+    let mut previous = fixture_snapshot();
+    previous
+        .entities
+        .get_mut("light.porch")
+        .expect("the fixture has the porch light")
+        .attributes
+        .insert(
+            "seen_when_it_was_on".to_owned(),
+            crabode_codegen::schema::JsonType::Number,
+        );
+    let script = Script::fixture().with(
+        "config/floor_registry/list",
+        Reply::Refuse("unknown_command"),
+    );
+    let (snapshot, warnings) = fetch_made(script, TOKEN, Some(&previous))
+        .await
+        .expect("the fetch works");
+
+    assert_eq!(
+        snapshot.entities["light.porch"].attributes["seen_when_it_was_on"],
+        crabode_codegen::schema::JsonType::Number
+    );
+    // The warning of the fetch comes before those of the conversion.
+    assert_eq!(warnings[0].kind, WarningKind::CommandNotSupported);
+}
+
+#[tokio::test]
+async fn fetch_snapshot_refuses_answers_that_hold_the_token_wherever_it_is() {
+    let fixture = fixture_raw();
+    let mut state = fixture.states.clone();
+    state[0]["state"] = json!(format!("on {TOKEN}"));
+    let mut name = fixture.states.clone();
+    name[0]["attributes"]["friendly_name"] = json!(TOKEN);
+    let mut key = fixture.config.clone();
+    key[TOKEN] = json!(true);
+    let mut entity_id = fixture.states.clone();
+    entity_id[0]["entity_id"] = json!(format!("sensor.{TOKEN}"));
+    for (command, result) in [
+        ("get_states", state),
+        ("get_states", name),
+        ("get_config", key),
+        ("get_states", entity_id),
+    ] {
+        let script = Script::fixture().with(command, Reply::Result(result));
+        let error = fetch_made(script, TOKEN, None).await.unwrap_err();
+        assert_eq!(error, FetchError::TokenInAnswers);
+        assert!(!error.to_string().contains(TOKEN), "{error}");
+    }
+}
+
+#[tokio::test]
+async fn fetch_snapshot_refuses_a_previous_snapshot_that_holds_the_token() {
+    let mut previous = fixture_snapshot();
+    previous
+        .entities
+        .get_mut("light.porch")
+        .expect("the fixture has the porch light")
+        .attributes
+        .insert(TOKEN.to_owned(), crabode_codegen::schema::JsonType::String);
+
+    let error = fetch_made(Script::fixture(), TOKEN, Some(&previous))
+        .await
+        .unwrap_err();
+    assert_eq!(error, FetchError::TokenInSnapshot);
+    assert!(!error.to_string().contains(TOKEN), "{error}");
+
+    // Without it, the same fetch works.
+    assert!(fetch_made(Script::fixture(), TOKEN, None).await.is_ok());
+}
+
+#[test]
+fn a_token_that_json_would_escape_is_found_in_a_previous_snapshot() {
+    let odd = "to\"ken\\with\tescapes";
+    let mut previous = fixture_snapshot();
+    previous
+        .entities
+        .get_mut("light.porch")
+        .expect("the fixture has the porch light")
+        .attributes
+        .insert(odd.to_owned(), crabode_codegen::schema::JsonType::String);
+
+    assert_eq!(
+        snapshot_from_dump(&fixture_raw(), Vec::new(), odd, Some(&previous)).unwrap_err(),
+        FetchError::TokenInSnapshot
+    );
+}
+
+#[test]
+fn a_token_that_is_one_character_refuses_every_snapshot() {
+    assert_eq!(
+        snapshot_from_dump(&fixture_raw(), Vec::new(), "a", None).unwrap_err(),
+        FetchError::TokenInAnswers
+    );
+}
+
+#[test]
+fn an_empty_token_is_not_looked_for_because_every_text_holds_it() {
+    let (snapshot, _) = snapshot_from_dump(&fixture_raw(), Vec::new(), "", None)
+        .expect("nothing is refused for a token that is nothing");
+    assert_eq!(snapshot, fixture_snapshot());
+}
+
+#[test]
+fn a_dump_that_was_taken_too_early_is_refused_with_a_typed_error() {
+    let mut raw = fixture_raw();
+    raw.config["state"] = json!("NOT_RUNNING");
+    assert_eq!(
+        snapshot_from_dump(&raw, Vec::new(), TOKEN, None).unwrap_err(),
+        FetchError::NotRunning
+    );
+
+    let mut raw = fixture_raw();
+    raw.states = json!({"not": "a list"});
+    assert!(matches!(
+        snapshot_from_dump(&raw, Vec::new(), TOKEN, None).unwrap_err(),
+        FetchError::UnexpectedShape { .. }
+    ));
+}
+
 // ---------------------------------------------------------------------------------------------------
 // The program
 
@@ -755,6 +913,7 @@ mod cli {
                 .arg("--url", &url)
                 .arg("--out", &out)
                 .arg("--save-raw", dir.join("raw"))
+                .flag("--fresh")
                 .env("HA_TOKEN", TOKEN)
                 .run()
                 .await;
@@ -789,7 +948,8 @@ mod cli {
         );
         assert_eq!(fs::read_to_string(&out).unwrap(), before);
 
-        // The file that is there is not a snapshot, so it cannot be merged with: also untouched.
+        // The file that is there is not a snapshot, so it cannot be merged with: also untouched, and
+        // found out before connecting (the server is never asked: it would hang the test).
         let (url, server) = listen(Script::fixture()).await;
         let run = Fetch::default()
             .arg("--url", &url)
@@ -797,7 +957,8 @@ mod cli {
             .env("HA_TOKEN", TOKEN)
             .run()
             .await;
-        within(server).await.expect("the server");
+        assert!(!server.is_finished());
+        server.abort();
         assert_eq!(run.status.code(), Some(1), "{}", run.stderr);
         assert!(
             run.stderr.contains("cannot use the previous snapshot")

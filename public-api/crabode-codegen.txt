@@ -40,6 +40,8 @@ pub fn crabode_codegen::error::WarningKind::summary(self) -> &'static str
 pub struct crabode_codegen::error::Warning
 pub crabode_codegen::error::Warning::kind: crabode_codegen::error::WarningKind
 pub crabode_codegen::error::Warning::subject: alloc::string::String
+impl crabode_codegen::error::Warning
+pub fn crabode_codegen::error::Warning::summarize(&[crabode_codegen::error::Warning]) -> alloc::string::String
 impl core::fmt::Display for crabode_codegen::error::Warning
 pub fn crabode_codegen::error::Warning::fmt(&self, &mut core::fmt::Formatter<'_>) -> core::fmt::Result
 pub mod crabode_codegen::fetch
@@ -48,15 +50,27 @@ pub crabode_codegen::fetch::FetchError::ConnectionLost
 pub crabode_codegen::fetch::FetchError::ConnectionLost::command: &'static str
 pub crabode_codegen::fetch::FetchError::Failed
 pub crabode_codegen::fetch::FetchError::Failed::command: &'static str
+pub crabode_codegen::fetch::FetchError::NotRunning
 pub crabode_codegen::fetch::FetchError::Refused
 pub crabode_codegen::fetch::FetchError::Refused::code: core::option::Option<alloc::string::String>
 pub crabode_codegen::fetch::FetchError::Refused::command: &'static str
+pub crabode_codegen::fetch::FetchError::TokenInAnswers
+pub crabode_codegen::fetch::FetchError::TokenInSnapshot
+pub crabode_codegen::fetch::FetchError::UnexpectedShape
+pub crabode_codegen::fetch::FetchError::UnexpectedShape::expected: &'static str
+pub crabode_codegen::fetch::FetchError::UnexpectedShape::found: &'static str
+pub crabode_codegen::fetch::FetchError::UnexpectedShape::what: &'static str
+pub crabode_codegen::fetch::FetchError::Unreadable
 pub async fn crabode_codegen::fetch::fetch_raw(&crabode_client::client::Client) -> core::result::Result<(crabode_codegen::raw::RawDump, alloc::vec::Vec<crabode_codegen::error::Warning>), crabode_codegen::fetch::FetchError>
+pub async fn crabode_codegen::fetch::fetch_snapshot(&crabode_client::client::Client, &str, core::option::Option<&crabode_codegen::schema::Snapshot>) -> core::result::Result<(crabode_codegen::schema::Snapshot, alloc::vec::Vec<crabode_codegen::error::Warning>), crabode_codegen::fetch::FetchError>
+pub fn crabode_codegen::fetch::snapshot_from_dump(&crabode_codegen::raw::RawDump, alloc::vec::Vec<crabode_codegen::error::Warning>, &str, core::option::Option<&crabode_codegen::schema::Snapshot>) -> core::result::Result<(crabode_codegen::schema::Snapshot, alloc::vec::Vec<crabode_codegen::error::Warning>), crabode_codegen::fetch::FetchError>
 pub mod crabode_codegen::generate
-pub enum crabode_codegen::generate::GenerateError
+#[non_exhaustive] pub enum crabode_codegen::generate::GenerateError
 pub crabode_codegen::generate::GenerateError::Internal
 pub crabode_codegen::generate::GenerateError::Internal::file: &'static str
 pub crabode_codegen::generate::GenerateError::Internal::message: alloc::string::String
+pub crabode_codegen::generate::GenerateError::RegenerateCommand
+pub crabode_codegen::generate::GenerateError::RegenerateCommand::command: alloc::string::String
 pub crabode_codegen::generate::GenerateError::RuntimeCrate
 pub crabode_codegen::generate::GenerateError::RuntimeCrate::path: alloc::string::String
 pub enum crabode_codegen::generate::NoteKind
@@ -66,26 +80,61 @@ pub crabode_codegen::generate::NoteKind::UnknownArea
 pub crabode_codegen::generate::NoteKind::UntypedField
 impl crabode_codegen::generate::NoteKind
 pub fn crabode_codegen::generate::NoteKind::summary(self) -> &'static str
+#[non_exhaustive] pub enum crabode_codegen::generate::RemovalReason
+pub crabode_codegen::generate::RemovalReason::Interrupted
+pub crabode_codegen::generate::RemovalReason::NoLongerGenerated
+pub crabode_codegen::generate::RemovalReason::Respelled
+pub crabode_codegen::generate::RemovalReason::Respelled::now: alloc::string::String
+impl core::fmt::Display for crabode_codegen::generate::RemovalReason
+pub fn crabode_codegen::generate::RemovalReason::fmt(&self, &mut core::fmt::Formatter<'_>) -> core::fmt::Result
+#[non_exhaustive] pub enum crabode_codegen::generate::WriteError
+pub crabode_codegen::generate::WriteError::Io
+pub crabode_codegen::generate::WriteError::Io::action: &'static str
+pub crabode_codegen::generate::WriteError::Io::path: std::path::PathBuf
+pub crabode_codegen::generate::WriteError::Io::source: core::io::error::Error
+pub crabode_codegen::generate::WriteError::NotOurs
+pub crabode_codegen::generate::WriteError::NotOurs::dir: std::path::PathBuf
+pub crabode_codegen::generate::WriteError::NotOurs::entries: alloc::vec::Vec<std::ffi::os_str::OsString>
+pub enum crabode_codegen::generate::WriteMode
+pub crabode_codegen::generate::WriteMode::Check
+pub crabode_codegen::generate::WriteMode::Write
 pub struct crabode_codegen::generate::Generated
 pub crabode_codegen::generate::Generated::files: alloc::collections::btree::map::BTreeMap<alloc::string::String, alloc::string::String>
 pub crabode_codegen::generate::Generated::notes: alloc::vec::Vec<crabode_codegen::generate::Note>
 pub crabode_codegen::generate::Generated::services: crabode_codegen::generate::ServiceCounts
+impl crabode_codegen::generate::Generated
+pub fn crabode_codegen::generate::Generated::summary(&self) -> alloc::string::String
 pub struct crabode_codegen::generate::Note
 pub crabode_codegen::generate::Note::kind: crabode_codegen::generate::NoteKind
 pub crabode_codegen::generate::Note::text: alloc::string::String
 impl core::fmt::Display for crabode_codegen::generate::Note
 pub fn crabode_codegen::generate::Note::fmt(&self, &mut core::fmt::Formatter<'_>) -> core::fmt::Result
-pub struct crabode_codegen::generate::Options
+#[non_exhaustive] pub struct crabode_codegen::generate::Options
+pub crabode_codegen::generate::Options::regenerate_command: core::option::Option<alloc::string::String>
 pub crabode_codegen::generate::Options::runtime_crate: alloc::string::String
+impl crabode_codegen::generate::Options
+pub fn crabode_codegen::generate::Options::with_regenerate_command(self, impl core::convert::Into<alloc::string::String>) -> Self
+pub fn crabode_codegen::generate::Options::with_runtime_crate(self, impl core::convert::Into<alloc::string::String>) -> Self
 impl core::default::Default for crabode_codegen::generate::Options
 pub fn crabode_codegen::generate::Options::default() -> Self
+pub struct crabode_codegen::generate::Removal
+pub crabode_codegen::generate::Removal::file: alloc::string::String
+pub crabode_codegen::generate::Removal::reason: crabode_codegen::generate::RemovalReason
 pub struct crabode_codegen::generate::ServiceCounts
 pub crabode_codegen::generate::ServiceCounts::enums: usize
 pub crabode_codegen::generate::ServiceCounts::extension_methods: usize
 pub crabode_codegen::generate::ServiceCounts::services: usize
+pub struct crabode_codegen::generate::WriteReport
+pub crabode_codegen::generate::WriteReport::changed: alloc::vec::Vec<alloc::string::String>
+pub crabode_codegen::generate::WriteReport::removed: alloc::vec::Vec<crabode_codegen::generate::Removal>
+pub crabode_codegen::generate::WriteReport::unchanged: alloc::vec::Vec<alloc::string::String>
+impl crabode_codegen::generate::WriteReport
+pub fn crabode_codegen::generate::WriteReport::change_count(&self) -> usize
+pub fn crabode_codegen::generate::WriteReport::is_up_to_date(&self) -> bool
 pub const crabode_codegen::generate::GENERATED_MARKER: &str
 pub const crabode_codegen::generate::TYPED_DOMAINS: &[(&str, &str)]
 pub fn crabode_codegen::generate::generate(&crabode_codegen::schema::Snapshot, &crabode_codegen::generate::Options) -> core::result::Result<crabode_codegen::generate::Generated, crabode_codegen::generate::GenerateError>
+pub fn crabode_codegen::generate::write(&std::path::Path, &crabode_codegen::generate::Generated, crabode_codegen::generate::WriteMode) -> core::result::Result<crabode_codegen::generate::WriteReport, crabode_codegen::generate::WriteError>
 pub mod crabode_codegen::raw
 pub struct crabode_codegen::raw::RawDump
 pub crabode_codegen::raw::RawDump::area_registry: serde_json::value::Value
@@ -205,7 +254,11 @@ impl crabode_codegen::schema::Snapshot
 pub fn crabode_codegen::schema::Snapshot::from_json_str(&str) -> core::result::Result<Self, crabode_codegen::error::Error>
 pub fn crabode_codegen::schema::Snapshot::from_raw(&crabode_codegen::raw::RawDump) -> core::result::Result<(Self, alloc::vec::Vec<crabode_codegen::error::Warning>), crabode_codegen::error::Error>
 pub fn crabode_codegen::schema::Snapshot::merge_previous(&mut self, &crabode_codegen::schema::Snapshot)
+pub fn crabode_codegen::schema::Snapshot::new(impl core::convert::Into<alloc::string::String>) -> Self
+pub fn crabode_codegen::schema::Snapshot::read(impl core::convert::AsRef<std::path::Path>) -> core::result::Result<Self, crabode_codegen::error::Error>
+pub fn crabode_codegen::schema::Snapshot::summary(&self) -> alloc::string::String
 pub fn crabode_codegen::schema::Snapshot::to_json_string(&self) -> alloc::string::String
+pub fn crabode_codegen::schema::Snapshot::write(&self, impl core::convert::AsRef<std::path::Path>) -> core::result::Result<(), crabode_codegen::error::Error>
 pub const crabode_codegen::schema::CAPABILITY_ATTRIBUTES: &[(&str, &[(&str, crabode_codegen::schema::CapabilityShape)])]
 pub const crabode_codegen::schema::SCHEMA_VERSION: u32
 pub enum crabode_codegen::Error
@@ -272,9 +325,15 @@ impl crabode_codegen::schema::Snapshot
 pub fn crabode_codegen::schema::Snapshot::from_json_str(&str) -> core::result::Result<Self, crabode_codegen::error::Error>
 pub fn crabode_codegen::schema::Snapshot::from_raw(&crabode_codegen::raw::RawDump) -> core::result::Result<(Self, alloc::vec::Vec<crabode_codegen::error::Warning>), crabode_codegen::error::Error>
 pub fn crabode_codegen::schema::Snapshot::merge_previous(&mut self, &crabode_codegen::schema::Snapshot)
+pub fn crabode_codegen::schema::Snapshot::new(impl core::convert::Into<alloc::string::String>) -> Self
+pub fn crabode_codegen::schema::Snapshot::read(impl core::convert::AsRef<std::path::Path>) -> core::result::Result<Self, crabode_codegen::error::Error>
+pub fn crabode_codegen::schema::Snapshot::summary(&self) -> alloc::string::String
 pub fn crabode_codegen::schema::Snapshot::to_json_string(&self) -> alloc::string::String
+pub fn crabode_codegen::schema::Snapshot::write(&self, impl core::convert::AsRef<std::path::Path>) -> core::result::Result<(), crabode_codegen::error::Error>
 pub struct crabode_codegen::Warning
 pub crabode_codegen::Warning::kind: crabode_codegen::error::WarningKind
 pub crabode_codegen::Warning::subject: alloc::string::String
+impl crabode_codegen::error::Warning
+pub fn crabode_codegen::error::Warning::summarize(&[crabode_codegen::error::Warning]) -> alloc::string::String
 impl core::fmt::Display for crabode_codegen::error::Warning
 pub fn crabode_codegen::error::Warning::fmt(&self, &mut core::fmt::Formatter<'_>) -> core::fmt::Result

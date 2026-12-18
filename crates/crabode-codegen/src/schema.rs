@@ -25,7 +25,9 @@
 
 use std::borrow::Borrow;
 use std::collections::BTreeMap;
-use std::fmt;
+use std::fmt::{self, Write as _};
+use std::fs;
+use std::path::Path;
 
 use serde::{Deserialize, Serialize};
 use serde_json::{Number, Value};
@@ -195,6 +197,17 @@ pub struct EntityId(String);
 
 impl EntityId {
     /// Checks and wraps an entity id. `None` when it is not shaped like one.
+    ///
+    /// # Examples
+    ///
+    /// ```
+    /// use crabode_codegen::schema::EntityId;
+    ///
+    /// let id = EntityId::new("light.porch").unwrap();
+    /// assert_eq!((id.domain(), id.object_id()), ("light", "porch"));
+    /// assert!(EntityId::new("Light.Porch").is_none());
+    /// ```
+    #[must_use]
     pub fn new(entity_id: &str) -> Option<Self> {
         let is_part = |part: &str| {
             !part.is_empty()
@@ -518,6 +531,32 @@ pub struct Selector {
 }
 
 impl Snapshot {
+    /// A snapshot of a Home Assistant of this version with nothing in it: the starting point for a
+    /// snapshot that is made by hand, as the tests of a generator are.
+    ///
+    /// # Examples
+    ///
+    /// ```
+    /// use crabode_codegen::schema::{Entity, EntityId, Snapshot};
+    ///
+    /// let mut snapshot = Snapshot::new("2026.1.0");
+    /// snapshot.entities.insert(EntityId::new("light.porch").unwrap(), Entity::default());
+    /// assert_eq!(snapshot.entities.len(), 1);
+    /// ```
+    #[must_use]
+    pub fn new(ha_version: impl Into<String>) -> Self {
+        Self {
+            schema_version: SCHEMA_VERSION,
+            ha_version: ha_version.into(),
+            unit_system: BTreeMap::new(),
+            floors: BTreeMap::new(),
+            areas: BTreeMap::new(),
+            labels: BTreeMap::new(),
+            entities: BTreeMap::new(),
+            services: BTreeMap::new(),
+        }
+    }
+
     /// Builds a snapshot from raw responses.
     ///
     /// Single entries that are skipped or not understood become [`Warning`]s (sorted), which say
@@ -530,6 +569,35 @@ impl Snapshot {
     ///
     /// [`Error::UnexpectedShape`] when a whole response is not shaped like Home Assistant sends
     /// it, and [`Error::NotRunning`] when Home Assistant had not finished starting.
+    ///
+    /// # Examples
+    ///
+    /// ```
+    /// use crabode_codegen::{Error, RawDump, Snapshot};
+    /// use serde_json::json;
+    ///
+    /// // In a program: RawDump::from_dir("raw"), or the answers of `fetch::fetch_raw`.
+    /// let mut dump = RawDump {
+    ///     config: json!({"version": "2026.1.0", "state": "RUNNING", "unit_system": {}}),
+    ///     states: json!([{"entity_id": "light.porch", "state": "on", "attributes": {}}]),
+    ///     services: json!({}),
+    ///     entity_registry: json!([]),
+    ///     device_registry: json!([]),
+    ///     area_registry: json!([]),
+    ///     floor_registry: json!([]),
+    ///     label_registry: json!([]),
+    ///     service_translations: None,
+    /// };
+    /// let (snapshot, warnings) = Snapshot::from_raw(&dump)?;
+    /// assert_eq!(snapshot.ha_version, "2026.1.0");
+    /// assert_eq!(snapshot.entities.len(), 1);
+    /// assert_eq!(warnings.len(), 1); // no service translations in the dump
+    ///
+    /// // A Home Assistant that is still starting has not loaded its integrations.
+    /// dump.config["state"] = json!("NOT_RUNNING");
+    /// assert!(matches!(Snapshot::from_raw(&dump), Err(Error::NotRunning)));
+    /// # Ok::<(), Error>(())
+    /// ```
     pub fn from_raw(raw: &RawDump) -> Result<(Self, Vec<Warning>), Error> {
         convert::snapshot_from_raw(raw)
     }
@@ -548,6 +616,30 @@ impl Snapshot {
     ///
     /// Everything else is as it is now: an entity that no longer exists is gone, and nothing is merged
     /// for areas, floors, labels and services. The result depends only on the two snapshots.
+    ///
+    /// # Examples
+    ///
+    /// ```
+    /// use crabode_codegen::schema::{Entity, EntityId, JsonType, Snapshot};
+    ///
+    /// let porch = EntityId::new("light.porch").unwrap();
+    ///
+    /// // When the light was on, it had a brightness.
+    /// let mut before = Snapshot::new("2026.1.0");
+    /// let mut entity = Entity::default();
+    /// entity.platform = Some("hue".to_owned());
+    /// entity.attributes.insert("brightness".to_owned(), JsonType::Number);
+    /// before.entities.insert(porch.clone(), entity);
+    ///
+    /// // Now it is off and has none.
+    /// let mut now = Snapshot::new("2026.1.0");
+    /// let mut entity = Entity::default();
+    /// entity.platform = Some("hue".to_owned());
+    /// now.entities.insert(porch.clone(), entity);
+    ///
+    /// now.merge_previous(&before);
+    /// assert_eq!(now.entities[&porch].attributes["brightness"], JsonType::Number);
+    /// ```
     pub fn merge_previous(&mut self, previous: &Snapshot) {
         merge::merge_previous(self, previous);
     }
@@ -559,12 +651,110 @@ impl Snapshot {
     ///
     /// Never: the maps of a snapshot have string keys and its values are [`serde_json::Value`]s, and
     /// that is all serialising can fail on (`serde_json` writes a number that is not finite as `null`).
+    ///
+    /// # Examples
+    ///
+    /// ```
+    /// use crabode_codegen::Snapshot;
+    ///
+    /// let snapshot = Snapshot::new("2026.1.0");
+    /// let text = snapshot.to_json_string();
+    /// assert!(text.starts_with("{\n  \"schema_version\": 1,"));
+    /// assert_eq!(Snapshot::from_json_str(&text)?, snapshot);
+    /// # Ok::<(), crabode_codegen::Error>(())
+    /// ```
     #[expect(clippy::expect_used)]
     pub fn to_json_string(&self) -> String {
         let mut text = serde_json::to_string_pretty(self)
             .expect("a snapshot has only string keys and JSON values, so it always serialises");
         text.push('\n');
         text
+    }
+
+    /// What a person wants to see of a snapshot: the Home Assistant version, the entities per
+    /// domain, and how many services, areas, floors and labels there are, as lines of text that end
+    /// in `\n`.
+    ///
+    /// # Examples
+    ///
+    /// ```
+    /// use crabode_codegen::schema::{Entity, EntityId, Snapshot};
+    ///
+    /// let mut snapshot = Snapshot::new("2026.1.0");
+    /// snapshot.entities.insert(EntityId::new("light.porch").unwrap(), Entity::default());
+    ///
+    /// let summary = snapshot.summary();
+    /// assert!(summary.starts_with("Home Assistant 2026.1.0\n1 entities in 1 domains\n"));
+    /// assert!(summary.contains("  light  "));
+    /// ```
+    #[must_use]
+    pub fn summary(&self) -> String {
+        let mut per_domain: BTreeMap<&str, usize> = BTreeMap::new();
+        for entity_id in self.entities.keys() {
+            *per_domain.entry(entity_id.domain()).or_default() += 1;
+        }
+        let service_count: usize = self.services.values().map(BTreeMap::len).sum();
+
+        let mut out = String::new();
+        // Writing to a String cannot fail.
+        let _ = writeln!(out, "Home Assistant {}", self.ha_version);
+        let _ = writeln!(
+            out,
+            "{} entities in {} domains",
+            self.entities.len(),
+            per_domain.len()
+        );
+        let width = per_domain
+            .keys()
+            .map(|domain| domain.len())
+            .max()
+            .unwrap_or(0);
+        for (domain, count) in &per_domain {
+            let _ = writeln!(out, "  {domain:<width$}  {count:>4}");
+        }
+        let _ = writeln!(
+            out,
+            "{service_count} services in {} domains",
+            self.services.len()
+        );
+        let _ = writeln!(
+            out,
+            "{} areas, {} floors, {} labels",
+            self.areas.len(),
+            self.floors.len(),
+            self.labels.len()
+        );
+        out
+    }
+
+    /// Reads a snapshot file written by [`Snapshot::write`].
+    ///
+    /// # Errors
+    ///
+    /// [`Error::Io`] if the file cannot be read, [`Error::Snapshot`] if it is not a snapshot, and
+    /// [`Error::UnsupportedSchemaVersion`] if it was written by a different version of the generator.
+    pub fn read(path: impl AsRef<Path>) -> Result<Self, Error> {
+        let path = path.as_ref();
+        let text = fs::read_to_string(path).map_err(|source| Error::Io {
+            path: path.to_owned(),
+            source,
+        })?;
+        Self::from_json_str(&text)
+    }
+
+    /// Writes the snapshot to a file as [`Snapshot::to_json_string`] gives it. The file is the old one
+    /// or the complete new one, also when the write fails halfway: the text goes to a temporary file
+    /// next to it, which then takes its place. The folder must exist.
+    ///
+    /// # Errors
+    ///
+    /// [`Error::Io`] if the file cannot be written; the error names `path`, never the temporary file.
+    pub fn write(&self, path: impl AsRef<Path>) -> Result<(), Error> {
+        let path = path.as_ref();
+        crate::files::write_atomically(path, &self.to_json_string()).map_err(|source| Error::Io {
+            path: path.to_owned(),
+            source,
+        })
     }
 
     /// Reads a snapshot written by [`Snapshot::to_json_string`].

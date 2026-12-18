@@ -1,16 +1,13 @@
 //! The `crabode-codegen` command line tool.
 #![expect(clippy::print_stderr, clippy::doc_markdown)]
 
-use std::collections::BTreeMap;
-use std::ffi::OsString;
 use std::fmt::Write as _;
-use std::fs;
-use std::io::{self, Write as _};
+use std::io;
 use std::path::{Path, PathBuf};
 use std::process::ExitCode;
 
 use clap::{Args, Parser, Subcommand};
-use crabode_codegen::{Error, RawDump, Snapshot, Warning, WarningKind};
+use crabode_codegen::{Error, RawDump, Snapshot, Warning};
 
 /// Generates typed Rust for the entities and services of a Home Assistant instance.
 #[derive(Debug, Parser)]
@@ -151,22 +148,22 @@ fn main() -> ExitCode {
 
 fn snapshot(args: &SnapshotArgs) -> Result<(), Error> {
     check_folder(&args.output.out, "--out")?;
+    let previous = args.output.previous_snapshot()?;
     let raw = RawDump::from_dir(&args.raw_dir)?;
-    prepare_snapshot(&raw, Vec::new(), &args.output)?.write()
-}
-
-/// The directory that a file or a directory is in.
-fn folder_of(path: &Path) -> &Path {
-    match path.parent() {
-        Some(folder) if !folder.as_os_str().is_empty() => folder,
-        _ => Path::new("."),
+    let (mut snapshot, warnings) = Snapshot::from_raw(&raw)?;
+    if let Some((_, previous)) = &previous {
+        snapshot.merge_previous(previous);
     }
+    write_snapshot(&args.output, &snapshot, &warnings, previous.as_ref())
 }
 
 /// Fails when the directory that `path` goes into is not there. Checked before any work is done, so
 /// that a mistyped path does not cost a whole fetch.
 fn check_folder(path: &Path, option: &str) -> Result<(), Error> {
-    let folder = folder_of(path);
+    let folder = match path.parent() {
+        Some(folder) if !folder.as_os_str().is_empty() => folder,
+        _ => Path::new("."),
+    };
     if folder.is_dir() {
         return Ok(());
     }
@@ -179,44 +176,39 @@ fn check_folder(path: &Path, option: &str) -> Result<(), Error> {
     })
 }
 
-/// A snapshot that is ready to be written: nothing is on disk or on the terminal yet.
-struct Prepared<'a> {
-    /// The file as it will be written.
-    text: String,
-    /// What is said on standard error once it is written.
-    report: String,
-    out: &'a Path,
-}
-
-/// What every command that writes a snapshot does with the raw responses: convert and merge with the
-/// previous snapshot. [`Prepared::write`] does the rest. `warnings` are the ones from getting the raw
-/// responses; those of the conversion are added.
-fn prepare_snapshot<'a>(
-    raw: &RawDump,
-    mut warnings: Vec<Warning>,
-    output: &'a OutputArgs,
-) -> Result<Prepared<'a>, Error> {
-    let (mut snapshot, converting) = Snapshot::from_raw(raw)?;
-    warnings.extend(converting);
-
-    let previous_path = if output.fresh {
-        None
-    } else if let Some(path) = &output.previous {
-        Some(path)
-    } else {
-        Some(&output.out).filter(|out| out.exists())
-    };
-    if let Some(path) = previous_path {
-        let previous = read_snapshot(path).map_err(|source| Error::Previous {
+impl OutputArgs {
+    /// The snapshot to merge with and where it came from: `--previous`, else the `--out` file if it is
+    /// there, and none with `--fresh`.
+    fn previous_snapshot(&self) -> Result<Option<(PathBuf, Snapshot)>, Error> {
+        let path = if self.fresh {
+            return Ok(None);
+        } else if let Some(path) = &self.previous {
+            path
+        } else if self.out.exists() {
+            &self.out
+        } else {
+            return Ok(None);
+        };
+        let previous = Snapshot::read(path).map_err(|source| Error::Previous {
             path: path.clone(),
             source: Box::new(source),
         })?;
-        snapshot.merge_previous(&previous);
+        Ok(Some((path.clone(), previous)))
     }
+}
 
-    let mut report = summary(&snapshot, &warnings);
-    match previous_path {
-        Some(path) => {
+/// Writes the snapshot, then says on standard error what it holds and what happened.
+fn write_snapshot(
+    output: &OutputArgs,
+    snapshot: &Snapshot,
+    warnings: &[Warning],
+    previous: Option<&(PathBuf, Snapshot)>,
+) -> Result<(), Error> {
+    snapshot.write(&output.out)?;
+    let mut report = snapshot.summary();
+    report.push_str(&Warning::summarize(warnings));
+    match previous {
+        Some((path, _)) => {
             let _ = writeln!(
                 report,
                 "merged with the previous snapshot {}",
@@ -225,396 +217,73 @@ fn prepare_snapshot<'a>(
         }
         None => report.push_str("not merged with a previous snapshot\n"),
     }
-    Ok(Prepared {
-        text: snapshot.to_json_string(),
-        report,
-        out: &output.out,
-    })
+    eprint!("{report}");
+    eprintln!("wrote {}", output.out.display());
+    Ok(())
 }
 
-impl Prepared<'_> {
-    /// Writes the file and says on standard error what happened.
-    fn write(self) -> Result<(), Error> {
-        write_atomically(self.out, &self.text)?;
-        eprint!("{}", self.report);
-        eprintln!("wrote {}", self.out.display());
-        Ok(())
-    }
-}
-
-fn read_snapshot(path: &Path) -> Result<Snapshot, Error> {
-    let text = fs::read_to_string(path).map_err(|source| Error::Io {
-        path: path.to_owned(),
-        source,
-    })?;
-    Snapshot::from_json_str(&text)
-}
-
-/// Writes a file so that it is either the old one or the complete new one, also when the write fails
-/// halfway: the text goes to a temporary file in the same directory, which then takes the place of
-/// `path`.
-fn write_atomically(path: &Path, text: &str) -> Result<(), Error> {
-    let file_name = path.file_name().ok_or_else(|| Error::Io {
-        path: path.to_owned(),
-        source: io::Error::new(
-            io::ErrorKind::InvalidInput,
-            "this is not the name of a file",
-        ),
-    })?;
-    // `temporary_file_for` knows this pattern.
-    let mut temporary_name = OsString::from(".");
-    temporary_name.push(file_name);
-    temporary_name.push(format!(".{}.tmp", std::process::id()));
-    let temporary = path.with_file_name(temporary_name);
-
-    let write = || {
-        let mut file = fs::File::create(&temporary)?;
-        file.write_all(text.as_bytes())?;
-        // On disk before the rename, so that a crash cannot leave an empty file under the real name.
-        file.sync_all()
-    };
-    write()
-        .and_then(|()| fs::rename(&temporary, path))
-        .map_err(|source| {
-            let _ = fs::remove_file(&temporary);
-            // The temporary file is ours: the error names the file the user asked for.
-            Error::Io {
-                path: path.to_owned(),
-                source,
-            }
-        })
-}
-
-/// The name of the file that a temporary file of [`write_atomically`] was meant to become, if `name`
-/// is the name of such a file: `.entities.rs.1234.tmp` is one for `entities.rs`. A run that is killed
-/// at the wrong moment leaves one behind, possibly empty.
-fn temporary_file_for(name: &str) -> Option<&str> {
-    let (target, process_id) = name
-        .strip_prefix('.')?
-        .strip_suffix(".tmp")?
-        .rsplit_once('.')?;
-    let is_process_id = !process_id.is_empty() && process_id.bytes().all(|b| b.is_ascii_digit());
-    (is_process_id && !target.is_empty()).then_some(target)
-}
-
-/// What ends up on the terminal after a snapshot: counts and the warnings.
-fn summary(snapshot: &Snapshot, warnings: &[Warning]) -> String {
-    use std::fmt::Write as _;
-
-    let service_count: usize = snapshot.services.values().map(BTreeMap::len).sum();
-
-    let mut out = entity_summary(snapshot);
-    let _ = writeln!(
-        out,
-        "{service_count} services in {} domains",
-        snapshot.services.len()
-    );
-
-    let mut per_kind: BTreeMap<WarningKind, usize> = BTreeMap::new();
-    for warning in warnings {
-        *per_kind.entry(warning.kind).or_default() += 1;
-    }
-    let _ = writeln!(out, "{} warnings", warnings.len());
-    for (kind, count) in &per_kind {
-        let _ = writeln!(out, "  {count:>4}  {}", kind.summary());
-    }
-    for warning in warnings {
-        let _ = writeln!(out, "warning: {warning}");
-    }
-    out
-}
-
-/// The first lines of every summary: the version, and the entities per domain.
-fn entity_summary(snapshot: &Snapshot) -> String {
-    use std::fmt::Write as _;
-
-    let mut per_domain: BTreeMap<&str, usize> = BTreeMap::new();
-    for entity_id in snapshot.entities.keys() {
-        *per_domain.entry(entity_id.domain()).or_default() += 1;
-    }
-
-    let mut out = String::new();
-    // Writing to a String cannot fail.
-    let _ = writeln!(out, "Home Assistant {}", snapshot.ha_version);
-    let _ = writeln!(
-        out,
-        "{} entities in {} domains",
-        snapshot.entities.len(),
-        per_domain.len()
-    );
-    let width = per_domain
-        .keys()
-        .map(|domain| domain.len())
-        .max()
-        .unwrap_or(0);
-    for (domain, count) in &per_domain {
-        let _ = writeln!(out, "  {domain:<width$}  {count:>4}");
-    }
-    out
-}
-
-/// The `generate` subcommand: what is in the output folder, what changes, and the writing.
+/// The `generate` subcommand.
 mod generate {
-    use std::collections::{BTreeMap, BTreeSet};
-    use std::ffi::{OsStr, OsString};
-    use std::fmt::Write as _;
-    use std::fs;
-    use std::io::{self, Read as _};
-    use std::path::Path;
-
     use crabode_codegen::Snapshot;
-    use crabode_codegen::generate::{GENERATED_MARKER, Generated, NoteKind, Options, generate};
+    use crabode_codegen::generate::{Options, WriteError, WriteMode, generate, write};
 
-    use super::{
-        GenerateArgs, check_folder, entity_summary, read_snapshot, temporary_file_for,
-        write_atomically,
-    };
+    use super::{GenerateArgs, check_folder};
 
     /// Runs the subcommand. The error is the text for the user.
     pub(super) fn run(args: &GenerateArgs) -> Result<(), String> {
-        let snapshot = read_snapshot(&args.snapshot).map_err(|error| error.to_string())?;
-        let options = Options {
-            runtime_crate: args.runtime_crate.clone(),
-        };
+        let snapshot = Snapshot::read(&args.snapshot).map_err(|error| error.to_string())?;
+        let options = Options::default().with_runtime_crate(args.runtime_crate.clone());
         let generated = generate(&snapshot, &options).map_err(|error| error.to_string())?;
 
-        // Everything is known before anything is touched: a folder that is not ours stays as it is.
         let dir = &args.out_dir;
-        let folder = Folder::read(dir)?;
-        let mut changed = Vec::new();
-        for (name, text) in &generated.files {
-            let unchanged = folder.generated.contains(OsStr::new(name))
-                && same_content(&dir.join(name), text)
-                    .map_err(|error| failure("read", &dir.join(name), &error))?;
-            if !unchanged {
-                changed.push(name);
-            }
+        let mode = if args.check {
+            WriteMode::Check
+        } else {
+            WriteMode::Write
+        };
+        if mode == WriteMode::Write && !dir.exists() {
+            check_folder(dir, "--out-dir").map_err(|error| error.to_string())?;
         }
-        // Removed before anything is written: where upper and lower case are the same letter to the
-        // file system, `Entities.rs` is the very file that `entities.rs` is about to be.
-        let stale: Vec<(&OsString, String)> = folder
-            .generated
-            .iter()
-            .filter(|name| {
-                !generated
-                    .files
-                    .keys()
-                    .any(|wanted| OsStr::new(wanted) == *name)
-            })
-            .map(|name| {
-                let respelled = generated.files.keys().find(|wanted| {
-                    name.to_str()
-                        .is_some_and(|name| name.to_lowercase() == wanted.to_lowercase())
-                });
-                let why = match respelled {
-                    Some(wanted) => format!("the file is spelled {wanted}"),
-                    None => "no longer generated".to_owned(),
-                };
-                (name, why)
-            })
-            .chain(
-                folder
-                    .temporary
-                    .iter()
-                    .map(|name| (name, "left behind by a run that did not finish".to_owned())),
-            )
-            .collect();
+        let report = write(dir, &generated, mode).map_err(|error| match error {
+            WriteError::NotOurs { .. } => format!("{error} (the folder is --out-dir)"),
+            other => other.to_string(),
+        })?;
 
-        eprint!("{}", summary(&snapshot, &generated));
+        eprint!("{}{}", snapshot.summary(), generated.summary());
         if args.check {
-            for (name, why) in &stale {
-                eprintln!("would remove {} ({why})", dir.join(name).display());
+            for removal in &report.removed {
+                let path = dir.join(&removal.file);
+                eprintln!("would remove {} ({})", path.display(), removal.reason);
             }
-            for name in &changed {
+            for name in &report.changed {
                 eprintln!("would write {}", dir.join(name).display());
             }
-            let count = changed.len() + stale.len();
-            return match count {
-                0 => {
-                    eprintln!("{} is up to date", dir.display());
-                    Ok(())
-                }
-                _ => Err(format!(
-                    "{} is not up to date with {}: {count} of its files would change (listed \
+            return if report.is_up_to_date() {
+                eprintln!("{} is up to date", dir.display());
+                Ok(())
+            } else {
+                Err(format!(
+                    "{} is not up to date with {}: {} of its files would change (listed \
                      above). Run `crabode-codegen generate` without --check",
                     dir.display(),
-                    args.snapshot.display()
-                )),
+                    args.snapshot.display(),
+                    report.change_count()
+                ))
             };
         }
-
-        if !dir.exists() {
-            check_folder(dir, "--out-dir").map_err(|error| error.to_string())?;
-            fs::create_dir(dir).map_err(|error| failure("create", dir, &error))?;
+        for removal in &report.removed {
+            let path = dir.join(&removal.file);
+            eprintln!("removed {} ({})", path.display(), removal.reason);
         }
-        for (name, why) in stale {
+        for name in generated.files.keys() {
             let path = dir.join(name);
-            fs::remove_file(&path).map_err(|error| failure("remove", &path, &error))?;
-            eprintln!("removed {} ({why})", path.display());
-        }
-        for (name, text) in &generated.files {
-            let path = dir.join(name);
-            if changed.contains(&name) {
-                write_atomically(&path, text).map_err(|error| error.to_string())?;
+            if report.changed.contains(name) {
                 eprintln!("wrote {}", path.display());
             } else {
                 eprintln!("unchanged {}", path.display());
             }
         }
         Ok(())
-    }
-
-    fn failure(action: &str, path: &Path, error: &io::Error) -> String {
-        format!("cannot {action} {}: {error}", path.display())
-    }
-
-    /// Whether the file holds `text`. A file that differs only in having `\r\n` where the text has
-    /// `\n` holds it too: that is git checking out a text file on Windows, not a change, and the file
-    /// is left as it is.
-    fn same_content(path: &Path, text: &str) -> io::Result<bool> {
-        // Before reading it: a file of another size cannot be the same.
-        let line_ends = text.bytes().filter(|byte| *byte == b'\n').count();
-        let size = fs::metadata(path)?.len();
-        let sizes = text.len() as u64..=(text.len() + line_ends) as u64;
-        if !sizes.contains(&size) {
-            return Ok(false);
-        }
-        let on_disk = fs::read(path)?;
-        if on_disk == text.as_bytes() {
-            return Ok(true);
-        }
-        let mut normalised = Vec::with_capacity(on_disk.len());
-        let mut bytes = on_disk.iter().copied().peekable();
-        while let Some(byte) = bytes.next() {
-            if !(byte == b'\r' && bytes.peek() == Some(&b'\n')) {
-                normalised.push(byte);
-            }
-        }
-        Ok(normalised == text.as_bytes())
-    }
-
-    /// What is in the output folder, as far as it is the generator's.
-    struct Folder {
-        /// The generated files: every `.rs` file that starts with [`GENERATED_MARKER`], whatever it
-        /// is called. One that is not produced any more is removed.
-        generated: BTreeSet<OsString>,
-        /// Temporary files of earlier runs that were killed while writing a `.rs` file.
-        temporary: BTreeSet<OsString>,
-    }
-
-    impl Folder {
-        /// Looks at the folder; it is empty when the folder does not exist yet. An error when it
-        /// holds anything that is not the generator's: the generator removes files from this folder,
-        /// so it only works in a folder that is its own.
-        ///
-        /// Of each file only the first bytes are read, as many as the header has.
-        fn read(dir: &Path) -> Result<Self, String> {
-            let mut folder = Self {
-                generated: BTreeSet::new(),
-                temporary: BTreeSet::new(),
-            };
-            let entries = match fs::read_dir(dir) {
-                Ok(entries) => entries,
-                Err(error) if error.kind() == io::ErrorKind::NotFound => return Ok(folder),
-                Err(error) => return Err(failure("read the folder", dir, &error)),
-            };
-            let mut foreign = BTreeSet::new();
-            for entry in entries {
-                let entry = entry.map_err(|error| failure("read the folder", dir, &error))?;
-                let path = entry.path();
-                let name = entry.file_name();
-                let is_file = entry
-                    .file_type()
-                    .map_err(|error| failure("read", &path, &error))?
-                    .is_file();
-                let is_rust = |name: &str| {
-                    Path::new(name)
-                        .extension()
-                        .is_some_and(|extension| extension.eq_ignore_ascii_case("rs"))
-                };
-                let text_name = name.to_str();
-                // A folder, or anything else that is not a plain file, is never ours.
-                if !is_file {
-                    foreign.insert(name);
-                } else if text_name.and_then(temporary_file_for).is_some_and(is_rust) {
-                    folder.temporary.insert(name);
-                } else if text_name.is_some_and(is_rust)
-                    && starts_with_marker(&path).map_err(|error| failure("read", &path, &error))?
-                {
-                    folder.generated.insert(name);
-                } else {
-                    foreign.insert(name);
-                }
-            }
-            if foreign.is_empty() {
-                return Ok(folder);
-            }
-            let mut names: Vec<String> = foreign
-                .iter()
-                .take(3)
-                .map(|name| Path::new(name).display().to_string())
-                .collect();
-            if foreign.len() > names.len() {
-                names.push("…".to_owned());
-            }
-            Err(format!(
-                "{dir} holds {count} {things} that crabode-codegen did not write ({names}). Nothing was \
-                 changed. `generate` rewrites its output folder and removes generated files that are \
-                 no longer produced, so it only works in a folder of its own: one that is empty, does \
-                 not exist yet, or holds nothing but generated files (`.rs` files that start with \
-                 `{GENERATED_MARKER}`). Pass another folder with --out-dir, or move the other files \
-                 away",
-                dir = dir.display(),
-                count = foreign.len(),
-                things = if foreign.len() == 1 {
-                    "entry"
-                } else {
-                    "entries"
-                },
-                names = names.join(", "),
-            ))
-        }
-    }
-
-    /// Whether a file starts with [`GENERATED_MARKER`]. Reads no more of it than that.
-    fn starts_with_marker(path: &Path) -> io::Result<bool> {
-        let marker = GENERATED_MARKER.as_bytes();
-        let mut start = Vec::with_capacity(marker.len());
-        fs::File::open(path)?
-            .take(marker.len() as u64)
-            .read_to_end(&mut start)?;
-        Ok(start == marker)
-    }
-
-    /// What ends up on the terminal: counts, and the notes of the generator.
-    fn summary(snapshot: &Snapshot, generated: &Generated) -> String {
-        let mut out = entity_summary(snapshot);
-        // Writing to a String cannot fail.
-        let _ = writeln!(
-            out,
-            "{} areas, {} floors, {} labels",
-            snapshot.areas.len(),
-            snapshot.floors.len(),
-            snapshot.labels.len()
-        );
-        let services = generated.services;
-        let _ = writeln!(
-            out,
-            "{} services: {} enums for fields with fixed choices, {} methods on handles",
-            services.services, services.enums, services.extension_methods
-        );
-        let mut per_kind: BTreeMap<NoteKind, usize> = BTreeMap::new();
-        for note in &generated.notes {
-            *per_kind.entry(note.kind).or_default() += 1;
-        }
-        let _ = writeln!(out, "{} notes", generated.notes.len());
-        for (kind, count) in &per_kind {
-            let _ = writeln!(out, "  {count:>4}  {}", kind.summary());
-        }
-        for note in &generated.notes {
-            let _ = writeln!(out, "note: {note}");
-        }
-        out
     }
 }
 
@@ -634,11 +303,10 @@ mod fetch {
     use std::time::Duration;
 
     use crabode_client::{Client, ConnectError};
-    use crabode_codegen::fetch::{FetchError, fetch_raw};
+    use crabode_codegen::fetch::{FetchError, fetch_raw, snapshot_from_dump};
     use crabode_codegen::{RawDump, Warning};
-    use serde_json::Value;
 
-    use super::{FetchArgs, Prepared, check_folder, prepare_snapshot};
+    use super::{FetchArgs, check_folder, write_snapshot};
 
     /// Runs the subcommand. The error is the text for the user.
     pub(super) fn run(args: &FetchArgs) -> Result<(), String> {
@@ -662,6 +330,11 @@ mod fetch {
     }
 
     fn fetch_and_write(args: &FetchArgs, url: &str, token: &str) -> Result<(), String> {
+        // Before connecting: a snapshot that cannot be used should not cost a whole fetch.
+        let previous = args
+            .output
+            .previous_snapshot()
+            .map_err(|error| error.to_string())?;
         let runtime = tokio::runtime::Builder::new_current_thread()
             .enable_all()
             .build()
@@ -673,30 +346,29 @@ mod fetch {
         runtime.shutdown_background();
         let (raw, warnings) = fetched?;
 
-        // A Home Assistant has no reason to send the token back. A server that does is broken or
-        // is not Home Assistant, and the token must not end up in a file that gets committed, nor
-        // on the terminal with the summary.
-        let echoed = raw
-            .files()
-            .into_iter()
-            .filter_map(|(_, response)| response)
-            .any(|response| mentions(response, token));
-        if echoed {
-            return Err(format!(
-                "the server at {url} sent the access token back in its answers, which Home \
-                 Assistant never does. Nothing was written. Check that the URL is your Home \
-                 Assistant, and replace the token if it is not"
-            ));
-        }
-        let prepared = prepare_snapshot(&raw, warnings, &args.output);
-        if let Ok(prepared) = &prepared
-            && (prepared.text.contains(token) || prepared.report.contains(token))
-        {
-            return Err(
-                "the snapshot would contain the access token (it is in the previous snapshot). \
-                 Nothing was written. Use --fresh to start without the previous snapshot"
-                    .to_owned(),
-            );
+        let made = snapshot_from_dump(
+            &raw,
+            warnings,
+            token,
+            previous.as_ref().map(|(_, snapshot)| snapshot),
+        );
+        // The token must not end up in any file, the raw responses included.
+        match &made {
+            Err(FetchError::TokenInAnswers) => {
+                return Err(format!(
+                    "the server at {url} sent the access token back in its answers, which Home \
+                     Assistant never does. Nothing was written. Check that the URL is your Home \
+                     Assistant, and replace the token if it is not"
+                ));
+            }
+            Err(FetchError::TokenInSnapshot) => {
+                return Err(
+                    "the snapshot would contain the access token (it is in the previous snapshot). \
+                     Nothing was written. Use --fresh to start without the previous snapshot"
+                        .to_owned(),
+                );
+            }
+            _ => {}
         }
 
         // The raw responses are kept also when no snapshot can be made of them: that is when they
@@ -711,10 +383,11 @@ mod fetch {
             };
             raw_note = Some((dir, holds));
         }
-        let result = saved
-            .and(prepared)
-            .and_then(Prepared::write)
-            .map_err(|error| error.to_string());
+        let result = saved.map_err(|error| error.to_string()).and_then(|()| {
+            let (snapshot, warnings) = made.map_err(|error| fetch_failure(&error))?;
+            write_snapshot(&args.output, &snapshot, &warnings, previous.as_ref())
+                .map_err(|error| error.to_string())
+        });
         // Last, so that it is not lost above a long summary.
         if let Some((dir, holds)) = raw_note {
             eprintln!(
@@ -724,18 +397,6 @@ mod fetch {
             );
         }
         result
-    }
-
-    /// Whether a text is somewhere in a response: in a string or in the key of an object.
-    fn mentions(value: &Value, text: &str) -> bool {
-        match value {
-            Value::String(string) => string.contains(text),
-            Value::Array(items) => items.iter().any(|item| mentions(item, text)),
-            Value::Object(object) => object
-                .iter()
-                .any(|(key, value)| key.contains(text) || mentions(value, text)),
-            Value::Null | Value::Bool(_) | Value::Number(_) => false,
-        }
     }
 
     /// Refuses an address with a user name or password in it (`http://user:password@host`). It would

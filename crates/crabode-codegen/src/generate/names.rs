@@ -21,7 +21,7 @@
 //!    decides, so a new id can move one of them to the next number (with `_3d` in the module, `3d` is
 //!    `_3D_2`). Every such name is reported, so the change shows in the summary and in the diff.
 
-use std::collections::BTreeSet;
+use std::collections::{BTreeMap, BTreeSet};
 
 use proc_macro2::{Ident, Span};
 
@@ -238,6 +238,8 @@ pub(crate) fn settle(
         let keeps = keeps_its_name(&names[index]);
         (!keeps, keeps && !plain(keys[index]), keys[index])
     });
+    // The next number to try for a name: the ones before it are taken, and `taken` only grows.
+    let mut next_number: BTreeMap<String, u32> = BTreeMap::new();
     for index in order {
         let name = &mut names[index];
         if taken.contains(&name.text) {
@@ -249,7 +251,7 @@ pub(crate) fn settle(
                 name.text.clone()
             };
             let bare = is_type && !base.ends_with(|c: char| c.is_ascii_digit());
-            let mut number = 2_u32;
+            let mut number = next_number.get(&base).copied().unwrap_or(2);
             while taken.contains(&name.text) {
                 let suffix = if bare {
                     number.to_string()
@@ -260,6 +262,7 @@ pub(crate) fn settle(
                 name.text = format!("{}{suffix}", &base[..kept]);
                 number += 1;
             }
+            next_number.insert(base, number);
             name.why = Some(Why::Collision);
             // With a number at its end it is no keyword any more.
             name.raw = false;
@@ -418,6 +421,25 @@ mod tests {
         let mut backward = written(&reversed_ids, Kind::Module);
         backward.reverse();
         assert_eq!(forward, backward);
+    }
+
+    #[test]
+    fn thousands_of_names_that_are_the_same_are_told_apart_in_linear_time() {
+        // Every id is cut to the same 80 characters. Trying the numbers from 2 on for each of them
+        // takes time in proportion to the square of how many there are.
+        let ids: Vec<String> = (0..6_000)
+            .map(|n| format!("{}_{n}", "a".repeat(90)))
+            .collect();
+        let refs: Vec<&str> = ids.iter().map(String::as_str).collect();
+        let start = std::time::Instant::now();
+        let names = assign(&refs, CONSTANT);
+        assert!(start.elapsed().as_secs() < 3, "{:?}", start.elapsed());
+
+        let texts: BTreeSet<&str> = names.iter().map(|name| name.text.as_str()).collect();
+        assert_eq!(texts.len(), 6_000);
+        let first = names.iter().map(|name| name.text.clone()).min().unwrap();
+        assert_eq!(first.len(), MAX_LENGTH);
+        assert!(texts.contains(format!("{}_6000", &first[..MAX_LENGTH - 5]).as_str()));
     }
 
     #[test]

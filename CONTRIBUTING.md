@@ -15,6 +15,7 @@ cargo clippy --workspace --all-targets --no-default-features -- -D warnings
 cargo test --workspace --all-features
 RUSTDOCFLAGS="-D warnings" cargo doc --workspace --all-features --no-deps
 RUSTDOCFLAGS="--cfg docsrs -Z unstable-options --generate-link-to-definition -D warnings" cargo +nightly-2026-11-26 doc --workspace --all-features --no-deps  # close to docs.rs
+cargo +nightly-2026-11-26 test --workspace --all-features --doc  # checks the error codes of compile_fail doctests
 cargo deny check                                           # cargo install cargo-deny
 cargo hack clippy --workspace --each-feature --no-dev-deps -- -D warnings  # cargo install cargo-hack
 cargo +<msrv> test --workspace --all-features --locked     # the toolchain named in rust-version
