@@ -38,8 +38,8 @@ in the repository.
 
 ## Public API snapshots
 
-`public-api/<crate>.txt` lists the public API of each crate with all features on, one item per line, as
-`cargo-public-api` prints it. `public-api/crabode.txt` also lists the full API of `crabode-client`,
+`.github/public-api/<crate>.txt` lists the public API of each crate with all features on, one item per line, as
+`cargo-public-api` prints it. `.github/public-api/crabode.txt` also lists the full API of `crabode-client`,
 `crabode-runtime` and `crabode-mqtt` under it, so a change in one of them shows in the umbrella crate's
 file too. CI fails when a snapshot differs from the code, so an API change is always a visible diff in
 its pull request.
@@ -47,7 +47,7 @@ its pull request.
 Any intended API change updates the snapshots in the same commit:
 
 ```sh
-bash scripts/public-api.sh update   # rewrite public-api/
+bash scripts/public-api.sh update   # rewrite .github/public-api/
 bash scripts/public-api.sh check    # what CI runs; prints the diff and fails on a difference
 ```
 

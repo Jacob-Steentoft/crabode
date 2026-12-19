@@ -43,11 +43,11 @@ for dir in crates/*/; do
 done
 
 if [ "$mode" = update ]; then
-    mkdir -p public-api
-    cp "$out"/*.txt public-api/
-    wc -l public-api/*.txt
+    mkdir -p .github/public-api
+    cp "$out"/*.txt .github/public-api/
+    wc -l .github/public-api/*.txt
 else
-    diff -ru public-api "$out" ||
-        { echo "public API differs from public-api/: run scripts/public-api.sh update and commit the result" >&2; exit 1; }
+    diff -ru .github/public-api "$out" ||
+        { echo "public API differs from .github/public-api/: run scripts/public-api.sh update and commit the result" >&2; exit 1; }
     echo "public API snapshots match"
 fi
