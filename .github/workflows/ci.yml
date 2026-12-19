@@ -189,3 +189,20 @@ jobs:
           save-if: ${{ github.ref == 'refs/heads/main' }}
       - run: cargo install cargo-fuzz --version =0.13.2 --locked
       - run: cargo fuzz build --dev --fuzz-dir fuzz
+
+  passed:
+    name: CI passed
+    if: always()
+    needs: [fmt, clippy, test, doc, deny, features, licences, package, msrv, public-api, docs-rs, fuzz-build]
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - env:
+          RESULTS: ${{ join(needs.*.result, ' ') }}
+        run: |
+          for result in $RESULTS; do
+            if [ "$result" != success ]; then
+              echo "::error::a CI job ended with: $result"
+              exit 1
+            fi
+          done
