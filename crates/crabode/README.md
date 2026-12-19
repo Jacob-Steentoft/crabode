@@ -1,9 +1,8 @@
 # crabode
 
 Write your Home Assistant automations as a Rust program: checked by the compiler against your own
-home, tested against a fake Home Assistant, and run next to the real one as a service, a container or a
-Home Assistant app. This is the crate a program depends on: the runtime, a prelude, and the other parts
-behind features.
+home, and run next to Home Assistant as a service, a container or a Home Assistant app. This is the
+crate a program depends on: the runtime, a prelude, and the other parts behind features.
 
 - **Typed**: [`crabode-codegen`] reads your Home Assistant's entities, areas and services and writes
   Rust for them, so a misspelled entity or a wrong service field is a compile error.
