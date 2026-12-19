@@ -56,6 +56,13 @@ The script needs `cargo install cargo-public-api --version =0.53.0 --locked` and
 and in the `public-api` job of `.github/workflows/ci.yml`; change them together, then run `update`. The
 `docs-rs` job and the fuzz jobs use the same nightly date.
 
+The `semver` job compares each crate with its newest release on crates.io (`cargo semver-checks`, version
+pinned in the job). It follows Cargo's rule for 0.x versions: 0.1.0 to 0.1.1 may add but not break, 0.1 to
+0.2 may break. On a pull request it fails on a change that would break code written against that
+release. A pull request that breaks on purpose gets the label `breaking`, which lets the job pass it as
+the next 0.x minor release (0.1 to 0.2); its CHANGELOG entry says what breaks. On a release tag the
+version being released decides, so 0.1.1 cannot carry a breaking change.
+
 Features must stay additive: turning one on never removes or changes something that works without it.
 That is what the `cargo hack` line checks.
 
