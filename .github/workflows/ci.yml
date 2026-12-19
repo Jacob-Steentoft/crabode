@@ -107,10 +107,8 @@ jobs:
           persist-credentials: false
       - run: |
           for dir in crates/*; do
-            cmp LICENSE-MIT "$dir/LICENSE-MIT"
-            cmp LICENSE-APACHE "$dir/LICENSE-APACHE"
+            cmp LICENSE "$dir/LICENSE"
           done
-      - run: cmp README.md crates/crabode/docs/repository-readme.md
 
   package:
     runs-on: ubuntu-latest

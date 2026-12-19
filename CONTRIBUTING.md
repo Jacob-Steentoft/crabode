@@ -23,16 +23,16 @@ cargo +<msrv> clippy --workspace --all-targets --all-features --locked -- -D war
 cargo publish --dry-run --workspace --locked                      # packs and builds every crate as crates.io gets it; no upload
 ```
 
-Each crate directory holds plain copies of `LICENSE-MIT` and `LICENSE-APACHE` so that the published
-packages carry them; CI fails when a copy differs from the file at the root.
+Each crate directory holds a plain copy of `LICENSE` so that the published packages carry it; CI fails
+when a copy differs from the file at the root.
 
 ## What a package holds
 
 A package holds `src`, the examples and the README, not `tests/`: the tests need the other crates of the
 workspace (a dev-dependency without a version is dropped on publish, which is what lets `crabode-runtime` and
 `crabode` use each other in tests), recordings of real servers and servers to run against. `crabode-codegen`
-keeps `tests/fixtures/compile` because its `compile_fail` doctests mount it. `crates/crabode/docs/repository-readme.md`
-is a plain copy of the root `README.md`, which the `crabode` crate compiles as doctests; CI fails when it differs.
+keeps `tests/fixtures/compile` because its `compile_fail` doctests mount it. The code in the root `README.md` is code of `crates/crabode/tests/getting_started.rs`, and a test there fails when
+the two differ.
 The doctests of a published crate that name a crate outside its dependencies do not run from the package; they run
 in the repository.
 
@@ -253,5 +253,4 @@ A user should understand the API from its documentation alone.
 
 ## Licence
 
-Contributions are licensed under `MIT OR Apache-2.0`, like the rest of the project, unless you state
-otherwise.
+Contributions are licensed under the MIT licence, like the rest of the project.

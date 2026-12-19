@@ -22,7 +22,3 @@ pub use crabode_client as client;
 pub use crabode_mqtt as mqtt;
 
 pub mod prelude;
-
-#[cfg(doctest)]
-#[doc = include_str!("../docs/repository-readme.md")]
-struct RootReadmeDoctests;
