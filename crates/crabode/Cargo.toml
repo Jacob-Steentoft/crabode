@@ -1,6 +1,6 @@
 [package]
 name = "crabode"
-description = "Write Home Assistant automations as a Rust program: typed from your own home, tested without a server"
+description = "Write Home Assistant automations as a Rust program: typed from your own home, tested against a fake Home Assistant"
 edition.workspace = true
 version.workspace = true
 documentation = "https://docs.rs/crabode"
