@@ -76,10 +76,11 @@ Both blocks are compiled and run by this repository's tests, in `crates/crabode/
 
 ## How it is used
 
-1. **Generate.** Install the generator with `cargo install crabode-codegen`. `crabode-codegen fetch` reads
-   your Home Assistant's entities, areas and services into `snapshot.json` (names and ids, no states), and
-   `crabode-codegen generate` writes `src/generated/` from it. Commit both, and run them again when you add
-   a device.
+1. **Generate.** Install the generator with `cargo install crabode-codegen` (or take a ready-built one
+   from the [releases](https://github.com/Jacob-Steentoft/crabode/releases), also through `cargo binstall
+   crabode-codegen`). `crabode-codegen fetch` reads your Home Assistant's entities, areas and services into
+   `snapshot.json` (names and ids, no states), and `crabode-codegen generate` writes `src/generated/` from
+   it. Commit both, and run them again when you add a device.
 2. **Write** each automation as an async function that is given an `Ha`, like the one above.
 3. **Test** it with the test kit, `crabode::testkit`.
 4. **Run** the program wherever it can reach Home Assistant: on any machine, in a container, or as a Home

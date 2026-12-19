@@ -251,6 +251,30 @@ A user should understand the API from its documentation alone.
 - A commit message explains why the change is made first, then what it does, and says what was tested
   and what was not.
 
+## Releasing
+
+All crates share one version and are released together.
+
+1. Under `## [Unreleased]` in `CHANGELOG.md`, every change of the release is written down.
+2. `scripts/release.sh X.Y.Z` on a branch sets the version of the workspace and of the internal
+   dependencies, updates `Cargo.lock`, and turns the `[Unreleased]` entries into a dated `[X.Y.Z]` section.
+   For a new minor version it names the docs that show the old one. The result goes in through a pull
+   request.
+3. After the merge, the release commit on `main` is tagged:
+   `git tag -a vX.Y.Z -m "crabode X.Y.Z" && git push origin vX.Y.Z`.
+
+The tag starts `.github/workflows/release.yml`. It checks that the tag matches the workspace version, is
+on `main` and has a dated CHANGELOG section; runs CI and the real-world tests on the tagged commit; builds
+`crabode-codegen` for Linux (x86_64 and aarch64, musl), macOS (aarch64 and x86_64) and Windows; publishes
+the crates to crates.io through trusted publishing (no token is stored); and makes the GitHub release with
+the CHANGELOG section, the programs, a `.sha256` file for each and `SHA256SUMS`. `cargo binstall
+crabode-codegen` finds the programs there.
+
+When a step fails after some crates are published, fix the cause and run the workflow again for the same
+tag (Actions, Release, Run workflow, with the tag): crates already on crates.io are skipped, and an existing
+GitHub release is updated. A pull request that changes the workflow, `scripts/release.sh` or the manifest
+of `crabode-codegen` runs it as a dry run: the checks and the programs, no publishing and no release.
+
 ## Licence
 
 Contributions are licensed under the MIT licence, like the rest of the project.
