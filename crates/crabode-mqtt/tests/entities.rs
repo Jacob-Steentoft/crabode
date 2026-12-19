@@ -531,6 +531,38 @@ async fn commands_nobody_reads_in_time_are_counted_and_the_stream_goes_on() {
 }
 
 #[tokio::test(start_paused = true)]
+async fn commands_as_a_stream_without_gaps_skip_the_lag_and_go_on() {
+    let broker = FakeBroker::new();
+    let entities = Entities::builder("porch-automations")
+        .start(
+            broker.connector(),
+            Options::new("porch-automations").queue_limit(NonZeroUsize::new(2).unwrap()),
+        )
+        .unwrap();
+    within(entities.wait_connected()).await.unwrap();
+    let switch = entities.switch("lamp").declare().await.unwrap();
+    let mut commands = switch.commands().skip_lagged("lamp commands");
+    for payload in ["ON", "OFF", "ON", "OFF"] {
+        broker.publish(Publish::text("porch-automations/lamp/set", payload));
+    }
+    within(broker.settle()).await;
+
+    assert_eq!(within(commands.next()).await, Some(true));
+    assert_eq!(within(commands.next()).await, Some(false));
+    broker.publish(Publish::text("porch-automations/lamp/set", "ON"));
+    assert_eq!(
+        within(commands.next()).await,
+        Some(true),
+        "the two that were missed are skipped"
+    );
+
+    // A clone of the commands shares the stream: the next command goes to whichever asks first.
+    let other = commands.get_ref().commands().clone();
+    broker.publish(Publish::text("porch-automations/lamp/set", "OFF"));
+    assert_eq!(within(other.next()).await, Some(Ok(false)));
+}
+
+#[tokio::test(start_paused = true)]
 async fn dropping_the_commands_unsubscribes_without_waiting_for_a_message() {
     let (broker, entities) = start().await;
     let switch = entities.switch("lamp").declare().await.unwrap();

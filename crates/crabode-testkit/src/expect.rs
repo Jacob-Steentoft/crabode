@@ -424,6 +424,33 @@ impl Run {
         self.lines.matching(None, &words)
     }
 
+    /// The lines logged so far at `level` that contain all of `words` (in the message or the
+    /// fields), without taking them. [`log_count`](Self::log_count) counts the same lines.
+    ///
+    /// ```
+    /// # use crabode_runtime::{Ha, runtime::BoxError};
+    /// # use crabode::testkit::{Level, Scenario};
+    /// # tokio::runtime::Builder::new_current_thread().enable_time().start_paused(true).build().unwrap().block_on(async {
+    /// let run = Scenario::new()
+    ///     .automation("noisy", |_ha: Ha| async {
+    ///         tracing::info!(room = "hall", "lamp checked");
+    ///         tracing::warn!(room = "porch", "lamp checked");
+    ///         Ok::<(), BoxError>(())
+    ///     })
+    ///     .start()
+    ///     .await;
+    /// let warnings = run.log_lines_at(Level::WARN, "lamp checked");
+    /// assert_eq!(warnings.len(), 1);
+    /// assert!(warnings[0].contains("room=porch"));
+    /// run.expect_warning("lamp checked");
+    /// run.finish().await;
+    /// # });
+    /// ```
+    #[must_use]
+    pub fn log_lines_at(&self, level: Level, words: impl Words) -> Vec<Line> {
+        self.lines.matching(Some(level), &words)
+    }
+
     /// How many lines at `level` contain all of `words` (in the message or the fields).
     #[must_use]
     pub fn log_count(&self, level: Level, words: impl Words) -> usize {

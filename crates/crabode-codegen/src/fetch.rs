@@ -11,7 +11,7 @@
 use crabode_client::{CallError, Client};
 use serde_json::{Value, json};
 
-use crate::error::{Error, Warning, WarningKind};
+use crate::error::{Error, NOT_RUNNING, Warning, WarningKind};
 use crate::raw::RawDump;
 use crate::schema::Snapshot;
 
@@ -45,10 +45,7 @@ pub enum FetchError {
     /// Home Assistant had not finished starting when the answers were taken (its state was not
     /// `RUNNING`). Integrations that have not loaded yet have no states, so the snapshot would silently
     /// miss most of what entities can do.
-    #[error(
-        "Home Assistant had not finished starting when the dump was taken (its state was not RUNNING); \
-         fetch again when it is up"
-    )]
+    #[error("{}", NOT_RUNNING)]
     NotRunning,
     /// A whole answer has a different shape than Home Assistant sends, so nothing in it can be used.
     #[error("{what}: expected {expected}, found {found}")]

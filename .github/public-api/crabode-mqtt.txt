@@ -492,7 +492,18 @@ pub crabode_mqtt::entities::ClimateRestored::current_temperature: core::option::
 pub crabode_mqtt::entities::ClimateRestored::mode: core::option::Option<crabode_mqtt::entities::HvacMode>
 pub crabode_mqtt::entities::ClimateRestored::preset: core::option::Option<alloc::string::String>
 pub crabode_mqtt::entities::ClimateRestored::target_temperature: core::option::Option<f64>
+pub struct crabode_mqtt::entities::CommandStream<C>
+impl<C> crabode_mqtt::entities::CommandStream<C>
+pub fn crabode_mqtt::entities::CommandStream<C>::commands(&self) -> &crabode_mqtt::entities::Commands<C>
+impl<C: core::marker::Send + 'static> futures_core::stream::Stream for crabode_mqtt::entities::CommandStream<C>
+pub type crabode_mqtt::entities::CommandStream<C>::Item = core::result::Result<C, crabode_queue::Lagged>
+pub fn crabode_mqtt::entities::CommandStream<C>::poll_next(core::pin::Pin<&mut Self>, &mut core::task::wake::Context<'_>) -> core::task::poll::Poll<core::option::Option<Self::Item>>
+impl<C> core::fmt::Debug for crabode_mqtt::entities::CommandStream<C>
+pub fn crabode_mqtt::entities::CommandStream<C>::fmt(&self, &mut core::fmt::Formatter<'_>) -> core::fmt::Result
 pub struct crabode_mqtt::entities::Commands<C>
+impl<C: core::marker::Send + 'static> crabode_mqtt::entities::Commands<C>
+pub fn crabode_mqtt::entities::Commands<C>::into_stream(self) -> crabode_mqtt::entities::CommandStream<C>
+pub fn crabode_mqtt::entities::Commands<C>::skip_lagged(self, impl core::convert::Into<alloc::borrow::Cow<'static, str>>) -> crabode_queue::SkipLagged<crabode_mqtt::entities::CommandStream<C>>
 impl<C> crabode_mqtt::entities::Commands<C>
 pub async fn crabode_mqtt::entities::Commands<C>::next(&self) -> core::option::Option<core::result::Result<C, crabode_queue::Lagged>>
 impl<C> core::clone::Clone for crabode_mqtt::entities::Commands<C>
@@ -1766,16 +1777,16 @@ pub fn crabode_mqtt::env::Broker::options(&self, impl core::convert::Into<alloc:
 impl core::fmt::Debug for crabode_mqtt::env::Broker
 pub fn crabode_mqtt::env::Broker::fmt(&self, &mut core::fmt::Formatter<'_>) -> core::fmt::Result
 pub mod crabode_mqtt::supervisor
-#[non_exhaustive] pub enum crabode_mqtt::supervisor::ServiceError
-pub crabode_mqtt::supervisor::ServiceError::InvalidAnswer(alloc::string::String)
-pub crabode_mqtt::supervisor::ServiceError::Io(core::io::error::Error)
-pub crabode_mqtt::supervisor::ServiceError::NoSupervisorToken
-pub crabode_mqtt::supervisor::ServiceError::Refused
-pub crabode_mqtt::supervisor::ServiceError::Refused::message: core::option::Option<alloc::string::String>
-pub crabode_mqtt::supervisor::ServiceError::Refused::status: u16
-pub crabode_mqtt::supervisor::ServiceError::Timeout
-pub crabode_mqtt::supervisor::ServiceError::Tls(crabode_mqtt::TlsError)
-pub crabode_mqtt::supervisor::ServiceError::TlsNotEnabled
+#[non_exhaustive] pub enum crabode_mqtt::supervisor::SupervisorError
+pub crabode_mqtt::supervisor::SupervisorError::InvalidAnswer(alloc::string::String)
+pub crabode_mqtt::supervisor::SupervisorError::Io(core::io::error::Error)
+pub crabode_mqtt::supervisor::SupervisorError::NoSupervisorToken
+pub crabode_mqtt::supervisor::SupervisorError::Refused
+pub crabode_mqtt::supervisor::SupervisorError::Refused::message: core::option::Option<alloc::string::String>
+pub crabode_mqtt::supervisor::SupervisorError::Refused::status: u16
+pub crabode_mqtt::supervisor::SupervisorError::Timeout
+pub crabode_mqtt::supervisor::SupervisorError::Tls(crabode_mqtt::TlsError)
+pub crabode_mqtt::supervisor::SupervisorError::TlsNotEnabled
 #[non_exhaustive] pub struct crabode_mqtt::supervisor::MqttService
 pub crabode_mqtt::supervisor::MqttService::app: core::option::Option<alloc::string::String>
 pub crabode_mqtt::supervisor::MqttService::host: alloc::string::String
@@ -1786,12 +1797,13 @@ pub crabode_mqtt::supervisor::MqttService::ssl: bool
 pub crabode_mqtt::supervisor::MqttService::username: core::option::Option<alloc::string::String>
 impl crabode_mqtt::supervisor::MqttService
 pub fn crabode_mqtt::supervisor::MqttService::address(&self) -> alloc::string::String
-pub fn crabode_mqtt::supervisor::MqttService::connector(&self) -> core::result::Result<alloc::boxed::Box<dyn crabode_mqtt::Connect>, crabode_mqtt::supervisor::ServiceError>
-pub async fn crabode_mqtt::supervisor::MqttService::fetch() -> core::result::Result<Self, crabode_mqtt::supervisor::ServiceError>
-pub async fn crabode_mqtt::supervisor::MqttService::fetch_from(&str, &str) -> core::result::Result<Self, crabode_mqtt::supervisor::ServiceError>
+pub fn crabode_mqtt::supervisor::MqttService::connector(&self) -> core::result::Result<alloc::boxed::Box<dyn crabode_mqtt::Connect>, crabode_mqtt::supervisor::SupervisorError>
+pub async fn crabode_mqtt::supervisor::MqttService::fetch() -> core::result::Result<Self, crabode_mqtt::supervisor::SupervisorError>
+pub async fn crabode_mqtt::supervisor::MqttService::fetch_from(&str, &str) -> core::result::Result<Self, crabode_mqtt::supervisor::SupervisorError>
 pub fn crabode_mqtt::supervisor::MqttService::options(&self, impl core::convert::Into<alloc::string::String>) -> crabode_mqtt::Options
 impl core::fmt::Debug for crabode_mqtt::supervisor::MqttService
 pub fn crabode_mqtt::supervisor::MqttService::fmt(&self, &mut core::fmt::Formatter<'_>) -> core::fmt::Result
+pub type crabode_mqtt::supervisor::ServiceError = crabode_mqtt::supervisor::SupervisorError
 pub mod crabode_mqtt::testing
 pub struct crabode_mqtt::testing::ConnectRecord
 pub crabode_mqtt::testing::ConnectRecord::accepted: bool
@@ -1969,9 +1981,13 @@ impl crabode_mqtt::Subscription
 pub fn crabode_mqtt::Subscription::filter(&self) -> &str
 pub async fn crabode_mqtt::Subscription::next(&mut self) -> core::option::Option<core::result::Result<crabode_mqtt::Message, crabode_queue::Lagged>>
 pub async fn crabode_mqtt::Subscription::retained(&mut self) -> alloc::vec::Vec<crabode_mqtt::Message>
+pub fn crabode_mqtt::Subscription::skip_lagged(self, impl core::convert::Into<alloc::borrow::Cow<'static, str>>) -> crabode_queue::SkipLagged<Self>
 pub fn crabode_mqtt::Subscription::try_next(&mut self) -> core::option::Option<core::result::Result<crabode_mqtt::Message, crabode_queue::Lagged>>
 impl core::ops::drop::Drop for crabode_mqtt::Subscription
 pub fn crabode_mqtt::Subscription::drop(&mut self)
+impl futures_core::stream::Stream for crabode_mqtt::Subscription
+pub type crabode_mqtt::Subscription::Item = core::result::Result<crabode_mqtt::Message, crabode_queue::Lagged>
+pub fn crabode_mqtt::Subscription::poll_next(core::pin::Pin<&mut Self>, &mut core::task::wake::Context<'_>) -> core::task::poll::Poll<core::option::Option<Self::Item>>
 pub struct crabode_mqtt::Tcp
 impl crabode_mqtt::Tcp
 pub fn crabode_mqtt::Tcp::new(impl core::convert::Into<alloc::string::String>) -> Self

@@ -289,6 +289,12 @@ impl LogCapture {
         self.lines.matching(None, &words)
     }
 
+    /// The lines at `level` that contain all of `words`: the lines [`count`](Self::count) counts.
+    #[must_use]
+    pub fn lines_at(&self, level: Level, words: impl Words) -> Vec<Line> {
+        self.lines.matching(Some(level), &words)
+    }
+
     /// How many lines at `level` contain all of `words`.
     #[must_use]
     pub fn count(&self, level: Level, words: impl Words) -> usize {

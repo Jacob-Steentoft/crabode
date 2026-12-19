@@ -460,6 +460,17 @@ impl<S> SkipLagged<S> {
     pub fn into_inner(self) -> S {
         self.stream
     }
+
+    /// The stream underneath, for what it holds besides its items: the view of a `Watch`, for
+    /// example.
+    pub fn get_ref(&self) -> &S {
+        &self.stream
+    }
+
+    /// The stream underneath, mutably.
+    pub fn get_mut(&mut self) -> &mut S {
+        &mut self.stream
+    }
 }
 
 impl<S, T> SkipLagged<S>

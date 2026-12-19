@@ -1874,6 +1874,41 @@ async fn a_stream_that_falls_behind_is_told_how_many_messages_it_missed() {
 }
 
 #[tokio::test(start_paused = true)]
+async fn a_subscription_without_its_gaps_yields_the_messages_and_skips_the_lag() {
+    let broker = FakeBroker::new();
+    broker.publish(
+        Publish::text("t/slow", "kept")
+            .qos(QoS::AtLeastOnce)
+            .retain(true),
+    );
+    let client = Client::start(broker.connector(), limited(2)).unwrap();
+    within(client.wait_connected()).await.unwrap();
+    let mut slow = within(client.subscribe("t/slow"))
+        .await
+        .unwrap()
+        .skip_lagged("slow messages");
+    let retained = within(slow.get_mut().retained()).await;
+    assert_eq!(retained[0].payload_str(), Some("kept"));
+    for n in 1..=5 {
+        broker.publish(Publish::text("t/slow", n.to_string()));
+    }
+    within(broker.settle()).await;
+
+    let payload = |message: Option<crabode_mqtt::Message>| {
+        message.map(|message| message.payload_str().unwrap().to_owned())
+    };
+    assert_eq!(payload(within(slow.next()).await).as_deref(), Some("1"));
+    assert_eq!(payload(within(slow.next()).await).as_deref(), Some("2"));
+    broker.publish(Publish::text("t/slow", "6"));
+    assert_eq!(
+        payload(within(slow.next()).await).as_deref(),
+        Some("6"),
+        "the three that were missed are skipped"
+    );
+    assert_eq!(slow.get_ref().filter(), "t/slow");
+}
+
+#[tokio::test(start_paused = true)]
 async fn retained_messages_beyond_the_limit_are_counted_after_the_batch() {
     let broker = FakeBroker::new();
     for topic in ["cfg/a", "cfg/b", "cfg/c"] {

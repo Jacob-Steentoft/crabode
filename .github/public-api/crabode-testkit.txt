@@ -28,6 +28,7 @@ pub struct crabode_testkit::log::LogCapture
 impl crabode_testkit::log::LogCapture
 pub fn crabode_testkit::log::LogCapture::count(&self, tracing_core::metadata::Level, impl crabode_testkit::log::Words) -> usize
 pub fn crabode_testkit::log::LogCapture::lines(&self) -> alloc::vec::Vec<crabode_testkit::log::Line>
+pub fn crabode_testkit::log::LogCapture::lines_at(&self, tracing_core::metadata::Level, impl crabode_testkit::log::Words) -> alloc::vec::Vec<crabode_testkit::log::Line>
 pub fn crabode_testkit::log::LogCapture::lines_with(&self, impl crabode_testkit::log::Words) -> alloc::vec::Vec<crabode_testkit::log::Line>
 impl core::ops::drop::Drop for crabode_testkit::log::LogCapture
 pub fn crabode_testkit::log::LogCapture::drop(&mut self)
@@ -60,6 +61,7 @@ pub crabode_testkit::mqtt::Retained::Keep
 pub struct crabode_testkit::mqtt::Mqtt<'a>
 impl<'a> crabode_testkit::mqtt::Mqtt<'a>
 pub async fn crabode_testkit::mqtt::Mqtt<'a>::command(&self, &impl crabode_testkit::mqtt::Owned, &str)
+pub async fn crabode_testkit::mqtt::Mqtt<'a>::command_by_id(&self, &str, &str, &str)
 pub fn crabode_testkit::mqtt::Mqtt<'a>::config_of(&self, &impl crabode_testkit::mqtt::Owned) -> core::option::Option<serde_json::value::Value>
 pub fn crabode_testkit::mqtt::Mqtt<'a>::discard_published(&self)
 pub fn crabode_testkit::mqtt::Mqtt<'a>::discovered(&self, &str, &str) -> core::option::Option<serde_json::value::Value>
@@ -73,6 +75,7 @@ pub async fn crabode_testkit::mqtt::Mqtt<'a>::restart_broker(&self, crabode_test
 pub async fn crabode_testkit::mqtt::Mqtt<'a>::restart_home_assistant(&self)
 pub fn crabode_testkit::mqtt::Mqtt<'a>::retained(&self, &str) -> core::option::Option<alloc::string::String>
 pub fn crabode_testkit::mqtt::Mqtt<'a>::retained_json(&self, &str) -> core::option::Option<serde_json::value::Value>
+pub fn crabode_testkit::mqtt::Mqtt<'a>::state_by_id(&self, &str, &str) -> core::option::Option<alloc::string::String>
 pub fn crabode_testkit::mqtt::Mqtt<'a>::state_of(&self, &impl crabode_testkit::mqtt::Owned) -> core::option::Option<alloc::string::String>
 pub fn crabode_testkit::mqtt::Mqtt<'a>::take_published_json(&self, &str) -> serde_json::value::Value
 pub trait crabode_testkit::mqtt::Owned
@@ -242,6 +245,7 @@ pub fn crabode_testkit::run::Run::expect_only_dry_calls(&self, impl core::iter::
 pub fn crabode_testkit::run::Run::expect_warning(&self, impl crabode_testkit::log::Words) -> crabode_testkit::log::Line
 pub fn crabode_testkit::run::Run::log_count(&self, tracing_core::metadata::Level, impl crabode_testkit::log::Words) -> usize
 pub fn crabode_testkit::run::Run::log_lines(&self) -> alloc::vec::Vec<crabode_testkit::log::Line>
+pub fn crabode_testkit::run::Run::log_lines_at(&self, tracing_core::metadata::Level, impl crabode_testkit::log::Words) -> alloc::vec::Vec<crabode_testkit::log::Line>
 pub fn crabode_testkit::run::Run::log_lines_with(&self, impl crabode_testkit::log::Words) -> alloc::vec::Vec<crabode_testkit::log::Line>
 pub fn crabode_testkit::run::Run::take_next_call(&self) -> crabode_runtime::testing::RecordedCall
 pub fn crabode_testkit::run::Run::take_next_fired_event(&self) -> crabode_runtime::testing::commands::FiredEvent
@@ -409,6 +413,7 @@ pub struct crabode_testkit::LogCapture
 impl crabode_testkit::log::LogCapture
 pub fn crabode_testkit::log::LogCapture::count(&self, tracing_core::metadata::Level, impl crabode_testkit::log::Words) -> usize
 pub fn crabode_testkit::log::LogCapture::lines(&self) -> alloc::vec::Vec<crabode_testkit::log::Line>
+pub fn crabode_testkit::log::LogCapture::lines_at(&self, tracing_core::metadata::Level, impl crabode_testkit::log::Words) -> alloc::vec::Vec<crabode_testkit::log::Line>
 pub fn crabode_testkit::log::LogCapture::lines_with(&self, impl crabode_testkit::log::Words) -> alloc::vec::Vec<crabode_testkit::log::Line>
 impl core::ops::drop::Drop for crabode_testkit::log::LogCapture
 pub fn crabode_testkit::log::LogCapture::drop(&mut self)
@@ -431,6 +436,7 @@ pub fn crabode_testkit::show::Moment::into_state(self) -> (alloc::string::String
 pub struct crabode_testkit::Mqtt<'a>
 impl<'a> crabode_testkit::mqtt::Mqtt<'a>
 pub async fn crabode_testkit::mqtt::Mqtt<'a>::command(&self, &impl crabode_testkit::mqtt::Owned, &str)
+pub async fn crabode_testkit::mqtt::Mqtt<'a>::command_by_id(&self, &str, &str, &str)
 pub fn crabode_testkit::mqtt::Mqtt<'a>::config_of(&self, &impl crabode_testkit::mqtt::Owned) -> core::option::Option<serde_json::value::Value>
 pub fn crabode_testkit::mqtt::Mqtt<'a>::discard_published(&self)
 pub fn crabode_testkit::mqtt::Mqtt<'a>::discovered(&self, &str, &str) -> core::option::Option<serde_json::value::Value>
@@ -444,6 +450,7 @@ pub async fn crabode_testkit::mqtt::Mqtt<'a>::restart_broker(&self, crabode_test
 pub async fn crabode_testkit::mqtt::Mqtt<'a>::restart_home_assistant(&self)
 pub fn crabode_testkit::mqtt::Mqtt<'a>::retained(&self, &str) -> core::option::Option<alloc::string::String>
 pub fn crabode_testkit::mqtt::Mqtt<'a>::retained_json(&self, &str) -> core::option::Option<serde_json::value::Value>
+pub fn crabode_testkit::mqtt::Mqtt<'a>::state_by_id(&self, &str, &str) -> core::option::Option<alloc::string::String>
 pub fn crabode_testkit::mqtt::Mqtt<'a>::state_of(&self, &impl crabode_testkit::mqtt::Owned) -> core::option::Option<alloc::string::String>
 pub fn crabode_testkit::mqtt::Mqtt<'a>::take_published_json(&self, &str) -> serde_json::value::Value
 pub struct crabode_testkit::Power
@@ -512,6 +519,7 @@ pub fn crabode_testkit::run::Run::expect_only_dry_calls(&self, impl core::iter::
 pub fn crabode_testkit::run::Run::expect_warning(&self, impl crabode_testkit::log::Words) -> crabode_testkit::log::Line
 pub fn crabode_testkit::run::Run::log_count(&self, tracing_core::metadata::Level, impl crabode_testkit::log::Words) -> usize
 pub fn crabode_testkit::run::Run::log_lines(&self) -> alloc::vec::Vec<crabode_testkit::log::Line>
+pub fn crabode_testkit::run::Run::log_lines_at(&self, tracing_core::metadata::Level, impl crabode_testkit::log::Words) -> alloc::vec::Vec<crabode_testkit::log::Line>
 pub fn crabode_testkit::run::Run::log_lines_with(&self, impl crabode_testkit::log::Words) -> alloc::vec::Vec<crabode_testkit::log::Line>
 pub fn crabode_testkit::run::Run::take_next_call(&self) -> crabode_runtime::testing::RecordedCall
 pub fn crabode_testkit::run::Run::take_next_fired_event(&self) -> crabode_runtime::testing::commands::FiredEvent

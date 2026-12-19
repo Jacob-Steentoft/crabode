@@ -9,6 +9,10 @@ pub(crate) fn noun(count: usize, one: &'static str, many: &'static str) -> &'sta
     if count == 1 { one } else { many }
 }
 
+/// The message of [`Error::NotRunning`], and of `FetchError::NotRunning` with the `fetch` feature.
+pub(crate) const NOT_RUNNING: &str = "Home Assistant had not finished starting when the dump was taken (its state \
+     was not RUNNING); fetch again when it is up";
+
 /// Why a raw dump or a snapshot could not be read.
 #[derive(Debug, thiserror::Error)]
 #[non_exhaustive]
@@ -41,10 +45,7 @@ pub enum Error {
     },
     /// The dump was taken while Home Assistant was starting or stopping. Integrations that have not
     /// loaded yet have no states, so the snapshot would silently miss most of what entities can do.
-    #[error(
-        "Home Assistant had not finished starting when the dump was taken (its state was not RUNNING); \
-         fetch again when it is up"
-    )]
+    #[error("{}", NOT_RUNNING)]
     NotRunning,
     /// The text is not a snapshot.
     #[error("not a schema snapshot: {0}")]

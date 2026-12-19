@@ -4,7 +4,7 @@
 use std::time::Duration;
 
 use crabode_mqtt::Client;
-use crabode_mqtt::supervisor::{MqttService, ServiceError};
+use crabode_mqtt::supervisor::{MqttService, SupervisorError};
 use crabode_mqtt::testing::FakeBroker;
 use tokio::io::{AsyncReadExt, AsyncWriteExt};
 use tokio::net::TcpListener;
@@ -89,7 +89,7 @@ async fn an_app_without_access_gets_the_supervisors_reason() {
     let (address, _) = supervisor(vec![answer("403 Forbidden", refusal)]).await;
     let error = MqttService::fetch_from(&address, "t").await.unwrap_err();
     assert!(
-        matches!(&error, ServiceError::Refused { status: 403, message: Some(text) } if text == "No access to mqtt service!"),
+        matches!(&error, SupervisorError::Refused { status: 403, message: Some(text) } if text == "No access to mqtt service!"),
         "{error:?}"
     );
 }
@@ -99,7 +99,10 @@ async fn an_answer_cut_short_is_an_invalid_answer() {
     let full = answer("200 OK", BROKER);
     let (address, _) = supervisor(vec![full[..full.len() - 5].to_vec()]).await;
     let error = MqttService::fetch_from(&address, "t").await.unwrap_err();
-    assert!(matches!(error, ServiceError::InvalidAnswer(_)), "{error:?}");
+    assert!(
+        matches!(error, SupervisorError::InvalidAnswer(_)),
+        "{error:?}"
+    );
 }
 
 #[tokio::test]
@@ -108,7 +111,7 @@ async fn an_answer_larger_than_64_kib_is_refused() {
     let (address, _) = supervisor(vec![head, vec![b' '; 100_000]]).await;
     let error = MqttService::fetch_from(&address, "t").await.unwrap_err();
     assert!(
-        matches!(&error, ServiceError::InvalidAnswer(text) if text.contains("64 KiB")),
+        matches!(&error, SupervisorError::InvalidAnswer(text) if text.contains("64 KiB")),
         "{error:?}"
     );
 }
@@ -119,7 +122,7 @@ async fn a_supervisor_that_cannot_be_reached_is_an_io_error() {
     let address = listener.local_addr().unwrap().to_string();
     drop(listener);
     let error = MqttService::fetch_from(&address, "t").await.unwrap_err();
-    assert!(matches!(error, ServiceError::Io(_)), "{error:?}");
+    assert!(matches!(error, SupervisorError::Io(_)), "{error:?}");
 }
 
 #[tokio::test(start_paused = true)]
@@ -131,7 +134,7 @@ async fn a_supervisor_that_says_nothing_is_given_up_after_ten_seconds() {
         std::future::pending::<()>().await;
     });
     let error = MqttService::fetch_from(&address, "t").await.unwrap_err();
-    assert!(matches!(error, ServiceError::Timeout), "{error:?}");
+    assert!(matches!(error, SupervisorError::Timeout), "{error:?}");
 }
 
 #[tokio::test]
@@ -159,4 +162,11 @@ async fn the_service_gives_a_client_that_logs_in_to_the_broker() {
         .unwrap()
         .unwrap();
     assert_eq!(broker.connections(), 1);
+}
+
+#[test]
+#[allow(deprecated)]
+fn the_old_name_of_the_error_still_names_it() {
+    let error: crabode_mqtt::supervisor::ServiceError = SupervisorError::Timeout;
+    assert!(matches!(error, SupervisorError::Timeout));
 }

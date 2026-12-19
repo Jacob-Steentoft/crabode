@@ -7,6 +7,26 @@ adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
 ## [Unreleased]
 
+### Added
+
+- `crabode`: `crabode::serde_json`, so a program that reads attributes or builds service data needs no
+  `serde_json` dependency of its own.
+- `crabode-mqtt`: `Subscription` is a `Stream`, and `Subscription::skip_lagged` reads it without its gaps.
+- `crabode-mqtt`: `Commands::into_stream` (a `CommandStream`) and `Commands::skip_lagged`.
+- `crabode-runtime`: `Watch::skip_lagged`; the view is read through `SkipLagged::get_ref`.
+- `crabode-queue`: `SkipLagged::get_ref` and `SkipLagged::get_mut`, to reach the stream underneath.
+- `crabode-testkit`: `Run::log_lines_at` and `LogCapture::lines_at`, the lines at one level.
+- `crabode-testkit`: `Mqtt::command_by_id` and `Mqtt::state_by_id`, for an entity the automation makes
+  for itself and the test has no handle for.
+- `crabode-codegen`: `WriteError::NoParent`, when the output folder and its parent are both missing.
+
+### Changed
+
+- `crabode-mqtt`: `supervisor::ServiceError` is renamed `supervisor::SupervisorError`, so it is not taken
+  for the runtime's `ServiceError` of a failed service call. The old name stays as a deprecated alias.
+- `crabode-codegen`: `generate::write` reports a missing parent folder as `WriteError::NoParent`, naming
+  that folder, instead of an `Io` error about the output folder.
+
 ## [0.1.0] - 2026-12-19
 
 The first release. Write Home Assistant automations in Rust: typed entities and services, waits and timers,

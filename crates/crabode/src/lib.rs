@@ -27,4 +27,8 @@ pub use crabode_mqtt as mqtt;
 #[doc(inline)]
 pub use crabode_testkit as testkit;
 
+/// JSON, as attributes, service data and events carry it: `serde_json`, with
+/// [`Value`](serde_json::Value), [`Map`](serde_json::Map) and [`json!`](serde_json::json).
+pub use serde_json;
+
 pub mod prelude;

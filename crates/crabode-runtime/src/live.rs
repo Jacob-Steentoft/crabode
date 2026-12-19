@@ -589,6 +589,13 @@ impl Watch {
         self.view.get(entity)
     }
 
+    /// This watch without the gaps: a [`Lagged`] is logged as a warning that says `what` was
+    /// missed, and skipped. The view has caught up by then, so it still shows the watched
+    /// entities as they are; read it through [`SkipLagged::get_ref`]. See [`SkipLagged`].
+    pub fn skip_lagged(self, what: impl Into<std::borrow::Cow<'static, str>>) -> SkipLagged<Self> {
+        SkipLagged::new(self, what)
+    }
+
     /// Why the feed ended, or `None` while it is live. Does not wait.
     ///
     /// The feed can have ended while changes from before the end are still waiting here:
@@ -638,8 +645,8 @@ impl Changes {
     /// was missed, and skipped. For a program that cannot do anything about a gap. See
     /// [`SkipLagged`]; the stream ends when the feed does.
     ///
-    /// A [`Watch`] cannot be wrapped like this, because it carries a view that moves with each
-    /// change and has to be read from the `Watch` itself: read its `Err` and go on.
+    /// A [`Watch`] can be wrapped the same way ([`Watch::skip_lagged`]); its view is then read
+    /// through [`SkipLagged::get_ref`].
     ///
     /// # Examples
     ///

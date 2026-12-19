@@ -504,6 +504,45 @@ async fn a_watch_that_falls_behind_moves_its_view_to_the_cache() {
 }
 
 #[tokio::test]
+async fn a_watch_without_its_gaps_skips_the_lag_with_its_view_caught_up() {
+    within(async {
+        let (states, mut ha, _client, id) = start_with(limited(1)).await;
+        let mut watch = states
+            .watch([PORCH.id(), ATTIC_TEMPERATURE.id()])
+            .skip_lagged("porch and attic");
+        ha.send(event(id, both_change("on", 18.0, 1))).await;
+        attic_at(&states, 18.0).await;
+        ha.send(event(id, both_change("off", 18.5, 2))).await;
+        attic_at(&states, 18.5).await;
+
+        let porch_on = watch.next().await.expect("live");
+        assert_eq!(porch_on.entity, PORCH.id());
+
+        ha.send(event(id, attic_reads(19.0, 3))).await;
+        let change = watch.next().await.expect("live");
+        assert_eq!(
+            change.new.expect("a new state").state,
+            "19",
+            "the three that were missed are skipped"
+        );
+        assert!(
+            watch
+                .get_ref()
+                .get(PORCH)
+                .is_and(crabode_runtime::state::LightState::is_off),
+            "the view caught up over the gap"
+        );
+        assert!(
+            watch
+                .get_ref()
+                .get(ATTIC_TEMPERATURE)
+                .is_and(|attic| *attic.value() == 19.0)
+        );
+    })
+    .await;
+}
+
+#[tokio::test]
 async fn a_watch_catching_up_drops_the_changes_it_held_and_counts_them() {
     within(async {
         let (states, mut ha, _client, id) = start_with(limited(1)).await;

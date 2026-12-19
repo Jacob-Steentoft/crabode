@@ -70,6 +70,7 @@ prelude and the other parts of the framework.
 | [`wait`], [`clock`], [`sun`], [`cooldown`], [`trigger`] | Waits on conditions, the wall clock, sunrise and sunset, a cooldown, Home Assistant's own triggers. |
 | [`store`] | A small file store for what must survive a restart. |
 | [`crabode::client`] | [`crabode-client`], the WebSocket client the runtime is built on. |
+| [`crabode::serde_json`] | JSON as attributes, service data and events carry it (`Value`, `Map`, `json!`), so a program needs no `serde_json` line of its own. |
 | [`crabode::mqtt`] | [`crabode-mqtt`] (feature `mqtt`), for entities that the program owns, and [`Tls`] (feature `rustls`) for a broker with TLS. |
 | [`crabode::testkit`] | The test kit (feature `testing`): scenarios, time that moves only when the test says so, exact expectations on service calls. |
 | [`crabode::testing`] | [`FakeHa`] (feature `testing`), the fake Home Assistant on Tokio's paused clock that the test kit runs on. |
@@ -123,6 +124,7 @@ More: the [design notes], the [CHANGELOG]. Licensed under the [MIT licence].
 [`crabode-mqtt`]: https://docs.rs/crabode-mqtt/latest/crabode_mqtt/
 [`crabode::prelude`]: https://docs.rs/crabode/latest/crabode/prelude/index.html
 [`crabode::client`]: https://docs.rs/crabode/latest/crabode/client/index.html
+[`crabode::serde_json`]: https://docs.rs/serde_json/latest/serde_json/
 [`crabode::mqtt`]: https://docs.rs/crabode/latest/crabode/mqtt/index.html
 [`crabode::testing`]: https://docs.rs/crabode/latest/crabode/testing/index.html
 [`crabode::testkit`]: https://docs.rs/crabode/latest/crabode/testkit/index.html
