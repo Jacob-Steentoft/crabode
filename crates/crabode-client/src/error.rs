@@ -44,10 +44,12 @@ pub enum ConnectError {
     /// The connection closed before authentication finished.
     #[error("the connection closed during authentication")]
     Closed,
-    /// [`Client::connect_to_supervisor`](crate::Client::connect_to_supervisor) found no token in
-    /// `SUPERVISOR_TOKEN`: the program does not run as an app (add-on), or its `config.yaml` lacks
-    /// `homeassistant_api: true`.
-    #[error("SUPERVISOR_TOKEN is not set: run as an app (add-on) with `homeassistant_api: true`")]
+    /// [`Client::connect_to_supervisor`](crate::Client::connect_to_supervisor) found neither a
+    /// socket in `SUPERVISOR_SOCKET` nor a token in `SUPERVISOR_TOKEN`: the program does not run
+    /// as an app (add-on), or its `config.yaml` lacks `homeassistant_api: true`.
+    #[error(
+        "neither SUPERVISOR_SOCKET nor SUPERVISOR_TOKEN is set: run as an app (add-on) with `homeassistant_api: true`"
+    )]
     NoSupervisorToken,
 }
 

@@ -274,10 +274,11 @@ impl<T: AsTimestamp + ?Sized> AsTimestamp for &T {
     }
 }
 
-/// Home Assistant's time zone, as a time zone of the database. UTC, with one warning in the
-/// log, if Home Assistant said none or one that the database does not have.
+/// Home Assistant's time zone, as a time zone of the database (`UTC` needs none). UTC, with
+/// one warning in the log, if Home Assistant said none or one that the database does not have.
 pub(crate) fn resolve_time_zone(name: Option<&str>) -> TimeZone {
     match name {
+        Some("UTC") => TimeZone::UTC,
         None => {
             tracing::warn!("Home Assistant did not report a time zone: using UTC");
             TimeZone::UTC
@@ -286,9 +287,20 @@ pub(crate) fn resolve_time_zone(name: Option<&str>) -> TimeZone {
             tracing::warn!(
                 time_zone = name,
                 %error,
-                "the time zone of Home Assistant is not in the time zone database: using UTC",
+                "the time zone of Home Assistant is not in the time zone database (a container may lack its tzdata package): using UTC",
             );
             TimeZone::UTC
         }),
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn utc_is_utc_without_the_database() {
+        assert_eq!(resolve_time_zone(Some("UTC")), TimeZone::UTC);
+        assert_eq!(resolve_time_zone(None), TimeZone::UTC);
     }
 }

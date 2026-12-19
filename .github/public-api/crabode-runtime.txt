@@ -1467,6 +1467,7 @@ impl<T: crabode_runtime::state::SensorValue> crabode_runtime::entity::TypedEntit
 pub const crabode_runtime::entity::Sensor<T>::DOMAIN: &'static str
 pub fn crabode_runtime::entity::Sensor<T>::from_id(crabode_runtime::entity::EntityId) -> core::result::Result<Self, crabode_runtime::entity::WrongDomain>
 pub mod crabode_runtime::env
+pub use crabode_runtime::env::SUPERVISOR_SOCKET_VARIABLE
 pub use crabode_runtime::env::SUPERVISOR_TOKEN_VARIABLE
 #[non_exhaustive] pub enum crabode_runtime::env::EnvError
 pub crabode_runtime::env::EnvError::Invalid
@@ -1480,6 +1481,8 @@ pub crabode_runtime::env::EnvError::TokenFile::source: core::io::error::Error
 #[non_exhaustive] pub enum crabode_runtime::env::HomeAssistant
 pub crabode_runtime::env::HomeAssistant::Supervisor
 pub crabode_runtime::env::HomeAssistant::Supervisor::token: alloc::string::String
+pub crabode_runtime::env::HomeAssistant::SupervisorSocket
+pub crabode_runtime::env::HomeAssistant::SupervisorSocket::path: std::path::PathBuf
 pub crabode_runtime::env::HomeAssistant::Url
 pub crabode_runtime::env::HomeAssistant::Url::token: alloc::string::String
 pub crabode_runtime::env::HomeAssistant::Url::url: alloc::string::String

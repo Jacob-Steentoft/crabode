@@ -85,7 +85,8 @@ Both blocks are compiled and run by this repository's tests, in `crates/crabode/
 3. **Test** it with the test kit, `crabode::testkit`.
 4. **Run** the program wherever it can reach Home Assistant: on any machine, in a container, or as a Home
    Assistant app (add-on). It reads the address and a long-lived access token from `HASS_SERVER` and
-   `HASS_TOKEN`, or uses the Supervisor's `SUPERVISOR_TOKEN` as an app.
+   `HASS_TOKEN`; as an app it finds the Supervisor by itself. [Running as an app](docs/running-as-an-app.md)
+   and the [app template](https://github.com/Jacob-Steentoft/crabode-app-template) show how.
 
 [docs/getting-started.md](docs/getting-started.md) goes through the four steps from an empty project, and the
 [examples](crates/crabode/examples) show a motion light, a morning routine on the wall clock, a select that the
@@ -131,7 +132,8 @@ Version 0.1. While the version is 0.x, a minor release (0.1 to 0.2) may break th
   and every new release goes through a [checklist](docs/compliance.md#keeping-up). A feature that needs a
   newer release says which one in its documentation.
 - **Rust 1.89 or newer.** The minimum may rise in a minor 0.x release, never in a patch release.
-- **Not yet tried:** running as a Home Assistant app under a real Supervisor.
+- **As a Home Assistant app:** the [app template](https://github.com/Jacob-Steentoft/crabode-app-template) is
+  installed under a real Supervisor in its CI, on every pull request and every week.
 
 ## Goals
 

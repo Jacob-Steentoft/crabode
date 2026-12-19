@@ -15,6 +15,9 @@ use crate::transport::{Connect, Tcp};
 const SUPERVISOR: &str = "supervisor:80";
 /// The environment variable that holds an app's token.
 const TOKEN_VARIABLE: &str = "SUPERVISOR_TOKEN";
+/// The environment variable that holds the path of an app's Unix socket to the Supervisor.
+#[cfg(unix)]
+const SOCKET_VARIABLE: &str = "SUPERVISOR_SOCKET";
 const PATH: &str = "/services/mqtt";
 const FETCH_TIMEOUT: Duration = Duration::from_secs(10);
 const MAX_ANSWER: usize = 64 * 1024;
@@ -22,8 +25,8 @@ const MAX_ANSWER: usize = 64 * 1024;
 /// The MQTT broker that the Supervisor's Services API gives an app (add-on).
 ///
 /// The app's `config.yaml` has `services: ["mqtt:need"]` (or `"mqtt:want"`). The request is
-/// `GET http://supervisor/services/mqtt`, with the token in the environment variable
-/// `SUPERVISOR_TOKEN`. On a usual installation the broker is the Mosquitto broker app, with a
+/// `GET http://supervisor/services/mqtt`, over the app's socket in `SUPERVISOR_SOCKET` or with the
+/// token in `SUPERVISOR_TOKEN`. On a usual installation the broker is the Mosquitto broker app, with a
 /// user of its own for apps.
 ///
 /// ```no_run
@@ -64,8 +67,9 @@ pub type ServiceError = SupervisorError;
 #[derive(Debug, thiserror::Error)]
 #[non_exhaustive]
 pub enum SupervisorError {
-    /// `SUPERVISOR_TOKEN` is not set or empty: the program does not run as an app.
-    #[error("SUPERVISOR_TOKEN is not set: run as an app (add-on)")]
+    /// Neither `SUPERVISOR_SOCKET` nor `SUPERVISOR_TOKEN` is set: the program does not run as
+    /// an app.
+    #[error("neither SUPERVISOR_SOCKET nor SUPERVISOR_TOKEN is set: run as an app (add-on)")]
     NoSupervisorToken,
     /// The Supervisor could not be reached, or the connection broke.
     #[error("the Supervisor could not be reached: {0}")]
@@ -95,12 +99,14 @@ pub enum SupervisorError {
 }
 
 impl MqttService {
-    /// Asks the Supervisor, with the token in `SUPERVISOR_TOKEN`.
+    /// Asks the Supervisor: on Unix over the app's socket in `SUPERVISOR_SOCKET` when that is
+    /// set (Supervisor 2026.11 and later), otherwise over TCP with the token in
+    /// `SUPERVISOR_TOKEN`, which the Supervisor still accepts and says it will stop.
     ///
     /// # Errors
     ///
     /// [`SupervisorError::NoSupervisorToken`] outside an app, and otherwise as for
-    /// [`fetch_from`](Self::fetch_from).
+    /// [`fetch_from`](Self::fetch_from) and [`fetch_from_socket`](Self::fetch_from_socket).
     ///
     /// # Cancel safety
     ///
@@ -111,8 +117,39 @@ impl MqttService {
     /// See [`MqttService`] for a program's use of it, and [`fetch_from`](Self::fetch_from) for
     /// an example that runs.
     pub async fn fetch() -> Result<Self, SupervisorError> {
-        let token = token_from(|name| std::env::var(name).ok())?;
+        let lookup = |name: &str| std::env::var(name).ok();
+        #[cfg(unix)]
+        if let Some(socket) = socket_from(lookup) {
+            return Self::fetch_from_socket(socket).await;
+        }
+        let token = token_from(lookup)?;
         Self::fetch_from(SUPERVISOR, &token).await
+    }
+
+    /// Asks the Services API over the Unix socket at `path`, without a token: the Supervisor
+    /// knows an app by its socket.
+    ///
+    /// # Errors
+    ///
+    /// [`SupervisorError::Io`], [`SupervisorError::Timeout`], [`SupervisorError::Refused`] or
+    /// [`SupervisorError::InvalidAnswer`].
+    ///
+    /// # Cancel safety
+    ///
+    /// Cancel safe. It only reads from the Supervisor; nothing is changed by dropping it.
+    #[cfg(unix)]
+    pub async fn fetch_from_socket(
+        path: impl AsRef<std::path::Path>,
+    ) -> Result<Self, SupervisorError> {
+        let path = path.as_ref();
+        let asked = async {
+            let stream = tokio::net::UnixStream::connect(path).await?;
+            exchange(stream, "supervisor", None).await
+        };
+        let (status, body) = tokio::time::timeout(FETCH_TIMEOUT, asked)
+            .await
+            .map_err(|_| SupervisorError::Timeout)??;
+        read_answer(status, &body)
     }
 
     /// Asks the Services API at `address` (`host:port`, plain HTTP) with `token`: for a test,
@@ -236,10 +273,32 @@ fn token_from(lookup: impl FnOnce(&str) -> Option<String>) -> Result<String, Sup
         .ok_or(SupervisorError::NoSupervisorToken)
 }
 
+#[cfg(unix)]
+fn socket_from(lookup: impl FnOnce(&str) -> Option<String>) -> Option<std::path::PathBuf> {
+    lookup(SOCKET_VARIABLE)
+        .map(|path| path.trim().to_owned())
+        .filter(|path| !path.is_empty())
+        .map(std::path::PathBuf::from)
+}
+
 async fn get(address: &str, token: &str) -> Result<(u16, Vec<u8>), SupervisorError> {
-    let mut stream = TcpStream::connect(address).await?;
+    let stream = TcpStream::connect(address).await?;
+    exchange(stream, address, Some(token)).await
+}
+
+async fn exchange<S>(
+    mut stream: S,
+    host: &str,
+    token: Option<&str>,
+) -> Result<(u16, Vec<u8>), SupervisorError>
+where
+    S: tokio::io::AsyncRead + tokio::io::AsyncWrite + Unpin,
+{
+    let authorization = token
+        .map(|token| format!("Authorization: Bearer {token}\r\n"))
+        .unwrap_or_default();
     let request = format!(
-        "GET {PATH} HTTP/1.1\r\nHost: {address}\r\nAuthorization: Bearer {token}\r\n\
+        "GET {PATH} HTTP/1.1\r\nHost: {host}\r\n{authorization}\
          Accept: application/json\r\nConnection: close\r\n\r\n"
     );
     stream.write_all(request.as_bytes()).await?;
@@ -429,6 +488,17 @@ mod tests {
 
     fn http(head: &str, body: &str) -> Vec<u8> {
         format!("{head}\r\n\r\n{body}").into_bytes()
+    }
+
+    #[test]
+    #[cfg(unix)]
+    fn the_socket_comes_from_the_environment_and_must_not_be_empty() {
+        assert_eq!(
+            socket_from(|name| (name == "SUPERVISOR_SOCKET").then(|| " /run/s.sock\n".to_owned())),
+            Some(std::path::PathBuf::from("/run/s.sock"))
+        );
+        assert_eq!(socket_from(|_| Some("  ".to_owned())), None);
+        assert_eq!(socket_from(|_| None), None);
     }
 
     #[test]

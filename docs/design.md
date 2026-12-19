@@ -517,7 +517,7 @@ keep running. Structured logs through `tracing`. Clean shutdown on SIGTERM / Ctr
 cancelled, the runtime waits until each future has been dropped and the connection is closed, and only then
 connects again: two generations never overlap. Reconnect backoff is 1 s doubling to 60 s with no random part, so
 it is exact on the paused clock; it is retried forever, except for a rejected token and configuration errors
-(`InvalidUrl`, `InvalidOptions`, `TlsNotEnabled`, and `NoSupervisorToken`), which end `run` with an error after one attempt. Where Home Assistant is can come from `connect_to(url, token)`, from the environment (`connect_from_env`: `HASS_SERVER` with `HASS_TOKEN` or `HASS_TOKEN_FILE` when `HASS_SERVER` is set, otherwise `SUPERVISOR_TOKEN` through the Supervisor's proxy; an address that is set wins, and the choice is logged) or from `connect_to_supervisor`. A failed
+(`InvalidUrl`, `InvalidOptions`, `TlsNotEnabled`, and `NoSupervisorToken`), which end `run` with an error after one attempt. Where Home Assistant is can come from `connect_to(url, token)`, from the environment (`connect_from_env`: `HASS_SERVER` with `HASS_TOKEN` or `HASS_TOKEN_FILE` when `HASS_SERVER` is set, otherwise the Supervisor's proxy, over the app's socket in `SUPERVISOR_SOCKET` or with `SUPERVISOR_TOKEN`; an address that is set wins, and the choice is logged) or from `connect_to_supervisor`. A failed
 automation restarts after 1 s doubling to 5 min, and a run that lasted as long as the longest wait starts the
 count over; an error that is only the connection ending is not a failure, and `Ok(())` means finished until the
 next generation. A panic in the function itself is caught like one in its future. `Ha::spawn` tasks belong to one
@@ -542,8 +542,8 @@ runtime, not to a generation: a reconnect to Home Assistant restarts the automat
 alone, and an automation that starts again (new generation, or restarted by the supervisor) declares its
 entities again, which sends nothing new and keeps delivering commands. When the runtime shuts down it
 publishes `offline` and disconnects cleanly. The owner can also come from the environment when the run starts
-(`mqtt_from_env`: the `MQTT_*` variables when `MQTT_HOST` is set, otherwise the Supervisor's broker when `SUPERVISOR_TOKEN`
-is set; `mqtt_from_supervisor`: always the Supervisor's). The Supervisor is asked again, after the reconnect backoff,
+(`mqtt_from_env`: the `MQTT_*` variables when `MQTT_HOST` is set, otherwise the Supervisor's broker when `SUPERVISOR_SOCKET`
+or `SUPERVISOR_TOKEN` is set; `mqtt_from_supervisor`: always the Supervisor's). The Supervisor is asked again, after the reconnect backoff,
 while the answer can change (not reachable, slow, 5xx, 400 "Service not enabled" because the broker app has not started);
 a missing token, a 403, an unreadable answer, TLS this build lacks and a wrong environment end the setup at once. The
 automations start after the setup under `Required` (a broker that is not there yet is waited for); under `Optional` they start at once as soon as the first answer is one that waiting can change, the setup goes on beside them with the same backoff, and until it has succeeded `ha.mqtt()` says `MqttUnavailable::Starting` (an automation that returns it is restarted by the supervisor as usual and then gets the entities); the restart does not wait for its backoff once the setup has ended, and `ha.mqtt_settled().await` waits for the setup (`mqtt_opt()` can be `None` until then). If the client ends while the runtime runs (the broker refused the

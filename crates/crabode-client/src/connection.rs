@@ -103,8 +103,10 @@ where
     S: AsyncRead + AsyncWrite + Unpin,
 {
     let hello = read_handshake_message(ws).await?;
-    if message_type(&hello) != "auth_required" {
-        return Err(unexpected("auth_required", &hello));
+    match message_type(&hello) {
+        "auth_required" => {}
+        "auth_ok" => return Ok(text_field(&hello, "ha_version")),
+        _ => return Err(unexpected("auth_required", &hello)),
     }
 
     let auth = json!({"type": "auth", "access_token": token});

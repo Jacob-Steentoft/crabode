@@ -170,7 +170,7 @@ cargo test
 
 Then run the program. It reads where Home Assistant is from the environment: `HASS_SERVER` and a
 long-lived access token in `HASS_TOKEN` (or in the file named by `HASS_TOKEN_FILE`), the names that Home
-Assistant's own tools use; as an app of the Supervisor, `SUPERVISOR_TOKEN` alone. (The generator of step 2
+Assistant's own tools use; as an app of the Supervisor, nothing: it finds the Supervisor by itself ([Running as an app](running-as-an-app.md)). (The generator of step 2
 has its own `HA_URL` and `HA_TOKEN`.) It starts in dry-run mode: it connects, reads the states and acts on
 them, but a service call is only logged, as `dry run: service call not sent`, with the service, the target and
 the data:

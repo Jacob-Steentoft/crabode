@@ -162,6 +162,45 @@ fn a_connection_from_the_environment_builds_and_does_not_show_its_token() {
     }
 }
 
+#[cfg(unix)]
+#[tokio::test]
+async fn an_app_reaches_home_assistant_over_the_supervisors_socket_without_a_token() {
+    let fake = FakeHa::new();
+    fake.set_token("");
+    let dir = std::env::temp_dir().join(format!("crabode-runtime-{}", std::process::id()));
+    std::fs::create_dir_all(&dir).unwrap();
+    let socket = dir.join("supervisor.sock");
+    let _ = std::fs::remove_file(&socket);
+    let listener = tokio::net::UnixListener::bind(&socket).unwrap();
+    let proxy = {
+        let fake = fake.clone();
+        tokio::spawn(async move {
+            let (mut app, _) = listener.accept().await.unwrap();
+            let mut ha = fake.open_stream();
+            let _ = tokio::io::copy_bidirectional(&mut app, &mut ha).await;
+        })
+    };
+
+    let runtime = Runtime::builder()
+        .connect_from(HomeAssistant::SupervisorSocket { path: socket })
+        .automation("bright", turn_on)
+        .build()
+        .expect("a runtime");
+    let (stop, stopped) = oneshot::channel::<()>();
+    let running = tokio::spawn(runtime.run_until(stopped));
+    tokio::time::timeout(Duration::from_secs(20), async {
+        while !fake.calls().iter().any(|call| call.service == "turn_on") {
+            tokio::time::sleep(Duration::from_millis(10)).await;
+        }
+    })
+    .await
+    .expect("the call arrives through the socket");
+    drop(stop);
+    running.await.unwrap().unwrap();
+    proxy.abort();
+    std::fs::remove_dir_all(&dir).unwrap();
+}
+
 #[tokio::test(start_paused = true)]
 async fn a_missing_supervisor_token_ends_the_run_at_once_and_is_not_tried_again() {
     within(LIMIT, async {

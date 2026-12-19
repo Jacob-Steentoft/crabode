@@ -151,6 +151,25 @@ impl Connector for UrlConnector {
     }
 }
 
+/// Connects through the Supervisor's proxy over an app's Unix socket.
+#[cfg(unix)]
+struct SocketConnector {
+    path: std::path::PathBuf,
+    options: ClientOptions,
+}
+
+#[cfg(unix)]
+impl Connector for SocketConnector {
+    fn connect(&self) -> ConnectFuture<'_> {
+        Box::pin(Client::connect_unix_with(
+            &self.path,
+            crabode_client::SUPERVISOR_URL,
+            "",
+            self.options.clone(),
+        ))
+    }
+}
+
 /// How long to wait before trying again, growing with every failure in a row.
 ///
 /// The first wait is [`initial`](Self::initial), and each one after it is twice the one
@@ -256,10 +275,12 @@ pub enum BuildError {
         "the runtime was not told how to connect: call `connect_to`, `connect_from_env`, `connect_to_supervisor` or `connector`"
     )]
     NoConnection,
-    /// [`RuntimeBuilder::connect_to_supervisor`] was called and `SUPERVISOR_TOKEN` is not set:
-    /// the program does not run as an app (add-on), or its `config.yaml` lacks
-    /// `homeassistant_api: true`.
-    #[error("SUPERVISOR_TOKEN is not set: run as an app (add-on) with `homeassistant_api: true`")]
+    /// [`RuntimeBuilder::connect_to_supervisor`] was called and neither `SUPERVISOR_SOCKET` nor
+    /// `SUPERVISOR_TOKEN` is set: the program does not run as an app (add-on), or its
+    /// `config.yaml` lacks `homeassistant_api: true`.
+    #[error(
+        "neither SUPERVISOR_SOCKET nor SUPERVISOR_TOKEN is set: run as an app (add-on) with `homeassistant_api: true`"
+    )]
     NoSupervisorToken,
     /// `SUPERVISOR_TOKEN` is set, and is not UTF-8.
     #[error("SUPERVISOR_TOKEN is set, but its value is not UTF-8")]
@@ -412,8 +433,15 @@ struct Automation {
 
 /// How to connect, as the builder was told.
 enum Connection {
-    Url { url: String, token: String },
+    Url {
+        url: String,
+        token: String,
+    },
     Supervisor,
+    #[cfg(unix)]
+    Socket {
+        path: std::path::PathBuf,
+    },
     Custom(Arc<dyn Connector>),
 }
 
@@ -422,8 +450,8 @@ enum Connection {
 enum MqttSource {
     /// Already started by the program.
     Owner(Arc<crabode_mqtt::entities::EntitiesOwner>),
-    /// To be started when the runtime runs, from the Supervisor when `SUPERVISOR_TOKEN` is set
-    /// and from `MQTT_*` variables otherwise.
+    /// To be started when the runtime runs, from the Supervisor in an app and from `MQTT_*`
+    /// variables otherwise.
     Environment {
         entities: crabode_mqtt::entities::EntitiesBuilder,
         client_id: String,
@@ -542,8 +570,8 @@ impl RuntimeBuilder {
 
     /// Gives the automations entities over MQTT ([`Ha::mqtt`]) from the environment, when
     /// the runtime runs: from the `MQTT_*` variables of [`Broker`](crabode_mqtt::env::Broker)
-    /// when `MQTT_HOST` is set, otherwise from the Supervisor's broker when `SUPERVISOR_TOKEN`
-    /// is set (an app; see [`MqttService`](crabode_mqtt::supervisor::MqttService)). A host that
+    /// when `MQTT_HOST` is set, otherwise from the Supervisor's broker when `SUPERVISOR_SOCKET`
+    /// or `SUPERVISOR_TOKEN` is set (an app; see [`MqttService`](crabode_mqtt::supervisor::MqttService)). A host that
     /// is set wins, as `HASS_SERVER` does for Home Assistant. Which one is used is logged at
     /// info level.
     ///
@@ -589,7 +617,7 @@ impl RuntimeBuilder {
     /// [reconnect backoff](Self::reconnect_backoff), for as long as it takes: the Supervisor
     /// could not be reached or was slow, it failed (5xx), or no app provides a broker yet
     /// (400 "Service not enabled": the broker app has not started, which is usual at boot).
-    /// These end the setup at once, under either [`MqttPolicy`]: no `SUPERVISOR_TOKEN`, a
+    /// These end the setup at once, under either [`MqttPolicy`]: no socket and no token, a
     /// refusal (403: `config.yaml` does not ask for the service), an answer that cannot be
     /// read, TLS that this build lacks, and a broker or option that is wrong
     /// ([`MqttSetupError`]).
@@ -660,12 +688,13 @@ impl RuntimeBuilder {
     }
 
     /// Connects as an app (add-on) of the Home Assistant Supervisor does: to the Supervisor's
-    /// proxy ([`SUPERVISOR_URL`](crabode_client::SUPERVISOR_URL)) with the token in the
-    /// environment variable `SUPERVISOR_TOKEN`, which the Supervisor sets for an app whose
-    /// `config.yaml` has `homeassistant_api: true`. See [`Client::connect_to_supervisor`].
+    /// proxy ([`SUPERVISOR_URL`](crabode_client::SUPERVISOR_URL)), for an app whose `config.yaml`
+    /// has `homeassistant_api: true`: on Unix over the app's socket in `SUPERVISOR_SOCKET` when
+    /// that is set, otherwise with the token in `SUPERVISOR_TOKEN`. See
+    /// [`Client::connect_to_supervisor`].
     ///
-    /// The variable is read by [`build`](Self::build), which fails with
-    /// [`BuildError::NoSupervisorToken`] when it is not set.
+    /// The variables are read by [`build`](Self::build), which fails with
+    /// [`BuildError::NoSupervisorToken`] when neither is set.
     ///
     /// # Examples
     ///
@@ -682,9 +711,9 @@ impl RuntimeBuilder {
 
     /// Connects as the environment says: to the server in `HASS_SERVER` when that is set, with
     /// the token in `HASS_TOKEN` or `HASS_TOKEN_FILE` (the variables that Home Assistant's own
-    /// command-line tool uses), and otherwise through the Supervisor when `SUPERVISOR_TOKEN` is
-    /// set. An address that is set wins also where `SUPERVISOR_TOKEN` is (the terminal and
-    /// editor apps of Home Assistant have it). Which one was chosen is logged at info level,
+    /// command-line tool uses), and otherwise through the Supervisor when `SUPERVISOR_SOCKET` or
+    /// `SUPERVISOR_TOKEN` is set. An address that is set wins also where those are (the
+    /// terminal and editor apps of Home Assistant have them). Which one was chosen is logged at info level,
     /// without the token. See
     /// [`env::HomeAssistant`](crate::env::HomeAssistant) for the rules.
     ///
@@ -724,6 +753,15 @@ impl RuntimeBuilder {
                     "connecting through the Supervisor"
                 );
             }
+            #[cfg(unix)]
+            crate::env::HomeAssistant::SupervisorSocket { path } => {
+                tracing::info!(
+                    source = "SUPERVISOR_SOCKET",
+                    socket = %path.display(),
+                    url = crabode_client::SUPERVISOR_URL,
+                    "connecting through the Supervisor"
+                );
+            }
             crate::env::HomeAssistant::Url { url, .. } => {
                 tracing::info!(
                     source = "HASS_SERVER",
@@ -744,6 +782,8 @@ impl RuntimeBuilder {
                 url: crabode_client::SUPERVISOR_URL.to_owned(),
                 token,
             },
+            #[cfg(unix)]
+            HomeAssistant::SupervisorSocket { path } => Connection::Socket { path },
             HomeAssistant::Url { url, token } => Connection::Url { url, token },
         });
         self
@@ -1033,14 +1073,13 @@ impl RuntimeBuilder {
                 token,
                 options: self.client_options,
             }),
+            #[cfg(unix)]
+            Some(Connection::Socket { path }) => Arc::new(SocketConnector {
+                path,
+                options: self.client_options,
+            }),
             Some(Connection::Supervisor) => {
-                let token =
-                    supervisor_token(std::env::var_os(crabode_client::SUPERVISOR_TOKEN_VARIABLE))?;
-                Arc::new(UrlConnector {
-                    url: crabode_client::SUPERVISOR_URL.to_owned(),
-                    token,
-                    options: self.client_options,
-                })
+                supervisor_connector(|name| std::env::var_os(name), self.client_options)?
             }
         };
         let mut names = BTreeSet::new();
@@ -1880,13 +1919,16 @@ where
     }
 }
 
-/// Whether the broker is the Supervisor's: `SUPERVISOR_TOKEN` is set and `MQTT_HOST` is not.
+/// Whether the broker is the Supervisor's: `SUPERVISOR_TOKEN` or, on Unix, `SUPERVISOR_SOCKET`
+/// is set and `MQTT_HOST` is not.
 /// A host that is set wins, as `HASS_SERVER` does.
 #[cfg(feature = "mqtt")]
 fn broker_is_the_supervisors(lookup: &dyn Fn(&str) -> Option<std::ffi::OsString>) -> bool {
     let set =
         |name: &str| lookup(name).is_some_and(|value| !value.to_string_lossy().trim().is_empty());
-    set(crabode_client::SUPERVISOR_TOKEN_VARIABLE) && !set("MQTT_HOST")
+    let app = set(crabode_client::SUPERVISOR_TOKEN_VARIABLE)
+        || (cfg!(unix) && set(crabode_client::SUPERVISOR_SOCKET_VARIABLE));
+    app && !set("MQTT_HOST")
 }
 
 /// The scheme and the host (with the port) of `url`: nothing of a user name, a password, a
@@ -1900,6 +1942,30 @@ fn address_for_log(url: &str) -> String {
     } else {
         format!("{scheme}://{host}")
     }
+}
+
+/// How an app reaches the Supervisor, as `lookup` reads its environment: over the socket in
+/// `SUPERVISOR_SOCKET` on Unix, otherwise with the token in `SUPERVISOR_TOKEN`.
+fn supervisor_connector(
+    lookup: impl Fn(&str) -> Option<std::ffi::OsString>,
+    options: ClientOptions,
+) -> Result<Arc<dyn Connector>, BuildError> {
+    #[cfg(unix)]
+    if let Some(path) = lookup(crabode_client::SUPERVISOR_SOCKET_VARIABLE)
+        .map(|value| match value.to_str() {
+            Some(text) => std::path::PathBuf::from(text.trim()),
+            None => std::path::PathBuf::from(value),
+        })
+        .filter(|path| !path.as_os_str().is_empty())
+    {
+        return Ok(Arc::new(SocketConnector { path, options }));
+    }
+    let token = supervisor_token(lookup(crabode_client::SUPERVISOR_TOKEN_VARIABLE))?;
+    Ok(Arc::new(UrlConnector {
+        url: crabode_client::SUPERVISOR_URL.to_owned(),
+        token,
+        options,
+    }))
 }
 
 /// The token of the Supervisor from the value of `SUPERVISOR_TOKEN`: trimmed, and not empty.
@@ -2295,6 +2361,13 @@ mod mqtt_setup_tests {
             "broker.example"
         )])));
         assert!(!broker_is_the_supervisors(&with(&[])));
+        assert_eq!(
+            broker_is_the_supervisors(&with(&[(
+                "SUPERVISOR_SOCKET",
+                "/run/supervisor/api/supervisor.sock"
+            )])),
+            cfg!(unix)
+        );
     }
 
     #[test]

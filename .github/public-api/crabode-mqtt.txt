@@ -1800,6 +1800,7 @@ pub fn crabode_mqtt::supervisor::MqttService::address(&self) -> alloc::string::S
 pub fn crabode_mqtt::supervisor::MqttService::connector(&self) -> core::result::Result<alloc::boxed::Box<dyn crabode_mqtt::Connect>, crabode_mqtt::supervisor::SupervisorError>
 pub async fn crabode_mqtt::supervisor::MqttService::fetch() -> core::result::Result<Self, crabode_mqtt::supervisor::SupervisorError>
 pub async fn crabode_mqtt::supervisor::MqttService::fetch_from(&str, &str) -> core::result::Result<Self, crabode_mqtt::supervisor::SupervisorError>
+pub async fn crabode_mqtt::supervisor::MqttService::fetch_from_socket(impl core::convert::AsRef<std::path::Path>) -> core::result::Result<Self, crabode_mqtt::supervisor::SupervisorError>
 pub fn crabode_mqtt::supervisor::MqttService::options(&self, impl core::convert::Into<alloc::string::String>) -> crabode_mqtt::Options
 impl core::fmt::Debug for crabode_mqtt::supervisor::MqttService
 pub fn crabode_mqtt::supervisor::MqttService::fmt(&self, &mut core::fmt::Formatter<'_>) -> core::fmt::Result
