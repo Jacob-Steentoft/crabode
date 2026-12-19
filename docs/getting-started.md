@@ -42,6 +42,9 @@ The generator is a command line tool, not a dependency of the project:
 cargo install crabode-codegen
 ```
 
+Or take a ready-built program for Linux, macOS or Windows from the
+[releases](https://github.com/Jacob-Steentoft/crabode/releases), also through `cargo binstall crabode-codegen`.
+
 Make a long-lived access token in Home Assistant (your profile page, Security) and keep it out of the
 project: in an environment variable, or in a file in your home folder. Then take a snapshot of your Home Assistant's entities, areas and services, and generate Rust from
 it. `fetch` only reads, and the snapshot holds names and ids, no states:

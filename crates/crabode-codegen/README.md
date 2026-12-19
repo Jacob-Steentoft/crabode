@@ -10,7 +10,7 @@ not on `crabode` generates with `--runtime-crate ::crabode_runtime`. The library
 of your own that takes the same steps (a `cargo xtask`).
 
 ```text
-cargo install crabode-codegen
+cargo install crabode-codegen        # or a ready-built one: cargo binstall crabode-codegen
 
 # Ask a running Home Assistant for its schema (read-only; no states are stored) and commit the file.
 HA_URL=http://homeassistant.local:8123 HA_TOKEN=... crabode-codegen fetch --out snapshot.json

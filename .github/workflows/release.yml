@@ -1,0 +1,234 @@
+name: Release
+
+on:
+  push:
+    tags: ["v[0-9]+.[0-9]+.[0-9]+"]
+  workflow_dispatch:
+    inputs:
+      tag:
+        description: "An existing release tag (vX.Y.Z) to run the release for again; done steps are skipped"
+        required: true
+  pull_request:
+    paths:
+      - .github/workflows/release.yml
+      - scripts/release.sh
+      - crates/crabode-codegen/Cargo.toml
+
+permissions:
+  contents: read
+
+concurrency:
+  group: release-${{ inputs.tag || github.ref }}
+  cancel-in-progress: false
+
+env:
+  CARGO_TERM_COLOR: always
+  CARGO_INCREMENTAL: "0"
+
+jobs:
+  plan:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    outputs:
+      tag: ${{ steps.plan.outputs.tag }}
+      version: ${{ steps.plan.outputs.version }}
+      dry-run: ${{ steps.plan.outputs.dry-run }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+          fetch-depth: 0
+          ref: ${{ inputs.tag || github.ref }}
+      - id: plan
+        env:
+          EVENT: ${{ github.event_name }}
+          INPUT_TAG: ${{ inputs.tag }}
+        run: |
+          version=$(cargo metadata --no-deps --format-version 1 \
+            | jq -r '.packages[] | select(.name == "crabode") | .version')
+          case "$EVENT" in
+            push) tag=$GITHUB_REF_NAME; dry_run=false ;;
+            workflow_dispatch) tag=$INPUT_TAG; dry_run=false ;;
+            *) tag=v$version; dry_run=true ;;
+          esac
+          if [ "$tag" != "v$version" ]; then
+            echo "::error::the tag $tag does not match the workspace version $version"
+            exit 1
+          fi
+          if [ "$dry_run" = false ]; then
+            git merge-base --is-ancestor HEAD origin/main \
+              || { echo "::error::$tag is not a commit on main"; exit 1; }
+          fi
+          section=$(VERSION=$version perl -ne '
+            if (/^## \[\Q$ENV{VERSION}\E\] - \d{4}-\d{2}-\d{2}$/) { $in = 1; next }
+            if (/^## \[/ || /^\[Unreleased\]:/) { $in = 0 }
+            print if $in' CHANGELOG.md)
+          if [ -z "$(echo "$section" | tr -d '[:space:]')" ]; then
+            echo "::error::CHANGELOG.md has no dated section for $version"
+            exit 1
+          fi
+          {
+            echo "$section" | sed -e '/./,$!d'
+            echo
+            echo "Install: \`crabode = \"$version\"\` from crates.io. The generator: \`cargo install crabode-codegen\`,"
+            echo "\`cargo binstall crabode-codegen\`, or a program below (a \`.sha256\` file next to each)."
+          } > release-notes.md
+          {
+            echo "tag=$tag"
+            echo "version=$version"
+            echo "dry-run=$dry_run"
+          } >> "$GITHUB_OUTPUT"
+          echo "$tag, version $version, dry run: $dry_run"
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: release-notes
+          path: release-notes.md
+          retention-days: 7
+
+  ci:
+    needs: plan
+    if: github.event_name == 'push'
+    uses: ./.github/workflows/ci.yml
+
+  real-world:
+    needs: plan
+    if: github.event_name == 'push'
+    uses: ./.github/workflows/real-world.yml
+
+  binaries:
+    needs: plan
+    name: crabode-codegen ${{ matrix.target }}
+    runs-on: ${{ matrix.runner }}
+    timeout-minutes: 45
+    strategy:
+      fail-fast: true
+      matrix:
+        include:
+          - { target: x86_64-unknown-linux-musl, runner: ubuntu-latest, archive: tar.gz }
+          - { target: aarch64-unknown-linux-musl, runner: ubuntu-24.04-arm, archive: tar.gz }
+          - { target: aarch64-apple-darwin, runner: macos-latest, archive: tar.gz }
+          - { target: x86_64-apple-darwin, runner: macos-latest, archive: tar.gz }
+          - { target: x86_64-pc-windows-msvc, runner: windows-latest, archive: zip }
+    env:
+      AWS_LC_SYS_PREBUILT_NASM: "1"
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+          ref: ${{ inputs.tag || github.ref }}
+      - if: contains(matrix.target, 'linux-musl')
+        run: sudo apt-get update -q && sudo apt-get install -q -y musl-tools
+      - run: rustup toolchain install stable --profile minimal --target ${{ matrix.target }}
+      - shell: bash
+        env:
+          TARGET: ${{ matrix.target }}
+          ARCHIVE: ${{ matrix.archive }}
+        run: |
+          cargo build --release --locked -p crabode-codegen --features rustls --target "$TARGET"
+          name=crabode-codegen-$TARGET
+          mkdir -p "dist/$name"
+          ext=""
+          case "$TARGET" in *windows*) ext=.exe ;; esac
+          cp "target/$TARGET/release/crabode-codegen$ext" LICENSE crates/crabode-codegen/README.md "dist/$name/"
+          cd "dist/$name"
+          if [ "$ARCHIVE" = zip ]; then
+            7z a -tzip -bso0 "../$name.zip" ./*
+          else
+            tar -czf "../$name.tar.gz" ./*
+          fi
+          cd ..
+          rm -r "$name"
+          if command -v sha256sum >/dev/null; then
+            sha256sum "$name.$ARCHIVE" > "$name.$ARCHIVE.sha256"
+          else
+            shasum -a 256 "$name.$ARCHIVE" > "$name.$ARCHIVE.sha256"
+          fi
+          ls -l
+      - if: matrix.target != 'x86_64-apple-darwin'
+        shell: bash
+        env:
+          TARGET: ${{ matrix.target }}
+        run: |
+          ext=""
+          case "$TARGET" in *windows*) ext=.exe ;; esac
+          "target/$TARGET/release/crabode-codegen$ext" --version
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: binary-${{ matrix.target }}
+          path: dist/*
+          retention-days: 7
+
+  publish:
+    needs: [plan, ci, real-world, binaries]
+    if: >-
+      always() && needs.plan.result == 'success' && needs.binaries.result == 'success'
+      && needs.plan.outputs.dry-run == 'false'
+      && (needs.ci.result == 'success' || needs.ci.result == 'skipped')
+      && (needs.real-world.result == 'success' || needs.real-world.result == 'skipped')
+    runs-on: ubuntu-latest
+    timeout-minutes: 60
+    permissions:
+      contents: read
+      id-token: write
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+          ref: ${{ needs.plan.outputs.tag }}
+      - run: rustup toolchain install stable --profile minimal
+      - id: unpublished
+        env:
+          VERSION: ${{ needs.plan.outputs.version }}
+        run: |
+          exclude=()
+          left=0
+          for crate in $(cargo metadata --no-deps --format-version 1 \
+            | jq -r '.packages[] | select(.publish != []) | .name'); do
+            if curl -sf -A "crabode-release (https://github.com/Jacob-Steentoft/crabode)" \
+              "https://crates.io/api/v1/crates/$crate/$VERSION" >/dev/null; then
+              echo "$crate $VERSION is on crates.io already"
+              exclude+=(--exclude "$crate")
+            else
+              left=$((left + 1))
+            fi
+          done
+          echo "exclude=${exclude[*]}" >> "$GITHUB_OUTPUT"
+          echo "left=$left" >> "$GITHUB_OUTPUT"
+      - if: steps.unpublished.outputs.left != '0'
+        id: auth
+        uses: rust-lang/crates-io-auth-action@3268eb413133e2960fa4ae0e963ca76380c54cd9 # v1.0.6
+      - if: steps.unpublished.outputs.left != '0'
+        env:
+          CARGO_REGISTRY_TOKEN: ${{ steps.auth.outputs.token }}
+          EXCLUDE: ${{ steps.unpublished.outputs.exclude }}
+        run: |
+          read -ra exclude <<< "$EXCLUDE"
+          cargo publish --workspace --locked "${exclude[@]}"
+
+  github-release:
+    needs: [plan, publish]
+    if: always() && needs.publish.result == 'success'
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          path: artifacts
+      - env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
+          TAG: ${{ needs.plan.outputs.tag }}
+          VERSION: ${{ needs.plan.outputs.version }}
+        run: |
+          mkdir dist
+          cp artifacts/binary-*/* dist/
+          (cd dist && cat ./*.sha256 > SHA256SUMS)
+          if gh release view "$TAG" >/dev/null 2>&1; then
+            gh release edit "$TAG" --title "crabode $VERSION" --notes-file artifacts/release-notes/release-notes.md
+            gh release upload "$TAG" --clobber dist/*
+          else
+            gh release create "$TAG" --verify-tag --title "crabode $VERSION" \
+              --notes-file artifacts/release-notes/release-notes.md dist/*
+          fi
