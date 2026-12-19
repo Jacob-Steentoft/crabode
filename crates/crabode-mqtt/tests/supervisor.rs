@@ -67,6 +67,40 @@ async fn the_broker_is_asked_for_with_the_token_and_read_from_the_answer() {
     );
 }
 
+#[cfg(unix)]
+#[tokio::test]
+async fn over_the_apps_socket_the_broker_is_asked_for_without_a_token() {
+    let dir = std::env::temp_dir().join(format!("crabode-mqtt-{}", std::process::id()));
+    std::fs::create_dir_all(&dir).unwrap();
+    let socket = dir.join("supervisor.sock");
+    let _ = std::fs::remove_file(&socket);
+    let listener = tokio::net::UnixListener::bind(&socket).unwrap();
+    let server = tokio::spawn(async move {
+        let (mut stream, _) = listener.accept().await.unwrap();
+        let mut got = Vec::new();
+        let mut chunk = [0; 1024];
+        while !got.ends_with(b"\r\n\r\n") {
+            let read = stream.read(&mut chunk).await.unwrap();
+            if read == 0 {
+                break;
+            }
+            got.extend_from_slice(&chunk[..read]);
+        }
+        stream.write_all(&answer("200 OK", BROKER)).await.unwrap();
+        String::from_utf8(got).unwrap()
+    });
+
+    let service = MqttService::fetch_from_socket(&socket).await.unwrap();
+    assert_eq!(service.address(), "127.0.0.1:1883");
+    let request = server.await.unwrap();
+    assert!(
+        request.starts_with("GET /services/mqtt HTTP/1.1\r\nHost: supervisor\r\n"),
+        "{request}"
+    );
+    assert!(!request.contains("Authorization"), "{request}");
+    std::fs::remove_dir_all(&dir).unwrap();
+}
+
 #[tokio::test]
 async fn an_answer_in_pieces_and_in_chunks_is_read_whole() {
     let head = b"HTTP/1.1 200 OK\r\nTransfer-Encoding: chunked\r\n\r\n".to_vec();

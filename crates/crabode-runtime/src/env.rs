@@ -5,11 +5,16 @@
 //!
 //! 1. **An address that is set.** When `HASS_SERVER` is set, the program connects there, with
 //!    the token of `HASS_TOKEN` or `HASS_TOKEN_FILE` (required then), also when
-//!    `SUPERVISOR_TOKEN` is set: the terminal and editor apps of Home Assistant have it, and
-//!    an address that someone wrote down is not to be ignored.
-//! 2. **An app of the Supervisor.** Otherwise, when `SUPERVISOR_TOKEN` is set (the Supervisor
-//!    sets it for an app whose `config.yaml` has `homeassistant_api: true`), the program
-//!    connects through the Supervisor's proxy ([`SUPERVISOR_URL`](crabode_client::SUPERVISOR_URL)).
+//!    `SUPERVISOR_SOCKET` or `SUPERVISOR_TOKEN` is set: the terminal and editor apps of Home
+//!    Assistant have them, and an address that someone wrote down is not to be ignored.
+//! 2. **An app of the Supervisor, over its socket.** Otherwise, on Unix, when
+//!    `SUPERVISOR_SOCKET` is set (Supervisor 2026.11 and later set it for every app), the
+//!    program connects through the Supervisor's proxy over that Unix socket, without a token.
+//! 3. **An app of the Supervisor, over TCP.** Otherwise, when `SUPERVISOR_TOKEN` is set (the
+//!    Supervisor sets it for an app whose `config.yaml` has `homeassistant_api: true`), the
+//!    program connects through the Supervisor's proxy
+//!    ([`SUPERVISOR_URL`](crabode_client::SUPERVISOR_URL)) with it. The Supervisor still
+//!    accepts this, and says it will stop.
 //!
 //! The variables of 1 are those that Home Assistant's own command-line tool uses:
 //!
@@ -21,7 +26,7 @@
 //!
 //! A variable that is empty or only white space counts as not set. One of `HASS_TOKEN` and
 //! `HASS_TOKEN_FILE` is required next to `HASS_SERVER`. A value that is not UTF-8 (a token, an
-//! address or the path of the token file), both token variables, an empty token file, and a
+//! address, the path of the token file or of the socket), both token variables, an empty token file, and a
 //! file that cannot be read are refused. [`RuntimeBuilder::connect_from_env`](crate::runtime::RuntimeBuilder::connect_from_env)
 //! logs which of the two it uses at info level (for an address, only its scheme and host),
 //! without the token.
@@ -30,7 +35,7 @@ use std::ffi::OsString;
 use std::fmt;
 use std::io;
 
-pub use crabode_client::SUPERVISOR_TOKEN_VARIABLE;
+pub use crabode_client::{SUPERVISOR_SOCKET_VARIABLE, SUPERVISOR_TOKEN_VARIABLE};
 
 /// The variable that holds Home Assistant's address: `HASS_SERVER`.
 pub const SERVER_VARIABLE: &str = "HASS_SERVER";
@@ -47,7 +52,7 @@ pub const TOKEN_FILE_VARIABLE: &str = "HASS_TOKEN_FILE";
 /// ```
 /// use crabode::env::HomeAssistant;
 ///
-/// // As an app, `SUPERVISOR_TOKEN` is all there is.
+/// // As an app of a Supervisor without sockets, `SUPERVISOR_TOKEN` is all there is.
 /// let app = HomeAssistant::from_lookup(|name| match name {
 ///     "SUPERVISOR_TOKEN" => Some("app token".into()),
 ///     _ => None,
@@ -72,6 +77,13 @@ pub enum HomeAssistant {
     Supervisor {
         /// The app's token. Hidden in the `Debug` form.
         token: String,
+    },
+    /// The program is an app of the Supervisor, which proxies Home Assistant's WebSocket API
+    /// on the app's Unix socket and knows the app by it.
+    #[cfg(unix)]
+    SupervisorSocket {
+        /// The socket's path, from `SUPERVISOR_SOCKET`.
+        path: std::path::PathBuf,
     },
     /// Home Assistant at an address, with a long-lived access token.
     Url {
@@ -144,6 +156,10 @@ impl HomeAssistant {
             }
         };
         let Some(url) = get(SERVER_VARIABLE)? else {
+            #[cfg(unix)]
+            if let Some(path) = get(SUPERVISOR_SOCKET_VARIABLE)? {
+                return Ok(Self::SupervisorSocket { path: path.into() });
+            }
             return match get(SUPERVISOR_TOKEN_VARIABLE)? {
                 Some(token) => Ok(Self::Supervisor { token }),
                 None => Err(EnvError::Missing {
@@ -188,6 +204,11 @@ impl fmt::Debug for HomeAssistant {
     fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
         match self {
             Self::Supervisor { .. } => f.debug_struct("Supervisor").field("token", &"***").finish(),
+            #[cfg(unix)]
+            Self::SupervisorSocket { path } => f
+                .debug_struct("SupervisorSocket")
+                .field("path", path)
+                .finish(),
             Self::Url { url, .. } => f
                 .debug_struct("Url")
                 .field("url", url)
@@ -251,6 +272,39 @@ mod tests {
                 token: "app".to_owned()
             }
         );
+    }
+
+    #[cfg(unix)]
+    #[test]
+    fn the_supervisors_socket_beats_its_token_and_not_an_address() {
+        let app = [
+            (
+                "SUPERVISOR_SOCKET",
+                " /run/supervisor/api/supervisor.sock\n",
+            ),
+            ("SUPERVISOR_TOKEN", "app"),
+        ];
+        assert_eq!(
+            HomeAssistant::from_lookup(lookup(&app)).unwrap(),
+            HomeAssistant::SupervisorSocket {
+                path: "/run/supervisor/api/supervisor.sock".into()
+            }
+        );
+        let terminal = [
+            app[0],
+            app[1],
+            ("HASS_SERVER", "http://porch.example:8123"),
+            ("HASS_TOKEN", "long"),
+        ];
+        assert!(matches!(
+            HomeAssistant::from_lookup(lookup(&terminal)).unwrap(),
+            HomeAssistant::Url { .. }
+        ));
+        let empty = [("SUPERVISOR_SOCKET", "  "), ("SUPERVISOR_TOKEN", "app")];
+        assert!(matches!(
+            HomeAssistant::from_lookup(lookup(&empty)).unwrap(),
+            HomeAssistant::Supervisor { .. }
+        ));
     }
 
     #[test]

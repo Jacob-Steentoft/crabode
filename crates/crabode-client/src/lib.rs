@@ -28,7 +28,7 @@ pub use crabode_queue::{Lagged, SkipLagged};
 pub use error::{
     CallError, CloseReason, ConnectError, Delivery, ErrorCode, Refusal, Translation, TransportError,
 };
-pub use url::{SUPERVISOR_TOKEN_VARIABLE, SUPERVISOR_URL};
+pub use url::{SUPERVISOR_SOCKET_VARIABLE, SUPERVISOR_TOKEN_VARIABLE, SUPERVISOR_URL};
 
 #[cfg(fuzzing)]
 #[doc(hidden)]

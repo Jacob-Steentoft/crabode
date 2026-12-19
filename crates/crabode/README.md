@@ -64,7 +64,7 @@ prelude and the other parts of the framework.
 |---|---|
 | [`crabode::prelude`] | What nearly every automation needs: `use crabode::prelude::*;` |
 | [`Ha`] | What an automation is given: states, waits, service calls, a store, tasks. Start reading there. |
-| [`Runtime`] | Connects, runs the automations, starts them again after a reconnect. [`connect_from_env`] reads where Home Assistant is from the environment (`HASS_SERVER` and `HASS_TOKEN`, or `SUPERVISOR_TOKEN` as an app). |
+| [`Runtime`] | Connects, runs the automations, starts them again after a reconnect. [`connect_from_env`] reads where Home Assistant is from the environment (`HASS_SERVER` and `HASS_TOKEN`, or the Supervisor's `SUPERVISOR_SOCKET` or `SUPERVISOR_TOKEN` as an app). |
 | [`entity`], [`condition`], [`state`] | Handle types per domain, conditions on them, and typed states. |
 | [`service`], [`call`] | Service calls as data, and sending them (dry-run mode included). |
 | [`wait`], [`clock`], [`sun`], [`cooldown`], [`trigger`] | Waits on conditions, the wall clock, sunrise and sunset, a cooldown, Home Assistant's own triggers. |

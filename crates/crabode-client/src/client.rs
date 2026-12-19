@@ -242,17 +242,23 @@ impl Client {
     }
 
     /// Connects from a program that runs as a Home Assistant app (add-on): to the Supervisor's
-    /// proxy at [`SUPERVISOR_URL`](crate::SUPERVISOR_URL), with the token in the environment
-    /// variable `SUPERVISOR_TOKEN`, which the Supervisor sets for an app whose `config.yaml` has
+    /// proxy at [`SUPERVISOR_URL`](crate::SUPERVISOR_URL), for an app whose `config.yaml` has
     /// `homeassistant_api: true`.
+    ///
+    /// - On Unix, when the environment variable `SUPERVISOR_SOCKET` is set, over that Unix
+    ///   socket, where the Supervisor knows the app without a token (Supervisor 2026.11 and
+    ///   later).
+    /// - Otherwise over TCP, with the token in `SUPERVISOR_TOKEN`. The Supervisor still accepts
+    ///   this, and says it will stop.
     ///
     /// The proxy answers the authentication itself and then passes every command on to Home
     /// Assistant, except `supervisor/*` and `hassio/*` commands, which it refuses.
     ///
     /// # Errors
     ///
-    /// [`ConnectError::NoSupervisorToken`] if the variable is not set or empty, and otherwise as
-    /// for [`connect`](Self::connect).
+    /// [`ConnectError::NoSupervisorToken`] if neither variable is set (or only white space),
+    /// and otherwise as for [`connect`](Self::connect) and
+    /// [`connect_unix_with`](Self::connect_unix_with).
     ///
     /// # Panics
     ///
@@ -273,8 +279,82 @@ impl Client {
     /// # }
     /// ```
     pub async fn connect_to_supervisor() -> Result<Self, ConnectError> {
-        let token = crate::url::supervisor_token(|name| std::env::var(name).ok())?;
-        Self::connect(crate::SUPERVISOR_URL, &token).await
+        Self::connect_to_supervisor_with(ClientOptions::default()).await
+    }
+
+    /// [`connect_to_supervisor`](Self::connect_to_supervisor) with other settings than the
+    /// default.
+    ///
+    /// # Errors
+    ///
+    /// [`ConnectError::InvalidOptions`] if a setting in `options` makes no sense (nothing is
+    /// sent), and otherwise as for [`connect_to_supervisor`](Self::connect_to_supervisor).
+    ///
+    /// # Panics
+    ///
+    /// When polled outside a Tokio runtime.
+    ///
+    /// # Cancel safety
+    ///
+    /// Cancel safe, as [`connect`](Self::connect).
+    pub async fn connect_to_supervisor_with(options: ClientOptions) -> Result<Self, ConnectError> {
+        let lookup = |name: &str| std::env::var(name).ok();
+        #[cfg(unix)]
+        if let Some(socket) = crate::url::supervisor_socket(lookup) {
+            let token = crate::url::supervisor_token(lookup).unwrap_or_default();
+            return Self::connect_unix_with(socket, crate::SUPERVISOR_URL, &token, options).await;
+        }
+        let token = crate::url::supervisor_token(lookup)?;
+        Self::connect_with(crate::SUPERVISOR_URL, &token, options).await
+    }
+
+    /// Like [`connect_with`](Self::connect_with), over the Unix socket at `path` instead of
+    /// TCP: the WebSocket handshake asks for `url`'s host and path (as
+    /// [`connect`](Self::connect) reads it), and nothing else of `url` is used.
+    ///
+    /// A server that knows the caller by its socket still asks for the token and ignores it
+    /// (the Supervisor's proxy), or skips that step and says `auth_ok` at once (Home
+    /// Assistant's own Unix sockets); both are accepted.
+    ///
+    /// # Errors
+    ///
+    /// [`ConnectError::InvalidUrl`] if `url` is not an address this client understands or is
+    /// `https` or `wss`, [`ConnectError::Transport`] if the socket cannot be opened, and
+    /// otherwise as for [`connect`](Self::connect).
+    ///
+    /// # Panics
+    ///
+    /// When polled outside a Tokio runtime.
+    ///
+    /// # Cancel safety
+    ///
+    /// Cancel safe, as [`connect`](Self::connect).
+    #[cfg(unix)]
+    pub async fn connect_unix_with(
+        path: impl AsRef<std::path::Path>,
+        url: &str,
+        token: &str,
+        options: ClientOptions,
+    ) -> Result<Self, ConnectError> {
+        options.validate()?;
+        let websocket_url = crate::url::websocket_url(url)?;
+        if websocket_url.starts_with("wss://") {
+            return Err(ConnectError::InvalidUrl {
+                url: crate::url::shown(url),
+                reason: "a Unix socket carries no TLS: use http or ws",
+            });
+        }
+        let stream = tokio::net::UnixStream::connect(path)
+            .await
+            .map_err(|error| ConnectError::from_websocket(error.into()))?;
+        let (ws, _response) = tokio_tungstenite::client_async_with_config(
+            websocket_url,
+            stream,
+            Some(options.websocket_config()),
+        )
+        .await
+        .map_err(ConnectError::from_websocket)?;
+        Self::start(ws, token, options).await
     }
 
     /// [`connect`](Self::connect) with other settings than the default.

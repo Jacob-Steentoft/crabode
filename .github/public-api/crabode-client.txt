@@ -738,6 +738,8 @@ pub async fn crabode_client::Client::connect(&str, &str) -> core::result::Result
 pub async fn crabode_client::Client::connect_over<S>(S, &str) -> core::result::Result<Self, crabode_client::ConnectError> where S: tokio::io::async_read::AsyncRead + tokio::io::async_write::AsyncWrite + core::marker::Unpin + core::marker::Send + 'static
 pub async fn crabode_client::Client::connect_over_with<S>(S, &str, crabode_client::ClientOptions) -> core::result::Result<Self, crabode_client::ConnectError> where S: tokio::io::async_read::AsyncRead + tokio::io::async_write::AsyncWrite + core::marker::Unpin + core::marker::Send + 'static
 pub async fn crabode_client::Client::connect_to_supervisor() -> core::result::Result<Self, crabode_client::ConnectError>
+pub async fn crabode_client::Client::connect_to_supervisor_with(crabode_client::ClientOptions) -> core::result::Result<Self, crabode_client::ConnectError>
+pub async fn crabode_client::Client::connect_unix_with(impl core::convert::AsRef<std::path::Path>, &str, &str, crabode_client::ClientOptions) -> core::result::Result<Self, crabode_client::ConnectError>
 pub async fn crabode_client::Client::connect_with(&str, &str, crabode_client::ClientOptions) -> core::result::Result<Self, crabode_client::ConnectError>
 pub fn crabode_client::Client::ha_version(&self) -> &str
 pub fn crabode_client::Client::queue_limit(&self) -> core::num::nonzero::NonZeroUsize
@@ -784,5 +786,6 @@ impl crabode_client::Translation
 pub fn crabode_client::Translation::new(impl core::convert::Into<alloc::string::String>, impl core::convert::Into<alloc::string::String>) -> Self
 pub fn crabode_client::Translation::placeholder(self, impl core::convert::Into<alloc::string::String>, impl core::convert::Into<serde_json::value::Value>) -> Self
 pub struct crabode_client::TransportError(_)
+pub const crabode_client::SUPERVISOR_SOCKET_VARIABLE: &str
 pub const crabode_client::SUPERVISOR_TOKEN_VARIABLE: &str
 pub const crabode_client::SUPERVISOR_URL: &str

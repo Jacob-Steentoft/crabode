@@ -5,8 +5,8 @@
 //!
 //! - on a computer, `HASS_SERVER` (for example `http://homeassistant.local:8123`) and a
 //!   long-lived access token in `HASS_TOKEN` or in the file named by `HASS_TOKEN_FILE`;
-//! - as an app of the Supervisor, `SUPERVISOR_TOKEN`, which the Supervisor sets. Pass `--app` to
-//!   ask for the Supervisor on purpose (`connect_to_supervisor`).
+//! - as an app of the Supervisor, `SUPERVISOR_SOCKET` or `SUPERVISOR_TOKEN`, which the Supervisor
+//!   sets. Pass `--app` to ask for the Supervisor on purpose (`connect_to_supervisor`).
 //!
 //! Every automation only logs its service calls (dry run) until `LIVE_AUTOMATIONS` names it:
 //! a comma-separated list, passed to `dry_run_except`. A name that no automation has is refused

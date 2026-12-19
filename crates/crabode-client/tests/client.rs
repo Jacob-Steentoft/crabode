@@ -284,6 +284,72 @@ async fn a_peer_that_is_not_home_assistant_is_a_protocol_error() {
 }
 
 #[tokio::test]
+async fn a_server_that_says_auth_ok_at_once_needs_no_token() {
+    within(REAL, async {
+        let (client_end, server_end) = tokio::io::duplex(64 * 1024);
+        let server = async {
+            let mut ha = FakeHa::accept(server_end).await;
+            ha.send(json!({"type": "auth_ok", "ha_version": VERSION}))
+                .await;
+            let command = ha.receive().await;
+            assert_eq!(command["type"], "supported_features");
+            ha.send(success(1, Value::Null)).await;
+            ha
+        };
+        let (client, _ha) = tokio::join!(Client::connect_over(client_end, ""), server);
+        assert_eq!(client.expect("connecting").ha_version(), VERSION);
+    })
+    .await;
+}
+
+#[cfg(unix)]
+#[tokio::test]
+async fn over_a_unix_socket_the_handshake_asks_for_the_urls_host_and_path() {
+    within(REAL, async {
+        let dir = std::env::temp_dir().join(format!("crabode-client-{}", std::process::id()));
+        std::fs::create_dir_all(&dir).expect("a folder for the socket");
+        let socket = dir.join("supervisor.sock");
+        let _ = std::fs::remove_file(&socket);
+        let listener = tokio::net::UnixListener::bind(&socket).expect("binding");
+        let server = tokio::spawn(async move {
+            let (stream, _) = listener.accept().await.expect("accepting");
+            let mut asked = (String::new(), String::new());
+            let ws = tokio_tungstenite::accept_hdr_async(
+                stream,
+                |request: &Request, response: Response| {
+                    request.uri().path().clone_into(&mut asked.0);
+                    let host = request.headers().get("host").expect("a Host header");
+                    host.to_str().expect("text").clone_into(&mut asked.1);
+                    Ok(response)
+                },
+            )
+            .await
+            .expect("the WebSocket handshake");
+            let mut ha = FakeHa { ws };
+            ha.authenticate().await;
+            (ha, asked)
+        });
+
+        let client = Client::connect_unix_with(
+            &socket,
+            crabode_client::SUPERVISOR_URL,
+            TOKEN,
+            ClientOptions::default(),
+        )
+        .await
+        .expect("connecting");
+        let (_ha, (path, host)) = server.await.expect("the server");
+        assert_eq!(client.ha_version(), VERSION);
+        assert_eq!(
+            (path.as_str(), host.as_str()),
+            ("/core/websocket", "supervisor")
+        );
+        std::fs::remove_dir_all(&dir).expect("cleaning up");
+    })
+    .await;
+}
+
+#[tokio::test]
 async fn a_connection_that_closes_during_authentication_is_reported() {
     within(REAL, async {
         let (client_end, server_end) = tokio::io::duplex(64 * 1024);

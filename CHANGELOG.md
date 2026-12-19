@@ -19,6 +19,12 @@ adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 - `crabode-testkit`: `Mqtt::command_by_id` and `Mqtt::state_by_id`, for an entity the automation makes
   for itself and the test has no handle for.
 - `crabode-codegen`: `WriteError::NoParent`, when the output folder and its parent are both missing.
+- `crabode-client`: `Client::connect_unix_with`, the WebSocket API over a Unix socket, and
+  `Client::connect_to_supervisor_with`. A server that says `auth_ok` without asking for a token, as Home
+  Assistant does on its Unix sockets, is accepted.
+- `crabode-client`, `crabode-runtime`: `SUPERVISOR_SOCKET_VARIABLE`, and `env::HomeAssistant::SupervisorSocket`
+  (Unix).
+- `crabode-mqtt`: `MqttService::fetch_from_socket`.
 
 ### Changed
 
@@ -26,6 +32,13 @@ adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
   for the runtime's `ServiceError` of a failed service call. The old name stays as a deprecated alias.
 - `crabode-codegen`: `generate::write` reports a missing parent folder as `WriteError::NoParent`, naming
   that folder, instead of an `Io` error about the output folder.
+- An app reaches the Supervisor over its Unix socket in `SUPERVISOR_SOCKET` when it has one (Supervisor
+  2026.11 and later), instead of over TCP with `SUPERVISOR_TOKEN`, which the Supervisor has deprecated:
+  `Client::connect_to_supervisor`, `RuntimeBuilder::connect_to_supervisor`, `connect_from_env`,
+  `mqtt_from_env`, `mqtt_from_supervisor` and `MqttService::fetch`. The token stays the way where there
+  is no socket.
+- `crabode-runtime`: Home Assistant's time zone `UTC` needs no time zone database, and the warning for a
+  missing one says that a container may lack its `tzdata` package.
 
 ## [0.1.0] - 2026-12-19
 

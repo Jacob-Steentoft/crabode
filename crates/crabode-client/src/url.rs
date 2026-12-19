@@ -12,12 +12,16 @@ const PROXY_PATHS: [&str; 2] = ["/core/websocket", "/homeassistant/websocket"];
 
 /// The URL of the WebSocket API for a program that runs as a Home Assistant app (add-on).
 ///
-/// It goes through the Supervisor's proxy. The token is the one in the environment variable
-/// `SUPERVISOR_TOKEN`; see [`Client::connect_to_supervisor`](crate::Client::connect_to_supervisor).
+/// It goes through the Supervisor's proxy, over the app's Unix socket or with the app's token;
+/// see [`Client::connect_to_supervisor`](crate::Client::connect_to_supervisor).
 pub const SUPERVISOR_URL: &str = "ws://supervisor/core/websocket";
 
 /// The environment variable that holds the token of an app (add-on) for the Supervisor's proxy.
 pub const SUPERVISOR_TOKEN_VARIABLE: &str = "SUPERVISOR_TOKEN";
+
+/// The environment variable that holds the path of the Unix socket on which the Supervisor
+/// answers an app (add-on), and knows it without a token.
+pub const SUPERVISOR_SOCKET_VARIABLE: &str = "SUPERVISOR_SOCKET";
 
 /// Normalises `http://host:8123`, `https://…`, `ws://…/api/websocket`, `wss://…` or a URL of the
 /// Supervisor's proxy to the `ws://` or `wss://` URL of the WebSocket API.
@@ -76,6 +80,18 @@ pub(crate) fn shown(url: &str) -> String {
     } else {
         format!("{scheme}://{hidden}{rest}")
     }
+}
+
+/// The path of an app's Unix socket to the Supervisor from its environment: `lookup` reads a
+/// variable. `None` when it is not set or only white space.
+#[cfg(unix)]
+pub(crate) fn supervisor_socket(
+    lookup: impl FnOnce(&str) -> Option<String>,
+) -> Option<std::path::PathBuf> {
+    lookup(SUPERVISOR_SOCKET_VARIABLE)
+        .map(|path| path.trim().to_owned())
+        .filter(|path| !path.is_empty())
+        .map(std::path::PathBuf::from)
 }
 
 /// The token of an app from its environment: `lookup` reads a variable.
@@ -227,6 +243,22 @@ mod tests {
             panic!("a query is refused");
         };
         assert_eq!(url, "http://***@host/");
+    }
+
+    #[cfg(unix)]
+    #[test]
+    fn the_supervisor_socket_comes_from_its_variable() {
+        let socket = supervisor_socket(|name| {
+            assert_eq!(name, "SUPERVISOR_SOCKET");
+            Some(" /run/supervisor/api/supervisor.sock\n".to_owned())
+        });
+        assert_eq!(
+            socket.unwrap(),
+            std::path::Path::new("/run/supervisor/api/supervisor.sock")
+        );
+        for missing in [None, Some(String::new()), Some("  ".to_owned())] {
+            assert_eq!(supervisor_socket(|_| missing.clone()), None);
+        }
     }
 
     #[test]
