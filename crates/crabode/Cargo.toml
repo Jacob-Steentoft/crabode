@@ -1,6 +1,6 @@
 [package]
 name = "crabode"
-description = "Write Home Assistant automations in Rust: typed entities, waits, service calls and a runtime that keeps them running"
+description = "Write Home Assistant automations as a Rust program: typed from your own home, tested without a server"
 edition.workspace = true
 version.workspace = true
 documentation = "https://docs.rs/crabode"

@@ -1,8 +1,9 @@
 # crabode
 
-Write Home Assistant automations in Rust: this is the crate most programs depend on, with one
-dependency and one import for the runtime, and the generated code, the examples and the tests all
-name it.
+Write your Home Assistant automations as a Rust program: checked by the compiler against your own
+home, tested without a server, and run next to Home Assistant as a service, a container or a Home
+Assistant app. This is the crate a program depends on: the runtime, a prelude, and the other parts
+behind features.
 
 - **Typed**: [`crabode-codegen`] reads your Home Assistant's entities, areas and services and writes
   Rust for them, so a misspelled entity or a wrong service field is a compile error.
@@ -102,12 +103,13 @@ Each starts with what it shows and how to run it, and has a test in [`tests/`].
 | [`crabode-testkit`] | A dev-dependency: scenarios, time that moves only when the test says so, exact expectations on service calls. |
 | [`crabode-runtime`], [`crabode-client`], [`crabode-mqtt`] | The parts of this crate. Depend on one of them only if you need just that part. |
 
-More: the [design notes], the [CHANGELOG]. Licensed under either of MIT or Apache-2.0, at your option.
+More: the [design notes], the [CHANGELOG]. Licensed under the [MIT licence].
 
 [Getting started]: https://github.com/Jacob-Steentoft/crabode/blob/main/docs/getting-started.md
 [Goals]: https://github.com/Jacob-Steentoft/crabode#goals
 [design notes]: https://github.com/Jacob-Steentoft/crabode/blob/main/docs/design.md
 [CHANGELOG]: https://github.com/Jacob-Steentoft/crabode/blob/main/CHANGELOG.md
+[MIT licence]: https://github.com/Jacob-Steentoft/crabode/blob/main/LICENSE
 [`tests/`]: https://github.com/Jacob-Steentoft/crabode/tree/main/crates/crabode/tests
 [`motion_light`]: https://github.com/Jacob-Steentoft/crabode/blob/main/crates/crabode/examples/motion_light.rs
 [`morning_routine`]: https://github.com/Jacob-Steentoft/crabode/blob/main/crates/crabode/examples/morning_routine.rs

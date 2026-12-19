@@ -4,7 +4,7 @@ description = "Fuzz targets for everything in crabode that parses bytes from a n
 edition = "2024"
 version = "0.0.0"
 publish = false
-license = "MIT OR Apache-2.0"
+license = "MIT"
 
 [package.metadata]
 cargo-fuzz = true

@@ -211,3 +211,24 @@ fn the_dependencies_of_the_document_are_the_ones_used_here() {
         ]
     );
 }
+
+/// Each `rust` block of the repository's `README.md` is a run of this file's tested code, line for
+/// line, with the indentation left out: the README shows the automation and its test without the
+/// module around them.
+#[test]
+fn the_readme_shows_code_that_is_tested() {
+    let code: Vec<String> = tested_code()
+        .iter()
+        .map(|line| line.trim().to_owned())
+        .collect();
+    let blocks = blocks_of(include_str!("../../../README.md"));
+    assert_eq!(blocks.len(), 2, "the README's blocks of Rust");
+    for (_, block) in &blocks {
+        let shown: Vec<String> = block.iter().map(|line| line.trim().to_owned()).collect();
+        assert!(
+            code.windows(shown.len()).any(|run| run == shown.as_slice()),
+            "the README shows code that is not tested here:\n{}",
+            block.join("\n")
+        );
+    }
+}
