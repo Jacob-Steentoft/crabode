@@ -5,6 +5,7 @@ on:
   push:
     branches: [main]
   pull_request:
+    types: [opened, synchronize, reopened, labeled, unlabeled]
 
 permissions:
   contents: read
@@ -190,10 +191,35 @@ jobs:
       - run: cargo install cargo-fuzz --version =0.13.2 --locked
       - run: cargo fuzz build --dev --fuzz-dir fuzz
 
+  semver:
+    if: github.event_name == 'pull_request' || startsWith(github.ref, 'refs/tags/')
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - run: rustup toolchain install stable --profile minimal
+      - uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 # v2.9.3
+        with:
+          save-if: false
+      - uses: taiki-e/install-action@501bf3595e5fdb7b77ce4ef5d2296dfecfe6602c # v2.91.3
+        with:
+          tool: cargo-semver-checks@0.52.0
+      - env:
+          EVENT: ${{ github.event_name }}
+          BREAKING: ${{ contains(github.event.pull_request.labels.*.name, 'breaking') }}
+        run: |
+          if [ "$EVENT" = pull_request ] && [ "$BREAKING" = true ]; then
+            cargo semver-checks --workspace --all-features --release-type major
+          else
+            cargo semver-checks --workspace --all-features
+          fi
+
   passed:
     name: CI passed
     if: always()
-    needs: [fmt, clippy, test, doc, deny, features, licences, package, msrv, public-api, docs-rs, fuzz-build]
+    needs: [fmt, clippy, test, doc, deny, features, licences, package, msrv, public-api, docs-rs, fuzz-build, semver]
     runs-on: ubuntu-latest
     timeout-minutes: 5
     steps:
@@ -201,7 +227,7 @@ jobs:
           RESULTS: ${{ join(needs.*.result, ' ') }}
         run: |
           for result in $RESULTS; do
-            if [ "$result" != success ]; then
+            if [ "$result" != success ] && [ "$result" != skipped ]; then
               echo "::error::a CI job ended with: $result"
               exit 1
             fi
