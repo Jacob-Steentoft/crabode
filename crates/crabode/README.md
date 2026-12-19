@@ -1,8 +1,8 @@
 # crabode
 
 Write your Home Assistant automations as a Rust program: checked by the compiler against your own
-home, tested without a server, and run next to Home Assistant as a service, a container or a Home
-Assistant app. This is the crate a program depends on: the runtime, a prelude, and the other parts
+home, tested against a fake Home Assistant, and run next to the real one as a service, a container or a
+Home Assistant app. This is the crate a program depends on: the runtime, a prelude, and the other parts
 behind features.
 
 - **Typed**: [`crabode-codegen`] reads your Home Assistant's entities, areas and services and writes
@@ -11,7 +11,7 @@ behind features.
   two minutes"), calls services, and starts the automations again when Home Assistant reconnects.
 - **Testable**: the test kit, [`crabode::testkit`] (feature `testing`), runs an automation on a
   paused clock against a fake Home Assistant, so a test of "off after two minutes" takes no time
-  and needs no server.
+  and needs no real Home Assistant.
 
 ```rust
 use crabode::prelude::*;

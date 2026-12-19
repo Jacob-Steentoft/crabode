@@ -1,7 +1,8 @@
 # crabode
 
 Write your Home Assistant automations as a Rust program: checked by the compiler against your own home,
-tested without a server, and run next to Home Assistant as a service, a container or a Home Assistant app.
+tested against a fake Home Assistant, and run next to the real one as a service, a container or a Home
+Assistant app.
 
 Home Assistant's own automations are written in YAML or built in its editor. crabode is for writing them as
 code instead, as AppDaemon does in Python and NetDaemon in C#, with Rust's compiler and tests on top:
@@ -13,9 +14,9 @@ code instead, as AppDaemon does in Python and NetDaemon in C#, with Rust's compi
 - **Automations are async functions.** They wait for conditions ("no motion for two minutes"), read states,
   call services and keep what must survive a restart. The runtime keeps a local copy of every state and
   starts the automations again when Home Assistant restarts or the connection drops.
-- **Tests need no server.** The test kit (`crabode::testkit`, feature `testing`) runs an automation
-  against a fake Home Assistant on a paused clock: "off after two minutes" is tested in milliseconds,
-  and the test says exactly which calls must happen.
+- **Tests against a fake Home Assistant.** The test kit (`crabode::testkit`, feature `testing`) runs an
+  automation on a paused clock against a fake Home Assistant, so no real one is needed: "off after two
+  minutes" is tested in milliseconds, and the test says exactly which calls must happen.
 - **Dry run first.** An automation in dry-run mode logs the service calls it would make instead of sending
   them, so it can run next to the one it replaces until you switch it on.
 - **Entities of its own.** With the `mqtt` feature, a program adds its own selects, switches, sensors and
