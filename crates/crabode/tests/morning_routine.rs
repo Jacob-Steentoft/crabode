@@ -7,7 +7,7 @@ mod morning_routine;
 use std::time::Duration;
 
 use crabode::jiff::civil::date;
-use crabode_testkit::{Scenario, off};
+use crabode::testkit::{Scenario, off};
 use morning_routine::{KITCHEN, dimmed, full, morning_routine};
 
 fn hours(hours: u64, minutes: u64) -> Duration {

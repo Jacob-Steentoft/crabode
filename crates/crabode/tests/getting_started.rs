@@ -53,7 +53,7 @@ async fn run() -> Result<(), BoxError> {
 
 #[cfg(test)]
 mod tests {
-    use crabode_testkit::{Scenario, off, on};
+    use crabode::testkit::{Scenario, off, on};
 
     use super::*;
 
@@ -186,8 +186,8 @@ fn a_changed_document_is_not_the_tested_code() {
 }
 
 /// The dependencies of step 1 are the ones this crate's tests are built with: `tokio` with
-/// `macros` and `rt-multi-thread` (`#[tokio::main]`), `tracing-subscriber` and `crabode-testkit`,
-/// which supplies `test-util` (`start_paused`) by itself.
+/// `macros` and `rt-multi-thread` (`#[tokio::main]`), `tracing-subscriber`, and `crabode`
+/// with `testing` for the tests, whose test kit supplies `test-util` (`start_paused`) by itself.
 #[test]
 fn the_dependencies_of_the_document_are_the_ones_used_here() {
     let document = include_str!("../../../docs/getting-started.md");
@@ -207,7 +207,7 @@ fn the_dependencies_of_the_document_are_the_ones_used_here() {
             "tokio = { version = \"1\", features = [\"macros\", \"rt-multi-thread\"] }".to_owned(),
             "tracing-subscriber = \"0.3\"".to_owned(),
             "[dev-dependencies]".to_owned(),
-            "crabode-testkit = \"0.1\"".to_owned(),
+            "crabode = { version = \"0.1\", features = [\"testing\"] }".to_owned(),
         ]
     );
 }

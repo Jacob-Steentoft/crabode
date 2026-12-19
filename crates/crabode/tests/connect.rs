@@ -9,7 +9,7 @@ use std::time::Duration;
 use connect::{PORCH, lights_out, live_automations, runtime, turn_off};
 use crabode::runtime::{BuildError, Runtime};
 use crabode::testing::FakeHa;
-use crabode_testkit::{Scenario, off, on};
+use crabode::testkit::{Scenario, off, on};
 
 #[test]
 fn live_automations_are_a_comma_separated_list() {

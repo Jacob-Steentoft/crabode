@@ -80,7 +80,7 @@
 //! moved to another task or thread.
 //!
 //! ```compile_fail,E0277
-//! use crabode_testkit::Scenario;
+//! use crabode::testkit::Scenario;
 //!
 //! # tokio::runtime::Builder::new_current_thread().enable_time().start_paused(true).build().unwrap().block_on(async {
 //! let run = Scenario::new().start().await;
@@ -89,7 +89,7 @@
 //! ```
 //!
 //! ```
-//! use crabode_testkit::Scenario;
+//! use crabode::testkit::Scenario;
 //!
 //! # tokio::runtime::Builder::new_current_thread().enable_time().start_paused(true).build().unwrap().block_on(async {
 //! let run = Scenario::new().start().await;
@@ -294,7 +294,7 @@ impl Run {
     ///
     /// ```
     /// # use crabode_runtime::{Ha, runtime::BoxError};
-    /// # use crabode_testkit::Scenario;
+    /// # use crabode::testkit::Scenario;
     /// # tokio::runtime::Builder::new_current_thread().enable_time().start_paused(true).build().unwrap().block_on(async {
     /// let run = Scenario::new()
     ///     .automation("counter", |ha: Ha| async move {

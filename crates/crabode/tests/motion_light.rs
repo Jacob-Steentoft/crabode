@@ -6,7 +6,7 @@ mod motion_light;
 
 use std::time::Duration;
 
-use crabode_testkit::{Scenario, off, on};
+use crabode::testkit::{Scenario, off, on};
 use motion_light::{PORCH, PORCH_MOTION, motion_light, turn_off, turn_on};
 
 #[tokio::test(start_paused = true)]

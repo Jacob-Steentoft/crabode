@@ -13,9 +13,9 @@ code instead, as AppDaemon does in Python and NetDaemon in C#, with Rust's compi
 - **Automations are async functions.** They wait for conditions ("no motion for two minutes"), read states,
   call services and keep what must survive a restart. The runtime keeps a local copy of every state and
   starts the automations again when Home Assistant restarts or the connection drops.
-- **Tests need no server.** `crabode-testkit` runs an automation against a fake Home Assistant on a paused
-  clock: "off after two minutes" is tested in milliseconds, and the test says exactly which calls must
-  happen.
+- **Tests need no server.** The test kit (`crabode::testkit`, feature `testing`) runs an automation
+  against a fake Home Assistant on a paused clock: "off after two minutes" is tested in milliseconds,
+  and the test says exactly which calls must happen.
 - **Dry run first.** An automation in dry-run mode logs the service calls it would make instead of sending
   them, so it can run next to the one it replaces until you switch it on.
 - **Entities of its own.** With the `mqtt` feature, a program adds its own selects, switches, sensors and
@@ -81,7 +81,7 @@ Both blocks are compiled and run by this repository's tests, in `crates/crabode/
    `crabode-codegen generate` writes `src/generated/` from it. Commit both, and run them again when you add
    a device.
 2. **Write** each automation as an async function that is given an `Ha`, like the one above.
-3. **Test** it with `crabode-testkit`.
+3. **Test** it with the test kit, `crabode::testkit`.
 4. **Run** the program wherever it can reach Home Assistant: on any machine, in a container, or as a Home
    Assistant app (add-on). It reads the address and a long-lived access token from `HASS_SERVER` and
    `HASS_TOKEN`, or uses the Supervisor's `SUPERVISOR_TOKEN` as an app.
@@ -98,11 +98,12 @@ crabode = "0.1"
 tokio = { version = "1", features = ["macros", "rt-multi-thread"] }
 
 [dev-dependencies]
-crabode-testkit = "0.1"
+crabode = { version = "0.1", features = ["testing"] }
 ```
 
-`crabode` has the features `mqtt` (entities of the program's own), `testing` (a fake Home Assistant) and
-`rustls` (`https://`, `wss://` and MQTT over TLS). None is on by default.
+`crabode` has the features `mqtt` (entities of the program's own), `testing` (the test kit and a fake Home
+Assistant, for `[dev-dependencies]`) and `rustls` (`https://`, `wss://` and MQTT over TLS). None is on by
+default.
 
 ## Crates
 
@@ -110,7 +111,7 @@ crabode-testkit = "0.1"
 |---|---|
 | [`crabode`](crates/crabode/README.md) | The crate to depend on: the runtime, a `prelude`, and the features `mqtt`, `testing` and `rustls`. |
 | [`crabode-codegen`](crates/crabode-codegen/README.md) | The command that reads your Home Assistant and writes the typed Rust. A tool to install. |
-| [`crabode-testkit`](crates/crabode-testkit/README.md) | A dev-dependency for testing automations. |
+| [`crabode-testkit`](crates/crabode-testkit/README.md) | The test kit, as `crabode::testkit` with the feature `testing`. |
 | [`crabode-runtime`](crates/crabode-runtime/README.md) | The runtime: states, conditions and waits, service calls, the supervisor, the clock, the store. |
 | [`crabode-client`](crates/crabode-client/README.md) | The WebSocket API client. |
 | [`crabode-mqtt`](crates/crabode-mqtt/README.md) | An MQTT connection, and the entities that a program owns. |

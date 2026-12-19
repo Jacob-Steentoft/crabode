@@ -9,12 +9,13 @@ behind features.
   Rust for them, so a misspelled entity or a wrong service field is a compile error.
 - **Live**: the runtime keeps a local copy of all states, waits for conditions ("off for at least
   two minutes"), calls services, and starts the automations again when Home Assistant reconnects.
-- **Testable**: [`crabode-testkit`] runs an automation on a paused clock against a fake Home
-  Assistant, so a test of "off after two minutes" takes no time and needs no server.
+- **Testable**: the test kit, [`crabode::testkit`] (feature `testing`), runs an automation on a
+  paused clock against a fake Home Assistant, so a test of "off after two minutes" takes no time
+  and needs no server.
 
 ```rust
 use crabode::prelude::*;
-use crabode_testkit::{Scenario, off, on};
+use crabode::testkit::{Scenario, off, on};
 
 // Written by hand here; a real project generates one constant per entity.
 const PORCH: Light = Light::new("light.porch");
@@ -58,7 +59,7 @@ of its monthly releases, tested in CI against the oldest and the newest: see [Go
 ## What is in it
 
 `crabode` re-exports [`crabode-runtime`], so its modules are here under the same names, and adds a
-prelude and the two other parts of the framework.
+prelude and the other parts of the framework.
 
 | Where | What |
 |---|---|
@@ -71,7 +72,8 @@ prelude and the two other parts of the framework.
 | [`store`] | A small file store for what must survive a restart. |
 | [`crabode::client`] | [`crabode-client`], the WebSocket client the runtime is built on. |
 | [`crabode::mqtt`] | [`crabode-mqtt`] (feature `mqtt`), for entities that the program owns, and [`Tls`] (feature `rustls`) for a broker with TLS. |
-| [`crabode::testing`] | [`FakeHa`] (feature `testing`), a fake Home Assistant on Tokio's paused clock. |
+| [`crabode::testkit`] | The test kit (feature `testing`): scenarios, time that moves only when the test says so, exact expectations on service calls. |
+| [`crabode::testing`] | [`FakeHa`] (feature `testing`), the fake Home Assistant on Tokio's paused clock that the test kit runs on. |
 
 ## Cargo features
 
@@ -80,7 +82,7 @@ None is on by default. Features are additive.
 | Feature | What it adds |
 |---|---|
 | `mqtt` | [`Ha::mqtt`], [`RuntimeBuilder::mqtt`] and [`crabode::mqtt`]: entities of the program's own (selects, sensors, switches, thermostats, ...) over MQTT discovery. |
-| `testing` | [`crabode::testing::FakeHa`][`FakeHa`]. Tests of automations use [`crabode-testkit`], which builds on it. |
+| `testing` | The test kit [`crabode::testkit`], and the fake Home Assistant under it, [`crabode::testing::FakeHa`][`FakeHa`]. For `[dev-dependencies]`: `crabode = { version = "0.1", features = ["testing"] }`. With `mqtt` on too, the kit's MQTT side is on. |
 | `rustls` | `https://` and `wss://` addresses, and MQTT over TLS ([`crabode::mqtt::Tls`][`Tls`]). |
 
 ## Examples
@@ -93,15 +95,14 @@ Each starts with what it shows and how to run it, and has a test in [`tests/`].
 | [`morning_routine`] | a time of day on the wall clock, with daylight saving right | |
 | [`connect`] | where Home Assistant is (`connect_from_env`, the Supervisor), and which automations are live | |
 | [`mode_select`] | a select that the program owns over MQTT, restored after a restart | feature `mqtt` |
-| [`tested_automation`] | a test of an automation with `crabode-testkit` | |
+| [`tested_automation`] | a test of an automation with the test kit | feature `testing` |
 
 ## The other crates
 
 | Crate | Use it for |
 |---|---|
 | [`crabode-codegen`] | The `crabode-codegen` command: `fetch` a snapshot of your Home Assistant, `generate` Rust from it. Install it, do not depend on it. |
-| [`crabode-testkit`] | A dev-dependency: scenarios, time that moves only when the test says so, exact expectations on service calls. |
-| [`crabode-runtime`], [`crabode-client`], [`crabode-mqtt`] | The parts of this crate. Depend on one of them only if you need just that part. |
+| [`crabode-runtime`], [`crabode-client`], [`crabode-mqtt`], [`crabode-testkit`] | The parts of this crate. Depend on one of them only if you need just that part. |
 
 More: the [design notes], the [CHANGELOG]. Licensed under the [MIT licence].
 
@@ -125,6 +126,7 @@ More: the [design notes], the [CHANGELOG]. Licensed under the [MIT licence].
 [`crabode::client`]: https://docs.rs/crabode/latest/crabode/client/index.html
 [`crabode::mqtt`]: https://docs.rs/crabode/latest/crabode/mqtt/index.html
 [`crabode::testing`]: https://docs.rs/crabode/latest/crabode/testing/index.html
+[`crabode::testkit`]: https://docs.rs/crabode/latest/crabode/testkit/index.html
 [`Ha`]: https://docs.rs/crabode/latest/crabode/struct.Ha.html
 [`Ha::mqtt`]: https://docs.rs/crabode/latest/crabode/struct.Ha.html#method.mqtt
 [`Runtime`]: https://docs.rs/crabode/latest/crabode/struct.Runtime.html

@@ -836,7 +836,7 @@ camera::PORCH.snapshot("/config/www/porch.jpg");
   `std::thread` watches the real clock: after 20 real seconds (`within_real` sets another) it prints which `within`
   hung and ends the test process with exit code 101. The thread is disarmed when the future completes or is
   dropped. The tests of the call limit use it, and the `FakeHa` docs show it.
-- `crabode-testkit` is the layer above `FakeHa` and `FakeBroker` for tests of automations (its README is the guide). A
+- `crabode-testkit` (`crabode::testkit` with the feature `testing`) is the layer above `FakeHa` and `FakeBroker` for tests of automations (its README is the guide). A
   `Scenario` (typed starting states, `devices_obey`, faults, the store, dry-run, MQTT) is started into a `Run`.
   The rules: the clock must be paused and only `advance` moves it; every action ends with one settle (a
   millisecond on the paused clock, then the tasks that tick woke); service calls are recorded with their time and checked in order

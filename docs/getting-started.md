@@ -14,8 +14,9 @@ cargo new porch-automations
 cd porch-automations
 ```
 
-Add `crabode` to the project, and `crabode-testkit` for the tests. While the version is 0.x, a minor release (0.1 to 0.2) may break the API,
-so the requirement `"0.1"` stays on 0.1.x until you change it; the [CHANGELOG](../CHANGELOG.md) lists what changed.
+Add `crabode` to the project, and again as a dev-dependency with the feature `testing` for the tests.
+While the version is 0.x, a minor release (0.1 to 0.2) may break the API, so the requirement `"0.1"`
+stays on 0.1.x until you change it; the [CHANGELOG](../CHANGELOG.md) lists what changed.
 
 ```toml
 [dependencies]
@@ -24,13 +25,14 @@ tokio = { version = "1", features = ["macros", "rt-multi-thread"] }
 tracing-subscriber = "0.3"
 
 [dev-dependencies]
-crabode-testkit = "0.1"
+crabode = { version = "0.1", features = ["testing"] }
 ```
 
-`crabode` is the only crate of the framework that the program names. `tokio` is the async runtime, and
-`tracing-subscriber` prints the log, which is how a dry run tells you what it would have done.
-`crabode-testkit` turns on the `test-util` feature of tokio (the paused clock) and `macros`, so the tests
-need no `tokio` feature line of their own.
+`crabode` is the only crate of the framework that the project names; `testing` adds the test kit,
+`crabode::testkit`, to the tests only. `tokio` is the async runtime, and `tracing-subscriber` prints
+the log, which is how a dry run tells you what it would have done. The test kit turns on the
+`test-util` feature of tokio (the paused clock) and `macros`, so the tests need no `tokio` feature line
+of their own.
 
 ## 2. Generate the typed code
 
@@ -119,14 +121,14 @@ The code here is for the home of the examples. With your own home, use your own 
 
 ## 4. A first test
 
-A test of an automation needs no Home Assistant and takes no real time: `crabode-testkit` runs it against a
+A test of an automation needs no Home Assistant and takes no real time: the test kit runs it against a
 fake one on a paused clock. Add this to the end of `src/main.rs`:
 
 <!-- The code of this block is `crates/crabode/tests/getting_started.rs`, compiled and run there. -->
 ```rust
 #[cfg(test)]
 mod tests {
-    use crabode_testkit::{Scenario, off, on};
+    use crabode::testkit::{Scenario, off, on};
 
     use super::*;
 
@@ -155,7 +157,7 @@ mod tests {
 The test says what the starting states are, what happens, and exactly which calls must follow. `advance` is
 the only way time moves, and `finish` fails the test for any call nobody expected. The call to expect is
 built with the same generated builder as the one in the automation. More in the
-[testkit README](../crates/crabode-testkit/README.md).
+[test kit README](../crates/crabode-testkit/README.md).
 
 ## 5. Run it
 

@@ -1,16 +1,16 @@
-//! A test of an automation with `crabode-testkit`, as a program that runs it and prints what
-//! happened: the studio fan comes on when the room is hotter than 26 degrees, goes off when
-//! it has been cooler for five minutes, and the program says so in its log.
+//! A test of an automation with the test kit, `crabode::testkit`, as a program that runs it and
+//! prints what happened: the studio fan comes on when the room is hotter than 26 degrees, goes off
+//! when it has been cooler for five minutes, and the program says so in its log.
 //!
 //! In a project the same steps are a `#[tokio::test(start_paused = true)] async fn`, as in
 //! `tests/tested_automation.rs`. The kit moves time only when the test says so, so the run takes
 //! no real time. The entities are written by hand, in a made-up home.
 //!
-//! `cargo run -p crabode --example tested_automation`
+//! `cargo run -p crabode --features testing --example tested_automation`
 
 use crabode::entity::{Sensor, Switch};
 use crabode::prelude::*;
-use crabode_testkit::{Level, Scenario, off, reading};
+use crabode::testkit::{Level, Scenario, off, reading};
 
 pub(crate) const STUDIO_TEMPERATURE: Sensor<f64> = Sensor::new("sensor.studio_temperature");
 pub(crate) const STUDIO_FAN: Switch = Switch::new("switch.studio_fan");

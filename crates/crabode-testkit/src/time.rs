@@ -12,7 +12,7 @@
 //! ```
 //! use std::time::Duration;
 //! use crabode_runtime::{Ha, entity::{BinarySensor, Light}, runtime::BoxError, service::ServiceCall};
-//! use crabode_testkit::{Scenario, off, on};
+//! use crabode::testkit::{Scenario, off, on};
 //!
 //! const MOTION: BinarySensor = BinarySensor::new("binary_sensor.hall_motion");
 //! const HALL: Light = Light::new("light.hall");
@@ -53,7 +53,7 @@
 //! failure message prints its tail.
 //!
 //! ```
-//! use crabode_testkit::Scenario;
+//! use crabode::testkit::Scenario;
 //!
 //! # tokio::runtime::Builder::new_current_thread().enable_time().start_paused(true).build().unwrap().block_on(async {
 //! let run = Scenario::new().start().await;
@@ -150,7 +150,7 @@ impl Run {
     /// ```
     /// # use std::time::Duration;
     /// # use crabode_runtime::{Ha, entity::{BinarySensor, Light}, runtime::BoxError, service::ServiceCall};
-    /// # use crabode_testkit::{Scenario, off, on};
+    /// # use crabode::testkit::{Scenario, off, on};
     /// # const MOTION: BinarySensor = BinarySensor::new("binary_sensor.hall_motion");
     /// # const HALL: Light = Light::new("light.hall");
     /// # async fn hall_light(ha: Ha) -> Result<(), BoxError> {

@@ -17,7 +17,7 @@
 //!
 //! ```
 //! use crabode_runtime::entity::Light;
-//! use crabode_testkit::{Scenario, off, on};
+//! use crabode::testkit::{Scenario, off, on};
 //!
 //! const HALL: Light = Light::new("light.hall");
 //! const KITCHEN: Light = Light::new("light.kitchen");
@@ -51,7 +51,7 @@
 //! ```
 //! use std::time::Duration;
 //! use crabode_runtime::{Ha, entity::BinarySensor, runtime::BoxError};
-//! use crabode_testkit::{Scenario, off};
+//! use crabode::testkit::{Scenario, off};
 //!
 //! const MOTION: BinarySensor = BinarySensor::new("binary_sensor.hall_motion");
 //!
@@ -97,7 +97,7 @@
 //!
 //! ```
 //! use crabode_runtime::{Ha, entity::{BinarySensor, Light}, runtime::BoxError, service::ServiceCall};
-//! use crabode_testkit::{Scenario, off, on};
+//! use crabode::testkit::{Scenario, off, on};
 //!
 //! const MOTION: BinarySensor = BinarySensor::new("binary_sensor.porch_motion");
 //! const PORCH: Light = Light::new("light.porch");
@@ -445,7 +445,7 @@ impl Run {
     ///
     /// ```
     /// # use crabode_runtime::{Ha, runtime::BoxError, entity::{Light, MediaPlayer}, service::ServiceCall};
-    /// # use crabode_testkit::{Scenario, standby};
+    /// # use crabode::testkit::{Scenario, standby};
     /// # use serde_json::json;
     /// # const TV: MediaPlayer = MediaPlayer::new("media_player.living_room_tv");
     /// # const LAMP: Light = Light::new("light.living_room_lamp");
@@ -542,7 +542,7 @@ impl Run {
     ///
     /// ```
     /// # use crabode_runtime::{Ha, runtime::BoxError, entity::Light, service::ServiceCall};
-    /// # use crabode_testkit::Scenario;
+    /// # use crabode::testkit::Scenario;
     /// # use serde_json::json;
     /// # const PORCH: Light = Light::new("light.porch");
     /// # tokio::runtime::Builder::new_current_thread().enable_time().start_paused(true).build().unwrap().block_on(async {
@@ -588,7 +588,7 @@ impl Run {
     ///
     /// ```
     /// # use crabode_runtime::{Ha, runtime::BoxError, entity::{BinarySensor, Light}, service::ServiceCall};
-    /// # use crabode_testkit::{Scenario, off, on};
+    /// # use crabode::testkit::{Scenario, off, on};
     /// # const MOTION: BinarySensor = BinarySensor::new("binary_sensor.porch_motion");
     /// # const PORCH: Light = Light::new("light.porch");
     /// # tokio::runtime::Builder::new_current_thread().enable_time().start_paused(true).build().unwrap().block_on(async {
@@ -672,7 +672,7 @@ impl Run {
     /// ```
     /// # use std::time::Duration;
     /// # use crabode_runtime::{Ha, runtime::BoxError, entity::BinarySensor};
-    /// # use crabode_testkit::{Scenario, off};
+    /// # use crabode::testkit::{Scenario, off};
     /// # const MOTION: BinarySensor = BinarySensor::new("binary_sensor.hall_motion");
     /// # tokio::runtime::Builder::new_current_thread().enable_time().start_paused(true).build().unwrap().block_on(async {
     /// let run = Scenario::new()
@@ -763,7 +763,7 @@ impl Run {
     ///
     /// ```
     /// # use crabode_runtime::entity::Light;
-    /// # use crabode_testkit::{Scenario, off, on};
+    /// # use crabode::testkit::{Scenario, off, on};
     /// # const HALL: Light = Light::new("light.hall");
     /// # const KITCHEN: Light = Light::new("light.kitchen");
     /// # const PORCH: Light = Light::new("light.porch");

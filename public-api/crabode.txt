@@ -53,6 +53,7 @@ pub use crabode::state
 pub use crabode::store
 pub use crabode::sun
 pub use crabode::testing
+pub use crabode::testkit
 pub use crabode::trigger
 pub use crabode::wait
 pub mod crabode::prelude

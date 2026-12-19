@@ -6,7 +6,7 @@
 #[path = "../examples/mode_select.rs"]
 mod mode_select;
 
-use crabode_testkit::{Scenario, off};
+use crabode::testkit::{Scenario, off};
 use mode_select::{PORCH, porch_mode, turn_off, turn_on};
 
 const SET: &str = "porch-automations/porch_mode/set";
