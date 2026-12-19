@@ -20,7 +20,7 @@
 //!
 //! ```
 //! use crabode_runtime::{Ha, entity::Light, runtime::BoxError, service::ServiceCall};
-//! use crabode_testkit::Scenario;
+//! use crabode::testkit::Scenario;
 //!
 //! const HALL: Light = Light::new("light.hall");
 //! const KITCHEN: Light = Light::new("light.kitchen");
@@ -45,7 +45,7 @@
 //! [`ServiceCall`]; a bare string is not a call:
 //!
 //! ```compile_fail,E0277
-//! use crabode_testkit::Run;
+//! use crabode::testkit::Run;
 //!
 //! fn check(run: &Run) {
 //!     run.expect_call(&"light.turn_on");
@@ -54,7 +54,7 @@
 //!
 //! ```
 //! use crabode_runtime::{entity::Light, service::ServiceCall};
-//! use crabode_testkit::Run;
+//! use crabode::testkit::Run;
 //!
 //! fn check(run: &Run) {
 //!     run.expect_call(&ServiceCall::new("light", "turn_on").target(Light::new("light.hall")));
@@ -84,7 +84,7 @@
 //! ```
 //! use std::time::Duration;
 //! use crabode_runtime::{Ha, runtime::BoxError};
-//! use crabode_testkit::{Level, Scenario};
+//! use crabode::testkit::{Level, Scenario};
 //!
 //! # tokio::runtime::Builder::new_current_thread().enable_time().start_paused(true).build().unwrap().block_on(async {
 //! let run = Scenario::new()
@@ -305,7 +305,7 @@ impl Run {
     ///
     /// ```
     /// # use crabode_runtime::{Ha, runtime::BoxError, entity::BinarySensor};
-    /// # use crabode_testkit::{Scenario, off, on};
+    /// # use crabode::testkit::{Scenario, off, on};
     /// # use serde_json::json;
     /// # const BUTTON: BinarySensor = BinarySensor::new("binary_sensor.gate_button");
     /// # tokio::runtime::Builder::new_current_thread().enable_time().start_paused(true).build().unwrap().block_on(async {
@@ -405,7 +405,7 @@ impl Run {
     ///
     /// ```
     /// # use crabode_runtime::{Ha, runtime::BoxError};
-    /// # use crabode_testkit::Scenario;
+    /// # use crabode::testkit::Scenario;
     /// # tokio::runtime::Builder::new_current_thread().enable_time().start_paused(true).build().unwrap().block_on(async {
     /// let run = Scenario::new()
     ///     .automation("noisy", |_ha: Ha| async {
@@ -436,7 +436,7 @@ impl Run {
     ///
     /// ```
     /// # use crabode_runtime::{Ha, runtime::BoxError};
-    /// # use crabode_testkit::{Level, Scenario};
+    /// # use crabode::testkit::{Level, Scenario};
     /// # tokio::runtime::Builder::new_current_thread().enable_time().start_paused(true).build().unwrap().block_on(async {
     /// let run = Scenario::new()
     ///     .automation("noisy", |_ha: Ha| async {
@@ -551,7 +551,7 @@ impl Run {
     ///
     /// ```
     /// # use crabode_runtime::{Ha, entity::Light, runtime::BoxError, service::ServiceCall};
-    /// # use crabode_testkit::Scenario;
+    /// # use crabode::testkit::Scenario;
     /// # const HALL: Light = Light::new("light.hall");
     /// # const PORCH: Light = Light::new("light.porch");
     /// # tokio::runtime::Builder::new_current_thread().enable_time().start_paused(true).build().unwrap().block_on(async {
@@ -599,7 +599,7 @@ impl Run {
     /// ```
     /// # use std::time::Duration;
     /// # use crabode_runtime::{Ha, runtime::BoxError};
-    /// # use crabode_testkit::Scenario;
+    /// # use crabode::testkit::Scenario;
     /// # tokio::runtime::Builder::new_current_thread().enable_time().start_paused(true).build().unwrap().block_on(async {
     /// let run = Scenario::new()
     ///     .automation("slow_lamp", |ha: Ha| async move {

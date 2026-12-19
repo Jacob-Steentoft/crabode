@@ -21,7 +21,7 @@
 //! use crabode_runtime::Timestamp;
 //! use crabode_runtime::entity::{MediaPlayer, Sensor};
 //! use crabode_runtime::jiff::civil::date;
-//! use crabode_testkit::{Scenario, paused, playing, timestamp, unknown};
+//! use crabode::testkit::{Scenario, paused, playing, timestamp, unknown};
 //!
 //! const TV: MediaPlayer = MediaPlayer::new("media_player.living_room_tv");
 //! const WASHER_DONE: Sensor<Timestamp> = Sensor::new("sensor.washer_finish");
@@ -54,7 +54,7 @@ use serde_json::{Map, Value, json};
 ///
 /// ```compile_fail,E0277
 /// use crabode_runtime::entity::Sensor;
-/// use crabode_testkit::{Scenario, on};
+/// use crabode::testkit::{Scenario, on};
 ///
 /// let _ = Scenario::new().state(Sensor::<f64>::new("sensor.attic_temperature"), on());
 /// ```
@@ -63,7 +63,7 @@ use serde_json::{Map, Value, json};
 ///
 /// ```
 /// use crabode_runtime::entity::Sensor;
-/// use crabode_testkit::{Scenario, reading};
+/// use crabode::testkit::{Scenario, reading};
 ///
 /// let _ = Scenario::new().state(Sensor::<f64>::new("sensor.attic_temperature"), reading(21.5).unit("°C"));
 /// ```
@@ -275,7 +275,7 @@ impl<E: Entity> Show<E> for Raw {
 ///
 /// ```
 /// use crabode_runtime::entity::MediaPlayer;
-/// use crabode_testkit::{Scenario, playing};
+/// use crabode::testkit::{Scenario, playing};
 ///
 /// const TV: MediaPlayer = MediaPlayer::new("media_player.living_room_tv");
 ///
@@ -429,7 +429,7 @@ impl<T: AtMoment + ?Sized> AtMoment for &T {
 /// use crabode_runtime::Timestamp;
 /// use crabode_runtime::entity::Sensor;
 /// use crabode_runtime::jiff::civil::date;
-/// use crabode_testkit::{Scenario, timestamp, unknown};
+/// use crabode::testkit::{Scenario, timestamp, unknown};
 ///
 /// const DISHWASHER_DONE: Sensor<Timestamp> = Sensor::new("sensor.dishwasher_finish");
 ///

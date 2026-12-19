@@ -168,7 +168,7 @@ impl Subscriber for Capture {
 /// matches every line.
 ///
 /// ```
-/// use crabode_testkit::log::Words;
+/// use crabode::testkit::log::Words;
 ///
 /// assert!("the lamp is slow room=hall".found_in("the lamp is slow room=hall"));
 /// assert!(["lamp", "room=hall"].found_in("the lamp is slow room=hall"));
@@ -309,7 +309,7 @@ impl Drop for LogCapture {
 /// It collects info and above. Lines carry their time since this call, on Tokio's clock.
 ///
 /// ```
-/// use crabode_testkit::{Level, capture_log};
+/// use crabode::testkit::{Level, capture_log};
 ///
 /// let log = capture_log();
 /// tracing::warn!(room = "hall", "the lamp is slow");

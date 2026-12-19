@@ -10,26 +10,29 @@ The kit adds what every test file would otherwise write again: starting and stop
 one way to move time and let everything react, typed expectations on service calls, the log as
 data, and failure messages that say what happened.
 
-Add it as a dev-dependency. It switches on the Tokio features `macros` and `test-util` for your own
-tests too, so `#[tokio::test(start_paused = true)]` works without asking for the `test-util` feature
-yourself. (`tokio` itself is still a dependency of the project that writes the test.)
+It comes with the `testing` feature of `crabode`, as `crabode::testkit`, so a project adds no other
+crate for its tests. With `crabode`'s `mqtt` feature on, the kit's MQTT side is on too. The kit
+switches on the Tokio features `macros` and `test-util` for your own tests, so
+`#[tokio::test(start_paused = true)]` works without asking for the `test-util` feature yourself.
+(`tokio` itself is still a dependency of the project that writes the test.)
 [Getting started](https://github.com/Jacob-Steentoft/crabode/blob/main/docs/getting-started.md)
 shows a first test in a project of its own.
 
 ```toml
+[dependencies]
+crabode = "0.1"
+
 [dev-dependencies]
-crabode-testkit = "0.1"
+crabode = { version = "0.1", features = ["testing"] }
 ```
 
 ## Writing your first test
 
 The automation: the hall lights go on with motion, and off after two minutes without it.
 
-The automation: the hall lights go on with motion, and off after two minutes without it.
-
 ```rust
 use crabode::prelude::*;
-use crabode_testkit::{Scenario, off, on};
+use crabode::testkit::{Scenario, off, on};
 
 const MOTION: BinarySensor = BinarySensor::new("binary_sensor.hall_motion");
 const HALL: Light = Light::new("light.hall");
@@ -98,7 +101,7 @@ order.
 
 | Feature | Default | What it adds |
 |---|---|---|
-| `mqtt` | yes | [`Scenario::with_mqtt`], [`Run::mqtt`] and the [`mqtt`] module: the program's own entities on a fake broker. |
+| `mqtt` | no | [`Scenario::with_mqtt`], [`Run::mqtt`] and the [`mqtt`] module: the program's own entities on a fake broker. Through `crabode`, its `mqtt` feature turns this on. |
 
 ## More
 
@@ -109,21 +112,21 @@ order.
 - [Moving an older test onto the kit](https://github.com/Jacob-Steentoft/crabode/blob/main/docs/migrating-tests.md).
 - The [CHANGELOG](https://github.com/Jacob-Steentoft/crabode/blob/main/CHANGELOG.md).
 
-[`FakeHa`]: https://docs.rs/crabode-runtime/latest/crabode_runtime/testing/struct.FakeHa.html
-[`FakeBroker`]: https://docs.rs/crabode-mqtt/latest/crabode_mqtt/testing/struct.FakeBroker.html
-[`Scenario`]: https://docs.rs/crabode-testkit/latest/crabode_testkit/scenario/struct.Scenario.html
-[`Scenario::with_mqtt`]: https://docs.rs/crabode-testkit/latest/crabode_testkit/scenario/struct.Scenario.html#method.with_mqtt
-[`Run`]: https://docs.rs/crabode-testkit/latest/crabode_testkit/run/struct.Run.html
-[`Run::mqtt`]: https://docs.rs/crabode-testkit/latest/crabode_testkit/run/struct.Run.html#method.mqtt
-[`capture_log`]: https://docs.rs/crabode-testkit/latest/crabode_testkit/log/fn.capture_log.html
-[`scenario`]: https://docs.rs/crabode-testkit/latest/crabode_testkit/scenario/index.html
-[`run`]: https://docs.rs/crabode-testkit/latest/crabode_testkit/run/index.html
-[`time`]: https://docs.rs/crabode-testkit/latest/crabode_testkit/time/index.html
-[`home`]: https://docs.rs/crabode-testkit/latest/crabode_testkit/home/index.html
-[`expect`]: https://docs.rs/crabode-testkit/latest/crabode_testkit/expect/index.html
-[`show`]: https://docs.rs/crabode-testkit/latest/crabode_testkit/show/index.html
-[`log`]: https://docs.rs/crabode-testkit/latest/crabode_testkit/log/index.html
-[`mqtt`]: https://docs.rs/crabode-testkit/latest/crabode_testkit/mqtt/index.html
-[`finish`]: https://docs.rs/crabode-testkit/latest/crabode_testkit/run/struct.Run.html#method.finish
-[`advance`]: https://docs.rs/crabode-testkit/latest/crabode_testkit/run/struct.Run.html#method.advance
-[`settle`]: https://docs.rs/crabode-testkit/latest/crabode_testkit/run/struct.Run.html#method.settle
+[`FakeHa`]: https://docs.rs/crabode/latest/crabode/testing/struct.FakeHa.html
+[`FakeBroker`]: https://docs.rs/crabode/latest/crabode/mqtt/testing/struct.FakeBroker.html
+[`Scenario`]: https://docs.rs/crabode/latest/crabode/testkit/scenario/struct.Scenario.html
+[`Scenario::with_mqtt`]: https://docs.rs/crabode/latest/crabode/testkit/scenario/struct.Scenario.html#method.with_mqtt
+[`Run`]: https://docs.rs/crabode/latest/crabode/testkit/run/struct.Run.html
+[`Run::mqtt`]: https://docs.rs/crabode/latest/crabode/testkit/run/struct.Run.html#method.mqtt
+[`capture_log`]: https://docs.rs/crabode/latest/crabode/testkit/log/fn.capture_log.html
+[`scenario`]: https://docs.rs/crabode/latest/crabode/testkit/scenario/index.html
+[`run`]: https://docs.rs/crabode/latest/crabode/testkit/run/index.html
+[`time`]: https://docs.rs/crabode/latest/crabode/testkit/time/index.html
+[`home`]: https://docs.rs/crabode/latest/crabode/testkit/home/index.html
+[`expect`]: https://docs.rs/crabode/latest/crabode/testkit/expect/index.html
+[`show`]: https://docs.rs/crabode/latest/crabode/testkit/show/index.html
+[`log`]: https://docs.rs/crabode/latest/crabode/testkit/log/index.html
+[`mqtt`]: https://docs.rs/crabode/latest/crabode/testkit/mqtt/index.html
+[`finish`]: https://docs.rs/crabode/latest/crabode/testkit/run/struct.Run.html#method.finish
+[`advance`]: https://docs.rs/crabode/latest/crabode/testkit/run/struct.Run.html#method.advance
+[`settle`]: https://docs.rs/crabode/latest/crabode/testkit/run/struct.Run.html#method.settle

@@ -21,4 +21,10 @@ pub use crabode_client as client;
 #[doc(inline)]
 pub use crabode_mqtt as mqtt;
 
+/// Tests of automations: scenarios on a paused clock against a fake Home Assistant, with exact
+/// expectations on what happened: `crabode-testkit`.
+#[cfg(feature = "testing")]
+#[doc(inline)]
+pub use crabode_testkit as testkit;
+
 pub mod prelude;

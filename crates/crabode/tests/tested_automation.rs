@@ -6,7 +6,7 @@ mod tested_automation;
 
 use std::time::Duration;
 
-use crabode_testkit::{Level, reading};
+use crabode::testkit::{Level, reading};
 use tested_automation::{STUDIO_FAN, STUDIO_TEMPERATURE, studio, turn_off, turn_on};
 
 #[tokio::test(start_paused = true)]

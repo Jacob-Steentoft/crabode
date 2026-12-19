@@ -26,7 +26,7 @@
 //!
 //! ```
 //! use crabode_runtime::{Ha, entity::Light, runtime::BoxError, service::ServiceCall};
-//! use crabode_testkit::{Scenario, off};
+//! use crabode::testkit::{Scenario, off};
 //!
 //! const HALL: Light = Light::new("light.hall");
 //!
@@ -77,14 +77,14 @@
 //!
 //! ```compile_fail,E0277
 //! use crabode_runtime::entity::Light;
-//! use crabode_testkit::{Scenario, thermostat};
+//! use crabode::testkit::{Scenario, thermostat};
 //!
 //! let _ = Scenario::new().state(Light::new("light.hall"), thermostat("heat"));
 //! ```
 //!
 //! ```
 //! use crabode_runtime::entity::{Climate, Light};
-//! use crabode_testkit::{Scenario, on, thermostat};
+//! use crabode::testkit::{Scenario, on, thermostat};
 //!
 //! let _ = Scenario::new()
 //!     .state(Light::new("light.hall"), on())
@@ -94,7 +94,7 @@
 //! ```compile_fail,E0308
 //! use crabode_runtime::entity::Cover;
 //! use crabode_runtime::features::LightFeatures;
-//! use crabode_testkit::Scenario;
+//! use crabode::testkit::Scenario;
 //!
 //! let _ = Scenario::new().supports(Cover::new("cover.gate"), LightFeatures::TRANSITION);
 //! ```
@@ -102,7 +102,7 @@
 //! ```
 //! use crabode_runtime::entity::Cover;
 //! use crabode_runtime::features::CoverFeatures;
-//! use crabode_testkit::Scenario;
+//! use crabode::testkit::Scenario;
 //!
 //! let _ = Scenario::new().supports(Cover::new("cover.gate"), CoverFeatures::OPEN);
 //! ```
@@ -111,14 +111,14 @@
 //!
 //! ```compile_fail
 //! use crabode_runtime::Ha;
-//! use crabode_testkit::Scenario;
+//! use crabode::testkit::Scenario;
 //!
 //! let _ = Scenario::new().automation("counts", |_ha: Ha| async { 1 });
 //! ```
 //!
 //! ```
 //! use crabode_runtime::{Ha, runtime::BoxError};
-//! use crabode_testkit::Scenario;
+//! use crabode::testkit::Scenario;
 //!
 //! let _ = Scenario::new().automation("counts", |_ha: Ha| async { Ok::<(), BoxError>(()) });
 //! ```
@@ -157,7 +157,7 @@ use crate::time::Journal;
 ///
 /// ```
 /// use crabode_runtime::entity::Light;
-/// use crabode_testkit::{Scenario, on};
+/// use crabode::testkit::{Scenario, on};
 ///
 /// const PORCH: Light = Light::new("light.porch");
 ///
@@ -239,7 +239,7 @@ impl Scenario {
     ///
     /// ```
     /// use crabode_runtime::jiff::civil::date;
-    /// use crabode_testkit::Scenario;
+    /// use crabode::testkit::Scenario;
     ///
     /// // 18:00 in Berlin on the evening before the clocks go forward.
     /// let scenario = Scenario::new().starting_at(date(2026, 3, 28).at(18, 0, 0, 0), "Europe/Berlin");
@@ -304,7 +304,7 @@ impl Scenario {
     /// ```
     /// use crabode_runtime::entity::Cover;
     /// use crabode_runtime::features::CoverFeatures;
-    /// use crabode_testkit::{Scenario, raw_state};
+    /// use crabode::testkit::{Scenario, raw_state};
     ///
     /// const GATE: Cover = Cover::new("cover.gate");
     ///
@@ -398,7 +398,7 @@ impl Scenario {
     /// earlier run of the program had kept it.
     ///
     /// ```
-    /// # use crabode_testkit::Scenario;
+    /// # use crabode::testkit::Scenario;
     /// let scenario = Scenario::new().remembers("attic_hot", "told", &true);
     /// # let _ = scenario;
     /// ```
@@ -438,7 +438,7 @@ impl Scenario {
     /// [`FakeHa::refuse_unknown_services`].
     ///
     /// ```
-    /// # use crabode_testkit::Scenario;
+    /// # use crabode::testkit::Scenario;
     /// let scenario = Scenario::new().only_services([("light", "turn_on"), ("light", "turn_off")]);
     /// # let _ = scenario;
     /// ```
@@ -491,7 +491,7 @@ impl Scenario {
     /// use std::time::Duration;
     /// use crabode_runtime::Ha;
     /// use crabode_runtime::runtime::BoxError;
-    /// use crabode_testkit::Scenario;
+    /// use crabode::testkit::Scenario;
     /// use serde_json::json;
     ///
     /// # tokio::runtime::Builder::new_current_thread().enable_time().start_paused(true).build().unwrap().block_on(async {
@@ -550,7 +550,7 @@ impl Scenario {
     /// use std::time::Duration;
     /// use crabode_mqtt::Refusal;
     /// use crabode_runtime::{Ha, entity::{BinarySensor, Light}, runtime::BoxError, service::ServiceCall};
-    /// use crabode_testkit::{Level, MqttPolicy, Scenario, off, on};
+    /// use crabode::testkit::{Level, MqttPolicy, Scenario, off, on};
     ///
     /// const MOTION: BinarySensor = BinarySensor::new("binary_sensor.porch_motion");
     /// const PORCH: Light = Light::new("light.porch");

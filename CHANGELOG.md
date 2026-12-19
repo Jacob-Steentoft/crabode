@@ -18,10 +18,11 @@ break the API and says so here.
 
 ### `crabode`
 
-- The crate to depend on: re-exports the runtime, the client and, with features, MQTT and the test fake,
+- The crate to depend on: re-exports the runtime, the client and, with features, MQTT and the test kit,
   and has a `prelude` and runnable examples.
-- Features: `mqtt` (entities of the program's own), `testing` (`FakeHa`), `rustls` (`https://`, `wss://` and
-  MQTT over TLS). None is on by default.
+- Features: `mqtt` (entities of the program's own), `testing` (the test kit `crabode::testkit` and
+  `FakeHa`, for `[dev-dependencies]`), `rustls` (`https://`, `wss://` and MQTT over TLS). None is on by
+  default.
 
 ### `crabode-runtime`
 
@@ -56,7 +57,9 @@ break the API and says so here.
 
 - Scenarios for automations: set up states, move the paused clock, say exactly which service calls must have
   happened (and nothing else), read the log as data, with failure messages that say what happened.
-- Fakes for Home Assistant and, with the default feature `mqtt`, for the MQTT broker.
+- Fakes for Home Assistant and, with the feature `mqtt`, for the MQTT broker.
+- Reached as `crabode::testkit` through the feature `testing` of `crabode`, which also turns on the kit's
+  `mqtt` when `crabode`'s `mqtt` is on.
 
 ### `crabode-codegen`
 

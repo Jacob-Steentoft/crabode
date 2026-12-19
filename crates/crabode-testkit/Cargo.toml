@@ -21,7 +21,6 @@ targets = ["x86_64-unknown-linux-gnu"]
 workspace = true
 
 [features]
-default = ["mqtt"]
 # The program's own entities over MQTT: `Scenario::mqtt`, `Run::mqtt`.
 mqtt = ["dep:crabode-mqtt", "crabode-runtime/mqtt"]
 
@@ -35,7 +34,7 @@ tokio = { version = "1.54.2", default-features = false, features = ["macros", "r
 tracing = { version = "0.1.45", default-features = false, features = ["std"] }
 
 [dev-dependencies]
-crabode = { version = "0.1.0", path = "../crabode" }
+crabode = { path = "../crabode", features = ["testing", "mqtt"] }
 tokio = { version = "1.54.2", features = ["rt-multi-thread"] }
 
 [[test]]

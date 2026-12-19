@@ -28,7 +28,7 @@
 //!
 //! ```
 //! # use crabode_runtime::{Ha, runtime::BoxError};
-//! # use crabode_testkit::Scenario;
+//! # use crabode::testkit::Scenario;
 //! # tokio::runtime::Builder::new_current_thread().enable_time().start_paused(true).build().unwrap().block_on(async {
 //! let run = Scenario::new()
 //!     .with_mqtt("hall-automations")
@@ -199,7 +199,7 @@ owned! {
 ///
 /// ```
 /// # use crabode_runtime::{Ha, runtime::BoxError};
-/// # use crabode_testkit::Scenario;
+/// # use crabode::testkit::Scenario;
 /// # tokio::runtime::Builder::new_current_thread().enable_time().start_paused(true).build().unwrap().block_on(async {
 /// let run = Scenario::new()
 ///     .with_mqtt("hall-automations")
@@ -272,7 +272,7 @@ impl<'a> Mqtt<'a> {
     ///
     /// ```
     /// # use crabode_runtime::{Ha, runtime::BoxError};
-    /// # use crabode_testkit::Scenario;
+    /// # use crabode::testkit::Scenario;
     /// # tokio::runtime::Builder::new_current_thread().enable_time().start_paused(true).build().unwrap().block_on(async {
     /// # use std::sync::{Arc, Mutex};
     /// # let handle = Arc::new(Mutex::new(None));

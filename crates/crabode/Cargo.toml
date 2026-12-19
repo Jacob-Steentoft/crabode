@@ -10,7 +10,7 @@ repository.workspace = true
 rust-version.workspace = true
 keywords.workspace = true
 categories.workspace = true
-exclude = ["/tests", "/examples/tested_automation.rs"]
+exclude = ["/tests"]
 
 [package.metadata.docs.rs]
 all-features = true
@@ -22,9 +22,10 @@ workspace = true
 
 [features]
 # `crabode::mqtt` and `Ha::mqtt`: entities of the program's own over MQTT discovery.
-mqtt = ["dep:crabode-mqtt", "crabode-runtime/mqtt"]
-# `crabode::testing`: `FakeHa`, a fake Home Assistant for tests on Tokio's paused clock.
-testing = ["crabode-runtime/testing", "crabode-mqtt?/testing"]
+mqtt = ["dep:crabode-mqtt", "crabode-runtime/mqtt", "crabode-testkit?/mqtt"]
+# `crabode::testkit`, scenarios that test automations, and `crabode::testing`, the fake Home Assistant
+# under it, on Tokio's paused clock. For `[dev-dependencies]`.
+testing = ["dep:crabode-testkit", "crabode-runtime/testing", "crabode-mqtt?/testing"]
 # `https://` and `wss://` addresses, and MQTT over TLS (`crabode::mqtt::Tls`).
 rustls = ["crabode-client/rustls", "crabode-mqtt?/rustls"]
 
@@ -32,9 +33,10 @@ rustls = ["crabode-client/rustls", "crabode-mqtt?/rustls"]
 crabode-client = { version = "0.1.0", path = "../crabode-client" }
 crabode-mqtt = { version = "0.1.0", path = "../crabode-mqtt", optional = true }
 crabode-runtime = { version = "0.1.0", path = "../crabode-runtime" }
+crabode-testkit = { version = "0.1.0", path = "../crabode-testkit", default-features = false, optional = true }
 
 [dev-dependencies]
-crabode-testkit = { path = "../crabode-testkit" }
+crabode = { path = ".", features = ["testing"] }
 serde_json = "1.0.157"
 tokio = { version = "1.54.2", features = ["rt", "rt-multi-thread", "macros", "test-util", "time"] }
 tracing = { version = "0.1.45", default-features = false, features = ["std"] }
@@ -43,3 +45,7 @@ tracing-subscriber = "0.3"
 [[example]]
 name = "mode_select"
 required-features = ["mqtt"]
+
+[[example]]
+name = "tested_automation"
+required-features = ["testing"]

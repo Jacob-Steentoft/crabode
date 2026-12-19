@@ -72,7 +72,7 @@ dependencies = [
 
 [[package]]
 name = "crabode-client"
-version = "0.0.0"
+version = "0.1.0"
 dependencies = [
  "crabode-queue",
  "futures-util",
@@ -85,7 +85,7 @@ dependencies = [
 
 [[package]]
 name = "crabode-codegen"
-version = "0.0.0"
+version = "0.1.0"
 dependencies = [
  "prettyplease",
  "proc-macro2",
@@ -114,9 +114,10 @@ dependencies = [
 
 [[package]]
 name = "crabode-mqtt"
-version = "0.0.0"
+version = "0.1.0"
 dependencies = [
  "crabode-queue",
+ "jiff",
  "serde_json",
  "thiserror",
  "tokio",
@@ -125,14 +126,16 @@ dependencies = [
 
 [[package]]
 name = "crabode-queue"
-version = "0.0.0"
+version = "0.1.0"
 dependencies = [
+ "futures-core",
  "thiserror",
+ "tracing",
 ]
 
 [[package]]
 name = "crabode-runtime"
-version = "0.0.0"
+version = "0.1.0"
 dependencies = [
  "crabode-client",
  "crabode-queue",

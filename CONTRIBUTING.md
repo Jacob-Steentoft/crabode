@@ -82,7 +82,7 @@ together. It may rise in a minor 0.x release, never in a patch release.
 ## Tests
 
 - Unit tests sit next to the code; integration tests are in each crate's `tests/`.
-- An automation is tested with `crabode-testkit`: a `Scenario` with typed starting states, `advance`
+- An automation is tested with the test kit (`crabode::testkit`, crate `crabode-testkit`): a `Scenario` with typed starting states, `advance`
   to move time, and exact expectations on the service calls. See
   [crates/crabode-testkit/README.md](crates/crabode-testkit/README.md).
 - Tests run on Tokio's paused clock (`#[tokio::test(start_paused = true)]`) and need no network and no

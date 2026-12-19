@@ -629,7 +629,7 @@ impl FakeHa {
     /// runtime is shut down.
     ///
     /// For a test of an automation with several steps, with calls to expect and time to move,
-    /// use `Scenario` of the `crabode-testkit` crate, or [`Runtime`](crate::Runtime) and the fake
+    /// use `Scenario` of the test kit (`crabode::testkit`, feature `testing`), or [`Runtime`](crate::Runtime) and the fake
     /// by hand.
     ///
     /// # Panics
