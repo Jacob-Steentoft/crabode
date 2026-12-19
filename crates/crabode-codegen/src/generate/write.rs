@@ -104,6 +104,19 @@ pub enum WriteError {
         /// The names of everything in it that is not a generated file, sorted.
         entries: Vec<OsString>,
     },
+    /// The folder does not exist, and neither does the folder it would be created in. Nothing
+    /// was changed.
+    #[error(
+        "cannot create {}: the folder it goes in, {}, does not exist. Nothing was changed",
+        dir.display(),
+        parent.display()
+    )]
+    NoParent {
+        /// The folder.
+        dir: PathBuf,
+        /// The folder it would be created in.
+        parent: PathBuf,
+    },
 }
 
 fn not_ours(dir: &Path, entries: &[OsString]) -> String {
@@ -158,7 +171,8 @@ fn io_error(action: &'static str, path: &Path, source: io::Error) -> WriteError 
 /// # Errors
 ///
 /// [`WriteError::NotOurs`] if the folder holds anything that is not a generated file (another file,
-/// a folder, a `.orig` left by a merge). [`WriteError::Io`] if the folder or a file cannot be read,
+/// a folder, a `.orig` left by a merge). [`WriteError::NoParent`] if the folder does not exist and
+/// neither does its parent. [`WriteError::Io`] if the folder or a file cannot be read,
 /// created, written or removed. Files that are no longer generated are removed before the new ones
 /// are written, so after this error some of them may be gone and some of the new ones written, each
 /// of those whole. The next run finds the folder as it is and finishes the job.
@@ -238,6 +252,15 @@ pub fn write(
         return Ok(report);
     }
     if !dir.exists() {
+        if let Some(parent) = dir
+            .parent()
+            .filter(|parent| !parent.as_os_str().is_empty() && !parent.is_dir())
+        {
+            return Err(WriteError::NoParent {
+                dir: dir.to_owned(),
+                parent: parent.to_owned(),
+            });
+        }
         fs::create_dir(dir).map_err(|error| io_error("create", dir, error))?;
     }
     for removal in &report.removed {

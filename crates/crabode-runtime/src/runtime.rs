@@ -370,7 +370,7 @@ pub enum MqttSetupError {
     Env(#[from] crabode_mqtt::env::EnvError),
     /// The Supervisor gave no broker.
     #[error("the Supervisor gave no MQTT broker: {0}")]
-    Supervisor(#[from] crabode_mqtt::supervisor::ServiceError),
+    Supervisor(#[from] crabode_mqtt::supervisor::SupervisorError),
     /// The client ID or another option makes no sense.
     #[error("invalid MQTT options: {0}")]
     Options(#[from] crabode_mqtt::OptionsError),
@@ -1359,7 +1359,7 @@ impl Runtime {
     where
         S: Future,
         F: FnMut(String) -> Fut,
-        Fut: Future<Output = Result<MqttConnection, crabode_mqtt::supervisor::ServiceError>>,
+        Fut: Future<Output = Result<MqttConnection, crabode_mqtt::supervisor::SupervisorError>>,
     {
         let mut shutdown = pin!(shutdown);
         if let Some(source) = self.mqtt.take() {
@@ -1753,7 +1753,7 @@ type MqttConnection = (Box<dyn crabode_mqtt::Connect>, crabode_mqtt::Options);
 #[cfg(feature = "mqtt")]
 async fn supervisor_connection(
     client_id: String,
-) -> Result<MqttConnection, crabode_mqtt::supervisor::ServiceError> {
+) -> Result<MqttConnection, crabode_mqtt::supervisor::SupervisorError> {
     let service = crabode_mqtt::supervisor::MqttService::fetch().await?;
     Ok((service.connector()?, service.options(client_id)))
 }
@@ -1795,7 +1795,7 @@ async fn start_mqtt<Fut>(
     mut connection: impl FnMut(String) -> Fut,
 ) -> Result<Arc<crabode_mqtt::entities::EntitiesOwner>, MqttSetupError>
 where
-    Fut: Future<Output = Result<MqttConnection, crabode_mqtt::supervisor::ServiceError>>,
+    Fut: Future<Output = Result<MqttConnection, crabode_mqtt::supervisor::SupervisorError>>,
 {
     use crabode_mqtt::env::Broker;
 
@@ -1838,11 +1838,11 @@ where
 /// refusal (403: `config.yaml` does not ask for the service), an answer that cannot be read,
 /// or TLS that this build lacks.
 #[cfg(feature = "mqtt")]
-fn is_transient(error: &crabode_mqtt::supervisor::ServiceError) -> bool {
-    use crabode_mqtt::supervisor::ServiceError;
+fn is_transient(error: &crabode_mqtt::supervisor::SupervisorError) -> bool {
+    use crabode_mqtt::supervisor::SupervisorError;
     match error {
-        ServiceError::Io(_) | ServiceError::Timeout => true,
-        ServiceError::Refused { status, message } => {
+        SupervisorError::Io(_) | SupervisorError::Timeout => true,
+        SupervisorError::Refused { status, message } => {
             *status >= 500
                 || (*status == 400
                     && message
@@ -1860,10 +1860,10 @@ async fn fetch_with_retry<T, F, Fut>(
     backoff: Backoff,
     mut fetch: F,
     mut on_wait: impl FnMut(),
-) -> Result<T, crabode_mqtt::supervisor::ServiceError>
+) -> Result<T, crabode_mqtt::supervisor::SupervisorError>
 where
     F: FnMut() -> Fut,
-    Fut: Future<Output = Result<T, crabode_mqtt::supervisor::ServiceError>>,
+    Fut: Future<Output = Result<T, crabode_mqtt::supervisor::SupervisorError>>,
 {
     let mut failures = Failures::new(backoff);
     loop {
@@ -2261,12 +2261,12 @@ mod mqtt_setup_tests {
     use std::cell::Cell;
     use std::time::Duration;
 
-    use crabode_mqtt::supervisor::ServiceError;
+    use crabode_mqtt::supervisor::SupervisorError;
 
     use super::{Backoff, broker_is_the_supervisors, fetch_with_retry, is_transient};
 
-    fn refused(status: u16, message: Option<&str>) -> ServiceError {
-        ServiceError::Refused {
+    fn refused(status: u16, message: Option<&str>) -> SupervisorError {
+        SupervisorError::Refused {
             status,
             message: message.map(str::to_owned),
         }
@@ -2324,17 +2324,19 @@ mod mqtt_setup_tests {
     #[test]
     fn only_what_waiting_can_fix_is_transient() {
         let io = std::io::Error::from(std::io::ErrorKind::ConnectionRefused);
-        assert!(is_transient(&ServiceError::Io(io)));
-        assert!(is_transient(&ServiceError::Timeout));
+        assert!(is_transient(&SupervisorError::Io(io)));
+        assert!(is_transient(&SupervisorError::Timeout));
         assert!(is_transient(&refused(500, None)));
         assert!(is_transient(&refused(503, Some("busy"))));
         assert!(is_transient(&refused(400, Some("Service not enabled"))));
         assert!(!is_transient(&refused(400, Some("something else"))));
         assert!(!is_transient(&refused(400, None)));
         assert!(!is_transient(&refused(403, None)));
-        assert!(!is_transient(&ServiceError::NoSupervisorToken));
-        assert!(!is_transient(&ServiceError::TlsNotEnabled));
-        assert!(!is_transient(&ServiceError::InvalidAnswer(String::new())));
+        assert!(!is_transient(&SupervisorError::NoSupervisorToken));
+        assert!(!is_transient(&SupervisorError::TlsNotEnabled));
+        assert!(!is_transient(
+            &SupervisorError::InvalidAnswer(String::new())
+        ));
     }
 
     #[tokio::test(start_paused = true)]
@@ -2343,21 +2345,21 @@ mod mqtt_setup_tests {
         let tries = Cell::new(0_u32);
         let waits = Cell::new(0_u32);
         let began = tokio::time::Instant::now();
-        let result: Result<(), ServiceError> = fetch_with_retry(
+        let result: Result<(), SupervisorError> = fetch_with_retry(
             backoff,
             || {
                 tries.set(tries.get() + 1);
                 let error = match tries.get() {
-                    1 => ServiceError::Timeout,
+                    1 => SupervisorError::Timeout,
                     2 => refused(400, Some("Service not enabled")),
-                    _ => ServiceError::NoSupervisorToken,
+                    _ => SupervisorError::NoSupervisorToken,
                 };
                 std::future::ready(Err(error))
             },
             || waits.set(waits.get() + 1),
         )
         .await;
-        assert!(matches!(result, Err(ServiceError::NoSupervisorToken)));
+        assert!(matches!(result, Err(SupervisorError::NoSupervisorToken)));
         assert_eq!(tries.get(), 3);
         assert_eq!(waits.get(), 2);
         // 1 s after the first failure, 2 s after the second.
@@ -2368,7 +2370,7 @@ mod mqtt_setup_tests {
     async fn a_broker_that_comes_up_ends_the_retries() {
         let backoff = Backoff::new(Duration::from_secs(1), Duration::from_secs(60));
         let tries = Cell::new(0_u32);
-        let result: Result<u32, ServiceError> = fetch_with_retry(
+        let result: Result<u32, SupervisorError> = fetch_with_retry(
             backoff,
             || {
                 tries.set(tries.get() + 1);
@@ -2392,7 +2394,7 @@ mod late_mqtt_tests {
 
     use crabode_mqtt::Options;
     use crabode_mqtt::entities::Entities;
-    use crabode_mqtt::supervisor::ServiceError;
+    use crabode_mqtt::supervisor::SupervisorError;
     use crabode_mqtt::testing::FakeBroker;
     use tokio::sync::{mpsc, oneshot};
 
@@ -2440,8 +2442,8 @@ mod late_mqtt_tests {
     /// is `None`.
     fn supervisor(
         broker: &FakeBroker,
-        decide: fn(u32) -> Option<ServiceError>,
-    ) -> impl FnMut(String) -> std::future::Ready<Result<MqttConnection, ServiceError>> {
+        decide: fn(u32) -> Option<SupervisorError>,
+    ) -> impl FnMut(String) -> std::future::Ready<Result<MqttConnection, SupervisorError>> {
         let connector = broker.connector();
         let mut attempt = 0;
         move |client_id| {
@@ -2456,8 +2458,8 @@ mod late_mqtt_tests {
         }
     }
 
-    fn not_enabled() -> ServiceError {
-        ServiceError::Refused {
+    fn not_enabled() -> SupervisorError {
+        SupervisorError::Refused {
             status: 400,
             message: Some("Service not enabled".to_owned()),
         }
@@ -2465,7 +2467,7 @@ mod late_mqtt_tests {
 
     async fn run(
         runtime: Runtime,
-        connection: impl FnMut(String) -> std::future::Ready<Result<MqttConnection, ServiceError>>,
+        connection: impl FnMut(String) -> std::future::Ready<Result<MqttConnection, SupervisorError>>,
         drive: impl AsyncFnOnce(),
     ) {
         let (stop, stopped) = oneshot::channel::<()>();
@@ -2550,7 +2552,7 @@ mod late_mqtt_tests {
                 Some(if attempt < 2 {
                     not_enabled()
                 } else {
-                    ServiceError::Refused {
+                    SupervisorError::Refused {
                         status: 403,
                         message: None,
                     }
@@ -2781,7 +2783,7 @@ mod late_mqtt_tests {
                 Some(if attempt < 2 {
                     not_enabled()
                 } else {
-                    ServiceError::Refused {
+                    SupervisorError::Refused {
                         status: 403,
                         message: None,
                     }

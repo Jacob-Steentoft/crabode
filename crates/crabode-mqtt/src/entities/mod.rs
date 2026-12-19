@@ -228,8 +228,8 @@ use crate::{Client, Connect, Options, OptionsError, Publish, PublishError, QoS, 
 
 pub use self::base::RawEntity;
 pub use self::base::{
-    AvailabilityMode, AvailabilitySource, AvailabilityTopic, ChildDevice, Commands, Device,
-    EntityCategory, Origin,
+    AvailabilityMode, AvailabilitySource, AvailabilityTopic, ChildDevice, CommandStream, Commands,
+    Device, EntityCategory, Origin,
 };
 pub use self::device::DeviceEntities;
 pub use self::kinds::{

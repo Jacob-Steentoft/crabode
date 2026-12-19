@@ -1,11 +1,16 @@
 //! The public handles: [`Client`], [`Subscription`] and [`ConnectionState`].
 
+use std::borrow::Cow;
 use std::collections::VecDeque;
+use std::future::poll_fn;
 use std::num::NonZeroUsize;
+use std::pin::Pin;
 use std::sync::Arc;
 use std::sync::atomic::{AtomicU64, Ordering};
+use std::task::{Context, Poll, ready};
 use std::time::Duration;
 
+use futures_core::Stream;
 use tokio::sync::{mpsc, oneshot, watch};
 
 use crate::session::{Command, Event, Hook, Session};
@@ -13,7 +18,7 @@ use crate::topic;
 use crate::transport::Connect;
 use crate::{
     CloseReason, Lagged, LinkError, Message, Options, OptionsError, Publish, PublishError,
-    SubscribeError,
+    SkipLagged, SubscribeError,
 };
 
 /// What the client is doing about its connection. See [`Client::state`] and
@@ -524,16 +529,29 @@ impl Subscription {
     /// Cancel safe: a message is taken from the stream only when the future returns it, so
     /// dropping the future (a `select!` branch that lost) never loses one.
     pub async fn next(&mut self) -> Option<Result<Message, Lagged>> {
+        poll_fn(|cx| self.poll_message(cx)).await
+    }
+
+    fn poll_message(&mut self, cx: &mut Context<'_>) -> Poll<Option<Result<Message, Lagged>>> {
         loop {
             if let Some(message) = self.ahead.pop_front() {
-                return Some(message);
+                return Poll::Ready(Some(message));
             }
-            match self.events.recv().await? {
-                Ok(Event::Message(message)) => return Some(Ok(message)),
-                Ok(Event::EndOfRetained) => self.retained_ended = true,
-                Err(lagged) => return Some(Err(lagged)),
+            match ready!(self.events.poll_recv(cx)) {
+                None => return Poll::Ready(None),
+                Some(Ok(Event::Message(message))) => return Poll::Ready(Some(Ok(message))),
+                Some(Ok(Event::EndOfRetained)) => self.retained_ended = true,
+                Some(Err(lagged)) => return Poll::Ready(Some(Err(lagged))),
             }
         }
+    }
+
+    /// These messages without the gaps: a [`Lagged`] is logged as a warning that says `what`
+    /// was missed, and skipped. For a program that cannot do anything about a gap. See
+    /// [`SkipLagged`]; [`retained`](Self::retained) is reached through
+    /// [`SkipLagged::get_mut`].
+    pub fn skip_lagged(self, what: impl Into<Cow<'static, str>>) -> SkipLagged<Self> {
+        SkipLagged::new(self, what)
     }
 
     /// The next message if there is one now, like [`next`](Self::next) without waiting.
@@ -612,6 +630,15 @@ impl Subscription {
     #[must_use]
     pub fn filter(&self) -> &str {
         &self.filter
+    }
+}
+
+impl Stream for Subscription {
+    type Item = Result<Message, Lagged>;
+
+    /// Like [`Subscription::next`].
+    fn poll_next(self: Pin<&mut Self>, cx: &mut Context<'_>) -> Poll<Option<Self::Item>> {
+        self.get_mut().poll_message(cx)
     }
 }
 

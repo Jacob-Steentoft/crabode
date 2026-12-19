@@ -92,6 +92,9 @@ pub crabode_codegen::generate::WriteError::Io
 pub crabode_codegen::generate::WriteError::Io::action: &'static str
 pub crabode_codegen::generate::WriteError::Io::path: std::path::PathBuf
 pub crabode_codegen::generate::WriteError::Io::source: core::io::error::Error
+pub crabode_codegen::generate::WriteError::NoParent
+pub crabode_codegen::generate::WriteError::NoParent::dir: std::path::PathBuf
+pub crabode_codegen::generate::WriteError::NoParent::parent: std::path::PathBuf
 pub crabode_codegen::generate::WriteError::NotOurs
 pub crabode_codegen::generate::WriteError::NotOurs::dir: std::path::PathBuf
 pub crabode_codegen::generate::WriteError::NotOurs::entries: alloc::vec::Vec<std::ffi::os_str::OsString>

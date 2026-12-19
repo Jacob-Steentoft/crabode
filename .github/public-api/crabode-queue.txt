@@ -32,6 +32,8 @@ pub struct crabode_queue::SkipLagged<S>
 impl<S, T> crabode_queue::SkipLagged<S> where S: futures_core::stream::Stream<Item = core::result::Result<T, crabode_queue::Lagged>> + core::marker::Unpin
 pub async fn crabode_queue::SkipLagged<S>::next(&mut self) -> core::option::Option<T>
 impl<S> crabode_queue::SkipLagged<S>
+pub fn crabode_queue::SkipLagged<S>::get_mut(&mut self) -> &mut S
+pub fn crabode_queue::SkipLagged<S>::get_ref(&self) -> &S
 pub fn crabode_queue::SkipLagged<S>::into_inner(self) -> S
 pub fn crabode_queue::SkipLagged<S>::new(S, impl core::convert::Into<alloc::borrow::Cow<'static, str>>) -> Self
 impl<S, T> futures_core::stream::Stream for crabode_queue::SkipLagged<S> where S: futures_core::stream::Stream<Item = core::result::Result<T, crabode_queue::Lagged>> + core::marker::Unpin

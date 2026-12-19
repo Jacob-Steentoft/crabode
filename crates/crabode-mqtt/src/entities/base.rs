@@ -1,15 +1,19 @@
 //! What every entity kind shares: the settings, the declaration, publishing state, the
 //! stream of commands.
 
+use std::borrow::Cow;
 use std::collections::BTreeMap;
+use std::pin::Pin;
 use std::sync::Arc;
+use std::task::{Context, Poll, ready};
 
+use futures_core::Stream;
 use serde_json::{Map, Value};
 use tokio::sync::Mutex as AsyncMutex;
 
 use super::{DeclareError, Entities, Shared, retained};
 use crate::topic;
-use crate::{Lagged, Message, Publish, PublishError, SubscribeError, Subscription};
+use crate::{Lagged, Message, Publish, PublishError, SkipLagged, SubscribeError, Subscription};
 
 /// A device that entities belong to. Entities that give the same identifiers (or connections)
 /// are shown together in Home Assistant.
@@ -889,7 +893,7 @@ impl std::fmt::Debug for Core {
     }
 }
 
-fn show(payload: &[u8]) -> std::borrow::Cow<'_, str> {
+fn show(payload: &[u8]) -> Cow<'_, str> {
     String::from_utf8_lossy(payload)
 }
 
@@ -1140,6 +1144,66 @@ impl<C> Commands<C> {
                 ),
             }
         }
+    }
+}
+
+impl<C: Send + 'static> Commands<C> {
+    /// These commands as a [`Stream`], for the stream combinators and `select!` loops.
+    /// Clones of the [`Commands`] still share the commands with it.
+    pub fn into_stream(self) -> CommandStream<C> {
+        CommandStream {
+            commands: self,
+            pending: None,
+        }
+    }
+
+    /// These commands without the gaps: a [`Lagged`] is logged as a warning that says `what`
+    /// was missed, and skipped. For a program that cannot do anything about a gap. See
+    /// [`SkipLagged`].
+    pub fn skip_lagged(self, what: impl Into<Cow<'static, str>>) -> SkipLagged<CommandStream<C>> {
+        SkipLagged::new(self.into_stream(), what)
+    }
+}
+
+type NextCommand<C> = Pin<Box<dyn Future<Output = Option<Result<C, Lagged>>> + Send>>;
+
+/// [`Commands`] as a [`Stream`]: what [`Commands::into_stream`] returns.
+///
+/// Each item is what [`Commands::next`] returns. Dropping the stream while it waits loses no
+/// command.
+#[must_use = "streams do nothing unless polled"]
+pub struct CommandStream<C> {
+    commands: Commands<C>,
+    pending: Option<NextCommand<C>>,
+}
+
+impl<C> CommandStream<C> {
+    /// The commands this stream reads.
+    pub fn commands(&self) -> &Commands<C> {
+        &self.commands
+    }
+}
+
+impl<C> std::fmt::Debug for CommandStream<C> {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        f.debug_struct("CommandStream")
+            .field("entity", &self.commands.entity)
+            .finish_non_exhaustive()
+    }
+}
+
+impl<C: Send + 'static> Stream for CommandStream<C> {
+    type Item = Result<C, Lagged>;
+
+    fn poll_next(mut self: Pin<&mut Self>, cx: &mut Context<'_>) -> Poll<Option<Self::Item>> {
+        let this = &mut *self;
+        let pending = this.pending.get_or_insert_with(|| {
+            let commands = this.commands.clone();
+            Box::pin(async move { commands.next().await })
+        });
+        let item = ready!(pending.as_mut().poll(cx));
+        this.pending = None;
+        Poll::Ready(item)
     }
 }
 

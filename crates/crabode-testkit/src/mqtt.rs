@@ -313,10 +313,74 @@ impl<'a> Mqtt<'a> {
         self.publish(&topic, payload).await;
     }
 
+    /// What the entity `object_id` of `component` shows, like [`state_of`](Self::state_of), for an
+    /// entity whose handle the test cannot reach (one the automation makes for itself). Found
+    /// as [`discovered`](Self::discovered) finds it.
+    ///
+    /// # Panics
+    ///
+    /// As [`state_of`](Self::state_of), and when several entities match: give the handle then.
+    #[must_use]
+    #[track_caller]
+    pub fn state_by_id(&self, component: &str, object_id: &str) -> Option<String> {
+        let config = self.broker.discovered(component, object_id);
+        let topic = self.topic_in(config, component, object_id, "state_topic");
+        self.retained(&topic)
+    }
+
+    /// Sends `payload` to the command topic of the entity `object_id` of `component`, like
+    /// [`command`](Self::command), for an entity whose handle the test cannot reach (one the
+    /// automation makes for itself, one per room for example), and everything reacts.
+    ///
+    /// ```
+    /// # use crabode_runtime::{Ha, runtime::BoxError};
+    /// # use crabode::testkit::Scenario;
+    /// # tokio::runtime::Builder::new_current_thread().enable_time().start_paused(true).build().unwrap().block_on(async {
+    /// let run = Scenario::new()
+    ///     .with_mqtt("hall-automations")
+    ///     .automation("hall_mode", |ha: Ha| async move {
+    ///         let select = ha.mqtt()?.select("hall_mode", ["Auto", "Off"]).declare().await?;
+    ///         select.set("Auto").await?;
+    ///         let chosen = select.commands().next().await.ok_or("MQTT closed")??;
+    ///         select.set(&chosen).await?;
+    ///         Ok::<(), BoxError>(())
+    ///     })
+    ///     .start()
+    ///     .await;
+    /// run.mqtt().command_by_id("select", "hall_mode", "Off").await;
+    /// assert_eq!(run.mqtt().state_by_id("select", "hall_mode").as_deref(), Some("Off"));
+    /// run.finish().await;
+    /// # });
+    /// ```
+    ///
+    /// # Panics
+    ///
+    /// As [`command`](Self::command), and when several entities match: give the handle then.
+    ///
+    /// # Cancel safety
+    ///
+    /// Cancel safe, as [`command`](Self::command).
+    pub async fn command_by_id(&self, component: &str, object_id: &str, payload: &str) {
+        let config = self.broker.discovered(component, object_id);
+        let topic = self.topic_in(config, component, object_id, "command_topic");
+        self.publish(&topic, payload).await;
+    }
+
     #[track_caller]
     fn topic_of(&self, entity: &impl Owned, key: &str) -> String {
-        let (component, object_id) = (entity.component(), entity.object_id());
-        let Some(config) = self.broker.discovered_at(entity.discovery_topic()) else {
+        let config = self.broker.discovered_at(entity.discovery_topic());
+        self.topic_in(config, entity.component(), entity.object_id(), key)
+    }
+
+    #[track_caller]
+    fn topic_in(
+        &self,
+        config: Option<Value>,
+        component: &str,
+        object_id: &str,
+        key: &str,
+    ) -> String {
+        let Some(config) = config else {
             self.run.fail(
                 "the entity was not announced",
                 vec![

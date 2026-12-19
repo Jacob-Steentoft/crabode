@@ -213,6 +213,44 @@ fn a_lookup_by_platform_and_id_refuses_to_guess_between_several() {
 }
 
 #[test]
+fn commands_and_states_by_platform_and_id_refuse_to_guess_between_several() {
+    for which in ["command", "state"] {
+        let message = failure_of(async move {
+            let slot = Arc::default();
+            let run = modes_scenario(&slot).start().await;
+            if which == "command" {
+                run.mqtt().command_by_id("select", "mode", "b").await;
+            } else {
+                let _ = run.mqtt().state_by_id("select", "mode");
+            }
+        });
+        has(&message, "several discovery configs match select `mode`");
+    }
+}
+
+#[test]
+fn a_command_by_platform_and_id_reaches_an_entity_the_test_has_no_handle_for() {
+    passes(async {
+        let slot = Arc::default();
+        let run = scenario_with(&slot).start().await;
+        assert_eq!(
+            run.mqtt().state_by_id("select", "hall_mode").as_deref(),
+            Some("Auto")
+        );
+        assert_eq!(
+            run.mqtt().state_by_id("sensor", "hall_reading").as_deref(),
+            Some("21.5")
+        );
+        run.mqtt().command_by_id("select", "hall_mode", "Off").await;
+        assert_eq!(
+            run.mqtt().state_by_id("select", "hall_mode").as_deref(),
+            Some("Off")
+        );
+        run.finish().await;
+    });
+}
+
+#[test]
 fn a_policy_without_a_broker_is_refused_wherever_it_is_set() {
     for scenario in [
         Scenario::new().mqtt_policy(MqttPolicy::Optional),

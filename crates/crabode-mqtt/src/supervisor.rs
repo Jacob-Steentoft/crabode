@@ -56,10 +56,14 @@ pub struct MqttService {
     pub app: Option<String>,
 }
 
+/// The old name of [`SupervisorError`].
+#[deprecated(since = "0.1.1", note = "renamed to `SupervisorError`")]
+pub type ServiceError = SupervisorError;
+
 /// Why [`MqttService::fetch`] found no broker.
 #[derive(Debug, thiserror::Error)]
 #[non_exhaustive]
-pub enum ServiceError {
+pub enum SupervisorError {
     /// `SUPERVISOR_TOKEN` is not set or empty: the program does not run as an app.
     #[error("SUPERVISOR_TOKEN is not set: run as an app (add-on)")]
     NoSupervisorToken,
@@ -95,7 +99,7 @@ impl MqttService {
     ///
     /// # Errors
     ///
-    /// [`ServiceError::NoSupervisorToken`] outside an app, and otherwise as for
+    /// [`SupervisorError::NoSupervisorToken`] outside an app, and otherwise as for
     /// [`fetch_from`](Self::fetch_from).
     ///
     /// # Cancel safety
@@ -106,7 +110,7 @@ impl MqttService {
     ///
     /// See [`MqttService`] for a program's use of it, and [`fetch_from`](Self::fetch_from) for
     /// an example that runs.
-    pub async fn fetch() -> Result<Self, ServiceError> {
+    pub async fn fetch() -> Result<Self, SupervisorError> {
         let token = token_from(|name| std::env::var(name).ok())?;
         Self::fetch_from(SUPERVISOR, &token).await
     }
@@ -116,8 +120,8 @@ impl MqttService {
     ///
     /// # Errors
     ///
-    /// [`ServiceError::Io`], [`ServiceError::Timeout`], [`ServiceError::Refused`] or
-    /// [`ServiceError::InvalidAnswer`].
+    /// [`SupervisorError::Io`], [`SupervisorError::Timeout`], [`SupervisorError::Refused`] or
+    /// [`SupervisorError::InvalidAnswer`].
     ///
     /// # Cancel safety
     ///
@@ -154,10 +158,10 @@ impl MqttService {
     /// # Ok::<(), Box<dyn std::error::Error>>(())
     /// # }).unwrap();
     /// ```
-    pub async fn fetch_from(address: &str, token: &str) -> Result<Self, ServiceError> {
+    pub async fn fetch_from(address: &str, token: &str) -> Result<Self, SupervisorError> {
         let (status, body) = tokio::time::timeout(FETCH_TIMEOUT, get(address, token))
             .await
-            .map_err(|_| ServiceError::Timeout)??;
+            .map_err(|_| SupervisorError::Timeout)??;
         read_answer(status, &body)
     }
 
@@ -172,9 +176,9 @@ impl MqttService {
     ///
     /// # Errors
     ///
-    /// [`ServiceError::TlsNotEnabled`] when the broker wants TLS and the `rustls` feature is
-    /// off; with it, `ServiceError::Tls` when the connector cannot be made.
-    pub fn connector(&self) -> Result<Box<dyn Connect>, ServiceError> {
+    /// [`SupervisorError::TlsNotEnabled`] when the broker wants TLS and the `rustls` feature is
+    /// off; with it, `SupervisorError::Tls` when the connector cannot be made.
+    pub fn connector(&self) -> Result<Box<dyn Connect>, SupervisorError> {
         if !self.ssl {
             return Ok(Box::new(Tcp::new(self.address())));
         }
@@ -184,7 +188,7 @@ impl MqttService {
         }
         #[cfg(not(feature = "rustls"))]
         {
-            Err(ServiceError::TlsNotEnabled)
+            Err(SupervisorError::TlsNotEnabled)
         }
     }
 
@@ -225,14 +229,14 @@ pub(crate) fn host_port(host: &str, port: u16) -> String {
     }
 }
 
-fn token_from(lookup: impl FnOnce(&str) -> Option<String>) -> Result<String, ServiceError> {
+fn token_from(lookup: impl FnOnce(&str) -> Option<String>) -> Result<String, SupervisorError> {
     lookup(TOKEN_VARIABLE)
         .map(|token| token.trim().to_owned())
         .filter(|token| !token.is_empty())
-        .ok_or(ServiceError::NoSupervisorToken)
+        .ok_or(SupervisorError::NoSupervisorToken)
 }
 
-async fn get(address: &str, token: &str) -> Result<(u16, Vec<u8>), ServiceError> {
+async fn get(address: &str, token: &str) -> Result<(u16, Vec<u8>), SupervisorError> {
     let mut stream = TcpStream::connect(address).await?;
     let request = format!(
         "GET {PATH} HTTP/1.1\r\nHost: {address}\r\nAuthorization: Bearer {token}\r\n\
@@ -245,12 +249,12 @@ async fn get(address: &str, token: &str) -> Result<(u16, Vec<u8>), ServiceError>
         let read = stream.read(&mut chunk).await?;
         answer.extend_from_slice(&chunk[..read]);
         if answer.len() > MAX_ANSWER {
-            return Err(ServiceError::InvalidAnswer(
+            return Err(SupervisorError::InvalidAnswer(
                 "it is larger than 64 KiB".to_owned(),
             ));
         }
         if let Some(complete) =
-            parse_http(&answer, read == 0).map_err(ServiceError::InvalidAnswer)?
+            parse_http(&answer, read == 0).map_err(SupervisorError::InvalidAnswer)?
         {
             return Ok(complete);
         }
@@ -357,7 +361,7 @@ fn find(haystack: &[u8], needle: &[u8]) -> Option<usize> {
 
 /// The Services API's `{"result": "ok", "data": {...}}`, or its `{"result": "error",
 /// "message": ...}`.
-fn read_answer(status: u16, body: &[u8]) -> Result<MqttService, ServiceError> {
+fn read_answer(status: u16, body: &[u8]) -> Result<MqttService, SupervisorError> {
     let json: Option<Value> = serde_json::from_slice(body).ok();
     let ok = json
         .as_ref()
@@ -374,34 +378,36 @@ fn read_answer(status: u16, body: &[u8]) -> Result<MqttService, ServiceError> {
                 let text = String::from_utf8_lossy(body).trim().to_owned();
                 (!text.is_empty() && json.is_none()).then_some(text)
             });
-        return Err(ServiceError::Refused { status, message });
+        return Err(SupervisorError::Refused { status, message });
     }
     let data = json
         .as_ref()
         .and_then(|json| json.get("data"))
         .and_then(Value::as_object)
-        .ok_or_else(|| ServiceError::InvalidAnswer("it has no `data`".to_owned()))?;
-    let text = |key: &str| -> Result<Option<String>, ServiceError> {
+        .ok_or_else(|| SupervisorError::InvalidAnswer("it has no `data`".to_owned()))?;
+    let text = |key: &str| -> Result<Option<String>, SupervisorError> {
         match data.get(key) {
             None | Some(Value::Null) => Ok(None),
             Some(Value::String(text)) => Ok(Some(text.clone())),
-            Some(_) => Err(ServiceError::InvalidAnswer(format!("`{key}` is not text"))),
+            Some(_) => Err(SupervisorError::InvalidAnswer(format!(
+                "`{key}` is not text"
+            ))),
         }
     };
     let host = text("host")?
         .filter(|host| !host.is_empty())
-        .ok_or_else(|| ServiceError::InvalidAnswer("it has no `host`".to_owned()))?;
+        .ok_or_else(|| SupervisorError::InvalidAnswer("it has no `host`".to_owned()))?;
     let port = data
         .get("port")
         .and_then(Value::as_u64)
         .and_then(|port| u16::try_from(port).ok())
         .filter(|port| *port != 0)
-        .ok_or_else(|| ServiceError::InvalidAnswer("it has no valid `port`".to_owned()))?;
+        .ok_or_else(|| SupervisorError::InvalidAnswer("it has no valid `port`".to_owned()))?;
     let ssl = match data.get("ssl") {
         None | Some(Value::Null) => false,
         Some(Value::Bool(ssl)) => *ssl,
         Some(_) => {
-            return Err(ServiceError::InvalidAnswer(
+            return Err(SupervisorError::InvalidAnswer(
                 "`ssl` is not true or false".to_owned(),
             ));
         }
@@ -433,11 +439,11 @@ mod tests {
         );
         assert!(matches!(
             token_from(|_| Some("  ".to_owned())),
-            Err(ServiceError::NoSupervisorToken)
+            Err(SupervisorError::NoSupervisorToken)
         ));
         assert!(matches!(
             token_from(|_| None),
-            Err(ServiceError::NoSupervisorToken)
+            Err(SupervisorError::NoSupervisorToken)
         ));
     }
 
@@ -545,7 +551,7 @@ mod tests {
             assert!(
                 matches!(
                     read_answer(200, body.as_bytes()),
-                    Err(ServiceError::InvalidAnswer(_))
+                    Err(SupervisorError::InvalidAnswer(_))
                 ),
                 "{body}"
             );
@@ -560,7 +566,7 @@ mod tests {
         );
         assert!(matches!(
             refused,
-            Err(ServiceError::Refused { status: 403, message: Some(ref text) }) if text == "No access to mqtt service!"
+            Err(SupervisorError::Refused { status: 403, message: Some(ref text) }) if text == "No access to mqtt service!"
         ));
         let not_enabled = read_answer(
             400,
@@ -573,7 +579,7 @@ mod tests {
         );
         assert!(matches!(
             read_answer(401, b"401: Unauthorized"),
-            Err(ServiceError::Refused { status: 401, message: Some(ref text) }) if text == "401: Unauthorized"
+            Err(SupervisorError::Refused { status: 401, message: Some(ref text) }) if text == "401: Unauthorized"
         ));
         assert_eq!(
             read_answer(500, b"").unwrap_err().to_string(),
@@ -604,13 +610,13 @@ mod tests {
         .unwrap();
         let connector = service.connector();
         #[cfg(not(feature = "rustls"))]
-        assert!(matches!(connector, Err(ServiceError::TlsNotEnabled)));
+        assert!(matches!(connector, Err(SupervisorError::TlsNotEnabled)));
         #[cfg(feature = "rustls")]
         assert!(
             matches!(
                 connector,
                 Ok(_)
-                    | Err(ServiceError::Tls(
+                    | Err(SupervisorError::Tls(
                         crate::TlsError::NoSystemAuthorities { .. }
                     ))
             ),

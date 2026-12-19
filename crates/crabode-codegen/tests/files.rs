@@ -86,6 +86,31 @@ fn a_new_folder_is_created_and_the_second_run_finds_everything_in_place() {
 }
 
 #[test]
+fn a_folder_whose_parent_is_missing_is_refused_by_name_and_nothing_is_made() {
+    let base = scratch("no-parent");
+    let parent = base.join("src");
+    let dir = parent.join("generated");
+
+    let error = write(&dir, &generated(), WriteMode::Write).unwrap_err();
+    match &error {
+        WriteError::NoParent {
+            dir: refused,
+            parent: missing,
+        } => {
+            assert_eq!((refused, missing), (&dir, &parent));
+        }
+        other => panic!("{other:?}"),
+    }
+    let message = error.to_string();
+    assert!(message.contains(&parent.display().to_string()), "{message}");
+    assert!(!parent.exists());
+
+    let check = write(&dir, &generated(), WriteMode::Check).unwrap();
+    assert!(!check.is_up_to_date());
+    assert!(!parent.exists());
+}
+
+#[test]
 fn only_the_files_that_differ_are_written() {
     let dir = scratch("differ");
     let generated = generated();
@@ -261,17 +286,6 @@ fn a_rust_file_that_only_mentions_the_marker_is_someone_elses() {
         write(&dir, &generated(), WriteMode::Write).unwrap_err(),
         WriteError::NotOurs { .. }
     ));
-}
-
-#[test]
-fn a_folder_whose_parent_is_missing_cannot_be_created() {
-    let dir = scratch("no-parent").join("missing").join("generated");
-    let error = write(&dir, &generated(), WriteMode::Write).unwrap_err();
-    assert!(
-        matches!(&error, WriteError::Io { action: "create", path, .. } if path == &dir),
-        "{error:?}"
-    );
-    assert!(error.to_string().starts_with("cannot create "), "{error}");
 }
 
 // ---------------------------------------------------------------------------------------------

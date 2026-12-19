@@ -2612,6 +2612,7 @@ impl crabode_runtime::live::Watch
 pub fn crabode_runtime::live::Watch::end_reason(&self) -> core::option::Option<crabode_runtime::live::FeedEnd>
 pub fn crabode_runtime::live::Watch::get<E: crabode_runtime::entity::Entity>(&self, E) -> crabode_runtime::state::Reading<<E as crabode_runtime::entity::Entity>::State>
 pub async fn crabode_runtime::live::Watch::next(&mut self) -> core::option::Option<core::result::Result<crabode_runtime::cache::Change, crabode_queue::Lagged>>
+pub fn crabode_runtime::live::Watch::skip_lagged(self, impl core::convert::Into<alloc::borrow::Cow<'static, str>>) -> crabode_queue::SkipLagged<Self>
 pub fn crabode_runtime::live::Watch::view(&self) -> &crabode_runtime::cache::StateCache
 impl futures_core::stream::Stream for crabode_runtime::live::Watch
 pub type crabode_runtime::live::Watch::Item = core::result::Result<crabode_runtime::cache::Change, crabode_queue::Lagged>
@@ -2636,7 +2637,7 @@ pub crabode_runtime::runtime::MqttPolicy::Required
 #[non_exhaustive] pub enum crabode_runtime::runtime::MqttSetupError
 pub crabode_runtime::runtime::MqttSetupError::Env(crabode_mqtt::env::EnvError)
 pub crabode_runtime::runtime::MqttSetupError::Options(crabode_mqtt::error::OptionsError)
-pub crabode_runtime::runtime::MqttSetupError::Supervisor(crabode_mqtt::supervisor::ServiceError)
+pub crabode_runtime::runtime::MqttSetupError::Supervisor(crabode_mqtt::supervisor::SupervisorError)
 #[non_exhaustive] pub enum crabode_runtime::runtime::RunError
 pub crabode_runtime::runtime::RunError::Connect(crabode_client::error::ConnectError)
 pub crabode_runtime::runtime::RunError::Mqtt(crabode_mqtt::error::CloseReason)
