@@ -247,7 +247,9 @@ A user should understand the API from its documentation alone.
 - One short-lived branch per topic, based on the newest `main`.
 - One pull request per topic; keep it small enough to review in one sitting.
 - Rebase onto `main` before merging; do not merge `main` into the branch.
-- A pull request is merged by rebase when CI is green.
+- A pull request is merged by rebase when CI is green. `main` is protected: changes come only through
+  pull requests, merged by rebase, with "CI passed" and "Real world passed" green; history stays linear,
+  and `main` cannot be force-pushed or deleted. Release tags (`v*`) cannot be moved or deleted.
 - A commit message explains why the change is made first, then what it does, and says what was tested
   and what was not.
 

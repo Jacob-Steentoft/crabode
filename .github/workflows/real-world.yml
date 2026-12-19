@@ -48,3 +48,18 @@ jobs:
           docker logs --tail 200 crabode-test-broker || true
       - if: always()
         run: bash scripts/throwaway.sh down
+
+  passed:
+    name: Real world passed
+    if: always()
+    needs: [home-assistant]
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - env:
+          RESULT: ${{ needs.home-assistant.result }}
+        run: |
+          if [ "$RESULT" != success ]; then
+            echo "::error::the real-world tests ended with: $RESULT"
+            exit 1
+          fi
