@@ -1,8 +1,7 @@
 # crabode
 
 Write your Home Assistant automations as a Rust program: checked by the compiler against your own home,
-tested against a fake Home Assistant, and run next to the real one as a service, a container or a Home
-Assistant app.
+and run next to Home Assistant as a service, a container or a Home Assistant app.
 
 Home Assistant's own automations are written in YAML or built in its editor. crabode is for writing them as
 code instead, as AppDaemon does in Python and NetDaemon in C#, with Rust's compiler and tests on top:
