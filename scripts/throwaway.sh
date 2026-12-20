@@ -185,6 +185,36 @@ websocket_api:
 input_boolean:
   test_flag:
     name: Test flag
+counter:
+  test_counter:
+    name: Test counter
+    initial: 3
+    step: 2
+    minimum: 0
+    maximum: 10
+input_datetime:
+  test_both:
+    name: Test both
+    has_date: true
+    has_time: true
+  test_time:
+    name: Test time
+    has_time: true
+schedule:
+  test_schedule:
+    name: Test schedule
+    monday: &all_day [{from: "00:00:00", to: "24:00:00", data: {volume: low}}]
+    tuesday: *all_day
+    wednesday: *all_day
+    thursday: *all_day
+    friday: *all_day
+    saturday: *all_day
+    sunday: *all_day
+zone:
+  - name: Test zone
+    latitude: 1
+    longitude: 1
+    radius: 1000
 EOF
   cat >"$DIR/broker/mosquitto.conf" <<'EOF'
 listener 1883

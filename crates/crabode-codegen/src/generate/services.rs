@@ -175,8 +175,12 @@ const CONDITIONS_ON_HANDLES: &[(&str, &[&str])] = &[
     ),
     ("automation", &["off", "on"]),
     ("binary_sensor", &["off", "on"]),
+    ("counter", &["above", "below", "between"]),
     ("cover", &["closed", "open"]),
-    ("device_tracker", &["home", "not_home"]),
+    (
+        "device_tracker",
+        &["home", "in_zone", "not_home", "not_in_zone"],
+    ),
     ("fan", &["off", "on"]),
     (
         "humidifier",
@@ -193,8 +197,9 @@ const CONDITIONS_ON_HANDLES: &[(&str, &[&str])] = &[
     ("lock", &["locked", "unlocked"]),
     ("media_player", &["off", "playing"]),
     ("number", &["above", "below", "between"]),
-    ("person", &["home", "not_home"]),
+    ("person", &["home", "in_zone", "not_home", "not_in_zone"]),
     ("remote", &["off", "on"]),
+    ("schedule", &["off", "on"]),
     ("script", &["off", "on"]),
     ("select", &["option_is"]),
     ("sensor", &["above", "below", "between"]),
@@ -204,6 +209,7 @@ const CONDITIONS_ON_HANDLES: &[(&str, &[&str])] = &[
     ("update", &["off", "on"]),
     ("vacuum", &["cleaning", "docked"]),
     ("water_heater", &["mode_is", "off", "on"]),
+    ("zone", &["occupied", "unoccupied"]),
 ];
 
 /// The names of the services `ids` of `domain` as methods of its handles: the id, unless a handle

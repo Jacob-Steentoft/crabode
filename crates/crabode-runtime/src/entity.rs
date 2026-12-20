@@ -91,10 +91,11 @@ use std::sync::{Mutex, PoisonError};
 use serde::{Serialize, Serializer};
 
 use crate::state::{
-    AlarmControlPanelState, ButtonState, ClimateState, CoverState, EventState, FanState,
-    HumidifierState, LawnMowerState, LightState, LockState, MediaPlayerState, NumberState,
-    OnOffState, PresenceState, SceneState, SelectState, SensorState, SensorValue, SunState,
-    TextState, TimerState, TypedState, VacuumState, WaterHeaterState,
+    AlarmControlPanelState, ButtonState, ClimateState, CounterState, CoverState, DateState,
+    DatetimeState, EventState, FanState, HumidifierState, InputDatetimeState, LawnMowerState,
+    LightState, LockState, MediaPlayerState, NumberState, OnOffState, PresenceState, SceneState,
+    ScheduleState, SelectState, SensorState, SensorValue, SunState, TextState, TimeState,
+    TimerState, TypedState, VacuumState, WaterHeaterState, ZoneState,
 };
 
 /// What is wrong with a string that should be an entity id.
@@ -599,6 +600,22 @@ typed_handles! {
     Humidifier, "humidifier", HumidifierState;
     /// A robot lawn mower. State: [`LawnMowerState`].
     LawnMower, "lawn_mower", LawnMowerState;
+    /// A date of an integration. State: [`DateState`].
+    Date, "date", DateState;
+    /// A time of day of an integration. State: [`TimeState`].
+    Time, "time", TimeState;
+    /// A point in time of an integration. State: [`DatetimeState`].
+    Datetime, "datetime", DatetimeState;
+    /// Text of an integration. State: [`TextState`].
+    Text, "text", TextState;
+    /// A date and time helper: a date, a time of day, or both. State: [`InputDatetimeState`].
+    InputDatetime, "input_datetime", InputDatetimeState;
+    /// A counter helper. State: [`CounterState`].
+    Counter, "counter", CounterState;
+    /// A schedule helper: on inside one of its time blocks. State: [`ScheduleState`].
+    Schedule, "schedule", ScheduleState;
+    /// A zone: an area on the map, with the number of people in it. State: [`ZoneState`].
+    Zone, "zone", ZoneState;
 }
 
 impl Toggles for Light {}
@@ -608,6 +625,7 @@ impl Toggles for BinarySensor {}
 impl Toggles for InputBoolean {}
 impl Toggles for Script {}
 impl Toggles for Humidifier {}
+impl Toggles for Schedule {}
 impl Toggles for Automation {}
 impl Toggles for Remote {}
 impl Toggles for Update {}

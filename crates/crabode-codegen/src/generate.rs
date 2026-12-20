@@ -220,6 +220,14 @@ pub const TYPED_DOMAINS: &[(&str, &str)] = &[
     ("water_heater", "WaterHeater"),
     ("humidifier", "Humidifier"),
     ("lawn_mower", "LawnMower"),
+    ("date", "Date"),
+    ("time", "Time"),
+    ("datetime", "Datetime"),
+    ("text", "Text"),
+    ("input_datetime", "InputDatetime"),
+    ("counter", "Counter"),
+    ("schedule", "Schedule"),
+    ("zone", "Zone"),
     ("sensor", "Sensor"),
 ];
 
@@ -521,7 +529,7 @@ enum SensorValue {
 
 /// Domains without a handle type in the runtime whose state is `on` or `off`: their handle is made
 /// with `define_handle!(.., toggles)`, so that test tools accept `on()` and `off()` for it.
-const TOGGLE_DOMAINS: &[&str] = &["calendar", "humidifier", "schedule", "siren"];
+const TOGGLE_DOMAINS: &[&str] = &["calendar", "siren"];
 
 /// The handle type of a domain.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord)]

@@ -4,9 +4,13 @@
 use std::collections::BTreeSet;
 use std::sync::{Arc, Mutex, PoisonError};
 
+use crabode_runtime::Timestamp;
 use crabode_runtime::entity::EntityId;
+use crabode_runtime::jiff::civil::{Date, DateTime, Time};
 use crabode_runtime::testing::{Batch, CallReply, RecordedCall};
 use serde_json::{Map, Value, json};
+
+use crate::show::iso_time;
 
 /// The entities that hear nothing: reachable, but they do not do what they are told (a
 /// bulb the bridge cannot deliver to).
@@ -49,6 +53,12 @@ impl Faults {
 ///   `temperature` (and the state with an `operation_mode`), `set_away_mode` the attribute
 ///   `away_mode`, and `turn_off` makes it `off`.
 /// - A humidifier's `set_humidity` and `set_mode` set the attributes `humidity` and `mode`.
+/// - `set_value` of a `date`, `time`, `datetime`, `text` or `input_text` sets the state; a
+///   `datetime` is written in UTC.
+/// - An `input_datetime`'s `set_datetime` with `date`, `time` or `datetime` sets those parts of
+///   the state it has (not `timestamp`, which needs Home Assistant's time zone).
+/// - A counter's `increment` and `decrement` move it by its `step` within its `minimum` and
+///   `maximum`, `reset` sets its `initial`, and `set_value` sets the value.
 ///
 /// Anything else is accepted and changes nothing.
 pub(crate) fn obey(faults: &Faults, call: &RecordedCall, home: &mut Batch<'_>) -> CallReply {
@@ -71,6 +81,9 @@ pub(crate) fn obey(faults: &Faults, call: &RecordedCall, home: &mut Batch<'_>) -
 /// when the call changes nothing.
 fn obeyed(call: &RecordedCall, state: &str, attributes: &mut Map<String, Value>) -> Option<String> {
     let data = &call.service_data;
+    if let Some(value) = value_set(call, state, attributes) {
+        return Some(value);
+    }
     let mut set = |key: &str, value: Value| {
         attributes.insert(key.to_owned(), value);
     };
@@ -130,6 +143,65 @@ fn obeyed(call: &RecordedCall, state: &str, attributes: &mut Map<String, Value>)
         _ => return None,
     };
     Some(state.to_owned())
+}
+
+/// The state that a call of a value domain leaves an entity in. `None` for any other call, and
+/// for one this fake cannot read.
+fn value_set(call: &RecordedCall, state: &str, attributes: &Map<String, Value>) -> Option<String> {
+    let data = &call.service_data;
+    let text = |key: &str| data.get(key).and_then(Value::as_str);
+    match (call.domain.as_str(), call.service.as_str()) {
+        ("date", "set_value") => Some(text("date")?.parse::<Date>().ok()?.to_string()),
+        ("time", "set_value") => Some(iso_time(text("time")?.parse().ok()?)),
+        ("datetime", "set_value") => Some(
+            text("datetime")?
+                .parse::<Timestamp>()
+                .ok()?
+                .strftime("%Y-%m-%dT%H:%M:%S+00:00")
+                .to_string(),
+        ),
+        ("text" | "input_text", "set_value") => Some(text("value")?.to_owned()),
+        ("input_datetime", "set_datetime") => {
+            let (mut date, mut time) = match state.split_once(' ') {
+                Some((date, time)) => (Some(date.parse::<Date>().ok()?), Some(time.parse().ok()?)),
+                None if state.contains(':') => (None, Some(state.parse::<Time>().ok()?)),
+                None => (Some(state.parse::<Date>().ok()?), None),
+            };
+            if let Some(both) = text("datetime") {
+                let both: DateTime = both.parse().ok()?;
+                date = date.map(|_| both.date());
+                time = time.map(|_| both.time());
+            }
+            if let Some(new) = text("date") {
+                date = date.and(Some(new.parse().ok()?));
+            }
+            if let Some(new) = text("time") {
+                time = time.and(Some(new.parse().ok()?));
+            }
+            Some(match (date, time) {
+                (Some(date), Some(time)) => format!("{date} {}", iso_time(time)),
+                (Some(date), None) => date.to_string(),
+                (None, Some(time)) => iso_time(time),
+                (None, None) => return None,
+            })
+        }
+        ("counter", service) => {
+            let number = |key: &str| attributes.get(key).and_then(Value::as_i64);
+            let current: i64 = state.parse().ok()?;
+            let step = number("step").unwrap_or(1);
+            let value = match service {
+                "increment" => current.saturating_add(step),
+                "decrement" => current.saturating_sub(step),
+                "reset" => number("initial").unwrap_or(0),
+                "set_value" => data.get("value")?.as_i64()?,
+                _ => return None,
+            };
+            let value = number("maximum").map_or(value, |maximum| value.min(maximum));
+            let value = number("minimum").map_or(value, |minimum| value.max(minimum));
+            Some(value.to_string())
+        }
+        _ => None,
+    }
 }
 
 /// What the test said Home Assistant will refuse: calls that are to be answered with an error,

@@ -29,10 +29,11 @@ use std::fmt;
 use std::sync::Arc;
 
 use jiff::Timestamp;
+use jiff::civil::{Date, DateTime, Time};
 use serde::de::DeserializeOwned;
 use serde_json::{Map, Value};
 
-use crate::entity::EntityId;
+use crate::entity::{EntityId, Zone};
 use crate::features::{
     AlarmControlPanelFeatures, ClimateFeatures, CoverFeatures, FanFeatures, Features,
     HumidifierFeatures, LawnMowerFeatures, LightFeatures, LockFeatures, MediaPlayerFeatures,
@@ -1148,6 +1149,20 @@ impl PresenceState {
     pub fn is_not_home(&self) -> bool {
         self.raw.state == "not_home"
     }
+
+    /// The zones they are in (the attribute `in_zones`), such as `zone.home`: all of them
+    /// when zones overlap, passive ones included. From Home Assistant 2026.5; empty before.
+    #[must_use]
+    pub fn in_zones(&self) -> Vec<&str> {
+        self.raw.attr_strs("in_zones")
+    }
+
+    /// Whether they are in `zone`, by [`in_zones`](Self::in_zones). Always false before
+    /// Home Assistant 2026.5.
+    #[must_use]
+    pub fn is_in_zone(&self, zone: Zone) -> bool {
+        self.in_zones().contains(&zone.id().as_str())
+    }
 }
 
 typed_state!(PresenceState, raw => Some(Self { raw: Arc::clone(raw) }));
@@ -1848,5 +1863,306 @@ impl TimerState {
 
 typed_state!(TimerState, raw => Some(Self {
     status: TimerStatus::from_text(&raw.state),
+    raw: Arc::clone(raw),
+}));
+
+// ---------------------------------------------------------------------------------------
+// Values: date, time, datetime, input_datetime, counter
+// ---------------------------------------------------------------------------------------
+
+/// A date as Python's `isoformat` writes it: `2026-12-24`.
+fn iso_date(text: &str) -> Option<Date> {
+    Date::strptime("%Y-%m-%d", text).ok()
+}
+
+/// A time of day as Python's `isoformat` writes it: `07:30:00`, or `07:30:00.250000`.
+fn iso_time(text: &str) -> Option<Time> {
+    Time::strptime("%H:%M:%S%.f", text).ok()
+}
+
+/// The state of a `date` entity: a calendar day.
+///
+/// A state that is not a date (`2026-12-24`) reads as [`Reading::Malformed`].
+#[derive(Debug, Clone)]
+pub struct DateState {
+    date: Date,
+    raw: Arc<RawState>,
+}
+
+impl DateState {
+    /// The date.
+    #[must_use]
+    pub fn date(&self) -> Date {
+        self.date
+    }
+}
+
+typed_state!(DateState, raw => Some(Self {
+    date: iso_date(&raw.state)?,
+    raw: Arc::clone(raw),
+}));
+
+/// The state of a `time` entity: a time of day, without a date or a time zone.
+///
+/// A state that is not a time of day (`07:30:00`) reads as [`Reading::Malformed`].
+#[derive(Debug, Clone)]
+pub struct TimeState {
+    time: Time,
+    raw: Arc<RawState>,
+}
+
+impl TimeState {
+    /// The time of day.
+    #[must_use]
+    pub fn time(&self) -> Time {
+        self.time
+    }
+}
+
+typed_state!(TimeState, raw => Some(Self {
+    time: iso_time(&raw.state)?,
+    raw: Arc::clone(raw),
+}));
+
+/// The state of a `datetime` entity: a point in time. Home Assistant writes it in UTC
+/// (`2026-12-24T18:00:00+00:00`).
+///
+/// A state that is not a point in time with an offset reads as [`Reading::Malformed`].
+#[derive(Debug, Clone)]
+pub struct DatetimeState {
+    at: Timestamp,
+    raw: Arc<RawState>,
+}
+
+impl DatetimeState {
+    /// The point in time.
+    #[must_use]
+    pub fn timestamp(&self) -> Timestamp {
+        self.at
+    }
+}
+
+typed_state!(DatetimeState, raw => Some(Self {
+    at: raw.state.parse().ok()?,
+    raw: Arc::clone(raw),
+}));
+
+/// The state of an `input_datetime` helper: a date, a time of day, or both.
+///
+/// Which of them is how the helper is set up. Home Assistant writes `2026-12-24`, `07:30:00` or `2026-12-24 07:30:00`, in its own
+/// time zone and without an offset.
+///
+/// A state in none of these forms reads as [`Reading::Malformed`].
+#[derive(Debug, Clone)]
+pub struct InputDatetimeState {
+    date: Option<Date>,
+    time: Option<Time>,
+    raw: Arc<RawState>,
+}
+
+impl InputDatetimeState {
+    /// Whether the helper has a date.
+    #[must_use]
+    pub fn has_date(&self) -> bool {
+        self.date.is_some()
+    }
+
+    /// Whether the helper has a time of day.
+    #[must_use]
+    pub fn has_time(&self) -> bool {
+        self.time.is_some()
+    }
+
+    /// The date. `None` for a helper with only a time.
+    #[must_use]
+    pub fn date(&self) -> Option<Date> {
+        self.date
+    }
+
+    /// The time of day. `None` for a helper with only a date; a helper with only a date
+    /// means midnight.
+    #[must_use]
+    pub fn time(&self) -> Option<Time> {
+        self.time
+    }
+
+    /// The date and the time of day, in Home Assistant's time zone. `None` unless the helper
+    /// has both.
+    #[must_use]
+    pub fn datetime(&self) -> Option<DateTime> {
+        Some(self.date?.to_datetime(self.time?))
+    }
+
+    /// The point in time, from the attribute `timestamp`: for a helper with a date, its
+    /// midnight or its time in Home Assistant's time zone. `None` for a helper with only a
+    /// time, whose `timestamp` is the seconds since midnight.
+    #[must_use]
+    pub fn timestamp(&self) -> Option<Timestamp> {
+        self.date?;
+        let seconds = self.raw.attr_f64("timestamp")?;
+        #[expect(clippy::cast_possible_truncation)]
+        let micros = (seconds * 1e6).round() as i64;
+        Timestamp::from_microsecond(micros).ok()
+    }
+}
+
+typed_state!(InputDatetimeState, raw => {
+    let (date, time) = match raw.state.split_once(' ') {
+        Some((date, time)) => (Some(iso_date(date)?), Some(iso_time(time)?)),
+        None if raw.state.contains(':') => (None, Some(iso_time(&raw.state)?)),
+        None => (Some(iso_date(&raw.state)?), None),
+    };
+    Some(Self { date, time, raw: Arc::clone(raw) })
+});
+
+/// The state of a `counter` helper: a whole number.
+///
+/// A state that is not a whole number reads as [`Reading::Malformed`].
+#[derive(Debug, Clone)]
+pub struct CounterState {
+    value: i64,
+    raw: Arc<RawState>,
+}
+
+impl CounterState {
+    /// The value.
+    #[must_use]
+    pub fn value(&self) -> i64 {
+        self.value
+    }
+
+    /// The value it starts at, and goes back to on `reset`.
+    #[must_use]
+    pub fn initial(&self) -> Option<i64> {
+        self.raw.attr("initial")
+    }
+
+    /// How much `increment` and `decrement` change it.
+    #[must_use]
+    pub fn step(&self) -> Option<i64> {
+        self.raw.attr("step")
+    }
+
+    /// The smallest value it takes. `None` without a limit.
+    #[must_use]
+    pub fn minimum(&self) -> Option<i64> {
+        self.raw.attr("minimum")
+    }
+
+    /// The largest value it takes. `None` without a limit.
+    #[must_use]
+    pub fn maximum(&self) -> Option<i64> {
+        self.raw.attr("maximum")
+    }
+}
+
+typed_state!(CounterState, raw => Some(Self {
+    value: raw.state.parse().ok()?,
+    raw: Arc::clone(raw),
+}));
+
+// ---------------------------------------------------------------------------------------
+// Schedule, zone
+// ---------------------------------------------------------------------------------------
+
+/// The state of a `schedule` helper: on inside one of its time blocks.
+///
+/// A state other than `on` and `off` reads as [`Reading::Malformed`]. The data of the
+/// current block, if it has any, are attributes: [`attr`](Self::attr).
+#[derive(Debug, Clone)]
+pub struct ScheduleState {
+    on: bool,
+    raw: Arc<RawState>,
+}
+
+impl ScheduleState {
+    /// Whether a time block of the schedule is on now.
+    #[must_use]
+    pub fn is_on(&self) -> bool {
+        self.on
+    }
+
+    /// Whether no time block is on.
+    #[must_use]
+    pub fn is_off(&self) -> bool {
+        !self.on
+    }
+
+    /// When the state changes next. `None` for a schedule without blocks.
+    #[must_use]
+    pub fn next_event(&self) -> Option<Timestamp> {
+        self.raw.attr_time("next_event")
+    }
+}
+
+typed_state!(ScheduleState, raw => Some(Self { on: on_off(&raw.state)?, raw: Arc::clone(raw) }));
+
+/// The state of a zone: how many people (`person` entities) are in it.
+///
+/// A state that is not a count reads as [`Reading::Malformed`].
+#[derive(Debug, Clone)]
+pub struct ZoneState {
+    occupants: u32,
+    raw: Arc<RawState>,
+}
+
+impl ZoneState {
+    /// How many people are in the zone.
+    #[must_use]
+    pub fn occupants(&self) -> u32 {
+        self.occupants
+    }
+
+    /// Whether someone is in the zone.
+    #[must_use]
+    pub fn is_occupied(&self) -> bool {
+        self.occupants > 0
+    }
+
+    /// Whether nobody is in the zone.
+    #[must_use]
+    pub fn is_unoccupied(&self) -> bool {
+        self.occupants == 0
+    }
+
+    /// The `person` entities in the zone.
+    #[must_use]
+    pub fn persons(&self) -> Vec<&str> {
+        self.raw.attr_strs("persons")
+    }
+
+    /// The `device_tracker` entities in the zone. From Home Assistant 2026.10; empty before.
+    #[must_use]
+    pub fn device_trackers(&self) -> Vec<&str> {
+        self.raw.attr_strs("device_trackers")
+    }
+
+    /// The latitude of its centre.
+    #[must_use]
+    pub fn latitude(&self) -> Option<f64> {
+        self.raw.attr_f64("latitude")
+    }
+
+    /// The longitude of its centre.
+    #[must_use]
+    pub fn longitude(&self) -> Option<f64> {
+        self.raw.attr_f64("longitude")
+    }
+
+    /// Its radius in metres.
+    #[must_use]
+    pub fn radius(&self) -> Option<f64> {
+        self.raw.attr_f64("radius")
+    }
+
+    /// Whether the zone is passive: used for automations and not as a location.
+    #[must_use]
+    pub fn is_passive(&self) -> Option<bool> {
+        self.raw.attr("passive")
+    }
+}
+
+typed_state!(ZoneState, raw => Some(Self {
+    occupants: raw.state.parse().ok()?,
     raw: Arc::clone(raw),
 }));

@@ -83,10 +83,11 @@
 //! | Handle types | Conditions |
 //! |---|---|
 //! | every one | `is(\|state\| ..)`, `state_is("text")`, `has_value()`, `unavailable()`, `unknown()`, `not_loaded()`, `missing()` |
-//! | `Light`, `Switch`, `BinarySensor`, `InputBoolean`, `Fan`, `Script`, `Automation`, `Remote`, `Update`, `Humidifier`, `WaterHeater` | `on()`, `off()` |
-//! | `Sensor<f64>`, `Sensor<i64>`, `Number`, `InputNumber` | `above(x)`, `below(x)`, `between(low, high)` |
+//! | `Light`, `Switch`, `BinarySensor`, `InputBoolean`, `Fan`, `Script`, `Automation`, `Remote`, `Update`, `Humidifier`, `WaterHeater`, `Schedule` | `on()`, `off()` |
+//! | `Sensor<f64>`, `Sensor<i64>`, `Number`, `InputNumber`, `Counter` | `above(x)`, `below(x)`, `between(low, high)` |
 //! | `Select`, `InputSelect` | `option_is("text")` |
-//! | `Person`, `DeviceTracker` | `home()`, `not_home()` |
+//! | `Person`, `DeviceTracker` | `home()`, `not_home()`, `in_zone(ZONE)`, `not_in_zone(ZONE)` |
+//! | `Zone` | `occupied()`, `unoccupied()` |
 //! | `MediaPlayer` | `playing()`, `off()` |
 //! | `Cover` | `open()`, `closed()` |
 //! | `Lock` | `locked()`, `unlocked()` |
@@ -97,7 +98,7 @@
 //! | `LawnMower` | `mowing()`, `paused()`, `docked()`, `returning()`, `idle()`, `error()` |
 //! | `Sun` | `above_horizon()`, `below_horizon()` |
 //! | `Timer` | `active()`, `idle()` |
-//! | `Climate`, `Weather`, `InputText`, `Sensor<String>`, `Sensor<Timestamp>`, `Button`, `InputButton`, `Scene`, `Event`, made handles, `GenericEntity`, `EntityId` | only the first row |
+//! | `Climate`, `Weather`, `InputText`, `Text`, `Date`, `Time`, `Datetime`, `InputDatetime`, `Sensor<String>`, `Sensor<Timestamp>`, `Button`, `InputButton`, `Scene`, `Event`, made handles, `GenericEntity`, `EntityId` | only the first row |
 //!
 //! These are methods of the handle types themselves, so nothing has to be imported for
 //! them. [`DOMAIN_CONDITIONS`] and [`HANDLE_CONDITIONS`] are the same table for the code
@@ -184,10 +185,10 @@ use std::sync::Arc;
 
 use crate::cache::StateView;
 use crate::entity::{
-    AlarmControlPanel, Automation, BinarySensor, Cover, DeviceTracker, Entity, EntityId, Fan,
-    GenericEntity, Humidifier, InputBoolean, InputNumber, InputSelect, LawnMower, Light, Lock,
-    MediaPlayer, Number, Person, Remote, Script, Select, Sensor, Sun, Switch, Timer, Update,
-    Vacuum, WaterHeater,
+    AlarmControlPanel, Automation, BinarySensor, Counter, Cover, DeviceTracker, Entity, EntityId,
+    Fan, GenericEntity, Humidifier, InputBoolean, InputNumber, InputSelect, LawnMower, Light, Lock,
+    MediaPlayer, Number, Person, Remote, Schedule, Script, Select, Sensor, Sun, Switch, Timer,
+    Update, Vacuum, WaterHeater, Zone,
 };
 use crate::state::{Reading, SensorValue, TextState, WaterHeaterMode};
 
@@ -769,8 +770,12 @@ pub const DOMAIN_CONDITIONS: &[(&str, &[&str])] = &[
     ),
     ("automation", &["off", "on"]),
     ("binary_sensor", &["off", "on"]),
+    ("counter", &["above", "below", "between"]),
     ("cover", &["closed", "open"]),
-    ("device_tracker", &["home", "not_home"]),
+    (
+        "device_tracker",
+        &["home", "in_zone", "not_home", "not_in_zone"],
+    ),
     ("fan", &["off", "on"]),
     (
         "humidifier",
@@ -787,8 +792,9 @@ pub const DOMAIN_CONDITIONS: &[(&str, &[&str])] = &[
     ("lock", &["locked", "unlocked"]),
     ("media_player", &["off", "playing"]),
     ("number", &["above", "below", "between"]),
-    ("person", &["home", "not_home"]),
+    ("person", &["home", "in_zone", "not_home", "not_in_zone"]),
     ("remote", &["off", "on"]),
+    ("schedule", &["off", "on"]),
     ("script", &["off", "on"]),
     ("select", &["option_is"]),
     ("sensor", &["above", "below", "between"]),
@@ -798,6 +804,7 @@ pub const DOMAIN_CONDITIONS: &[(&str, &[&str])] = &[
     ("update", &["off", "on"]),
     ("vacuum", &["cleaning", "docked"]),
     ("water_heater", &["mode_is", "off", "on"]),
+    ("zone", &["occupied", "unoccupied"]),
 ];
 
 /// Conditions that are a predicate of the state type: `$name()` is true while the entity
@@ -823,7 +830,7 @@ macro_rules! predicates {
 
 predicates!(
     Light, Switch, BinarySensor, InputBoolean, Fan, Script, Automation, Remote, Update, Humidifier,
-    WaterHeater => {
+    WaterHeater, Schedule => {
         /// A condition that is true while this entity is on.
         on = is_on;
         /// A condition that is true while this entity is off.
@@ -916,6 +923,15 @@ predicates!(LawnMower => {
     error = is_error;
 });
 
+predicates!(Zone => {
+    /// A condition that is true while someone (a `person`) is in the zone.
+    occupied = is_occupied;
+    /// A condition that is true while nobody is in the zone.
+    ///
+    /// Not the same as `not(occupied())`, which is also true while there is no value.
+    unoccupied = is_unoccupied;
+});
+
 predicates!(Sun => {
     /// A condition that is true while the sun is up.
     above_horizon = is_above_horizon;
@@ -999,6 +1015,7 @@ macro_rules! numeric {
 numeric!([T: Numeric] Sensor<T>, state => state.value().to_f64());
 numeric!([] Number, state => state.value());
 numeric!([] InputNumber, state => state.value());
+numeric!([] Counter, state => Numeric::to_f64(&state.value()));
 
 /// The condition on the chosen option.
 macro_rules! option_is {
@@ -1046,3 +1063,35 @@ impl Humidifier {
         })
     }
 }
+
+/// The conditions on the zones someone is in.
+macro_rules! in_zone {
+    ($($handle:ty),+) => {
+        $(
+            impl $handle {
+                /// A condition that is true while they are in `zone`, by the attribute
+                /// `in_zones` (Home Assistant 2026.5 and later; never true before).
+                ///
+                /// False while there is no value. See [`condition`](crate::condition).
+                pub fn in_zone(self, zone: Zone) -> Condition {
+                    value_is(self, "in_zone", Some(zone.to_string()), move |state| {
+                        state.is_in_zone(zone)
+                    })
+                }
+
+                /// A condition that is true while they are not in `zone`, by the attribute
+                /// `in_zones` (Home Assistant 2026.5 and later; always true before).
+                ///
+                /// Not the same as `not(in_zone(zone))`, which is also true while there is no
+                /// value.
+                pub fn not_in_zone(self, zone: Zone) -> Condition {
+                    value_is(self, "not_in_zone", Some(zone.to_string()), move |state| {
+                        !state.is_in_zone(zone)
+                    })
+                }
+            }
+        )+
+    };
+}
+
+in_zone!(Person, DeviceTracker);

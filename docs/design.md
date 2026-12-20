@@ -254,10 +254,11 @@ is imported for them:
 | Handle types | Conditions |
 |---|---|
 | every one (the runtime's, the ones `define_handle!` makes, `Sensor<T>`, `GenericEntity`, `EntityId`) | `is(\|state\| ..)`, `state_is("text")`, `has_value()`, `unavailable()`, `unknown()`, `not_loaded()`, `missing()` |
-| `Light`, `Switch`, `BinarySensor`, `InputBoolean`, `Fan`, `Script`, `Automation`, `Remote`, `Update`, `Humidifier`, `WaterHeater` | `on()`, `off()` |
-| `Sensor<f64>`, `Sensor<i64>`, `Number`, `InputNumber` | `above(x)`, `below(x)`, `between(low, high)` (both ends included) |
+| `Light`, `Switch`, `BinarySensor`, `InputBoolean`, `Fan`, `Script`, `Automation`, `Remote`, `Update`, `Humidifier`, `WaterHeater`, `Schedule` | `on()`, `off()` |
+| `Sensor<f64>`, `Sensor<i64>`, `Number`, `InputNumber`, `Counter` | `above(x)`, `below(x)`, `between(low, high)` (both ends included) |
 | `Select`, `InputSelect` | `option_is("text")` |
-| `Person`, `DeviceTracker` | `home()`, `not_home()` |
+| `Person`, `DeviceTracker` | `home()`, `not_home()`, `in_zone(ZONE)`, `not_in_zone(ZONE)` |
+| `Zone` | `occupied()`, `unoccupied()` |
 | `MediaPlayer` | `playing()`, `off()` |
 | `Cover` | `open()`, `closed()` |
 | `Lock` | `locked()`, `unlocked()` |
