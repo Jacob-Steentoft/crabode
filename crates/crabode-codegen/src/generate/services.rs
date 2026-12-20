@@ -160,14 +160,35 @@ const RESERVED_ON_HANDLES: &[&str] = &[
 /// like [`RESERVED_ON_HANDLES`]: `crabode_runtime::condition::DOMAIN_CONDITIONS`, kept here so that this
 /// library does not depend on the runtime. A domain that is not listed has none.
 const CONDITIONS_ON_HANDLES: &[(&str, &[&str])] = &[
+    (
+        "alarm_control_panel",
+        &[
+            "armed",
+            "armed_away",
+            "armed_custom_bypass",
+            "armed_home",
+            "armed_night",
+            "armed_vacation",
+            "disarmed",
+            "triggered",
+        ],
+    ),
     ("automation", &["off", "on"]),
     ("binary_sensor", &["off", "on"]),
     ("cover", &["closed", "open"]),
     ("device_tracker", &["home", "not_home"]),
     ("fan", &["off", "on"]),
+    (
+        "humidifier",
+        &["drying", "humidifying", "mode_is", "off", "on"],
+    ),
     ("input_boolean", &["off", "on"]),
     ("input_number", &["above", "below", "between"]),
     ("input_select", &["option_is"]),
+    (
+        "lawn_mower",
+        &["docked", "error", "idle", "mowing", "paused", "returning"],
+    ),
     ("light", &["off", "on"]),
     ("lock", &["locked", "unlocked"]),
     ("media_player", &["off", "playing"]),
@@ -182,6 +203,7 @@ const CONDITIONS_ON_HANDLES: &[(&str, &[&str])] = &[
     ("timer", &["active", "idle"]),
     ("update", &["off", "on"]),
     ("vacuum", &["cleaning", "docked"]),
+    ("water_heater", &["mode_is", "off", "on"]),
 ];
 
 /// The names of the services `ids` of `domain` as methods of its handles: the id, unless a handle

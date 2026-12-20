@@ -6,7 +6,7 @@ use std::sync::{Arc, Mutex, PoisonError};
 
 use crabode_runtime::entity::EntityId;
 use crabode_runtime::testing::{Batch, CallReply, RecordedCall};
-use serde_json::{Value, json};
+use serde_json::{Map, Value, json};
 
 /// The entities that hear nothing: reachable, but they do not do what they are told (a
 /// bulb the bridge cannot deliver to).
@@ -36,24 +36,22 @@ impl Faults {
     }
 }
 
-/// The standard behaviour:
+/// The standard behaviour, for an entity that is neither unavailable (no power) nor deaf:
 ///
-/// - `turn_on`, `turn_off` and `toggle` of a light, switch, fan or input boolean change its
-///   state, unless it is unavailable (no power) or deaf. A light's `brightness_pct` becomes
-///   its `brightness` attribute.
+/// - `turn_on`, `turn_off` and `toggle` of a light, switch, fan, input boolean or humidifier
+///   change its state. A light's `brightness_pct` becomes its `brightness` attribute.
 /// - `climate.set_temperature` sets the attribute `temperature`.
+/// - An alarm control panel's `alarm_arm_*`, `alarm_disarm` and `alarm_trigger` set the state
+///   they name, at once and without asking for the code.
+/// - A lawn mower's `start_mowing`, `pause` and `dock` make it `mowing`, `paused` and
+///   `docked`; it is in its dock at once, without `returning` first.
+/// - A water heater's `set_operation_mode` sets the state, `set_temperature` the attribute
+///   `temperature` (and the state with an `operation_mode`), `set_away_mode` the attribute
+///   `away_mode`, and `turn_off` makes it `off`.
+/// - A humidifier's `set_humidity` and `set_mode` set the attributes `humidity` and `mode`.
 ///
 /// Anything else is accepted and changes nothing.
 pub(crate) fn obey(faults: &Faults, call: &RecordedCall, home: &mut Batch<'_>) -> CallReply {
-    let switchable = matches!(
-        call.domain.as_str(),
-        "light" | "switch" | "fan" | "input_boolean"
-    );
-    let moves = matches!(call.service.as_str(), "turn_on" | "turn_off" | "toggle");
-    let sets_temperature = call.is("climate", "set_temperature");
-    if (!switchable || !moves) && !sets_temperature {
-        return CallReply::Done;
-    }
     for entity in call.entity_ids() {
         let Some(current) = home.state(entity) else {
             continue;
@@ -61,35 +59,77 @@ pub(crate) fn obey(faults: &Faults, call: &RecordedCall, home: &mut Batch<'_>) -
         if current.is_unavailable() || faults.is_deaf(entity) {
             continue;
         }
-        if sets_temperature {
-            if let Some(temperature) = call.service_data.get("temperature") {
-                let mut attributes = current.attributes.clone();
-                attributes.insert("temperature".to_owned(), temperature.clone());
-                home.set_state(entity, &current.state, Value::Object(attributes));
-            }
-            continue;
-        }
-        let on = match call.service.as_str() {
-            "turn_on" => true,
-            "turn_off" => false,
-            _ => current.state != "on",
-        };
         let mut attributes = current.attributes.clone();
-        if on
-            && let Some(percent) = call
-                .service_data
-                .get("brightness_pct")
-                .and_then(Value::as_f64)
-        {
-            attributes.insert("brightness".to_owned(), json!((percent * 2.55).round()));
+        if let Some(state) = obeyed(call, &current.state, &mut attributes) {
+            home.set_state(entity, &state, Value::Object(attributes));
         }
-        home.set_state(
-            entity,
-            if on { "on" } else { "off" },
-            Value::Object(attributes),
-        );
     }
     CallReply::Done
+}
+
+/// The state that `call` leaves an entity in, with its `attributes` changed in place. `None`
+/// when the call changes nothing.
+fn obeyed(call: &RecordedCall, state: &str, attributes: &mut Map<String, Value>) -> Option<String> {
+    let data = &call.service_data;
+    let mut set = |key: &str, value: Value| {
+        attributes.insert(key.to_owned(), value);
+    };
+    let state = match (call.domain.as_str(), call.service.as_str()) {
+        (
+            "light" | "switch" | "fan" | "input_boolean" | "humidifier",
+            service @ ("turn_on" | "turn_off" | "toggle"),
+        ) => {
+            let on = match service {
+                "turn_on" => true,
+                "turn_off" => false,
+                _ => state != "on",
+            };
+            if on && let Some(percent) = data.get("brightness_pct").and_then(Value::as_f64) {
+                set("brightness", json!((percent * 2.55).round()));
+            }
+            if on { "on" } else { "off" }
+        }
+        ("climate", "set_temperature") => {
+            set("temperature", data.get("temperature")?.clone());
+            state
+        }
+        ("alarm_control_panel", service) => match service {
+            "alarm_disarm" => "disarmed",
+            "alarm_arm_home" => "armed_home",
+            "alarm_arm_away" => "armed_away",
+            "alarm_arm_night" => "armed_night",
+            "alarm_arm_vacation" => "armed_vacation",
+            "alarm_arm_custom_bypass" => "armed_custom_bypass",
+            "alarm_trigger" => "triggered",
+            _ => return None,
+        },
+        ("lawn_mower", "start_mowing") => "mowing",
+        ("lawn_mower", "pause") => "paused",
+        ("lawn_mower", "dock") => "docked",
+        ("water_heater", "set_operation_mode") => data.get("operation_mode")?.as_str()?,
+        ("water_heater", "set_temperature") => {
+            set("temperature", data.get("temperature")?.clone());
+            data.get("operation_mode")
+                .and_then(Value::as_str)
+                .unwrap_or(state)
+        }
+        ("water_heater", "set_away_mode") => {
+            let away = data.get("away_mode")?.as_bool()?;
+            set("away_mode", json!(if away { "on" } else { "off" }));
+            state
+        }
+        ("water_heater", "turn_off") => "off",
+        ("humidifier", "set_humidity") => {
+            set("humidity", data.get("humidity")?.clone());
+            state
+        }
+        ("humidifier", "set_mode") => {
+            set("mode", data.get("mode")?.clone());
+            state
+        }
+        _ => return None,
+    };
+    Some(state.to_owned())
 }
 
 /// What the test said Home Assistant will refuse: calls that are to be answered with an error,

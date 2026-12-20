@@ -295,6 +295,13 @@ pub fn crabode_testkit::scenario::Scenario::default() -> Self
 impl core::fmt::Debug for crabode_testkit::scenario::Scenario
 pub fn crabode_testkit::scenario::Scenario::fmt(&self, &mut core::fmt::Formatter<'_>) -> core::fmt::Result
 pub mod crabode_testkit::show
+pub struct crabode_testkit::show::Boiler
+impl crabode_testkit::show::Boiler
+pub fn crabode_testkit::show::Boiler::attr(self, &str, impl core::convert::Into<serde_json::value::Value>) -> Self
+pub fn crabode_testkit::show::Boiler::current(self, f64) -> Self
+pub fn crabode_testkit::show::Boiler::target(self, f64) -> Self
+impl crabode_testkit::show::Show<crabode_runtime::entity::WaterHeater> for crabode_testkit::show::Boiler
+pub fn crabode_testkit::show::Boiler::into_state(self) -> (alloc::string::String, serde_json::map::Map<alloc::string::String, serde_json::value::Value>)
 pub struct crabode_testkit::show::Media
 impl crabode_testkit::show::Media
 pub fn crabode_testkit::show::Media::attr(self, &str, impl core::convert::Into<serde_json::value::Value>) -> Self
@@ -349,8 +356,12 @@ impl<T: crabode_testkit::show::AtMoment + ?core::marker::Sized> crabode_testkit:
 pub fn &T::written(&self) -> alloc::string::String
 pub trait crabode_testkit::show::Show<E: crabode_runtime::entity::Entity>
 pub fn crabode_testkit::show::Show::into_state(self) -> (alloc::string::String, serde_json::map::Map<alloc::string::String, serde_json::value::Value>)
+impl crabode_testkit::show::Show<crabode_runtime::entity::AlarmControlPanel> for crabode_runtime::state::AlarmControlPanelStatus
+pub fn crabode_runtime::state::AlarmControlPanelStatus::into_state(self) -> (alloc::string::String, serde_json::map::Map<alloc::string::String, serde_json::value::Value>)
 impl crabode_testkit::show::Show<crabode_runtime::entity::Climate> for crabode_testkit::show::Thermostat
 pub fn crabode_testkit::show::Thermostat::into_state(self) -> (alloc::string::String, serde_json::map::Map<alloc::string::String, serde_json::value::Value>)
+impl crabode_testkit::show::Show<crabode_runtime::entity::LawnMower> for crabode_runtime::state::LawnMowerActivity
+pub fn crabode_runtime::state::LawnMowerActivity::into_state(self) -> (alloc::string::String, serde_json::map::Map<alloc::string::String, serde_json::value::Value>)
 impl crabode_testkit::show::Show<crabode_runtime::entity::MediaPlayer> for crabode_testkit::show::Media
 pub fn crabode_testkit::show::Media::into_state(self) -> (alloc::string::String, serde_json::map::Map<alloc::string::String, serde_json::value::Value>)
 impl crabode_testkit::show::Show<crabode_runtime::entity::Sensor<f64>> for crabode_testkit::show::Reading
@@ -361,6 +372,8 @@ impl crabode_testkit::show::Show<crabode_runtime::entity::Sensor<jiff::timestamp
 pub fn crabode_testkit::show::Moment::into_state(self) -> (alloc::string::String, serde_json::map::Map<alloc::string::String, serde_json::value::Value>)
 impl crabode_testkit::show::Show<crabode_runtime::entity::Sensor> for &str
 pub fn &str::into_state(self) -> (alloc::string::String, serde_json::map::Map<alloc::string::String, serde_json::value::Value>)
+impl crabode_testkit::show::Show<crabode_runtime::entity::WaterHeater> for crabode_testkit::show::Boiler
+pub fn crabode_testkit::show::Boiler::into_state(self) -> (alloc::string::String, serde_json::map::Map<alloc::string::String, serde_json::value::Value>)
 impl<E: crabode_runtime::entity::Entity> crabode_testkit::show::Show<E> for crabode_testkit::show::Raw
 pub fn crabode_testkit::show::Raw::into_state(self) -> (alloc::string::String, serde_json::map::Map<alloc::string::String, serde_json::value::Value>)
 impl<E: crabode_runtime::entity::Entity> crabode_testkit::show::Show<E> for crabode_testkit::show::Unavailable
@@ -382,6 +395,7 @@ pub fn crabode_testkit::show::thermostat(&str) -> crabode_testkit::show::Thermos
 pub fn crabode_testkit::show::timestamp(impl crabode_testkit::show::AtMoment) -> crabode_testkit::show::Moment
 pub fn crabode_testkit::show::unavailable() -> crabode_testkit::show::Unavailable
 pub fn crabode_testkit::show::unknown() -> crabode_testkit::show::Unknown
+pub fn crabode_testkit::show::water_heater(crabode_runtime::state::WaterHeaterMode) -> crabode_testkit::show::Boiler
 pub mod crabode_testkit::time
 #[non_exhaustive] pub struct crabode_testkit::time::Step
 pub crabode_testkit::time::Step::at: core::time::Duration
@@ -391,6 +405,13 @@ pub fn crabode_testkit::time::Step::fmt(&self, &mut core::fmt::Formatter<'_>) ->
 pub enum crabode_testkit::Retained
 pub crabode_testkit::Retained::Forget
 pub crabode_testkit::Retained::Keep
+pub struct crabode_testkit::Boiler
+impl crabode_testkit::show::Boiler
+pub fn crabode_testkit::show::Boiler::attr(self, &str, impl core::convert::Into<serde_json::value::Value>) -> Self
+pub fn crabode_testkit::show::Boiler::current(self, f64) -> Self
+pub fn crabode_testkit::show::Boiler::target(self, f64) -> Self
+impl crabode_testkit::show::Show<crabode_runtime::entity::WaterHeater> for crabode_testkit::show::Boiler
+pub fn crabode_testkit::show::Boiler::into_state(self) -> (alloc::string::String, serde_json::map::Map<alloc::string::String, serde_json::value::Value>)
 pub struct crabode_testkit::Changes<'a, 'b>
 impl crabode_testkit::home::Changes<'_, '_>
 pub fn crabode_testkit::home::Changes<'_, '_>::set<E: crabode_runtime::entity::Entity>(&mut self, E, impl crabode_testkit::show::Show<E>) -> &mut Self
@@ -710,8 +731,12 @@ pub fn crabode_mqtt::entities::water_heater::WaterHeater::discovery_topic(&self)
 pub fn crabode_mqtt::entities::water_heater::WaterHeater::object_id(&self) -> &str
 pub trait crabode_testkit::Show<E: crabode_runtime::entity::Entity>
 pub fn crabode_testkit::Show::into_state(self) -> (alloc::string::String, serde_json::map::Map<alloc::string::String, serde_json::value::Value>)
+impl crabode_testkit::show::Show<crabode_runtime::entity::AlarmControlPanel> for crabode_runtime::state::AlarmControlPanelStatus
+pub fn crabode_runtime::state::AlarmControlPanelStatus::into_state(self) -> (alloc::string::String, serde_json::map::Map<alloc::string::String, serde_json::value::Value>)
 impl crabode_testkit::show::Show<crabode_runtime::entity::Climate> for crabode_testkit::show::Thermostat
 pub fn crabode_testkit::show::Thermostat::into_state(self) -> (alloc::string::String, serde_json::map::Map<alloc::string::String, serde_json::value::Value>)
+impl crabode_testkit::show::Show<crabode_runtime::entity::LawnMower> for crabode_runtime::state::LawnMowerActivity
+pub fn crabode_runtime::state::LawnMowerActivity::into_state(self) -> (alloc::string::String, serde_json::map::Map<alloc::string::String, serde_json::value::Value>)
 impl crabode_testkit::show::Show<crabode_runtime::entity::MediaPlayer> for crabode_testkit::show::Media
 pub fn crabode_testkit::show::Media::into_state(self) -> (alloc::string::String, serde_json::map::Map<alloc::string::String, serde_json::value::Value>)
 impl crabode_testkit::show::Show<crabode_runtime::entity::Sensor<f64>> for crabode_testkit::show::Reading
@@ -722,6 +747,8 @@ impl crabode_testkit::show::Show<crabode_runtime::entity::Sensor<jiff::timestamp
 pub fn crabode_testkit::show::Moment::into_state(self) -> (alloc::string::String, serde_json::map::Map<alloc::string::String, serde_json::value::Value>)
 impl crabode_testkit::show::Show<crabode_runtime::entity::Sensor> for &str
 pub fn &str::into_state(self) -> (alloc::string::String, serde_json::map::Map<alloc::string::String, serde_json::value::Value>)
+impl crabode_testkit::show::Show<crabode_runtime::entity::WaterHeater> for crabode_testkit::show::Boiler
+pub fn crabode_testkit::show::Boiler::into_state(self) -> (alloc::string::String, serde_json::map::Map<alloc::string::String, serde_json::value::Value>)
 impl<E: crabode_runtime::entity::Entity> crabode_testkit::show::Show<E> for crabode_testkit::show::Raw
 pub fn crabode_testkit::show::Raw::into_state(self) -> (alloc::string::String, serde_json::map::Map<alloc::string::String, serde_json::value::Value>)
 impl<E: crabode_runtime::entity::Entity> crabode_testkit::show::Show<E> for crabode_testkit::show::Unavailable
@@ -766,3 +793,4 @@ pub fn crabode_testkit::thermostat(&str) -> crabode_testkit::show::Thermostat
 pub fn crabode_testkit::timestamp(impl crabode_testkit::show::AtMoment) -> crabode_testkit::show::Moment
 pub fn crabode_testkit::unavailable() -> crabode_testkit::show::Unavailable
 pub fn crabode_testkit::unknown() -> crabode_testkit::show::Unknown
+pub fn crabode_testkit::water_heater(crabode_runtime::state::WaterHeaterMode) -> crabode_testkit::show::Boiler

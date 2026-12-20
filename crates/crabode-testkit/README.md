@@ -93,7 +93,7 @@ order.
 | [`time`] | The paused clock: [`advance`], the one [`settle`], and the timeline of what happened. |
 | [`home`] | What a test does to the home: states, devices, the connection, restarts, triggers, events, refused calls, templates. |
 | [`expect`] | Typed expectations on calls, fired events, dry-run calls and log lines. |
-| [`show`] | The typed words for what an entity shows: `on()`, `reading(21.5)`, `thermostat("heat")`, `playing()`, ... |
+| [`show`] | The typed words for what an entity shows: `on()`, `reading(21.5)`, `thermostat("heat")`, `playing()`, `water_heater(WaterHeaterMode::Eco)`, and a status such as `AlarmControlPanelStatus::ArmedAway`, ... |
 | [`log`] | The log as data, and [`capture_log`] for a test without a scenario. |
 | [`mqtt`] | The program's own entities over MQTT, from the test's side (feature `mqtt`). |
 

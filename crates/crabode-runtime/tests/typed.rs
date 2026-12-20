@@ -9,14 +9,18 @@
 
 use crabode_runtime::StateCache;
 use crabode_runtime::entity::{
-    Automation, BinarySensor, Button, Climate, Cover, DeviceTracker, Entity, EntityId, Event, Fan,
-    GenericEntity, InputBoolean, InputButton, InputNumber, InputSelect, InputText, Light, Lock,
-    MediaPlayer, Number, Person, Remote, Scene, Script, Select, Sensor, Sun, Switch, Timer, Update,
-    Vacuum, Weather,
+    AlarmControlPanel, Automation, BinarySensor, Button, Climate, Cover, DeviceTracker, Entity,
+    EntityId, Event, Fan, GenericEntity, Humidifier, InputBoolean, InputButton, InputNumber,
+    InputSelect, InputText, LawnMower, Light, Lock, MediaPlayer, Number, Person, Remote, Scene,
+    Script, Select, Sensor, Sun, Switch, Timer, Update, Vacuum, WaterHeater, Weather,
+};
+use crabode_runtime::features::{
+    AlarmControlPanelFeatures, HumidifierFeatures, LawnMowerFeatures, WaterHeaterFeatures,
 };
 use crabode_runtime::state::{
-    ColorMode, CoverStatus, HvacAction, HvacMode, LockStatus, MediaStatus, OnOffState, RawState,
-    Reading, TextState, TimerStatus, VacuumStatus,
+    AlarmCodeFormat, AlarmControlPanelStatus, ColorMode, CoverStatus, HumidifierAction, HvacAction,
+    HvacMode, LawnMowerActivity, LockStatus, MediaStatus, OnOffState, RawState, Reading, TextState,
+    TimerStatus, VacuumStatus, WaterHeaterMode,
 };
 use jiff::Timestamp;
 use serde_json::{Value, json};
@@ -103,6 +107,10 @@ fn availability_is_the_same_for_every_handle() {
     assert_availability(Person::new("person.resident_one"));
     assert_availability(DeviceTracker::new("device_tracker.resident_one_phone"));
     assert_availability(Vacuum::new("vacuum.cellar_robot"));
+    assert_availability(AlarmControlPanel::new("alarm_control_panel.house"));
+    assert_availability(WaterHeater::new("water_heater.boiler"));
+    assert_availability(Humidifier::new("humidifier.cellar_dryer"));
+    assert_availability(LawnMower::new("lawn_mower.garden"));
     assert_availability(Cover::new("cover.garage_door"));
     assert_availability(Fan::new("fan.attic"));
     assert_availability(Lock::new("lock.porch_door"));
@@ -1024,4 +1032,170 @@ fn whole_number_attributes_take_a_float_and_round_it() {
     assert_eq!(cover(json!(49.5)), Some(50));
     assert_eq!(cover(json!(0.2)), Some(0));
     assert_eq!(cover(json!(101.0)), None);
+}
+
+// -----------------------------------------------------------------------------------------
+// Alarm control panel, water heater, humidifier, lawn mower
+// -----------------------------------------------------------------------------------------
+
+#[test]
+fn alarm_control_panel() {
+    const HOUSE: AlarmControlPanel = AlarmControlPanel::new("alarm_control_panel.house");
+    let house = value(read(
+        HOUSE,
+        "armed_away",
+        json!({"code_format": "number", "changed_by": "Keypad", "code_arm_required": true,
+               "supported_features": 63}),
+    ));
+    assert_eq!(house.status(), &AlarmControlPanelStatus::ArmedAway);
+    assert!(house.is_armed() && house.is_armed_away() && !house.is_armed_home());
+    assert!(!house.is_disarmed() && !house.is_triggered());
+    assert_eq!(house.code_format(), Some(AlarmCodeFormat::Number));
+    assert_eq!(house.changed_by(), Some("Keypad"));
+    assert_eq!(house.code_arm_required(), Some(true));
+    assert!(
+        house
+            .supported_features()
+            .contains(AlarmControlPanelFeatures::ARM_AWAY | AlarmControlPanelFeatures::TRIGGER)
+    );
+
+    let house = value(read(HOUSE, "disarmed", json!({"code_format": null})));
+    assert!(house.is_disarmed() && !house.is_armed());
+    assert_eq!(house.code_format(), None);
+    assert_eq!(house.code_arm_required(), None);
+
+    for (text, status, armed) in [
+        ("armed_home", AlarmControlPanelStatus::ArmedHome, true),
+        ("armed_night", AlarmControlPanelStatus::ArmedNight, true),
+        (
+            "armed_vacation",
+            AlarmControlPanelStatus::ArmedVacation,
+            true,
+        ),
+        (
+            "armed_custom_bypass",
+            AlarmControlPanelStatus::ArmedCustomBypass,
+            true,
+        ),
+        ("pending", AlarmControlPanelStatus::Pending, false),
+        ("arming", AlarmControlPanelStatus::Arming, false),
+        ("disarming", AlarmControlPanelStatus::Disarming, false),
+        ("triggered", AlarmControlPanelStatus::Triggered, false),
+        (
+            "armed_partly",
+            AlarmControlPanelStatus::Other("armed_partly".to_owned()),
+            false,
+        ),
+    ] {
+        let house = value(read(HOUSE, text, json!({})));
+        assert_eq!(house.status(), &status);
+        assert_eq!(house.is_armed(), armed, "{text}");
+        assert_eq!(status.as_str(), text);
+    }
+    assert!(value(read(HOUSE, "triggered", json!({}))).is_triggered());
+}
+
+#[test]
+fn water_heater() {
+    const BOILER: WaterHeater = WaterHeater::new("water_heater.boiler");
+    let boiler = value(read(
+        BOILER,
+        "eco",
+        json!({"current_temperature": 48.5, "temperature": 55, "target_temp_high": null,
+               "target_temp_low": null, "min_temp": 40, "max_temp": 65,
+               "operation_list": ["eco", "performance", "off"], "operation_mode": "eco",
+               "away_mode": "off", "supported_features": 15}),
+    ));
+    assert_eq!(boiler.mode(), &WaterHeaterMode::Eco);
+    assert!(boiler.is_on() && !boiler.is_off());
+    assert_eq!(boiler.current_temperature(), Some(48.5));
+    assert_eq!(boiler.target_temperature(), Some(55.0));
+    assert_eq!(boiler.target_temperature_high(), None);
+    assert_eq!(boiler.min_temperature(), Some(40.0));
+    assert_eq!(boiler.max_temperature(), Some(65.0));
+    assert_eq!(
+        boiler.modes(),
+        [
+            WaterHeaterMode::Eco,
+            WaterHeaterMode::Performance,
+            WaterHeaterMode::Off
+        ]
+    );
+    assert_eq!(boiler.away_mode(), Some(false));
+    assert!(
+        boiler
+            .supported_features()
+            .contains(WaterHeaterFeatures::ON_OFF | WaterHeaterFeatures::OPERATION_MODE)
+    );
+
+    let boiler = value(read(BOILER, "off", json!({"away_mode": "on"})));
+    assert!(boiler.is_off() && !boiler.is_on());
+    assert_eq!(boiler.away_mode(), Some(true));
+    assert_eq!(boiler.modes(), []);
+
+    let boiler = value(read(BOILER, "vendor_turbo", json!({"target_temp_low": 45})));
+    assert_eq!(
+        boiler.mode(),
+        &WaterHeaterMode::Other("vendor_turbo".to_owned())
+    );
+    assert!(boiler.is_on());
+    assert_eq!(boiler.target_temperature_low(), Some(45.0));
+}
+
+#[test]
+fn humidifier() {
+    const DRYER: Humidifier = Humidifier::new("humidifier.cellar_dryer");
+    let dryer = value(read(
+        DRYER,
+        "on",
+        json!({"humidity": 50, "current_humidity": 61, "action": "drying", "mode": "boost",
+               "available_modes": ["normal", "boost"], "min_humidity": 30.0,
+               "max_humidity": 80.0, "device_class": "dehumidifier", "supported_features": 1}),
+    ));
+    assert!(dryer.is_on() && !dryer.is_off());
+    assert_eq!(dryer.action(), Some(HumidifierAction::Drying));
+    assert!(dryer.is_drying() && !dryer.is_humidifying());
+    assert_eq!(dryer.target_humidity(), Some(50.0));
+    assert_eq!(dryer.current_humidity(), Some(61.0));
+    assert_eq!(dryer.min_humidity(), Some(30.0));
+    assert_eq!(dryer.max_humidity(), Some(80.0));
+    assert_eq!(dryer.mode(), Some("boost"));
+    assert_eq!(dryer.available_modes(), ["normal", "boost"]);
+    assert!(dryer.is_dehumidifier());
+    assert_eq!(dryer.supported_features(), HumidifierFeatures::MODES);
+
+    let off = value(read(DRYER, "off", json!({"action": "off"})));
+    assert!(off.is_off());
+    assert_eq!(off.action(), Some(HumidifierAction::Off));
+    assert!(!off.is_dehumidifier());
+    assert_eq!(off.mode(), None);
+    assert!(read(DRYER, "drying", json!({})).is_malformed());
+}
+
+#[test]
+fn lawn_mower() {
+    const MOWER: LawnMower = LawnMower::new("lawn_mower.garden");
+    let mower = value(read(MOWER, "mowing", json!({"supported_features": 15})));
+    assert_eq!(mower.activity(), &LawnMowerActivity::Mowing);
+    assert!(mower.is_mowing() && !mower.is_docked());
+    assert!(
+        mower
+            .supported_features()
+            .contains(LawnMowerFeatures::START_MOWING | LawnMowerFeatures::STOP)
+    );
+    for (text, activity) in [
+        ("paused", LawnMowerActivity::Paused),
+        ("docked", LawnMowerActivity::Docked),
+        ("returning", LawnMowerActivity::Returning),
+        ("idle", LawnMowerActivity::Idle),
+        ("error", LawnMowerActivity::Error),
+        ("edging", LawnMowerActivity::Other("edging".to_owned())),
+    ] {
+        let mower = value(read(MOWER, text, json!({})));
+        assert_eq!(mower.activity(), &activity);
+        assert!(!mower.is_mowing());
+        assert_eq!(activity.as_str(), text);
+    }
+    let mower = value(read(MOWER, "error", json!({})));
+    assert!(mower.is_error() && !mower.is_idle() && !mower.is_paused() && !mower.is_returning());
 }

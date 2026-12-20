@@ -62,7 +62,8 @@ use std::hash::Hash;
 use std::ops::{BitAnd, BitOr, BitOrAssign};
 
 use crate::entity::{
-    Climate, Cover, Entity, Fan, Light, Lock, MediaPlayer, Remote, Update, Vacuum, Weather,
+    AlarmControlPanel, Climate, Cover, Entity, Fan, Humidifier, LawnMower, Light, Lock,
+    MediaPlayer, Remote, Update, Vacuum, WaterHeater, Weather,
 };
 
 /// The flags of one domain's `supported_features`. Implemented by the types of this module.
@@ -521,15 +522,19 @@ macro_rules! has_features {
 }
 
 has_features! {
+    AlarmControlPanel => AlarmControlPanelFeatures,
     Climate => ClimateFeatures,
     Cover => CoverFeatures,
     Fan => FanFeatures,
+    Humidifier => HumidifierFeatures,
+    LawnMower => LawnMowerFeatures,
     Light => LightFeatures,
     Lock => LockFeatures,
     MediaPlayer => MediaPlayerFeatures,
     Remote => RemoteFeatures,
     Update => UpdateFeatures,
     Vacuum => VacuumFeatures,
+    WaterHeater => WaterHeaterFeatures,
     Weather => WeatherFeatures,
 }
 

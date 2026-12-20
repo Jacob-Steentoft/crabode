@@ -91,9 +91,10 @@ use std::sync::{Mutex, PoisonError};
 use serde::{Serialize, Serializer};
 
 use crate::state::{
-    ButtonState, ClimateState, CoverState, EventState, FanState, LightState, LockState,
-    MediaPlayerState, NumberState, OnOffState, PresenceState, SceneState, SelectState, SensorState,
-    SensorValue, SunState, TextState, TimerState, TypedState, VacuumState,
+    AlarmControlPanelState, ButtonState, ClimateState, CoverState, EventState, FanState,
+    HumidifierState, LawnMowerState, LightState, LockState, MediaPlayerState, NumberState,
+    OnOffState, PresenceState, SceneState, SelectState, SensorState, SensorValue, SunState,
+    TextState, TimerState, TypedState, VacuumState, WaterHeaterState,
 };
 
 /// What is wrong with a string that should be an entity id.
@@ -590,6 +591,14 @@ typed_handles! {
     Remote, "remote", OnOffState;
     /// An update: on when one is available. State: [`OnOffState`].
     Update, "update", OnOffState;
+    /// An alarm control panel. State: [`AlarmControlPanelState`].
+    AlarmControlPanel, "alarm_control_panel", AlarmControlPanelState;
+    /// A water heater: its operation mode, or off. State: [`WaterHeaterState`].
+    WaterHeater, "water_heater", WaterHeaterState;
+    /// A humidifier or dehumidifier: on or off. State: [`HumidifierState`].
+    Humidifier, "humidifier", HumidifierState;
+    /// A robot lawn mower. State: [`LawnMowerState`].
+    LawnMower, "lawn_mower", LawnMowerState;
 }
 
 impl Toggles for Light {}
@@ -598,6 +607,7 @@ impl Toggles for Switch {}
 impl Toggles for BinarySensor {}
 impl Toggles for InputBoolean {}
 impl Toggles for Script {}
+impl Toggles for Humidifier {}
 impl Toggles for Automation {}
 impl Toggles for Remote {}
 impl Toggles for Update {}

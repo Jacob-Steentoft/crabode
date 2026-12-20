@@ -20,6 +20,7 @@
 )]
 
 use std::future::Future;
+use std::sync::Arc;
 use std::sync::atomic::{AtomicUsize, Ordering};
 use std::time::Duration;
 
@@ -40,6 +41,10 @@ use crabode_runtime::features::{
     AlarmControlPanelFeatures, CoverFeatures, FanFeatures, Features, HumidifierFeatures,
     LawnMowerFeatures, LightFeatures, LockFeatures, SirenFeatures, UpdateFeatures, VacuumFeatures,
     ValveFeatures, WaterHeaterFeatures,
+};
+use crabode_runtime::state::{
+    self, AlarmControlPanelState, HumidifierState, LawnMowerState, RawState, TypedState,
+    WaterHeaterState,
 };
 use serde_json::{Value, json};
 use tokio::time::{sleep, timeout};
@@ -390,6 +395,13 @@ fn strings(value: &Value) -> Vec<String> {
 }
 
 /// The `supported_features` of a state, read as the runtime reads them.
+/// A real state as the runtime's typed state.
+fn typed<T: TypedState>(state: &Value) -> T {
+    let mut raw = RawState::new(state["state"].as_str().expect("a state"));
+    raw.attributes = state["attributes"].as_object().cloned().unwrap_or_default();
+    T::decode(&Arc::new(raw)).expect("readable as its typed state")
+}
+
 fn features<F: Features>(state: &Value) -> F {
     F::from_bits(
         state["attributes"]["supported_features"]
@@ -1138,6 +1150,13 @@ async fn alarm_control_panel() {
         AlarmControlPanelFeatures::all_known()
     );
     assert!(state["attributes"]["code_format"].is_null());
+    let read: AlarmControlPanelState = typed(&state);
+    assert!(read.is_triggered() && !read.is_armed());
+    assert_eq!(read.code_format(), None);
+    assert_eq!(
+        read.supported_features(),
+        AlarmControlPanelFeatures::all_known()
+    );
     let commands = house.commands();
     for (service, action) in [
         ("alarm_arm_home", AlarmAction::ArmHome),
@@ -1257,6 +1276,17 @@ async fn humidifier() {
     assert_eq!(strings(&attributes["available_modes"]), ["normal", "boost"]);
     assert_eq!(attributes["min_humidity"], 30.0);
     assert_eq!(attributes["max_humidity"], 80.0);
+    let read: HumidifierState = typed(&state);
+    assert!(read.is_on() && read.is_drying() && read.is_dehumidifier());
+    assert_eq!(read.target_humidity(), Some(55.0));
+    assert_eq!(read.current_humidity(), Some(61.0));
+    assert_eq!(read.mode(), Some("boost"));
+    assert_eq!(read.available_modes(), ["normal", "boost"]);
+    assert_eq!(
+        (read.min_humidity(), read.max_humidity()),
+        (Some(30.0), Some(80.0))
+    );
+    assert_eq!(read.supported_features(), HumidifierFeatures::MODES);
     dryer.set_mode(None).await.expect("set");
     dryer.set_target_humidity(None).await.expect("set");
     rig.state_where(&id, |state| {
@@ -1327,6 +1357,21 @@ async fn water_heater() {
     );
     assert_eq!(attributes["min_temp"], 40.0);
     assert_eq!(attributes["max_temp"], 70.0);
+    let read: WaterHeaterState = typed(&state);
+    assert_eq!(read.mode(), &state::WaterHeaterMode::Eco);
+    assert!(read.is_on());
+    assert_eq!(read.current_temperature(), Some(51.5));
+    assert_eq!(read.target_temperature(), Some(55.0));
+    assert_eq!(
+        read.modes(),
+        [
+            state::WaterHeaterMode::Eco,
+            state::WaterHeaterMode::Performance,
+            state::WaterHeaterMode::Off
+        ]
+    );
+    assert_eq!(read.min_temperature(), Some(40.0));
+    assert_eq!(read.max_temperature(), Some(70.0));
     assert_eq!(
         features::<WaterHeaterFeatures>(&state),
         WaterHeaterFeatures::TARGET_TEMPERATURE
@@ -1806,6 +1851,9 @@ async fn lawn_mower() {
         LawnMowerFeatures::all_known()
     );
     assert_ne!(state["attributes"]["assumed_state"], true);
+    let read: LawnMowerState = typed(&state);
+    assert!(read.is_docked() && !read.is_mowing());
+    assert_eq!(read.supported_features(), LawnMowerFeatures::all_known());
     mower
         .set_activity(Some(LawnMowerActivity::Returning))
         .await

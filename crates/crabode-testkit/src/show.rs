@@ -10,6 +10,9 @@
 //!   [`Toggles`]; with attributes (`.brightness_pct(60)`, `.attr(key, value)`).
 //! - **Numbers**: [`reading`] fits a `Sensor<f64>`, with `.unit("°C")`.
 //! - **Climate**: [`thermostat`]`("heat").current(20.6).target(21.0)`.
+//! - **Alarm panels and lawn mowers**: their status itself, `AlarmControlPanelStatus::ArmedAway` or
+//!   `LawnMowerActivity::Docked`. **Water heaters**: [`water_heater`]`(WaterHeaterMode::Eco).current(48.5)`.
+//!   A humidifier is on or off, with `.attr("humidity", 50)`.
 //! - **Media players**: [`playing`], [`paused`], [`idle`], [`standby`] and [`buffering`]
 //!   (`Media::on()` and `Media::off()` for the plain states), each with optional `.source("HDMI 1")`,
 //!   `.volume(0.35)`, `.muted(false)`, `.title("..")` and `.attr(key, value)`.
@@ -41,9 +44,12 @@
 //! ```
 
 use crabode_runtime::Timestamp;
-use crabode_runtime::entity::{Climate, Entity, MediaPlayer, Sensor, Toggles};
+use crabode_runtime::entity::{
+    AlarmControlPanel, Climate, Entity, LawnMower, MediaPlayer, Sensor, Toggles, WaterHeater,
+};
 use crabode_runtime::jiff::ZonedDateTime;
 use crabode_runtime::jiff::tz::Offset;
+use crabode_runtime::state::{AlarmControlPanelStatus, LawnMowerActivity, WaterHeaterMode};
 use serde_json::{Map, Value, json};
 
 /// What a test can make an entity of type `E` show.
@@ -233,6 +239,89 @@ impl Thermostat {
 }
 
 impl Show<Climate> for Thermostat {
+    fn into_state(self) -> (String, Map<String, Value>) {
+        (self.mode, self.attributes)
+    }
+}
+
+/// The status itself fits its handle: `.state(ALARM, AlarmControlPanelStatus::ArmedAway)`.
+impl Show<AlarmControlPanel> for AlarmControlPanelStatus {
+    fn into_state(self) -> (String, Map<String, Value>) {
+        (self.as_str().to_owned(), Map::new())
+    }
+}
+
+/// The activity itself fits its handle: `.state(MOWER, LawnMowerActivity::Docked)`.
+impl Show<LawnMower> for LawnMowerActivity {
+    fn into_state(self) -> (String, Map<String, Value>) {
+        (self.as_str().to_owned(), Map::new())
+    }
+}
+
+/// What a water heater shows: its mode, with the temperatures a test cares about. See
+/// [`water_heater`].
+#[derive(Debug, Clone, PartialEq)]
+pub struct Boiler {
+    mode: String,
+    attributes: Map<String, Value>,
+}
+
+/// A water heater in `mode` (`off` when it is off), with `.current(48.5)` and `.target(55.0)`:
+///
+/// ```
+/// use crabode_runtime::entity::WaterHeater;
+/// use crabode_runtime::state::WaterHeaterMode;
+/// use crabode::testkit::{Scenario, water_heater};
+///
+/// const BOILER: WaterHeater = WaterHeater::new("water_heater.boiler");
+///
+/// # tokio::runtime::Builder::new_current_thread().enable_time().start_paused(true).build().unwrap().block_on(async {
+/// let run = Scenario::new()
+///     .state(BOILER, water_heater(WaterHeaterMode::Eco).current(48.5).target(55.0))
+///     .start()
+///     .await;
+/// assert_eq!(run.state(BOILER), "eco");
+/// run.finish().await;
+/// # });
+/// ```
+#[must_use]
+pub fn water_heater(mode: WaterHeaterMode) -> Boiler {
+    let mode = match mode {
+        WaterHeaterMode::Other(text) => text,
+        known => known.as_str().to_owned(),
+    };
+    Boiler {
+        mode,
+        attributes: Map::new(),
+    }
+}
+
+impl Boiler {
+    /// The measured temperature of the water.
+    #[must_use]
+    pub fn current(mut self, temperature: f64) -> Self {
+        self.attributes
+            .insert("current_temperature".to_owned(), json!(temperature));
+        self
+    }
+
+    /// The temperature it is set to.
+    #[must_use]
+    pub fn target(mut self, temperature: f64) -> Self {
+        self.attributes
+            .insert("temperature".to_owned(), json!(temperature));
+        self
+    }
+
+    /// Sets an attribute.
+    #[must_use]
+    pub fn attr(mut self, key: &str, value: impl Into<Value>) -> Self {
+        self.attributes.insert(key.to_owned(), value.into());
+        self
+    }
+}
+
+impl Show<WaterHeater> for Boiler {
     fn into_state(self) -> (String, Map<String, Value>) {
         (self.mode, self.attributes)
     }

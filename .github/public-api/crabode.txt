@@ -1157,6 +1157,43 @@ pub crabode_runtime::entity::InvalidEntityId::NoDot
 pub crabode_runtime::entity::InvalidEntityId::SeveralDots
 pub crabode_runtime::entity::InvalidEntityId::TooLong
 pub crabode_runtime::entity::InvalidEntityId::TooMany
+pub struct crabode_runtime::entity::AlarmControlPanel
+impl crabode_runtime::entity::AlarmControlPanel
+pub const crabode_runtime::entity::AlarmControlPanel::DOMAIN: &'static str
+pub fn crabode_runtime::entity::AlarmControlPanel::from_id(crabode_runtime::entity::EntityId) -> core::result::Result<Self, crabode_runtime::entity::WrongDomain>
+pub const fn crabode_runtime::entity::AlarmControlPanel::id(&self) -> crabode_runtime::entity::EntityId
+pub const fn crabode_runtime::entity::AlarmControlPanel::new(&'static str) -> Self
+impl crabode_runtime::entity::AlarmControlPanel
+pub fn crabode_runtime::entity::AlarmControlPanel::armed(self) -> crabode_runtime::condition::Condition
+pub fn crabode_runtime::entity::AlarmControlPanel::armed_away(self) -> crabode_runtime::condition::Condition
+pub fn crabode_runtime::entity::AlarmControlPanel::armed_custom_bypass(self) -> crabode_runtime::condition::Condition
+pub fn crabode_runtime::entity::AlarmControlPanel::armed_home(self) -> crabode_runtime::condition::Condition
+pub fn crabode_runtime::entity::AlarmControlPanel::armed_night(self) -> crabode_runtime::condition::Condition
+pub fn crabode_runtime::entity::AlarmControlPanel::armed_vacation(self) -> crabode_runtime::condition::Condition
+pub fn crabode_runtime::entity::AlarmControlPanel::disarmed(self) -> crabode_runtime::condition::Condition
+pub fn crabode_runtime::entity::AlarmControlPanel::triggered(self) -> crabode_runtime::condition::Condition
+impl crabode_runtime::entity::AlarmControlPanel
+pub fn crabode_runtime::entity::AlarmControlPanel::has_value(self) -> crabode_runtime::condition::Condition
+pub fn crabode_runtime::entity::AlarmControlPanel::is(self, impl core::ops::function::Fn(&<Self as crabode_runtime::entity::Entity>::State) -> bool + core::marker::Send + core::marker::Sync + 'static) -> crabode_runtime::condition::Condition
+pub fn crabode_runtime::entity::AlarmControlPanel::missing(self) -> crabode_runtime::condition::Condition
+pub fn crabode_runtime::entity::AlarmControlPanel::not_loaded(self) -> crabode_runtime::condition::Condition
+pub fn crabode_runtime::entity::AlarmControlPanel::state_is(self, impl core::convert::Into<alloc::string::String>) -> crabode_runtime::condition::Condition
+pub fn crabode_runtime::entity::AlarmControlPanel::unavailable(self) -> crabode_runtime::condition::Condition
+pub fn crabode_runtime::entity::AlarmControlPanel::unknown(self) -> crabode_runtime::condition::Condition
+impl core::convert::From<crabode_runtime::entity::AlarmControlPanel> for crabode_runtime::entity::EntityId
+pub fn crabode_runtime::entity::EntityId::from(crabode_runtime::entity::AlarmControlPanel) -> crabode_runtime::entity::EntityId
+impl core::fmt::Display for crabode_runtime::entity::AlarmControlPanel
+pub fn crabode_runtime::entity::AlarmControlPanel::fmt(&self, &mut core::fmt::Formatter<'_>) -> core::fmt::Result
+impl crabode_runtime::entity::Entity for crabode_runtime::entity::AlarmControlPanel
+pub type crabode_runtime::entity::AlarmControlPanel::State = crabode_runtime::state::AlarmControlPanelState
+pub fn crabode_runtime::entity::AlarmControlPanel::id(&self) -> crabode_runtime::entity::EntityId
+impl crabode_runtime::entity::TypedEntity for crabode_runtime::entity::AlarmControlPanel
+pub const crabode_runtime::entity::AlarmControlPanel::DOMAIN: &'static str
+pub fn crabode_runtime::entity::AlarmControlPanel::from_id(crabode_runtime::entity::EntityId) -> core::result::Result<Self, crabode_runtime::entity::WrongDomain>
+impl crabode_runtime::features::HasFeatures for crabode_runtime::entity::AlarmControlPanel
+pub type crabode_runtime::entity::AlarmControlPanel::Features = crabode_runtime::features::AlarmControlPanelFeatures
+impl serde_core::ser::Serialize for crabode_runtime::entity::AlarmControlPanel
+pub fn crabode_runtime::entity::AlarmControlPanel::serialize<S: serde_core::ser::Serializer>(&self, S) -> core::result::Result<<S as serde_core::ser::Serializer>::Ok, <S as serde_core::ser::Serializer>::Error>
 pub struct crabode_runtime::entity::Automation
 impl crabode_runtime::entity::Automation
 pub const crabode_runtime::entity::Automation::DOMAIN: &'static str
@@ -1354,6 +1391,8 @@ impl core::cmp::PartialEq<str> for crabode_runtime::entity::EntityId
 pub fn crabode_runtime::entity::EntityId::eq(&self, &str) -> bool
 impl core::convert::AsRef<str> for crabode_runtime::entity::EntityId
 pub fn crabode_runtime::entity::EntityId::as_ref(&self) -> &str
+impl core::convert::From<crabode_runtime::entity::AlarmControlPanel> for crabode_runtime::entity::EntityId
+pub fn crabode_runtime::entity::EntityId::from(crabode_runtime::entity::AlarmControlPanel) -> crabode_runtime::entity::EntityId
 impl core::convert::From<crabode_runtime::entity::Automation> for crabode_runtime::entity::EntityId
 pub fn crabode_runtime::entity::EntityId::from(crabode_runtime::entity::Automation) -> crabode_runtime::entity::EntityId
 impl core::convert::From<crabode_runtime::entity::BinarySensor> for crabode_runtime::entity::EntityId
@@ -1374,6 +1413,8 @@ impl core::convert::From<crabode_runtime::entity::Fan> for crabode_runtime::enti
 pub fn crabode_runtime::entity::EntityId::from(crabode_runtime::entity::Fan) -> crabode_runtime::entity::EntityId
 impl core::convert::From<crabode_runtime::entity::GenericEntity> for crabode_runtime::entity::EntityId
 pub fn crabode_runtime::entity::EntityId::from(crabode_runtime::entity::GenericEntity) -> crabode_runtime::entity::EntityId
+impl core::convert::From<crabode_runtime::entity::Humidifier> for crabode_runtime::entity::EntityId
+pub fn crabode_runtime::entity::EntityId::from(crabode_runtime::entity::Humidifier) -> crabode_runtime::entity::EntityId
 impl core::convert::From<crabode_runtime::entity::InputBoolean> for crabode_runtime::entity::EntityId
 pub fn crabode_runtime::entity::EntityId::from(crabode_runtime::entity::InputBoolean) -> crabode_runtime::entity::EntityId
 impl core::convert::From<crabode_runtime::entity::InputButton> for crabode_runtime::entity::EntityId
@@ -1384,6 +1425,8 @@ impl core::convert::From<crabode_runtime::entity::InputSelect> for crabode_runti
 pub fn crabode_runtime::entity::EntityId::from(crabode_runtime::entity::InputSelect) -> crabode_runtime::entity::EntityId
 impl core::convert::From<crabode_runtime::entity::InputText> for crabode_runtime::entity::EntityId
 pub fn crabode_runtime::entity::EntityId::from(crabode_runtime::entity::InputText) -> crabode_runtime::entity::EntityId
+impl core::convert::From<crabode_runtime::entity::LawnMower> for crabode_runtime::entity::EntityId
+pub fn crabode_runtime::entity::EntityId::from(crabode_runtime::entity::LawnMower) -> crabode_runtime::entity::EntityId
 impl core::convert::From<crabode_runtime::entity::Light> for crabode_runtime::entity::EntityId
 pub fn crabode_runtime::entity::EntityId::from(crabode_runtime::entity::Light) -> crabode_runtime::entity::EntityId
 impl core::convert::From<crabode_runtime::entity::Lock> for crabode_runtime::entity::EntityId
@@ -1412,6 +1455,8 @@ impl core::convert::From<crabode_runtime::entity::Update> for crabode_runtime::e
 pub fn crabode_runtime::entity::EntityId::from(crabode_runtime::entity::Update) -> crabode_runtime::entity::EntityId
 impl core::convert::From<crabode_runtime::entity::Vacuum> for crabode_runtime::entity::EntityId
 pub fn crabode_runtime::entity::EntityId::from(crabode_runtime::entity::Vacuum) -> crabode_runtime::entity::EntityId
+impl core::convert::From<crabode_runtime::entity::WaterHeater> for crabode_runtime::entity::EntityId
+pub fn crabode_runtime::entity::EntityId::from(crabode_runtime::entity::WaterHeater) -> crabode_runtime::entity::EntityId
 impl core::convert::From<crabode_runtime::entity::Weather> for crabode_runtime::entity::EntityId
 pub fn crabode_runtime::entity::EntityId::from(crabode_runtime::entity::Weather) -> crabode_runtime::entity::EntityId
 impl core::fmt::Debug for crabode_runtime::entity::EntityId
@@ -1511,6 +1556,43 @@ pub type crabode_runtime::entity::GenericEntity::State = crabode_runtime::state:
 pub fn crabode_runtime::entity::GenericEntity::id(&self) -> crabode_runtime::entity::EntityId
 impl serde_core::ser::Serialize for crabode_runtime::entity::GenericEntity
 pub fn crabode_runtime::entity::GenericEntity::serialize<S: serde_core::ser::Serializer>(&self, S) -> core::result::Result<<S as serde_core::ser::Serializer>::Ok, <S as serde_core::ser::Serializer>::Error>
+pub struct crabode_runtime::entity::Humidifier
+impl crabode_runtime::entity::Humidifier
+pub const crabode_runtime::entity::Humidifier::DOMAIN: &'static str
+pub fn crabode_runtime::entity::Humidifier::from_id(crabode_runtime::entity::EntityId) -> core::result::Result<Self, crabode_runtime::entity::WrongDomain>
+pub const fn crabode_runtime::entity::Humidifier::id(&self) -> crabode_runtime::entity::EntityId
+pub const fn crabode_runtime::entity::Humidifier::new(&'static str) -> Self
+impl crabode_runtime::entity::Humidifier
+pub fn crabode_runtime::entity::Humidifier::drying(self) -> crabode_runtime::condition::Condition
+pub fn crabode_runtime::entity::Humidifier::humidifying(self) -> crabode_runtime::condition::Condition
+impl crabode_runtime::entity::Humidifier
+pub fn crabode_runtime::entity::Humidifier::has_value(self) -> crabode_runtime::condition::Condition
+pub fn crabode_runtime::entity::Humidifier::is(self, impl core::ops::function::Fn(&<Self as crabode_runtime::entity::Entity>::State) -> bool + core::marker::Send + core::marker::Sync + 'static) -> crabode_runtime::condition::Condition
+pub fn crabode_runtime::entity::Humidifier::missing(self) -> crabode_runtime::condition::Condition
+pub fn crabode_runtime::entity::Humidifier::not_loaded(self) -> crabode_runtime::condition::Condition
+pub fn crabode_runtime::entity::Humidifier::state_is(self, impl core::convert::Into<alloc::string::String>) -> crabode_runtime::condition::Condition
+pub fn crabode_runtime::entity::Humidifier::unavailable(self) -> crabode_runtime::condition::Condition
+pub fn crabode_runtime::entity::Humidifier::unknown(self) -> crabode_runtime::condition::Condition
+impl crabode_runtime::entity::Humidifier
+pub fn crabode_runtime::entity::Humidifier::mode_is(self, impl core::convert::Into<alloc::string::String>) -> crabode_runtime::condition::Condition
+impl crabode_runtime::entity::Humidifier
+pub fn crabode_runtime::entity::Humidifier::off(self) -> crabode_runtime::condition::Condition
+pub fn crabode_runtime::entity::Humidifier::on(self) -> crabode_runtime::condition::Condition
+impl core::convert::From<crabode_runtime::entity::Humidifier> for crabode_runtime::entity::EntityId
+pub fn crabode_runtime::entity::EntityId::from(crabode_runtime::entity::Humidifier) -> crabode_runtime::entity::EntityId
+impl core::fmt::Display for crabode_runtime::entity::Humidifier
+pub fn crabode_runtime::entity::Humidifier::fmt(&self, &mut core::fmt::Formatter<'_>) -> core::fmt::Result
+impl crabode_runtime::entity::Entity for crabode_runtime::entity::Humidifier
+pub type crabode_runtime::entity::Humidifier::State = crabode_runtime::state::HumidifierState
+pub fn crabode_runtime::entity::Humidifier::id(&self) -> crabode_runtime::entity::EntityId
+impl crabode_runtime::entity::Toggles for crabode_runtime::entity::Humidifier
+impl crabode_runtime::entity::TypedEntity for crabode_runtime::entity::Humidifier
+pub const crabode_runtime::entity::Humidifier::DOMAIN: &'static str
+pub fn crabode_runtime::entity::Humidifier::from_id(crabode_runtime::entity::EntityId) -> core::result::Result<Self, crabode_runtime::entity::WrongDomain>
+impl crabode_runtime::features::HasFeatures for crabode_runtime::entity::Humidifier
+pub type crabode_runtime::entity::Humidifier::Features = crabode_runtime::features::HumidifierFeatures
+impl serde_core::ser::Serialize for crabode_runtime::entity::Humidifier
+pub fn crabode_runtime::entity::Humidifier::serialize<S: serde_core::ser::Serializer>(&self, S) -> core::result::Result<<S as serde_core::ser::Serializer>::Ok, <S as serde_core::ser::Serializer>::Error>
 pub struct crabode_runtime::entity::InputBoolean
 impl crabode_runtime::entity::InputBoolean
 pub const crabode_runtime::entity::InputBoolean::DOMAIN: &'static str
@@ -1651,6 +1733,41 @@ pub const crabode_runtime::entity::InputText::DOMAIN: &'static str
 pub fn crabode_runtime::entity::InputText::from_id(crabode_runtime::entity::EntityId) -> core::result::Result<Self, crabode_runtime::entity::WrongDomain>
 impl serde_core::ser::Serialize for crabode_runtime::entity::InputText
 pub fn crabode_runtime::entity::InputText::serialize<S: serde_core::ser::Serializer>(&self, S) -> core::result::Result<<S as serde_core::ser::Serializer>::Ok, <S as serde_core::ser::Serializer>::Error>
+pub struct crabode_runtime::entity::LawnMower
+impl crabode_runtime::entity::LawnMower
+pub const crabode_runtime::entity::LawnMower::DOMAIN: &'static str
+pub fn crabode_runtime::entity::LawnMower::from_id(crabode_runtime::entity::EntityId) -> core::result::Result<Self, crabode_runtime::entity::WrongDomain>
+pub const fn crabode_runtime::entity::LawnMower::id(&self) -> crabode_runtime::entity::EntityId
+pub const fn crabode_runtime::entity::LawnMower::new(&'static str) -> Self
+impl crabode_runtime::entity::LawnMower
+pub fn crabode_runtime::entity::LawnMower::docked(self) -> crabode_runtime::condition::Condition
+pub fn crabode_runtime::entity::LawnMower::error(self) -> crabode_runtime::condition::Condition
+pub fn crabode_runtime::entity::LawnMower::idle(self) -> crabode_runtime::condition::Condition
+pub fn crabode_runtime::entity::LawnMower::mowing(self) -> crabode_runtime::condition::Condition
+pub fn crabode_runtime::entity::LawnMower::paused(self) -> crabode_runtime::condition::Condition
+pub fn crabode_runtime::entity::LawnMower::returning(self) -> crabode_runtime::condition::Condition
+impl crabode_runtime::entity::LawnMower
+pub fn crabode_runtime::entity::LawnMower::has_value(self) -> crabode_runtime::condition::Condition
+pub fn crabode_runtime::entity::LawnMower::is(self, impl core::ops::function::Fn(&<Self as crabode_runtime::entity::Entity>::State) -> bool + core::marker::Send + core::marker::Sync + 'static) -> crabode_runtime::condition::Condition
+pub fn crabode_runtime::entity::LawnMower::missing(self) -> crabode_runtime::condition::Condition
+pub fn crabode_runtime::entity::LawnMower::not_loaded(self) -> crabode_runtime::condition::Condition
+pub fn crabode_runtime::entity::LawnMower::state_is(self, impl core::convert::Into<alloc::string::String>) -> crabode_runtime::condition::Condition
+pub fn crabode_runtime::entity::LawnMower::unavailable(self) -> crabode_runtime::condition::Condition
+pub fn crabode_runtime::entity::LawnMower::unknown(self) -> crabode_runtime::condition::Condition
+impl core::convert::From<crabode_runtime::entity::LawnMower> for crabode_runtime::entity::EntityId
+pub fn crabode_runtime::entity::EntityId::from(crabode_runtime::entity::LawnMower) -> crabode_runtime::entity::EntityId
+impl core::fmt::Display for crabode_runtime::entity::LawnMower
+pub fn crabode_runtime::entity::LawnMower::fmt(&self, &mut core::fmt::Formatter<'_>) -> core::fmt::Result
+impl crabode_runtime::entity::Entity for crabode_runtime::entity::LawnMower
+pub type crabode_runtime::entity::LawnMower::State = crabode_runtime::state::LawnMowerState
+pub fn crabode_runtime::entity::LawnMower::id(&self) -> crabode_runtime::entity::EntityId
+impl crabode_runtime::entity::TypedEntity for crabode_runtime::entity::LawnMower
+pub const crabode_runtime::entity::LawnMower::DOMAIN: &'static str
+pub fn crabode_runtime::entity::LawnMower::from_id(crabode_runtime::entity::EntityId) -> core::result::Result<Self, crabode_runtime::entity::WrongDomain>
+impl crabode_runtime::features::HasFeatures for crabode_runtime::entity::LawnMower
+pub type crabode_runtime::entity::LawnMower::Features = crabode_runtime::features::LawnMowerFeatures
+impl serde_core::ser::Serialize for crabode_runtime::entity::LawnMower
+pub fn crabode_runtime::entity::LawnMower::serialize<S: serde_core::ser::Serializer>(&self, S) -> core::result::Result<<S as serde_core::ser::Serializer>::Ok, <S as serde_core::ser::Serializer>::Error>
 pub struct crabode_runtime::entity::Light
 impl crabode_runtime::entity::Light
 pub const crabode_runtime::entity::Light::DOMAIN: &'static str
@@ -2116,6 +2233,39 @@ impl crabode_runtime::features::HasFeatures for crabode_runtime::entity::Vacuum
 pub type crabode_runtime::entity::Vacuum::Features = crabode_runtime::features::VacuumFeatures
 impl serde_core::ser::Serialize for crabode_runtime::entity::Vacuum
 pub fn crabode_runtime::entity::Vacuum::serialize<S: serde_core::ser::Serializer>(&self, S) -> core::result::Result<<S as serde_core::ser::Serializer>::Ok, <S as serde_core::ser::Serializer>::Error>
+pub struct crabode_runtime::entity::WaterHeater
+impl crabode_runtime::entity::WaterHeater
+pub const crabode_runtime::entity::WaterHeater::DOMAIN: &'static str
+pub fn crabode_runtime::entity::WaterHeater::from_id(crabode_runtime::entity::EntityId) -> core::result::Result<Self, crabode_runtime::entity::WrongDomain>
+pub const fn crabode_runtime::entity::WaterHeater::id(&self) -> crabode_runtime::entity::EntityId
+pub const fn crabode_runtime::entity::WaterHeater::new(&'static str) -> Self
+impl crabode_runtime::entity::WaterHeater
+pub fn crabode_runtime::entity::WaterHeater::has_value(self) -> crabode_runtime::condition::Condition
+pub fn crabode_runtime::entity::WaterHeater::is(self, impl core::ops::function::Fn(&<Self as crabode_runtime::entity::Entity>::State) -> bool + core::marker::Send + core::marker::Sync + 'static) -> crabode_runtime::condition::Condition
+pub fn crabode_runtime::entity::WaterHeater::missing(self) -> crabode_runtime::condition::Condition
+pub fn crabode_runtime::entity::WaterHeater::not_loaded(self) -> crabode_runtime::condition::Condition
+pub fn crabode_runtime::entity::WaterHeater::state_is(self, impl core::convert::Into<alloc::string::String>) -> crabode_runtime::condition::Condition
+pub fn crabode_runtime::entity::WaterHeater::unavailable(self) -> crabode_runtime::condition::Condition
+pub fn crabode_runtime::entity::WaterHeater::unknown(self) -> crabode_runtime::condition::Condition
+impl crabode_runtime::entity::WaterHeater
+pub fn crabode_runtime::entity::WaterHeater::mode_is(self, crabode_runtime::state::WaterHeaterMode) -> crabode_runtime::condition::Condition
+impl crabode_runtime::entity::WaterHeater
+pub fn crabode_runtime::entity::WaterHeater::off(self) -> crabode_runtime::condition::Condition
+pub fn crabode_runtime::entity::WaterHeater::on(self) -> crabode_runtime::condition::Condition
+impl core::convert::From<crabode_runtime::entity::WaterHeater> for crabode_runtime::entity::EntityId
+pub fn crabode_runtime::entity::EntityId::from(crabode_runtime::entity::WaterHeater) -> crabode_runtime::entity::EntityId
+impl core::fmt::Display for crabode_runtime::entity::WaterHeater
+pub fn crabode_runtime::entity::WaterHeater::fmt(&self, &mut core::fmt::Formatter<'_>) -> core::fmt::Result
+impl crabode_runtime::entity::Entity for crabode_runtime::entity::WaterHeater
+pub type crabode_runtime::entity::WaterHeater::State = crabode_runtime::state::WaterHeaterState
+pub fn crabode_runtime::entity::WaterHeater::id(&self) -> crabode_runtime::entity::EntityId
+impl crabode_runtime::entity::TypedEntity for crabode_runtime::entity::WaterHeater
+pub const crabode_runtime::entity::WaterHeater::DOMAIN: &'static str
+pub fn crabode_runtime::entity::WaterHeater::from_id(crabode_runtime::entity::EntityId) -> core::result::Result<Self, crabode_runtime::entity::WrongDomain>
+impl crabode_runtime::features::HasFeatures for crabode_runtime::entity::WaterHeater
+pub type crabode_runtime::entity::WaterHeater::Features = crabode_runtime::features::WaterHeaterFeatures
+impl serde_core::ser::Serialize for crabode_runtime::entity::WaterHeater
+pub fn crabode_runtime::entity::WaterHeater::serialize<S: serde_core::ser::Serializer>(&self, S) -> core::result::Result<<S as serde_core::ser::Serializer>::Ok, <S as serde_core::ser::Serializer>::Error>
 pub struct crabode_runtime::entity::Weather
 impl crabode_runtime::entity::Weather
 pub const crabode_runtime::entity::Weather::DOMAIN: &'static str
@@ -2151,6 +2301,9 @@ pub const crabode_runtime::entity::TYPED_DOMAINS: &[(&str, &str)]
 pub trait crabode_runtime::entity::Entity: core::marker::Copy + core::marker::Send + core::marker::Sync + 'static
 pub type crabode_runtime::entity::Entity::State: crabode_runtime::state::TypedState
 pub fn crabode_runtime::entity::Entity::id(&self) -> crabode_runtime::entity::EntityId
+impl crabode_runtime::entity::Entity for crabode_runtime::entity::AlarmControlPanel
+pub type crabode_runtime::entity::AlarmControlPanel::State = crabode_runtime::state::AlarmControlPanelState
+pub fn crabode_runtime::entity::AlarmControlPanel::id(&self) -> crabode_runtime::entity::EntityId
 impl crabode_runtime::entity::Entity for crabode_runtime::entity::Automation
 pub type crabode_runtime::entity::Automation::State = crabode_runtime::state::OnOffState
 pub fn crabode_runtime::entity::Automation::id(&self) -> crabode_runtime::entity::EntityId
@@ -2181,6 +2334,9 @@ pub fn crabode_runtime::entity::Fan::id(&self) -> crabode_runtime::entity::Entit
 impl crabode_runtime::entity::Entity for crabode_runtime::entity::GenericEntity
 pub type crabode_runtime::entity::GenericEntity::State = crabode_runtime::state::TextState
 pub fn crabode_runtime::entity::GenericEntity::id(&self) -> crabode_runtime::entity::EntityId
+impl crabode_runtime::entity::Entity for crabode_runtime::entity::Humidifier
+pub type crabode_runtime::entity::Humidifier::State = crabode_runtime::state::HumidifierState
+pub fn crabode_runtime::entity::Humidifier::id(&self) -> crabode_runtime::entity::EntityId
 impl crabode_runtime::entity::Entity for crabode_runtime::entity::InputBoolean
 pub type crabode_runtime::entity::InputBoolean::State = crabode_runtime::state::OnOffState
 pub fn crabode_runtime::entity::InputBoolean::id(&self) -> crabode_runtime::entity::EntityId
@@ -2196,6 +2352,9 @@ pub fn crabode_runtime::entity::InputSelect::id(&self) -> crabode_runtime::entit
 impl crabode_runtime::entity::Entity for crabode_runtime::entity::InputText
 pub type crabode_runtime::entity::InputText::State = crabode_runtime::state::TextState
 pub fn crabode_runtime::entity::InputText::id(&self) -> crabode_runtime::entity::EntityId
+impl crabode_runtime::entity::Entity for crabode_runtime::entity::LawnMower
+pub type crabode_runtime::entity::LawnMower::State = crabode_runtime::state::LawnMowerState
+pub fn crabode_runtime::entity::LawnMower::id(&self) -> crabode_runtime::entity::EntityId
 impl crabode_runtime::entity::Entity for crabode_runtime::entity::Light
 pub type crabode_runtime::entity::Light::State = crabode_runtime::state::LightState
 pub fn crabode_runtime::entity::Light::id(&self) -> crabode_runtime::entity::EntityId
@@ -2238,6 +2397,9 @@ pub fn crabode_runtime::entity::Update::id(&self) -> crabode_runtime::entity::En
 impl crabode_runtime::entity::Entity for crabode_runtime::entity::Vacuum
 pub type crabode_runtime::entity::Vacuum::State = crabode_runtime::state::VacuumState
 pub fn crabode_runtime::entity::Vacuum::id(&self) -> crabode_runtime::entity::EntityId
+impl crabode_runtime::entity::Entity for crabode_runtime::entity::WaterHeater
+pub type crabode_runtime::entity::WaterHeater::State = crabode_runtime::state::WaterHeaterState
+pub fn crabode_runtime::entity::WaterHeater::id(&self) -> crabode_runtime::entity::EntityId
 impl crabode_runtime::entity::Entity for crabode_runtime::entity::Weather
 pub type crabode_runtime::entity::Weather::State = crabode_runtime::state::TextState
 pub fn crabode_runtime::entity::Weather::id(&self) -> crabode_runtime::entity::EntityId
@@ -2248,6 +2410,7 @@ pub trait crabode_runtime::entity::Toggles: crabode_runtime::entity::Entity
 impl crabode_runtime::entity::Toggles for crabode_runtime::entity::Automation
 impl crabode_runtime::entity::Toggles for crabode_runtime::entity::BinarySensor
 impl crabode_runtime::entity::Toggles for crabode_runtime::entity::Fan
+impl crabode_runtime::entity::Toggles for crabode_runtime::entity::Humidifier
 impl crabode_runtime::entity::Toggles for crabode_runtime::entity::InputBoolean
 impl crabode_runtime::entity::Toggles for crabode_runtime::entity::Light
 impl crabode_runtime::entity::Toggles for crabode_runtime::entity::Remote
@@ -2257,6 +2420,9 @@ impl crabode_runtime::entity::Toggles for crabode_runtime::entity::Update
 pub trait crabode_runtime::entity::TypedEntity: crabode_runtime::entity::Entity
 pub const crabode_runtime::entity::TypedEntity::DOMAIN: &'static str
 pub fn crabode_runtime::entity::TypedEntity::from_id(crabode_runtime::entity::EntityId) -> core::result::Result<Self, crabode_runtime::entity::WrongDomain>
+impl crabode_runtime::entity::TypedEntity for crabode_runtime::entity::AlarmControlPanel
+pub const crabode_runtime::entity::AlarmControlPanel::DOMAIN: &'static str
+pub fn crabode_runtime::entity::AlarmControlPanel::from_id(crabode_runtime::entity::EntityId) -> core::result::Result<Self, crabode_runtime::entity::WrongDomain>
 impl crabode_runtime::entity::TypedEntity for crabode_runtime::entity::Automation
 pub const crabode_runtime::entity::Automation::DOMAIN: &'static str
 pub fn crabode_runtime::entity::Automation::from_id(crabode_runtime::entity::EntityId) -> core::result::Result<Self, crabode_runtime::entity::WrongDomain>
@@ -2281,6 +2447,9 @@ pub fn crabode_runtime::entity::Event::from_id(crabode_runtime::entity::EntityId
 impl crabode_runtime::entity::TypedEntity for crabode_runtime::entity::Fan
 pub const crabode_runtime::entity::Fan::DOMAIN: &'static str
 pub fn crabode_runtime::entity::Fan::from_id(crabode_runtime::entity::EntityId) -> core::result::Result<Self, crabode_runtime::entity::WrongDomain>
+impl crabode_runtime::entity::TypedEntity for crabode_runtime::entity::Humidifier
+pub const crabode_runtime::entity::Humidifier::DOMAIN: &'static str
+pub fn crabode_runtime::entity::Humidifier::from_id(crabode_runtime::entity::EntityId) -> core::result::Result<Self, crabode_runtime::entity::WrongDomain>
 impl crabode_runtime::entity::TypedEntity for crabode_runtime::entity::InputBoolean
 pub const crabode_runtime::entity::InputBoolean::DOMAIN: &'static str
 pub fn crabode_runtime::entity::InputBoolean::from_id(crabode_runtime::entity::EntityId) -> core::result::Result<Self, crabode_runtime::entity::WrongDomain>
@@ -2296,6 +2465,9 @@ pub fn crabode_runtime::entity::InputSelect::from_id(crabode_runtime::entity::En
 impl crabode_runtime::entity::TypedEntity for crabode_runtime::entity::InputText
 pub const crabode_runtime::entity::InputText::DOMAIN: &'static str
 pub fn crabode_runtime::entity::InputText::from_id(crabode_runtime::entity::EntityId) -> core::result::Result<Self, crabode_runtime::entity::WrongDomain>
+impl crabode_runtime::entity::TypedEntity for crabode_runtime::entity::LawnMower
+pub const crabode_runtime::entity::LawnMower::DOMAIN: &'static str
+pub fn crabode_runtime::entity::LawnMower::from_id(crabode_runtime::entity::EntityId) -> core::result::Result<Self, crabode_runtime::entity::WrongDomain>
 impl crabode_runtime::entity::TypedEntity for crabode_runtime::entity::Light
 pub const crabode_runtime::entity::Light::DOMAIN: &'static str
 pub fn crabode_runtime::entity::Light::from_id(crabode_runtime::entity::EntityId) -> core::result::Result<Self, crabode_runtime::entity::WrongDomain>
@@ -2338,6 +2510,9 @@ pub fn crabode_runtime::entity::Update::from_id(crabode_runtime::entity::EntityI
 impl crabode_runtime::entity::TypedEntity for crabode_runtime::entity::Vacuum
 pub const crabode_runtime::entity::Vacuum::DOMAIN: &'static str
 pub fn crabode_runtime::entity::Vacuum::from_id(crabode_runtime::entity::EntityId) -> core::result::Result<Self, crabode_runtime::entity::WrongDomain>
+impl crabode_runtime::entity::TypedEntity for crabode_runtime::entity::WaterHeater
+pub const crabode_runtime::entity::WaterHeater::DOMAIN: &'static str
+pub fn crabode_runtime::entity::WaterHeater::from_id(crabode_runtime::entity::EntityId) -> core::result::Result<Self, crabode_runtime::entity::WrongDomain>
 impl crabode_runtime::entity::TypedEntity for crabode_runtime::entity::Weather
 pub const crabode_runtime::entity::Weather::DOMAIN: &'static str
 pub fn crabode_runtime::entity::Weather::from_id(crabode_runtime::entity::EntityId) -> core::result::Result<Self, crabode_runtime::entity::WrongDomain>
@@ -3321,12 +3496,18 @@ pub fn crabode_runtime::features::WeatherFeatures::bits(self) -> u64
 pub fn crabode_runtime::features::WeatherFeatures::from_bits(u64) -> Self
 pub trait crabode_runtime::features::HasFeatures: crabode_runtime::entity::Entity
 pub type crabode_runtime::features::HasFeatures::Features: crabode_runtime::features::Features
+impl crabode_runtime::features::HasFeatures for crabode_runtime::entity::AlarmControlPanel
+pub type crabode_runtime::entity::AlarmControlPanel::Features = crabode_runtime::features::AlarmControlPanelFeatures
 impl crabode_runtime::features::HasFeatures for crabode_runtime::entity::Climate
 pub type crabode_runtime::entity::Climate::Features = crabode_runtime::features::ClimateFeatures
 impl crabode_runtime::features::HasFeatures for crabode_runtime::entity::Cover
 pub type crabode_runtime::entity::Cover::Features = crabode_runtime::features::CoverFeatures
 impl crabode_runtime::features::HasFeatures for crabode_runtime::entity::Fan
 pub type crabode_runtime::entity::Fan::Features = crabode_runtime::features::FanFeatures
+impl crabode_runtime::features::HasFeatures for crabode_runtime::entity::Humidifier
+pub type crabode_runtime::entity::Humidifier::Features = crabode_runtime::features::HumidifierFeatures
+impl crabode_runtime::features::HasFeatures for crabode_runtime::entity::LawnMower
+pub type crabode_runtime::entity::LawnMower::Features = crabode_runtime::features::LawnMowerFeatures
 impl crabode_runtime::features::HasFeatures for crabode_runtime::entity::Light
 pub type crabode_runtime::entity::Light::Features = crabode_runtime::features::LightFeatures
 impl crabode_runtime::features::HasFeatures for crabode_runtime::entity::Lock
@@ -3339,6 +3520,8 @@ impl crabode_runtime::features::HasFeatures for crabode_runtime::entity::Update
 pub type crabode_runtime::entity::Update::Features = crabode_runtime::features::UpdateFeatures
 impl crabode_runtime::features::HasFeatures for crabode_runtime::entity::Vacuum
 pub type crabode_runtime::entity::Vacuum::Features = crabode_runtime::features::VacuumFeatures
+impl crabode_runtime::features::HasFeatures for crabode_runtime::entity::WaterHeater
+pub type crabode_runtime::entity::WaterHeater::Features = crabode_runtime::features::WaterHeaterFeatures
 impl crabode_runtime::features::HasFeatures for crabode_runtime::entity::Weather
 pub type crabode_runtime::entity::Weather::Features = crabode_runtime::features::WeatherFeatures
 pub fn crabode_runtime::features::describe_bits(&str, u64) -> alloc::string::String
@@ -3819,6 +4002,32 @@ pub trait crabode_runtime::service::TargetFor<S: ?core::marker::Sized>: crabode_
 impl<S, T> crabode_runtime::service::TargetFor<S> for T where S: ?core::marker::Sized + crabode_runtime::service::Accepts<<T as crabode_runtime::service::IntoTarget>::Kind>, T: crabode_runtime::service::IntoTarget
 pub mod crabode_runtime::state
 pub use crabode_runtime::state::Context
+#[non_exhaustive] pub enum crabode_runtime::state::AlarmCodeFormat
+pub crabode_runtime::state::AlarmCodeFormat::Number
+pub crabode_runtime::state::AlarmCodeFormat::Other(alloc::string::String)
+pub crabode_runtime::state::AlarmCodeFormat::Text
+impl crabode_runtime::state::AlarmCodeFormat
+pub fn crabode_runtime::state::AlarmCodeFormat::as_str(&self) -> &str
+pub fn crabode_runtime::state::AlarmCodeFormat::from_text(&str) -> Self
+impl core::fmt::Display for crabode_runtime::state::AlarmCodeFormat
+pub fn crabode_runtime::state::AlarmCodeFormat::fmt(&self, &mut core::fmt::Formatter<'_>) -> core::fmt::Result
+#[non_exhaustive] pub enum crabode_runtime::state::AlarmControlPanelStatus
+pub crabode_runtime::state::AlarmControlPanelStatus::ArmedAway
+pub crabode_runtime::state::AlarmControlPanelStatus::ArmedCustomBypass
+pub crabode_runtime::state::AlarmControlPanelStatus::ArmedHome
+pub crabode_runtime::state::AlarmControlPanelStatus::ArmedNight
+pub crabode_runtime::state::AlarmControlPanelStatus::ArmedVacation
+pub crabode_runtime::state::AlarmControlPanelStatus::Arming
+pub crabode_runtime::state::AlarmControlPanelStatus::Disarmed
+pub crabode_runtime::state::AlarmControlPanelStatus::Disarming
+pub crabode_runtime::state::AlarmControlPanelStatus::Other(alloc::string::String)
+pub crabode_runtime::state::AlarmControlPanelStatus::Pending
+pub crabode_runtime::state::AlarmControlPanelStatus::Triggered
+impl crabode_runtime::state::AlarmControlPanelStatus
+pub fn crabode_runtime::state::AlarmControlPanelStatus::as_str(&self) -> &str
+pub fn crabode_runtime::state::AlarmControlPanelStatus::from_text(&str) -> Self
+impl core::fmt::Display for crabode_runtime::state::AlarmControlPanelStatus
+pub fn crabode_runtime::state::AlarmControlPanelStatus::fmt(&self, &mut core::fmt::Formatter<'_>) -> core::fmt::Result
 #[non_exhaustive] pub enum crabode_runtime::state::ColorMode
 pub crabode_runtime::state::ColorMode::Brightness
 pub crabode_runtime::state::ColorMode::ColorTemp
@@ -3847,6 +4056,17 @@ pub fn crabode_runtime::state::CoverStatus::as_str(&self) -> &str
 pub fn crabode_runtime::state::CoverStatus::from_text(&str) -> Self
 impl core::fmt::Display for crabode_runtime::state::CoverStatus
 pub fn crabode_runtime::state::CoverStatus::fmt(&self, &mut core::fmt::Formatter<'_>) -> core::fmt::Result
+#[non_exhaustive] pub enum crabode_runtime::state::HumidifierAction
+pub crabode_runtime::state::HumidifierAction::Drying
+pub crabode_runtime::state::HumidifierAction::Humidifying
+pub crabode_runtime::state::HumidifierAction::Idle
+pub crabode_runtime::state::HumidifierAction::Off
+pub crabode_runtime::state::HumidifierAction::Other(alloc::string::String)
+impl crabode_runtime::state::HumidifierAction
+pub fn crabode_runtime::state::HumidifierAction::as_str(&self) -> &str
+pub fn crabode_runtime::state::HumidifierAction::from_text(&str) -> Self
+impl core::fmt::Display for crabode_runtime::state::HumidifierAction
+pub fn crabode_runtime::state::HumidifierAction::fmt(&self, &mut core::fmt::Formatter<'_>) -> core::fmt::Result
 #[non_exhaustive] pub enum crabode_runtime::state::HvacAction
 pub crabode_runtime::state::HvacAction::Cooling
 pub crabode_runtime::state::HvacAction::Defrosting
@@ -3876,6 +4096,19 @@ pub fn crabode_runtime::state::HvacMode::as_str(&self) -> &str
 pub fn crabode_runtime::state::HvacMode::from_text(&str) -> Self
 impl core::fmt::Display for crabode_runtime::state::HvacMode
 pub fn crabode_runtime::state::HvacMode::fmt(&self, &mut core::fmt::Formatter<'_>) -> core::fmt::Result
+#[non_exhaustive] pub enum crabode_runtime::state::LawnMowerActivity
+pub crabode_runtime::state::LawnMowerActivity::Docked
+pub crabode_runtime::state::LawnMowerActivity::Error
+pub crabode_runtime::state::LawnMowerActivity::Idle
+pub crabode_runtime::state::LawnMowerActivity::Mowing
+pub crabode_runtime::state::LawnMowerActivity::Other(alloc::string::String)
+pub crabode_runtime::state::LawnMowerActivity::Paused
+pub crabode_runtime::state::LawnMowerActivity::Returning
+impl crabode_runtime::state::LawnMowerActivity
+pub fn crabode_runtime::state::LawnMowerActivity::as_str(&self) -> &str
+pub fn crabode_runtime::state::LawnMowerActivity::from_text(&str) -> Self
+impl core::fmt::Display for crabode_runtime::state::LawnMowerActivity
+pub fn crabode_runtime::state::LawnMowerActivity::fmt(&self, &mut core::fmt::Formatter<'_>) -> core::fmt::Result
 #[non_exhaustive] pub enum crabode_runtime::state::LockStatus
 pub crabode_runtime::state::LockStatus::Jammed
 pub crabode_runtime::state::LockStatus::Locked
@@ -3946,6 +4179,41 @@ pub fn crabode_runtime::state::VacuumStatus::as_str(&self) -> &str
 pub fn crabode_runtime::state::VacuumStatus::from_text(&str) -> Self
 impl core::fmt::Display for crabode_runtime::state::VacuumStatus
 pub fn crabode_runtime::state::VacuumStatus::fmt(&self, &mut core::fmt::Formatter<'_>) -> core::fmt::Result
+#[non_exhaustive] pub enum crabode_runtime::state::WaterHeaterMode
+pub crabode_runtime::state::WaterHeaterMode::Eco
+pub crabode_runtime::state::WaterHeaterMode::Electric
+pub crabode_runtime::state::WaterHeaterMode::Gas
+pub crabode_runtime::state::WaterHeaterMode::HeatPump
+pub crabode_runtime::state::WaterHeaterMode::HighDemand
+pub crabode_runtime::state::WaterHeaterMode::Off
+pub crabode_runtime::state::WaterHeaterMode::Other(alloc::string::String)
+pub crabode_runtime::state::WaterHeaterMode::Performance
+impl crabode_runtime::state::WaterHeaterMode
+pub fn crabode_runtime::state::WaterHeaterMode::as_str(&self) -> &str
+pub fn crabode_runtime::state::WaterHeaterMode::from_text(&str) -> Self
+impl core::fmt::Display for crabode_runtime::state::WaterHeaterMode
+pub fn crabode_runtime::state::WaterHeaterMode::fmt(&self, &mut core::fmt::Formatter<'_>) -> core::fmt::Result
+pub struct crabode_runtime::state::AlarmControlPanelState
+impl crabode_runtime::state::AlarmControlPanelState
+pub fn crabode_runtime::state::AlarmControlPanelState::attr<A: serde_core::de::DeserializeOwned>(&self, &str) -> core::option::Option<A>
+pub fn crabode_runtime::state::AlarmControlPanelState::raw(&self) -> &alloc::rcs::arc::Arc<crabode_runtime::state::RawState>
+impl crabode_runtime::state::AlarmControlPanelState
+pub fn crabode_runtime::state::AlarmControlPanelState::changed_by(&self) -> core::option::Option<&str>
+pub fn crabode_runtime::state::AlarmControlPanelState::code_arm_required(&self) -> core::option::Option<bool>
+pub fn crabode_runtime::state::AlarmControlPanelState::code_format(&self) -> core::option::Option<crabode_runtime::state::AlarmCodeFormat>
+pub fn crabode_runtime::state::AlarmControlPanelState::is_armed(&self) -> bool
+pub fn crabode_runtime::state::AlarmControlPanelState::is_armed_away(&self) -> bool
+pub fn crabode_runtime::state::AlarmControlPanelState::is_armed_custom_bypass(&self) -> bool
+pub fn crabode_runtime::state::AlarmControlPanelState::is_armed_home(&self) -> bool
+pub fn crabode_runtime::state::AlarmControlPanelState::is_armed_night(&self) -> bool
+pub fn crabode_runtime::state::AlarmControlPanelState::is_armed_vacation(&self) -> bool
+pub fn crabode_runtime::state::AlarmControlPanelState::is_disarmed(&self) -> bool
+pub fn crabode_runtime::state::AlarmControlPanelState::is_triggered(&self) -> bool
+pub fn crabode_runtime::state::AlarmControlPanelState::status(&self) -> &crabode_runtime::state::AlarmControlPanelStatus
+pub fn crabode_runtime::state::AlarmControlPanelState::supported_features(&self) -> crabode_runtime::features::AlarmControlPanelFeatures
+impl crabode_runtime::state::TypedState for crabode_runtime::state::AlarmControlPanelState
+pub fn crabode_runtime::state::AlarmControlPanelState::decode(&alloc::rcs::arc::Arc<crabode_runtime::state::RawState>) -> core::option::Option<Self>
+pub fn crabode_runtime::state::AlarmControlPanelState::raw(&self) -> &alloc::rcs::arc::Arc<crabode_runtime::state::RawState>
 pub struct crabode_runtime::state::ButtonState
 impl crabode_runtime::state::ButtonState
 pub fn crabode_runtime::state::ButtonState::attr<A: serde_core::de::DeserializeOwned>(&self, &str) -> core::option::Option<A>
@@ -4006,6 +4274,43 @@ pub fn crabode_runtime::state::FanState::supported_features(&self) -> crabode_ru
 impl crabode_runtime::state::TypedState for crabode_runtime::state::FanState
 pub fn crabode_runtime::state::FanState::decode(&alloc::rcs::arc::Arc<crabode_runtime::state::RawState>) -> core::option::Option<Self>
 pub fn crabode_runtime::state::FanState::raw(&self) -> &alloc::rcs::arc::Arc<crabode_runtime::state::RawState>
+pub struct crabode_runtime::state::HumidifierState
+impl crabode_runtime::state::HumidifierState
+pub fn crabode_runtime::state::HumidifierState::action(&self) -> core::option::Option<crabode_runtime::state::HumidifierAction>
+pub fn crabode_runtime::state::HumidifierState::available_modes(&self) -> alloc::vec::Vec<&str>
+pub fn crabode_runtime::state::HumidifierState::current_humidity(&self) -> core::option::Option<f64>
+pub fn crabode_runtime::state::HumidifierState::is_dehumidifier(&self) -> bool
+pub fn crabode_runtime::state::HumidifierState::is_drying(&self) -> bool
+pub fn crabode_runtime::state::HumidifierState::is_humidifying(&self) -> bool
+pub fn crabode_runtime::state::HumidifierState::is_off(&self) -> bool
+pub fn crabode_runtime::state::HumidifierState::is_on(&self) -> bool
+pub fn crabode_runtime::state::HumidifierState::max_humidity(&self) -> core::option::Option<f64>
+pub fn crabode_runtime::state::HumidifierState::min_humidity(&self) -> core::option::Option<f64>
+pub fn crabode_runtime::state::HumidifierState::mode(&self) -> core::option::Option<&str>
+pub fn crabode_runtime::state::HumidifierState::supported_features(&self) -> crabode_runtime::features::HumidifierFeatures
+pub fn crabode_runtime::state::HumidifierState::target_humidity(&self) -> core::option::Option<f64>
+impl crabode_runtime::state::HumidifierState
+pub fn crabode_runtime::state::HumidifierState::attr<A: serde_core::de::DeserializeOwned>(&self, &str) -> core::option::Option<A>
+pub fn crabode_runtime::state::HumidifierState::raw(&self) -> &alloc::rcs::arc::Arc<crabode_runtime::state::RawState>
+impl crabode_runtime::state::TypedState for crabode_runtime::state::HumidifierState
+pub fn crabode_runtime::state::HumidifierState::decode(&alloc::rcs::arc::Arc<crabode_runtime::state::RawState>) -> core::option::Option<Self>
+pub fn crabode_runtime::state::HumidifierState::raw(&self) -> &alloc::rcs::arc::Arc<crabode_runtime::state::RawState>
+pub struct crabode_runtime::state::LawnMowerState
+impl crabode_runtime::state::LawnMowerState
+pub fn crabode_runtime::state::LawnMowerState::activity(&self) -> &crabode_runtime::state::LawnMowerActivity
+pub fn crabode_runtime::state::LawnMowerState::is_docked(&self) -> bool
+pub fn crabode_runtime::state::LawnMowerState::is_error(&self) -> bool
+pub fn crabode_runtime::state::LawnMowerState::is_idle(&self) -> bool
+pub fn crabode_runtime::state::LawnMowerState::is_mowing(&self) -> bool
+pub fn crabode_runtime::state::LawnMowerState::is_paused(&self) -> bool
+pub fn crabode_runtime::state::LawnMowerState::is_returning(&self) -> bool
+pub fn crabode_runtime::state::LawnMowerState::supported_features(&self) -> crabode_runtime::features::LawnMowerFeatures
+impl crabode_runtime::state::LawnMowerState
+pub fn crabode_runtime::state::LawnMowerState::attr<A: serde_core::de::DeserializeOwned>(&self, &str) -> core::option::Option<A>
+pub fn crabode_runtime::state::LawnMowerState::raw(&self) -> &alloc::rcs::arc::Arc<crabode_runtime::state::RawState>
+impl crabode_runtime::state::TypedState for crabode_runtime::state::LawnMowerState
+pub fn crabode_runtime::state::LawnMowerState::decode(&alloc::rcs::arc::Arc<crabode_runtime::state::RawState>) -> core::option::Option<Self>
+pub fn crabode_runtime::state::LawnMowerState::raw(&self) -> &alloc::rcs::arc::Arc<crabode_runtime::state::RawState>
 pub struct crabode_runtime::state::LightState
 impl crabode_runtime::state::LightState
 pub fn crabode_runtime::state::LightState::attr<A: serde_core::de::DeserializeOwned>(&self, &str) -> core::option::Option<A>
@@ -4193,6 +4498,26 @@ pub fn crabode_runtime::state::VacuumState::supported_features(&self) -> crabode
 impl crabode_runtime::state::TypedState for crabode_runtime::state::VacuumState
 pub fn crabode_runtime::state::VacuumState::decode(&alloc::rcs::arc::Arc<crabode_runtime::state::RawState>) -> core::option::Option<Self>
 pub fn crabode_runtime::state::VacuumState::raw(&self) -> &alloc::rcs::arc::Arc<crabode_runtime::state::RawState>
+pub struct crabode_runtime::state::WaterHeaterState
+impl crabode_runtime::state::WaterHeaterState
+pub fn crabode_runtime::state::WaterHeaterState::attr<A: serde_core::de::DeserializeOwned>(&self, &str) -> core::option::Option<A>
+pub fn crabode_runtime::state::WaterHeaterState::raw(&self) -> &alloc::rcs::arc::Arc<crabode_runtime::state::RawState>
+impl crabode_runtime::state::WaterHeaterState
+pub fn crabode_runtime::state::WaterHeaterState::away_mode(&self) -> core::option::Option<bool>
+pub fn crabode_runtime::state::WaterHeaterState::current_temperature(&self) -> core::option::Option<f64>
+pub fn crabode_runtime::state::WaterHeaterState::is_off(&self) -> bool
+pub fn crabode_runtime::state::WaterHeaterState::is_on(&self) -> bool
+pub fn crabode_runtime::state::WaterHeaterState::max_temperature(&self) -> core::option::Option<f64>
+pub fn crabode_runtime::state::WaterHeaterState::min_temperature(&self) -> core::option::Option<f64>
+pub fn crabode_runtime::state::WaterHeaterState::mode(&self) -> &crabode_runtime::state::WaterHeaterMode
+pub fn crabode_runtime::state::WaterHeaterState::modes(&self) -> alloc::vec::Vec<crabode_runtime::state::WaterHeaterMode>
+pub fn crabode_runtime::state::WaterHeaterState::supported_features(&self) -> crabode_runtime::features::WaterHeaterFeatures
+pub fn crabode_runtime::state::WaterHeaterState::target_temperature(&self) -> core::option::Option<f64>
+pub fn crabode_runtime::state::WaterHeaterState::target_temperature_high(&self) -> core::option::Option<f64>
+pub fn crabode_runtime::state::WaterHeaterState::target_temperature_low(&self) -> core::option::Option<f64>
+impl crabode_runtime::state::TypedState for crabode_runtime::state::WaterHeaterState
+pub fn crabode_runtime::state::WaterHeaterState::decode(&alloc::rcs::arc::Arc<crabode_runtime::state::RawState>) -> core::option::Option<Self>
+pub fn crabode_runtime::state::WaterHeaterState::raw(&self) -> &alloc::rcs::arc::Arc<crabode_runtime::state::RawState>
 pub trait crabode_runtime::state::SensorValue: core::marker::Sized + core::marker::Send + core::marker::Sync + 'static
 pub fn crabode_runtime::state::SensorValue::parse_state(&str) -> core::option::Option<Self>
 impl crabode_runtime::state::SensorValue for alloc::string::String
@@ -4208,6 +4533,9 @@ pub fn jiff::timestamp::Timestamp::parse_state(&str) -> core::option::Option<Sel
 pub trait crabode_runtime::state::TypedState: core::marker::Sized + core::marker::Send + core::marker::Sync + 'static
 pub fn crabode_runtime::state::TypedState::decode(&alloc::rcs::arc::Arc<crabode_runtime::state::RawState>) -> core::option::Option<Self>
 pub fn crabode_runtime::state::TypedState::raw(&self) -> &alloc::rcs::arc::Arc<crabode_runtime::state::RawState>
+impl crabode_runtime::state::TypedState for crabode_runtime::state::AlarmControlPanelState
+pub fn crabode_runtime::state::AlarmControlPanelState::decode(&alloc::rcs::arc::Arc<crabode_runtime::state::RawState>) -> core::option::Option<Self>
+pub fn crabode_runtime::state::AlarmControlPanelState::raw(&self) -> &alloc::rcs::arc::Arc<crabode_runtime::state::RawState>
 impl crabode_runtime::state::TypedState for crabode_runtime::state::ButtonState
 pub fn crabode_runtime::state::ButtonState::decode(&alloc::rcs::arc::Arc<crabode_runtime::state::RawState>) -> core::option::Option<Self>
 pub fn crabode_runtime::state::ButtonState::raw(&self) -> &alloc::rcs::arc::Arc<crabode_runtime::state::RawState>
@@ -4223,6 +4551,12 @@ pub fn crabode_runtime::state::EventState::raw(&self) -> &alloc::rcs::arc::Arc<c
 impl crabode_runtime::state::TypedState for crabode_runtime::state::FanState
 pub fn crabode_runtime::state::FanState::decode(&alloc::rcs::arc::Arc<crabode_runtime::state::RawState>) -> core::option::Option<Self>
 pub fn crabode_runtime::state::FanState::raw(&self) -> &alloc::rcs::arc::Arc<crabode_runtime::state::RawState>
+impl crabode_runtime::state::TypedState for crabode_runtime::state::HumidifierState
+pub fn crabode_runtime::state::HumidifierState::decode(&alloc::rcs::arc::Arc<crabode_runtime::state::RawState>) -> core::option::Option<Self>
+pub fn crabode_runtime::state::HumidifierState::raw(&self) -> &alloc::rcs::arc::Arc<crabode_runtime::state::RawState>
+impl crabode_runtime::state::TypedState for crabode_runtime::state::LawnMowerState
+pub fn crabode_runtime::state::LawnMowerState::decode(&alloc::rcs::arc::Arc<crabode_runtime::state::RawState>) -> core::option::Option<Self>
+pub fn crabode_runtime::state::LawnMowerState::raw(&self) -> &alloc::rcs::arc::Arc<crabode_runtime::state::RawState>
 impl crabode_runtime::state::TypedState for crabode_runtime::state::LightState
 pub fn crabode_runtime::state::LightState::decode(&alloc::rcs::arc::Arc<crabode_runtime::state::RawState>) -> core::option::Option<Self>
 pub fn crabode_runtime::state::LightState::raw(&self) -> &alloc::rcs::arc::Arc<crabode_runtime::state::RawState>
@@ -4259,6 +4593,9 @@ pub fn crabode_runtime::state::TimerState::raw(&self) -> &alloc::rcs::arc::Arc<c
 impl crabode_runtime::state::TypedState for crabode_runtime::state::VacuumState
 pub fn crabode_runtime::state::VacuumState::decode(&alloc::rcs::arc::Arc<crabode_runtime::state::RawState>) -> core::option::Option<Self>
 pub fn crabode_runtime::state::VacuumState::raw(&self) -> &alloc::rcs::arc::Arc<crabode_runtime::state::RawState>
+impl crabode_runtime::state::TypedState for crabode_runtime::state::WaterHeaterState
+pub fn crabode_runtime::state::WaterHeaterState::decode(&alloc::rcs::arc::Arc<crabode_runtime::state::RawState>) -> core::option::Option<Self>
+pub fn crabode_runtime::state::WaterHeaterState::raw(&self) -> &alloc::rcs::arc::Arc<crabode_runtime::state::RawState>
 impl<T: crabode_runtime::state::SensorValue> crabode_runtime::state::TypedState for crabode_runtime::state::SensorState<T>
 pub fn crabode_runtime::state::SensorState<T>::decode(&alloc::rcs::arc::Arc<crabode_runtime::state::RawState>) -> core::option::Option<Self>
 pub fn crabode_runtime::state::SensorState<T>::raw(&self) -> &alloc::rcs::arc::Arc<crabode_runtime::state::RawState>
@@ -4671,6 +5008,8 @@ impl core::cmp::PartialEq<str> for crabode_runtime::entity::EntityId
 pub fn crabode_runtime::entity::EntityId::eq(&self, &str) -> bool
 impl core::convert::AsRef<str> for crabode_runtime::entity::EntityId
 pub fn crabode_runtime::entity::EntityId::as_ref(&self) -> &str
+impl core::convert::From<crabode_runtime::entity::AlarmControlPanel> for crabode_runtime::entity::EntityId
+pub fn crabode_runtime::entity::EntityId::from(crabode_runtime::entity::AlarmControlPanel) -> crabode_runtime::entity::EntityId
 impl core::convert::From<crabode_runtime::entity::Automation> for crabode_runtime::entity::EntityId
 pub fn crabode_runtime::entity::EntityId::from(crabode_runtime::entity::Automation) -> crabode_runtime::entity::EntityId
 impl core::convert::From<crabode_runtime::entity::BinarySensor> for crabode_runtime::entity::EntityId
@@ -4691,6 +5030,8 @@ impl core::convert::From<crabode_runtime::entity::Fan> for crabode_runtime::enti
 pub fn crabode_runtime::entity::EntityId::from(crabode_runtime::entity::Fan) -> crabode_runtime::entity::EntityId
 impl core::convert::From<crabode_runtime::entity::GenericEntity> for crabode_runtime::entity::EntityId
 pub fn crabode_runtime::entity::EntityId::from(crabode_runtime::entity::GenericEntity) -> crabode_runtime::entity::EntityId
+impl core::convert::From<crabode_runtime::entity::Humidifier> for crabode_runtime::entity::EntityId
+pub fn crabode_runtime::entity::EntityId::from(crabode_runtime::entity::Humidifier) -> crabode_runtime::entity::EntityId
 impl core::convert::From<crabode_runtime::entity::InputBoolean> for crabode_runtime::entity::EntityId
 pub fn crabode_runtime::entity::EntityId::from(crabode_runtime::entity::InputBoolean) -> crabode_runtime::entity::EntityId
 impl core::convert::From<crabode_runtime::entity::InputButton> for crabode_runtime::entity::EntityId
@@ -4701,6 +5042,8 @@ impl core::convert::From<crabode_runtime::entity::InputSelect> for crabode_runti
 pub fn crabode_runtime::entity::EntityId::from(crabode_runtime::entity::InputSelect) -> crabode_runtime::entity::EntityId
 impl core::convert::From<crabode_runtime::entity::InputText> for crabode_runtime::entity::EntityId
 pub fn crabode_runtime::entity::EntityId::from(crabode_runtime::entity::InputText) -> crabode_runtime::entity::EntityId
+impl core::convert::From<crabode_runtime::entity::LawnMower> for crabode_runtime::entity::EntityId
+pub fn crabode_runtime::entity::EntityId::from(crabode_runtime::entity::LawnMower) -> crabode_runtime::entity::EntityId
 impl core::convert::From<crabode_runtime::entity::Light> for crabode_runtime::entity::EntityId
 pub fn crabode_runtime::entity::EntityId::from(crabode_runtime::entity::Light) -> crabode_runtime::entity::EntityId
 impl core::convert::From<crabode_runtime::entity::Lock> for crabode_runtime::entity::EntityId
@@ -4729,6 +5072,8 @@ impl core::convert::From<crabode_runtime::entity::Update> for crabode_runtime::e
 pub fn crabode_runtime::entity::EntityId::from(crabode_runtime::entity::Update) -> crabode_runtime::entity::EntityId
 impl core::convert::From<crabode_runtime::entity::Vacuum> for crabode_runtime::entity::EntityId
 pub fn crabode_runtime::entity::EntityId::from(crabode_runtime::entity::Vacuum) -> crabode_runtime::entity::EntityId
+impl core::convert::From<crabode_runtime::entity::WaterHeater> for crabode_runtime::entity::EntityId
+pub fn crabode_runtime::entity::EntityId::from(crabode_runtime::entity::WaterHeater) -> crabode_runtime::entity::EntityId
 impl core::convert::From<crabode_runtime::entity::Weather> for crabode_runtime::entity::EntityId
 pub fn crabode_runtime::entity::EntityId::from(crabode_runtime::entity::Weather) -> crabode_runtime::entity::EntityId
 impl core::fmt::Debug for crabode_runtime::entity::EntityId
@@ -4957,6 +5302,9 @@ pub fn crabode_runtime::wait::Wait<End>::poll(core::pin::Pin<&mut Self>, &mut co
 pub trait crabode_runtime::Entity: core::marker::Copy + core::marker::Send + core::marker::Sync + 'static
 pub type crabode_runtime::Entity::State: crabode_runtime::state::TypedState
 pub fn crabode_runtime::Entity::id(&self) -> crabode_runtime::entity::EntityId
+impl crabode_runtime::entity::Entity for crabode_runtime::entity::AlarmControlPanel
+pub type crabode_runtime::entity::AlarmControlPanel::State = crabode_runtime::state::AlarmControlPanelState
+pub fn crabode_runtime::entity::AlarmControlPanel::id(&self) -> crabode_runtime::entity::EntityId
 impl crabode_runtime::entity::Entity for crabode_runtime::entity::Automation
 pub type crabode_runtime::entity::Automation::State = crabode_runtime::state::OnOffState
 pub fn crabode_runtime::entity::Automation::id(&self) -> crabode_runtime::entity::EntityId
@@ -4987,6 +5335,9 @@ pub fn crabode_runtime::entity::Fan::id(&self) -> crabode_runtime::entity::Entit
 impl crabode_runtime::entity::Entity for crabode_runtime::entity::GenericEntity
 pub type crabode_runtime::entity::GenericEntity::State = crabode_runtime::state::TextState
 pub fn crabode_runtime::entity::GenericEntity::id(&self) -> crabode_runtime::entity::EntityId
+impl crabode_runtime::entity::Entity for crabode_runtime::entity::Humidifier
+pub type crabode_runtime::entity::Humidifier::State = crabode_runtime::state::HumidifierState
+pub fn crabode_runtime::entity::Humidifier::id(&self) -> crabode_runtime::entity::EntityId
 impl crabode_runtime::entity::Entity for crabode_runtime::entity::InputBoolean
 pub type crabode_runtime::entity::InputBoolean::State = crabode_runtime::state::OnOffState
 pub fn crabode_runtime::entity::InputBoolean::id(&self) -> crabode_runtime::entity::EntityId
@@ -5002,6 +5353,9 @@ pub fn crabode_runtime::entity::InputSelect::id(&self) -> crabode_runtime::entit
 impl crabode_runtime::entity::Entity for crabode_runtime::entity::InputText
 pub type crabode_runtime::entity::InputText::State = crabode_runtime::state::TextState
 pub fn crabode_runtime::entity::InputText::id(&self) -> crabode_runtime::entity::EntityId
+impl crabode_runtime::entity::Entity for crabode_runtime::entity::LawnMower
+pub type crabode_runtime::entity::LawnMower::State = crabode_runtime::state::LawnMowerState
+pub fn crabode_runtime::entity::LawnMower::id(&self) -> crabode_runtime::entity::EntityId
 impl crabode_runtime::entity::Entity for crabode_runtime::entity::Light
 pub type crabode_runtime::entity::Light::State = crabode_runtime::state::LightState
 pub fn crabode_runtime::entity::Light::id(&self) -> crabode_runtime::entity::EntityId
@@ -5044,6 +5398,9 @@ pub fn crabode_runtime::entity::Update::id(&self) -> crabode_runtime::entity::En
 impl crabode_runtime::entity::Entity for crabode_runtime::entity::Vacuum
 pub type crabode_runtime::entity::Vacuum::State = crabode_runtime::state::VacuumState
 pub fn crabode_runtime::entity::Vacuum::id(&self) -> crabode_runtime::entity::EntityId
+impl crabode_runtime::entity::Entity for crabode_runtime::entity::WaterHeater
+pub type crabode_runtime::entity::WaterHeater::State = crabode_runtime::state::WaterHeaterState
+pub fn crabode_runtime::entity::WaterHeater::id(&self) -> crabode_runtime::entity::EntityId
 impl crabode_runtime::entity::Entity for crabode_runtime::entity::Weather
 pub type crabode_runtime::entity::Weather::State = crabode_runtime::state::TextState
 pub fn crabode_runtime::entity::Weather::id(&self) -> crabode_runtime::entity::EntityId

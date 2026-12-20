@@ -4,12 +4,12 @@
 
 use crabode_runtime::condition::{self, DOMAIN_CONDITIONS, HANDLE_CONDITIONS, all, any, not, when};
 use crabode_runtime::entity::{
-    Automation, BinarySensor, Button, Climate, Cover, DeviceTracker, Entity, EntityId, Fan,
-    GenericEntity, InputBoolean, InputNumber, InputSelect, InputText, Light, Lock, MediaPlayer,
-    Number, Person, Remote, Script, Select, Sensor, Sun, Switch, TYPED_DOMAINS, Timer, TypedEntity,
-    Update, Vacuum, Weather,
+    AlarmControlPanel, Automation, BinarySensor, Button, Climate, Cover, DeviceTracker, Entity,
+    EntityId, Fan, GenericEntity, Humidifier, InputBoolean, InputNumber, InputSelect, InputText,
+    LawnMower, Light, Lock, MediaPlayer, Number, Person, Remote, Script, Select, Sensor, Sun,
+    Switch, TYPED_DOMAINS, Timer, TypedEntity, Update, Vacuum, WaterHeater, Weather,
 };
-use crabode_runtime::state::Reading;
+use crabode_runtime::state::{Reading, WaterHeaterMode};
 use crabode_runtime::{Condition, StateCache, StateView, Timestamp};
 use serde_json::{Value, json};
 
@@ -131,6 +131,81 @@ fn the_conditions_of_the_other_domains_follow_the_state() {
     let statuses = ["cleaning", "docked", "idle", "paused", "returning", "error"];
     assert_true_for(vacuum, &vacuum.cleaning(), &statuses, &["cleaning"]);
     assert_true_for(vacuum, &vacuum.docked(), &statuses, &["docked"]);
+
+    let alarm = AlarmControlPanel::new("alarm_control_panel.house");
+    let statuses = [
+        "disarmed",
+        "armed_home",
+        "armed_away",
+        "armed_night",
+        "armed_vacation",
+        "armed_custom_bypass",
+        "pending",
+        "arming",
+        "disarming",
+        "triggered",
+    ];
+    let armed = [
+        "armed_home",
+        "armed_away",
+        "armed_night",
+        "armed_vacation",
+        "armed_custom_bypass",
+    ];
+    assert_true_for(alarm, &alarm.armed(), &statuses, &armed);
+    assert_true_for(alarm, &alarm.armed_home(), &statuses, &["armed_home"]);
+    assert_true_for(alarm, &alarm.armed_away(), &statuses, &["armed_away"]);
+    assert_true_for(alarm, &alarm.armed_night(), &statuses, &["armed_night"]);
+    assert_true_for(
+        alarm,
+        &alarm.armed_vacation(),
+        &statuses,
+        &["armed_vacation"],
+    );
+    let bypass = alarm.armed_custom_bypass();
+    assert_true_for(alarm, &bypass, &statuses, &["armed_custom_bypass"]);
+    assert_true_for(alarm, &alarm.disarmed(), &statuses, &["disarmed"]);
+    assert_true_for(alarm, &alarm.triggered(), &statuses, &["triggered"]);
+
+    let mower = LawnMower::new("lawn_mower.garden");
+    let activities = ["mowing", "paused", "docked", "returning", "idle", "error"];
+    for (condition, state) in [
+        (mower.mowing(), "mowing"),
+        (mower.paused(), "paused"),
+        (mower.docked(), "docked"),
+        (mower.returning(), "returning"),
+        (mower.idle(), "idle"),
+        (mower.error(), "error"),
+    ] {
+        assert_true_for(mower, &condition, &activities, &[state]);
+    }
+
+    let boiler = WaterHeater::new("water_heater.boiler");
+    let modes = ["eco", "performance", "heat_pump", "off", "vendor_turbo"];
+    let on = ["eco", "performance", "heat_pump", "vendor_turbo"];
+    assert_true_for(boiler, &boiler.on(), &modes, &on);
+    assert_true_for(boiler, &boiler.off(), &modes, &["off"]);
+    let eco = boiler.mode_is(WaterHeaterMode::Eco);
+    assert_true_for(boiler, &eco, &modes, &["eco"]);
+    let turbo = boiler.mode_is(WaterHeaterMode::Other("vendor_turbo".into()));
+    assert_true_for(boiler, &turbo, &modes, &["vendor_turbo"]);
+
+    let dryer = Humidifier::new("humidifier.cellar_dryer");
+    assert_true_for(dryer, &dryer.on(), &["on", "off", "idle"], &["on"]);
+    assert_true_for(dryer, &dryer.off(), &["on", "off", "idle"], &["off"]);
+    let with = |action: &str, mode: &str| {
+        cache(&[(
+            "humidifier.cellar_dryer",
+            "on",
+            json!({"action": action, "mode": mode}),
+        )])
+    };
+    assert!(dryer.drying().holds(&with("drying", "boost")));
+    assert!(!dryer.drying().holds(&with("humidifying", "boost")));
+    assert!(dryer.humidifying().holds(&with("humidifying", "boost")));
+    assert!(!dryer.humidifying().holds(&one(dryer, "on")));
+    assert!(dryer.mode_is("boost").holds(&with("idle", "boost")));
+    assert!(!dryer.mode_is("Boost").holds(&with("idle", "boost")));
 
     let sun = Sun::new("sun.sun");
     let heights = ["above_horizon", "below_horizon"];
@@ -856,6 +931,15 @@ fn the_table_of_domain_conditions_is_what_the_handles_have() {
         row!(Timer::new("timer.laundry") => active(), idle()),
         row!(Update::new("update.attic_fan_firmware") => off(), on()),
         row!(Vacuum::new("vacuum.cellar") => cleaning(), docked()),
+        row!(AlarmControlPanel::new("alarm_control_panel.house") => armed(), armed_away(),
+            armed_custom_bypass(), armed_home(), armed_night(), armed_vacation(), disarmed(),
+            triggered()),
+        row!(Humidifier::new("humidifier.cellar_dryer") => drying(), humidifying(),
+            mode_is("normal"), off(), on()),
+        row!(LawnMower::new("lawn_mower.garden") => docked(), error(), idle(), mowing(),
+            paused(), returning()),
+        row!(WaterHeater::new("water_heater.boiler") => mode_is(WaterHeaterMode::Eco), off(),
+            on()),
     ];
     rows.sort();
     let table: Vec<(&str, Vec<&str>)> = DOMAIN_CONDITIONS

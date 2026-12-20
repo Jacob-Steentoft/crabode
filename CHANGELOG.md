@@ -7,6 +7,26 @@ adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
 ## [Unreleased]
 
+### Added
+
+- `crabode-runtime`: typed handles and states for alarm control panels, water heaters, humidifiers and lawn
+  mowers: `AlarmControlPanel`, `WaterHeater`, `Humidifier` and `LawnMower`, with `AlarmControlPanelState`,
+  `WaterHeaterState`, `HumidifierState` and `LawnMowerState` and their statuses, attributes and feature flags.
+  Their conditions follow Home Assistant's own: `ALARM.armed_away()`, `armed()`, `disarmed()`,
+  `triggered()`; `BOILER.on()`, `mode_is(WaterHeaterMode::Eco)`; `DRYER.drying()`, `mode_is("boost")`;
+  `MOWER.mowing()`, `docked()`, `error()`, and the others.
+- `crabode-testkit`: the statuses as state words (`AlarmControlPanelStatus::ArmedAway`,
+  `LawnMowerActivity::Docked`), `water_heater(mode)` with `.current()` and `.target()`, and with
+  `devices_obey` the fake home carries out these domains' services.
+
+### Changed
+
+- `crabode-codegen`: entities of these four domains get the runtime's handles. After generating again, their
+  state is the typed one: `ha.state(BOILER)` gives a `WaterHeaterState`, so a `.state()` text becomes
+  `.mode()`, and likewise `.status()` and `.activity()`; `.raw().state` is the text. The old path
+  `entities::water_heater::WaterHeater` still names the handle: every domain module now re-exports its
+  runtime handle type (`pub use`).
+
 ## [0.1.1] - 2026-12-20
 
 A Home Assistant app now reaches the Supervisor over the Unix socket the Supervisor gives it, in place of

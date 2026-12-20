@@ -290,9 +290,7 @@ fn the_services_of_the_fixture_home_are_counted() {
     // takes the handle type of that domain, and no handle of any domain.
     assert!(!prelude.contains("boost"));
     let services = &generated.files["services.rs"];
-    assert!(lines(services).contains(
-        &"impl service::Accepts<super::super::entities::water_heater::WaterHeater> for Boost {}"
-    ));
+    assert!(lines(services).contains(&"impl service::Accepts<entity::WaterHeater> for Boost {}"));
     assert!(!services.contains("GenericEntity"));
 }
 
@@ -735,6 +733,13 @@ fn the_domain_decides_the_handle_type() {
     add_entity(&mut snapshot, "acme_heater.attic", Entity::default());
     let generated = run(&snapshot);
     let entities = lines(&generated.files["entities.rs"]);
+    let unwrapped = generated.files["entities.rs"]
+        .split_whitespace()
+        .collect::<Vec<_>>()
+        .join(" ")
+        .replace("( ", "(")
+        .replace(" )", ")")
+        .replace(",)", ")");
     for (domain, type_name) in TYPED_DOMAINS {
         let expected = match *domain {
             "sensor" => {
@@ -742,10 +747,10 @@ fn the_domain_decides_the_handle_type() {
             }
             _ => format!("pub const THING: {type_name} = {type_name}::new(\"{domain}.thing\");"),
         };
-        assert!(entities.contains(&expected.as_str()), "{expected}");
+        assert!(unwrapped.contains(&expected), "{expected}");
     }
     for line in [
-        "use ::crabode::entity::Light;",
+        "pub use ::crabode::entity::Light;",
         "pub const ALL: &[Light] = &[THING];",
         // A domain the runtime has no handle type for makes its own, with one line.
         "pub mod acme_heater {",
