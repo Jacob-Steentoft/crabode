@@ -174,7 +174,7 @@ pub mod acme_heater {
             needs
         }
     }
-    impl service::Accepts<super::super::entities::water_heater::WaterHeater> for Boost {}
+    impl service::Accepts<entity::WaterHeater> for Boost {}
     impl service::Accepts<entity::EntityId> for Boost {}
 
     /// The choices of the field `mode` of `acme_heater.boost`.

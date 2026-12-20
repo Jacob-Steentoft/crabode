@@ -253,7 +253,7 @@ pub mod labels {
 
 /// Entities of the `light` domain: `Light` handles.
 pub mod light {
-    use ::crabode::entity::Light;
+    pub use ::crabode::entity::Light;
 
     /// `light.all` · area: Self storage
     pub const ALL__3: Light = Light::new("light.all");
@@ -475,7 +475,7 @@ pub mod super_ {
 
 /// Entities of the `switch` domain: `Switch` handles.
 pub mod switch {
-    use ::crabode::entity::Switch;
+    pub use ::crabode::entity::Switch;
 
     /// `switch.3d` · area: 3D lab
     pub const _3D_2: Switch = Switch::new("switch.3d");

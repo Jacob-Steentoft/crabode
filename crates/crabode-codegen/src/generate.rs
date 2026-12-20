@@ -216,6 +216,10 @@ pub const TYPED_DOMAINS: &[(&str, &str)] = &[
     ("timer", "Timer"),
     ("remote", "Remote"),
     ("update", "Update"),
+    ("alarm_control_panel", "AlarmControlPanel"),
+    ("water_heater", "WaterHeater"),
+    ("humidifier", "Humidifier"),
+    ("lawn_mower", "LawnMower"),
     ("sensor", "Sensor"),
 ];
 
@@ -798,7 +802,7 @@ slice of entity ids, because sensors of different types do not fit in one slice 
                 use #runtime::entity::{EntityId, Sensor};
             },
             Handle::Sensor => quote! { use #runtime::entity::{EntityId, Sensor}; },
-            Handle::Typed(_) => quote! { use #runtime::entity::#type_name; },
+            Handle::Typed(_) => quote! { pub use #runtime::entity::#type_name; },
             Handle::Own => {
                 let toggles = TOGGLE_DOMAINS
                     .contains(&domain.domain)

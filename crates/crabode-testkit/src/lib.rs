@@ -25,9 +25,9 @@ pub use mqtt::{Mqtt, Owned, Retained};
 pub use run::Run;
 pub use scenario::Scenario;
 pub use show::{
-    AtMoment, Media, Moment, Power, Raw, Reading, Show, Thermostat, Unavailable, Unknown,
+    AtMoment, Boiler, Media, Moment, Power, Raw, Reading, Show, Thermostat, Unavailable, Unknown,
     buffering, idle, off, on, paused, playing, raw_state, reading, standby, thermostat, timestamp,
-    unavailable, unknown,
+    unavailable, unknown, water_heater,
 };
 pub use time::Step;
 pub use tracing::Level;

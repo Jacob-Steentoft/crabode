@@ -34,8 +34,9 @@ use serde_json::{Map, Value};
 
 use crate::entity::EntityId;
 use crate::features::{
-    ClimateFeatures, CoverFeatures, FanFeatures, Features, LightFeatures, LockFeatures,
-    MediaPlayerFeatures, VacuumFeatures,
+    AlarmControlPanelFeatures, ClimateFeatures, CoverFeatures, FanFeatures, Features,
+    HumidifierFeatures, LawnMowerFeatures, LightFeatures, LockFeatures, MediaPlayerFeatures,
+    VacuumFeatures, WaterHeaterFeatures,
 };
 
 /// The state string of an entity that cannot be reached.
@@ -1313,6 +1314,416 @@ impl VacuumState {
 
 typed_state!(VacuumState, raw => Some(Self {
     status: VacuumStatus::from_text(&raw.state),
+    raw: Arc::clone(raw),
+}));
+
+// ---------------------------------------------------------------------------------------
+// Alarm control panel, water heater, humidifier, lawn mower
+// ---------------------------------------------------------------------------------------
+
+text_enum! {
+    /// What an alarm control panel is doing: its state.
+    AlarmControlPanelStatus {
+        Disarmed = "disarmed",
+        ArmedHome = "armed_home",
+        ArmedAway = "armed_away",
+        ArmedNight = "armed_night",
+        ArmedVacation = "armed_vacation",
+        ArmedCustomBypass = "armed_custom_bypass",
+        Pending = "pending",
+        Arming = "arming",
+        Disarming = "disarming",
+        Triggered = "triggered",
+    }
+}
+
+text_enum! {
+    /// The code an alarm control panel asks for: its `code_format` attribute.
+    AlarmCodeFormat {
+        Number = "number",
+        Text = "text",
+    }
+}
+
+/// The state of an alarm control panel.
+#[derive(Debug, Clone)]
+pub struct AlarmControlPanelState {
+    status: AlarmControlPanelStatus,
+    raw: Arc<RawState>,
+}
+
+impl AlarmControlPanelState {
+    /// What it can do: the `supported_features` attribute. Empty if it is absent.
+    #[must_use]
+    pub fn supported_features(&self) -> AlarmControlPanelFeatures {
+        self.raw.features()
+    }
+
+    /// What the panel is doing.
+    #[must_use]
+    pub fn status(&self) -> &AlarmControlPanelStatus {
+        &self.status
+    }
+
+    /// Whether it is armed in any of the five ways (not: arming or pending).
+    #[must_use]
+    pub fn is_armed(&self) -> bool {
+        matches!(
+            self.status,
+            AlarmControlPanelStatus::ArmedHome
+                | AlarmControlPanelStatus::ArmedAway
+                | AlarmControlPanelStatus::ArmedNight
+                | AlarmControlPanelStatus::ArmedVacation
+                | AlarmControlPanelStatus::ArmedCustomBypass
+        )
+    }
+
+    /// Whether it is armed with someone home.
+    #[must_use]
+    pub fn is_armed_home(&self) -> bool {
+        self.status == AlarmControlPanelStatus::ArmedHome
+    }
+
+    /// Whether it is armed with nobody home.
+    #[must_use]
+    pub fn is_armed_away(&self) -> bool {
+        self.status == AlarmControlPanelStatus::ArmedAway
+    }
+
+    /// Whether it is armed for the night.
+    #[must_use]
+    pub fn is_armed_night(&self) -> bool {
+        self.status == AlarmControlPanelStatus::ArmedNight
+    }
+
+    /// Whether it is armed for a holiday.
+    #[must_use]
+    pub fn is_armed_vacation(&self) -> bool {
+        self.status == AlarmControlPanelStatus::ArmedVacation
+    }
+
+    /// Whether it is armed with some zones left out.
+    #[must_use]
+    pub fn is_armed_custom_bypass(&self) -> bool {
+        self.status == AlarmControlPanelStatus::ArmedCustomBypass
+    }
+
+    /// Whether it is disarmed (not: disarming).
+    #[must_use]
+    pub fn is_disarmed(&self) -> bool {
+        self.status == AlarmControlPanelStatus::Disarmed
+    }
+
+    /// Whether the alarm has gone off.
+    #[must_use]
+    pub fn is_triggered(&self) -> bool {
+        self.status == AlarmControlPanelStatus::Triggered
+    }
+
+    /// The code it asks for, if any: the `code_format` attribute.
+    #[must_use]
+    pub fn code_format(&self) -> Option<AlarmCodeFormat> {
+        self.raw
+            .attr_str("code_format")
+            .map(AlarmCodeFormat::from_text)
+    }
+
+    /// Whether arming needs the code: the `code_arm_required` attribute.
+    #[must_use]
+    pub fn code_arm_required(&self) -> Option<bool> {
+        self.raw.attr("code_arm_required")
+    }
+
+    /// Who or what changed it last, as the integration says: the `changed_by` attribute.
+    #[must_use]
+    pub fn changed_by(&self) -> Option<&str> {
+        self.raw.attr_str("changed_by")
+    }
+}
+
+typed_state!(AlarmControlPanelState, raw => Some(Self {
+    status: AlarmControlPanelStatus::from_text(&raw.state),
+    raw: Arc::clone(raw),
+}));
+
+text_enum! {
+    /// The operation mode of a water heater, which is its state; `off` when it is off.
+    WaterHeaterMode {
+        Eco = "eco",
+        Electric = "electric",
+        Performance = "performance",
+        HighDemand = "high_demand",
+        HeatPump = "heat_pump",
+        Gas = "gas",
+        Off = "off",
+    }
+}
+
+/// The state of a water heater.
+#[derive(Debug, Clone)]
+pub struct WaterHeaterState {
+    mode: WaterHeaterMode,
+    raw: Arc<RawState>,
+}
+
+impl WaterHeaterState {
+    /// What it can be set to: the `supported_features` attribute. Empty if it is absent.
+    #[must_use]
+    pub fn supported_features(&self) -> WaterHeaterFeatures {
+        self.raw.features()
+    }
+
+    /// The operation mode: the state.
+    #[must_use]
+    pub fn mode(&self) -> &WaterHeaterMode {
+        &self.mode
+    }
+
+    /// Whether it is on: any state but `off`.
+    #[must_use]
+    pub fn is_on(&self) -> bool {
+        self.mode != WaterHeaterMode::Off
+    }
+
+    /// Whether it is off.
+    #[must_use]
+    pub fn is_off(&self) -> bool {
+        self.mode == WaterHeaterMode::Off
+    }
+
+    /// The measured temperature of the water.
+    #[must_use]
+    pub fn current_temperature(&self) -> Option<f64> {
+        self.raw.attr_f64("current_temperature")
+    }
+
+    /// The temperature it is set to (the `temperature` attribute).
+    #[must_use]
+    pub fn target_temperature(&self) -> Option<f64> {
+        self.raw.attr_f64("temperature")
+    }
+
+    /// The upper end of the range it is set to, for one that keeps a range.
+    #[must_use]
+    pub fn target_temperature_high(&self) -> Option<f64> {
+        self.raw.attr_f64("target_temp_high")
+    }
+
+    /// The lower end of the range it is set to, for one that keeps a range.
+    #[must_use]
+    pub fn target_temperature_low(&self) -> Option<f64> {
+        self.raw.attr_f64("target_temp_low")
+    }
+
+    /// The lowest temperature it can be set to.
+    #[must_use]
+    pub fn min_temperature(&self) -> Option<f64> {
+        self.raw.attr_f64("min_temp")
+    }
+
+    /// The highest temperature it can be set to.
+    #[must_use]
+    pub fn max_temperature(&self) -> Option<f64> {
+        self.raw.attr_f64("max_temp")
+    }
+
+    /// The modes it can be set to: the `operation_list` attribute. Empty if it has none.
+    #[must_use]
+    pub fn modes(&self) -> Vec<WaterHeaterMode> {
+        self.raw
+            .attr_strs("operation_list")
+            .into_iter()
+            .map(WaterHeaterMode::from_text)
+            .collect()
+    }
+
+    /// Whether away mode is on: the `away_mode` attribute, `on` or `off`.
+    #[must_use]
+    pub fn away_mode(&self) -> Option<bool> {
+        on_off(self.raw.attr_str("away_mode")?)
+    }
+}
+
+typed_state!(WaterHeaterState, raw => Some(Self {
+    mode: WaterHeaterMode::from_text(&raw.state),
+    raw: Arc::clone(raw),
+}));
+
+text_enum! {
+    /// What a humidifier is doing right now: its `action` attribute.
+    HumidifierAction {
+        Humidifying = "humidifying",
+        Drying = "drying",
+        Idle = "idle",
+        Off = "off",
+    }
+}
+
+/// The state of a humidifier or dehumidifier: on or off. A state other than `on` and `off`
+/// reads as [`Reading::Malformed`].
+#[derive(Debug, Clone)]
+pub struct HumidifierState {
+    on: bool,
+    raw: Arc<RawState>,
+}
+
+impl HumidifierState {
+    /// What it can do: the `supported_features` attribute. Empty if it is absent.
+    #[must_use]
+    pub fn supported_features(&self) -> HumidifierFeatures {
+        self.raw.features()
+    }
+
+    /// Whether it is on.
+    #[must_use]
+    pub fn is_on(&self) -> bool {
+        self.on
+    }
+
+    /// Whether it is off.
+    #[must_use]
+    pub fn is_off(&self) -> bool {
+        !self.on
+    }
+
+    /// What it is doing right now, if it says.
+    #[must_use]
+    pub fn action(&self) -> Option<HumidifierAction> {
+        self.raw.attr_str("action").map(HumidifierAction::from_text)
+    }
+
+    /// Whether it is adding moisture right now.
+    #[must_use]
+    pub fn is_humidifying(&self) -> bool {
+        self.action() == Some(HumidifierAction::Humidifying)
+    }
+
+    /// Whether it is removing moisture right now.
+    #[must_use]
+    pub fn is_drying(&self) -> bool {
+        self.action() == Some(HumidifierAction::Drying)
+    }
+
+    /// The humidity it is set to, in percent (the `humidity` attribute).
+    #[must_use]
+    pub fn target_humidity(&self) -> Option<f64> {
+        self.raw.attr_f64("humidity")
+    }
+
+    /// The measured humidity, in percent.
+    #[must_use]
+    pub fn current_humidity(&self) -> Option<f64> {
+        self.raw.attr_f64("current_humidity")
+    }
+
+    /// The lowest humidity it can be set to, in percent.
+    #[must_use]
+    pub fn min_humidity(&self) -> Option<f64> {
+        self.raw.attr_f64("min_humidity")
+    }
+
+    /// The highest humidity it can be set to, in percent.
+    #[must_use]
+    pub fn max_humidity(&self) -> Option<f64> {
+        self.raw.attr_f64("max_humidity")
+    }
+
+    /// The mode, for one that has modes.
+    #[must_use]
+    pub fn mode(&self) -> Option<&str> {
+        self.raw.attr_str("mode")
+    }
+
+    /// The modes it can be set to: the `available_modes` attribute. Empty if it has none.
+    #[must_use]
+    pub fn available_modes(&self) -> Vec<&str> {
+        self.raw.attr_strs("available_modes")
+    }
+
+    /// Whether it removes moisture: the device class `dehumidifier`. A humidifier is
+    /// Home Assistant's default.
+    #[must_use]
+    pub fn is_dehumidifier(&self) -> bool {
+        self.raw.attr_str("device_class") == Some("dehumidifier")
+    }
+}
+
+typed_state!(HumidifierState, raw => Some(Self {
+    on: on_off(&raw.state)?,
+    raw: Arc::clone(raw),
+}));
+
+text_enum! {
+    /// What a lawn mower is doing: its state.
+    LawnMowerActivity {
+        Mowing = "mowing",
+        Paused = "paused",
+        Docked = "docked",
+        Returning = "returning",
+        Idle = "idle",
+        Error = "error",
+    }
+}
+
+/// The state of a lawn mower.
+#[derive(Debug, Clone)]
+pub struct LawnMowerState {
+    activity: LawnMowerActivity,
+    raw: Arc<RawState>,
+}
+
+impl LawnMowerState {
+    /// What it can do: the `supported_features` attribute. Empty if it is absent.
+    #[must_use]
+    pub fn supported_features(&self) -> LawnMowerFeatures {
+        self.raw.features()
+    }
+
+    /// What the mower is doing.
+    #[must_use]
+    pub fn activity(&self) -> &LawnMowerActivity {
+        &self.activity
+    }
+
+    /// Whether it is mowing.
+    #[must_use]
+    pub fn is_mowing(&self) -> bool {
+        self.activity == LawnMowerActivity::Mowing
+    }
+
+    /// Whether it is paused.
+    #[must_use]
+    pub fn is_paused(&self) -> bool {
+        self.activity == LawnMowerActivity::Paused
+    }
+
+    /// Whether it is in its dock.
+    #[must_use]
+    pub fn is_docked(&self) -> bool {
+        self.activity == LawnMowerActivity::Docked
+    }
+
+    /// Whether it is on its way back to the dock.
+    #[must_use]
+    pub fn is_returning(&self) -> bool {
+        self.activity == LawnMowerActivity::Returning
+    }
+
+    /// Whether it stands still, not docked.
+    #[must_use]
+    pub fn is_idle(&self) -> bool {
+        self.activity == LawnMowerActivity::Idle
+    }
+
+    /// Whether it is stuck or failing (Home Assistant's condition `is_encountering_an_error`).
+    #[must_use]
+    pub fn is_error(&self) -> bool {
+        self.activity == LawnMowerActivity::Error
+    }
+}
+
+typed_state!(LawnMowerState, raw => Some(Self {
+    activity: LawnMowerActivity::from_text(&raw.state),
     raw: Arc::clone(raw),
 }));
 

@@ -15,7 +15,7 @@
 
 /// Entities of the `light` domain: `Light` handles.
 pub mod light {
-    use ::crabode_runtime::entity::Light;
+    pub use ::crabode_runtime::entity::Light;
 
     /// `light.hall`
     pub const HALL: Light = Light::new("light.hall");
@@ -40,7 +40,7 @@ pub mod sensor {
 
 /// Entities of the `switch` domain: `Switch` handles.
 pub mod switch {
-    use ::crabode_runtime::entity::Switch;
+    pub use ::crabode_runtime::entity::Switch;
 
     /// `switch.heater` · area: Porch
     pub const HEATER: Switch = Switch::new("switch.heater");

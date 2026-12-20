@@ -20,6 +20,7 @@ use std::time::Duration;
 
 use crabode::entity::{EntityId, GenericEntity, Light, Sensor, Switch, TypedEntity};
 use crabode::service::{ResponseKind, Rgb, Service, ServiceCall, Target};
+use crabode::state::WaterHeaterMode;
 use crabode::{AreaId, FloorId, LabelId, Reading, StateCache, Timestamp};
 use crabode_codegen::{RawDump, Snapshot};
 use generated::prelude::*;
@@ -514,11 +515,14 @@ fn a_call_aimed_at_an_empty_list_says_so() {
     assert!(!ServiceCall::of(&services::homeassistant::Restart::new()).has_empty_target());
 }
 
+fn runtime_water_heater(_: crabode::entity::WaterHeater) {}
+
 #[test]
-fn a_domain_without_a_handle_type_in_the_runtime_has_its_own() {
+fn a_handle_type_keeps_its_path_when_the_runtime_takes_its_domain_over() {
     use entities::water_heater::WaterHeater;
 
     let attic: WaterHeater = entities::water_heater::ATTIC_HEATER;
+    runtime_water_heater(attic);
     assert_eq!(WaterHeater::DOMAIN, "water_heater");
     assert_eq!(attic.id().as_str(), "water_heater.attic_heater");
     assert_eq!(attic.to_string(), "water_heater.attic_heater");
@@ -533,12 +537,16 @@ fn a_domain_without_a_handle_type_in_the_runtime_has_its_own() {
         json!("water_heater.attic_heater")
     );
     assert_eq!(EntityId::from(attic), attic.id());
-    // Its state is read as text.
+    // Its state is the runtime's typed state.
     let mut cache = StateCache::new();
     cache
         .apply(&json!({"a": {"water_heater.attic_heater": entry("eco", json!({}))}}))
         .unwrap();
-    assert!(cache.get(attic).is_and(|heater| heater.state() == "eco"));
+    assert!(
+        cache
+            .get(attic)
+            .is_and(|heater| *heater.mode() == WaterHeaterMode::Eco)
+    );
 
     // The services of its domain are its methods, like those of a light.
     let household = entities::notify::Notify::new("notify.household");

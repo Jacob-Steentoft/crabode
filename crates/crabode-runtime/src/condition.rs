@@ -83,7 +83,7 @@
 //! | Handle types | Conditions |
 //! |---|---|
 //! | every one | `is(\|state\| ..)`, `state_is("text")`, `has_value()`, `unavailable()`, `unknown()`, `not_loaded()`, `missing()` |
-//! | `Light`, `Switch`, `BinarySensor`, `InputBoolean`, `Fan`, `Script`, `Automation`, `Remote`, `Update` | `on()`, `off()` |
+//! | `Light`, `Switch`, `BinarySensor`, `InputBoolean`, `Fan`, `Script`, `Automation`, `Remote`, `Update`, `Humidifier`, `WaterHeater` | `on()`, `off()` |
 //! | `Sensor<f64>`, `Sensor<i64>`, `Number`, `InputNumber` | `above(x)`, `below(x)`, `between(low, high)` |
 //! | `Select`, `InputSelect` | `option_is("text")` |
 //! | `Person`, `DeviceTracker` | `home()`, `not_home()` |
@@ -91,6 +91,10 @@
 //! | `Cover` | `open()`, `closed()` |
 //! | `Lock` | `locked()`, `unlocked()` |
 //! | `Vacuum` | `cleaning()`, `docked()` |
+//! | `AlarmControlPanel` | `armed()`, `armed_home()`, `armed_away()`, `armed_night()`, `armed_vacation()`, `armed_custom_bypass()`, `disarmed()`, `triggered()` |
+//! | `WaterHeater` | `mode_is(WaterHeaterMode::Eco)` |
+//! | `Humidifier` | `humidifying()`, `drying()`, `mode_is("text")` |
+//! | `LawnMower` | `mowing()`, `paused()`, `docked()`, `returning()`, `idle()`, `error()` |
 //! | `Sun` | `above_horizon()`, `below_horizon()` |
 //! | `Timer` | `active()`, `idle()` |
 //! | `Climate`, `Weather`, `InputText`, `Sensor<String>`, `Sensor<Timestamp>`, `Button`, `InputButton`, `Scene`, `Event`, made handles, `GenericEntity`, `EntityId` | only the first row |
@@ -180,11 +184,12 @@ use std::sync::Arc;
 
 use crate::cache::StateView;
 use crate::entity::{
-    Automation, BinarySensor, Cover, DeviceTracker, Entity, EntityId, Fan, GenericEntity,
-    InputBoolean, InputNumber, InputSelect, Light, Lock, MediaPlayer, Number, Person, Remote,
-    Script, Select, Sensor, Sun, Switch, Timer, Update, Vacuum,
+    AlarmControlPanel, Automation, BinarySensor, Cover, DeviceTracker, Entity, EntityId, Fan,
+    GenericEntity, Humidifier, InputBoolean, InputNumber, InputSelect, LawnMower, Light, Lock,
+    MediaPlayer, Number, Person, Remote, Script, Select, Sensor, Sun, Switch, Timer, Update,
+    Vacuum, WaterHeater,
 };
-use crate::state::{Reading, SensorValue, TextState};
+use crate::state::{Reading, SensorValue, TextState, WaterHeaterMode};
 
 /// A question about the states that is true or false at any moment. See the
 /// [module documentation](self) for how one is made and what is true when.
@@ -749,14 +754,35 @@ impl<T: SensorValue> Sensor<T> {
 /// For the code generator, like [`HANDLE_CONDITIONS`]. For a reader, the table in the
 /// [module documentation](self#which-handle-has-which-condition) says the same.
 pub const DOMAIN_CONDITIONS: &[(&str, &[&str])] = &[
+    (
+        "alarm_control_panel",
+        &[
+            "armed",
+            "armed_away",
+            "armed_custom_bypass",
+            "armed_home",
+            "armed_night",
+            "armed_vacation",
+            "disarmed",
+            "triggered",
+        ],
+    ),
     ("automation", &["off", "on"]),
     ("binary_sensor", &["off", "on"]),
     ("cover", &["closed", "open"]),
     ("device_tracker", &["home", "not_home"]),
     ("fan", &["off", "on"]),
+    (
+        "humidifier",
+        &["drying", "humidifying", "mode_is", "off", "on"],
+    ),
     ("input_boolean", &["off", "on"]),
     ("input_number", &["above", "below", "between"]),
     ("input_select", &["option_is"]),
+    (
+        "lawn_mower",
+        &["docked", "error", "idle", "mowing", "paused", "returning"],
+    ),
     ("light", &["off", "on"]),
     ("lock", &["locked", "unlocked"]),
     ("media_player", &["off", "playing"]),
@@ -771,6 +797,7 @@ pub const DOMAIN_CONDITIONS: &[(&str, &[&str])] = &[
     ("timer", &["active", "idle"]),
     ("update", &["off", "on"]),
     ("vacuum", &["cleaning", "docked"]),
+    ("water_heater", &["mode_is", "off", "on"]),
 ];
 
 /// Conditions that are a predicate of the state type: `$name()` is true while the entity
@@ -795,7 +822,8 @@ macro_rules! predicates {
 }
 
 predicates!(
-    Light, Switch, BinarySensor, InputBoolean, Fan, Script, Automation, Remote, Update => {
+    Light, Switch, BinarySensor, InputBoolean, Fan, Script, Automation, Remote, Update, Humidifier,
+    WaterHeater => {
         /// A condition that is true while this entity is on.
         on = is_on;
         /// A condition that is true while this entity is off.
@@ -844,6 +872,48 @@ predicates!(Vacuum => {
     cleaning = is_cleaning;
     /// A condition that is true while the vacuum is in its dock.
     docked = is_docked;
+});
+
+predicates!(AlarmControlPanel => {
+    /// A condition that is true while the panel is armed in any of the five ways (not:
+    /// arming or pending).
+    armed = is_armed;
+    /// A condition that is true while it is armed with someone home.
+    armed_home = is_armed_home;
+    /// A condition that is true while it is armed with nobody home.
+    armed_away = is_armed_away;
+    /// A condition that is true while it is armed for the night.
+    armed_night = is_armed_night;
+    /// A condition that is true while it is armed for a holiday.
+    armed_vacation = is_armed_vacation;
+    /// A condition that is true while it is armed with some zones left out.
+    armed_custom_bypass = is_armed_custom_bypass;
+    /// A condition that is true while it is disarmed (not: disarming).
+    disarmed = is_disarmed;
+    /// A condition that is true while the alarm has gone off.
+    triggered = is_triggered;
+});
+
+predicates!(Humidifier => {
+    /// A condition that is true while it is adding moisture (its `action`).
+    humidifying = is_humidifying;
+    /// A condition that is true while it is removing moisture (its `action`).
+    drying = is_drying;
+});
+
+predicates!(LawnMower => {
+    /// A condition that is true while the mower is mowing.
+    mowing = is_mowing;
+    /// A condition that is true while it is paused.
+    paused = is_paused;
+    /// A condition that is true while it is in its dock.
+    docked = is_docked;
+    /// A condition that is true while it is on its way back to the dock.
+    returning = is_returning;
+    /// A condition that is true while it stands still, not docked.
+    idle = is_idle;
+    /// A condition that is true while it is stuck or failing.
+    error = is_error;
 });
 
 predicates!(Sun => {
@@ -951,3 +1021,28 @@ macro_rules! option_is {
 }
 
 option_is!(Select, InputSelect);
+
+impl WaterHeater {
+    /// A condition that is true while the water heater is in `mode`.
+    ///
+    /// False while there is no value. See [`condition`](crate::condition).
+    pub fn mode_is(self, mode: WaterHeaterMode) -> Condition {
+        let argument = mode.to_string();
+        value_is(self, "mode_is", Some(argument), move |state| {
+            *state.mode() == mode
+        })
+    }
+}
+
+impl Humidifier {
+    /// A condition that is true while the humidifier's mode is exactly `mode`.
+    ///
+    /// False while there is no value. See [`condition`](crate::condition).
+    pub fn mode_is(self, mode: impl Into<String>) -> Condition {
+        let mode = mode.into();
+        let argument = format!("{mode:?}");
+        value_is(self, "mode_is", Some(argument), move |state| {
+            state.mode() == Some(mode.as_str())
+        })
+    }
+}

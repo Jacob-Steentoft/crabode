@@ -39,7 +39,7 @@ pub mod attic {
 
     /// This area's entities of the `water_heater` domain.
     pub mod water_heater {
-        use super::super::super::entities::water_heater::WaterHeater;
+        use ::crabode::entity::WaterHeater;
 
         pub use super::super::super::entities::water_heater::ATTIC_HEATER;
 
@@ -79,7 +79,7 @@ pub mod cellar {
 
     /// This area's entities of the `humidifier` domain.
     pub mod humidifier {
-        use super::super::super::entities::humidifier::Humidifier;
+        use ::crabode::entity::Humidifier;
 
         pub use super::super::super::entities::humidifier::CELLAR;
 
