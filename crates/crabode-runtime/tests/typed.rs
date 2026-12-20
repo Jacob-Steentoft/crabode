@@ -9,10 +9,11 @@
 
 use crabode_runtime::StateCache;
 use crabode_runtime::entity::{
-    AlarmControlPanel, Automation, BinarySensor, Button, Climate, Cover, DeviceTracker, Entity,
-    EntityId, Event, Fan, GenericEntity, Humidifier, InputBoolean, InputButton, InputNumber,
-    InputSelect, InputText, LawnMower, Light, Lock, MediaPlayer, Number, Person, Remote, Scene,
-    Script, Select, Sensor, Sun, Switch, Timer, Update, Vacuum, WaterHeater, Weather,
+    AlarmControlPanel, Automation, BinarySensor, Button, Climate, Counter, Cover, Date, Datetime,
+    DeviceTracker, Entity, EntityId, Event, Fan, GenericEntity, Humidifier, InputBoolean,
+    InputButton, InputDatetime, InputNumber, InputSelect, InputText, LawnMower, Light, Lock,
+    MediaPlayer, Number, Person, Remote, Scene, Schedule, Script, Select, Sensor, Sun, Switch,
+    Text, Time, Timer, Update, Vacuum, WaterHeater, Weather, Zone,
 };
 use crabode_runtime::features::{
     AlarmControlPanelFeatures, HumidifierFeatures, LawnMowerFeatures, WaterHeaterFeatures,
@@ -23,6 +24,7 @@ use crabode_runtime::state::{
     TimerStatus, VacuumStatus, WaterHeaterMode,
 };
 use jiff::Timestamp;
+use jiff::civil;
 use serde_json::{Value, json};
 
 /// Reads `entity` from a cache that holds it with this state and these attributes.
@@ -122,6 +124,14 @@ fn availability_is_the_same_for_every_handle() {
     assert_availability(Timer::new("timer.laundry"));
     assert_availability(Remote::new("remote.studio_tv"));
     assert_availability(Update::new("update.garage_door_firmware"));
+    assert_availability(Date::new("date.holiday_start"));
+    assert_availability(Time::new("time.wake_up"));
+    assert_availability(Datetime::new("datetime.next_service"));
+    assert_availability(Text::new("text.display_message"));
+    assert_availability(InputDatetime::new("input_datetime.guests_arrive"));
+    assert_availability(Counter::new("counter.visitors"));
+    assert_availability(Schedule::new("schedule.quiet_hours"));
+    assert_availability(Zone::new("zone.allotment"));
     assert_availability(GenericEntity::new("valve.garden_sprinkler"));
     assert_availability(EntityId::new("valve.garden_sprinkler"));
 }
@@ -691,6 +701,7 @@ fn domains_read_as_text() {
     }
     text(InputText::new("input_text.door_note"), "Back at five");
     text(InputText::new("input_text.door_note"), "");
+    text(Text::new("text.display_message"), "Welcome");
     text(Weather::new("weather.rooftop_station"), "partlycloudy");
     text(GenericEntity::new("valve.garden_sprinkler"), "closed");
     text(GenericEntity::new("light.porch"), "on");
@@ -715,6 +726,15 @@ fn person_and_device_tracker() {
     let zone = value(read(RESIDENT, "Allotment", json!({})));
     assert_eq!(zone.location(), "Allotment");
     assert!(!zone.is_home() && !zone.is_not_home());
+    assert_eq!(zone.in_zones(), [] as [&str; 0]);
+    assert!(!zone.is_in_zone(Zone::new("zone.allotment")));
+
+    // Overlapping zones, a passive one among them: the state names one, `in_zones` all.
+    let zones = json!({"in_zones": ["zone.home", "zone.garden"]});
+    let both = value(read(PHONE, "home", zones));
+    assert_eq!(both.in_zones(), ["zone.home", "zone.garden"]);
+    assert!(both.is_in_zone(Zone::new("zone.garden")));
+    assert!(!both.is_in_zone(Zone::new("zone.allotment")));
 }
 
 // -----------------------------------------------------------------------------------------
@@ -1198,4 +1218,169 @@ fn lawn_mower() {
     }
     let mower = value(read(MOWER, "error", json!({})));
     assert!(mower.is_error() && !mower.is_idle() && !mower.is_paused() && !mower.is_returning());
+}
+
+// -----------------------------------------------------------------------------------------
+// Date, time, datetime, input_datetime, counter, schedule, zone
+// -----------------------------------------------------------------------------------------
+
+#[test]
+fn date_time_and_datetime() {
+    const HOLIDAY: Date = Date::new("date.holiday_start");
+    const WAKE_UP: Time = Time::new("time.wake_up");
+    const SERVICE: Datetime = Datetime::new("datetime.next_service");
+
+    let holiday = value(read(HOLIDAY, "2026-12-24", json!({})));
+    assert_eq!(holiday.date(), civil::date(2026, 12, 24));
+    let wake_up = value(read(WAKE_UP, "07:30:00", json!({})));
+    assert_eq!(wake_up.time(), civil::time(7, 30, 0, 0));
+    let precise = value(read(WAKE_UP, "07:30:00.250000", json!({})));
+    assert_eq!(precise.time(), civil::time(7, 30, 0, 250_000_000));
+    let service = value(read(SERVICE, "2026-12-24T18:00:00+00:00", json!({})));
+    assert_eq!(service.timestamp(), time("2026-12-24T18:00:00Z"));
+
+    for state in ["24/12/2026", "2026-13-01", "today", ""] {
+        assert!(read(HOLIDAY, state, json!({})).is_malformed(), "{state:?}");
+    }
+    for state in ["7:30", "25:00:00", "half past seven", ""] {
+        assert!(read(WAKE_UP, state, json!({})).is_malformed(), "{state:?}");
+    }
+    // A point in time needs its offset.
+    for state in ["2026-12-24T18:00:00", "2026-12-24", ""] {
+        assert!(read(SERVICE, state, json!({})).is_malformed(), "{state:?}");
+    }
+}
+
+#[test]
+fn input_datetime() {
+    const ARRIVAL: InputDatetime = InputDatetime::new("input_datetime.guests_arrive");
+
+    let both = value(read(
+        ARRIVAL,
+        "2026-12-24 18:30:00",
+        json!({"has_date": true, "has_time": true, "timestamp": 1_798_133_400.0}),
+    ));
+    assert!(both.has_date() && both.has_time());
+    assert_eq!(both.date(), Some(civil::date(2026, 12, 24)));
+    assert_eq!(both.time(), Some(civil::time(18, 30, 0, 0)));
+    assert_eq!(
+        both.datetime(),
+        Some(civil::date(2026, 12, 24).at(18, 30, 0, 0))
+    );
+    assert_eq!(both.timestamp(), Some(time("2026-12-24T17:30:00Z")));
+
+    let day = value(read(
+        ARRIVAL,
+        "2026-12-24",
+        json!({"has_date": true, "has_time": false, "timestamp": 1_798_066_800.0}),
+    ));
+    assert!(day.has_date() && !day.has_time());
+    assert_eq!(day.date(), Some(civil::date(2026, 12, 24)));
+    assert_eq!((day.time(), day.datetime()), (None, None));
+    assert_eq!(day.timestamp(), Some(time("2026-12-23T23:00:00Z")));
+
+    // Only a time: its `timestamp` is the seconds since midnight, not a point in time.
+    let hour = value(read(
+        ARRIVAL,
+        "18:30:00",
+        json!({"has_date": false, "has_time": true, "timestamp": 66_600}),
+    ));
+    assert!(!hour.has_date() && hour.has_time());
+    assert_eq!(hour.time(), Some(civil::time(18, 30, 0, 0)));
+    assert_eq!((hour.date(), hour.timestamp()), (None, None));
+
+    for state in ["2026-12-24T18:30:00", "2026-12-24 18:30", "soon", ""] {
+        assert!(read(ARRIVAL, state, json!({})).is_malformed(), "{state:?}");
+    }
+}
+
+#[test]
+fn counter() {
+    const VISITORS: Counter = Counter::new("counter.visitors");
+    let visitors = value(read(
+        VISITORS,
+        "5",
+        json!({"initial": 0, "step": 1, "minimum": 0, "maximum": 10, "editable": true}),
+    ));
+    assert_eq!(visitors.value(), 5);
+    assert_eq!(visitors.initial(), Some(0));
+    assert_eq!(visitors.step(), Some(1));
+    assert_eq!(
+        (visitors.minimum(), visitors.maximum()),
+        (Some(0), Some(10))
+    );
+
+    let unlimited = value(read(VISITORS, "-3", json!({"initial": 0, "step": 2})));
+    assert_eq!(unlimited.value(), -3);
+    assert_eq!((unlimited.minimum(), unlimited.maximum()), (None, None));
+
+    for state in ["5.0", "five", ""] {
+        assert!(read(VISITORS, state, json!({})).is_malformed(), "{state:?}");
+    }
+}
+
+#[test]
+fn schedule() {
+    const QUIET_HOURS: Schedule = Schedule::new("schedule.quiet_hours");
+    let on = value(read(
+        QUIET_HOURS,
+        "on",
+        json!({"next_event": "2026-12-24T22:00:00+01:00", "volume": "low"}),
+    ));
+    assert!(on.is_on() && !on.is_off());
+    assert_eq!(on.next_event(), Some(time("2026-12-24T21:00:00Z")));
+    assert_eq!(on.attr::<String>("volume").as_deref(), Some("low"));
+
+    let empty = value(read(QUIET_HOURS, "off", json!({"next_event": null})));
+    assert!(empty.is_off() && empty.next_event().is_none());
+    assert!(read(QUIET_HOURS, "idle", json!({})).is_malformed());
+}
+
+#[test]
+fn zone() {
+    const ALLOTMENT: Zone = Zone::new("zone.allotment");
+    let allotment = value(read(
+        ALLOTMENT,
+        "2",
+        json!({
+            "latitude": 52.37,
+            "longitude": 4.89,
+            "radius": 100.0,
+            "passive": false,
+            "persons": ["person.resident_one", "person.resident_two"],
+            "device_trackers": ["device_tracker.resident_one_phone"],
+            "editable": true,
+        }),
+    ));
+    assert_eq!(allotment.occupants(), 2);
+    assert!(allotment.is_occupied() && !allotment.is_unoccupied());
+    assert_eq!(
+        allotment.persons(),
+        ["person.resident_one", "person.resident_two"]
+    );
+    assert_eq!(
+        allotment.device_trackers(),
+        ["device_tracker.resident_one_phone"]
+    );
+    assert_eq!(
+        (
+            allotment.latitude(),
+            allotment.longitude(),
+            allotment.radius()
+        ),
+        (Some(52.37), Some(4.89), Some(100.0))
+    );
+    assert_eq!(allotment.is_passive(), Some(false));
+
+    // Before Home Assistant 2026.10 a zone does not list device trackers.
+    let empty = value(read(ALLOTMENT, "0", json!({"persons": []})));
+    assert!(empty.is_unoccupied() && !empty.is_occupied());
+    assert!(empty.persons().is_empty() && empty.device_trackers().is_empty());
+
+    for state in ["-1", "1.0", "two", ""] {
+        assert!(
+            read(ALLOTMENT, state, json!({})).is_malformed(),
+            "{state:?}"
+        );
+    }
 }

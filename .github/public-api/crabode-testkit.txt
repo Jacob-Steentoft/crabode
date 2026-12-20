@@ -360,6 +360,20 @@ impl crabode_testkit::show::Show<crabode_runtime::entity::AlarmControlPanel> for
 pub fn crabode_runtime::state::AlarmControlPanelStatus::into_state(self) -> (alloc::string::String, serde_json::map::Map<alloc::string::String, serde_json::value::Value>)
 impl crabode_testkit::show::Show<crabode_runtime::entity::Climate> for crabode_testkit::show::Thermostat
 pub fn crabode_testkit::show::Thermostat::into_state(self) -> (alloc::string::String, serde_json::map::Map<alloc::string::String, serde_json::value::Value>)
+impl crabode_testkit::show::Show<crabode_runtime::entity::Counter> for i64
+pub fn i64::into_state(self) -> (alloc::string::String, serde_json::map::Map<alloc::string::String, serde_json::value::Value>)
+impl crabode_testkit::show::Show<crabode_runtime::entity::Date> for jiff::civil::date::Date
+pub fn jiff::civil::date::Date::into_state(self) -> (alloc::string::String, serde_json::map::Map<alloc::string::String, serde_json::value::Value>)
+impl crabode_testkit::show::Show<crabode_runtime::entity::Datetime> for jiff::timestamp::Timestamp
+pub fn jiff::timestamp::Timestamp::into_state(self) -> (alloc::string::String, serde_json::map::Map<alloc::string::String, serde_json::value::Value>)
+impl crabode_testkit::show::Show<crabode_runtime::entity::InputDatetime> for jiff::civil::date::Date
+pub fn jiff::civil::date::Date::into_state(self) -> (alloc::string::String, serde_json::map::Map<alloc::string::String, serde_json::value::Value>)
+impl crabode_testkit::show::Show<crabode_runtime::entity::InputDatetime> for jiff::civil::time::Time
+pub fn jiff::civil::time::Time::into_state(self) -> (alloc::string::String, serde_json::map::Map<alloc::string::String, serde_json::value::Value>)
+impl crabode_testkit::show::Show<crabode_runtime::entity::InputDatetime> for jiff::zoned::ZonedDateTime
+pub fn jiff::zoned::ZonedDateTime::into_state(self) -> (alloc::string::String, serde_json::map::Map<alloc::string::String, serde_json::value::Value>)
+impl crabode_testkit::show::Show<crabode_runtime::entity::InputText> for &str
+pub fn &str::into_state(self) -> (alloc::string::String, serde_json::map::Map<alloc::string::String, serde_json::value::Value>)
 impl crabode_testkit::show::Show<crabode_runtime::entity::LawnMower> for crabode_runtime::state::LawnMowerActivity
 pub fn crabode_runtime::state::LawnMowerActivity::into_state(self) -> (alloc::string::String, serde_json::map::Map<alloc::string::String, serde_json::value::Value>)
 impl crabode_testkit::show::Show<crabode_runtime::entity::MediaPlayer> for crabode_testkit::show::Media
@@ -372,8 +386,14 @@ impl crabode_testkit::show::Show<crabode_runtime::entity::Sensor<jiff::timestamp
 pub fn crabode_testkit::show::Moment::into_state(self) -> (alloc::string::String, serde_json::map::Map<alloc::string::String, serde_json::value::Value>)
 impl crabode_testkit::show::Show<crabode_runtime::entity::Sensor> for &str
 pub fn &str::into_state(self) -> (alloc::string::String, serde_json::map::Map<alloc::string::String, serde_json::value::Value>)
+impl crabode_testkit::show::Show<crabode_runtime::entity::Text> for &str
+pub fn &str::into_state(self) -> (alloc::string::String, serde_json::map::Map<alloc::string::String, serde_json::value::Value>)
+impl crabode_testkit::show::Show<crabode_runtime::entity::Time> for jiff::civil::time::Time
+pub fn jiff::civil::time::Time::into_state(self) -> (alloc::string::String, serde_json::map::Map<alloc::string::String, serde_json::value::Value>)
 impl crabode_testkit::show::Show<crabode_runtime::entity::WaterHeater> for crabode_testkit::show::Boiler
 pub fn crabode_testkit::show::Boiler::into_state(self) -> (alloc::string::String, serde_json::map::Map<alloc::string::String, serde_json::value::Value>)
+impl crabode_testkit::show::Show<crabode_runtime::entity::Zone> for u32
+pub fn u32::into_state(self) -> (alloc::string::String, serde_json::map::Map<alloc::string::String, serde_json::value::Value>)
 impl<E: crabode_runtime::entity::Entity> crabode_testkit::show::Show<E> for crabode_testkit::show::Raw
 pub fn crabode_testkit::show::Raw::into_state(self) -> (alloc::string::String, serde_json::map::Map<alloc::string::String, serde_json::value::Value>)
 impl<E: crabode_runtime::entity::Entity> crabode_testkit::show::Show<E> for crabode_testkit::show::Unavailable
@@ -735,6 +755,20 @@ impl crabode_testkit::show::Show<crabode_runtime::entity::AlarmControlPanel> for
 pub fn crabode_runtime::state::AlarmControlPanelStatus::into_state(self) -> (alloc::string::String, serde_json::map::Map<alloc::string::String, serde_json::value::Value>)
 impl crabode_testkit::show::Show<crabode_runtime::entity::Climate> for crabode_testkit::show::Thermostat
 pub fn crabode_testkit::show::Thermostat::into_state(self) -> (alloc::string::String, serde_json::map::Map<alloc::string::String, serde_json::value::Value>)
+impl crabode_testkit::show::Show<crabode_runtime::entity::Counter> for i64
+pub fn i64::into_state(self) -> (alloc::string::String, serde_json::map::Map<alloc::string::String, serde_json::value::Value>)
+impl crabode_testkit::show::Show<crabode_runtime::entity::Date> for jiff::civil::date::Date
+pub fn jiff::civil::date::Date::into_state(self) -> (alloc::string::String, serde_json::map::Map<alloc::string::String, serde_json::value::Value>)
+impl crabode_testkit::show::Show<crabode_runtime::entity::Datetime> for jiff::timestamp::Timestamp
+pub fn jiff::timestamp::Timestamp::into_state(self) -> (alloc::string::String, serde_json::map::Map<alloc::string::String, serde_json::value::Value>)
+impl crabode_testkit::show::Show<crabode_runtime::entity::InputDatetime> for jiff::civil::date::Date
+pub fn jiff::civil::date::Date::into_state(self) -> (alloc::string::String, serde_json::map::Map<alloc::string::String, serde_json::value::Value>)
+impl crabode_testkit::show::Show<crabode_runtime::entity::InputDatetime> for jiff::civil::time::Time
+pub fn jiff::civil::time::Time::into_state(self) -> (alloc::string::String, serde_json::map::Map<alloc::string::String, serde_json::value::Value>)
+impl crabode_testkit::show::Show<crabode_runtime::entity::InputDatetime> for jiff::zoned::ZonedDateTime
+pub fn jiff::zoned::ZonedDateTime::into_state(self) -> (alloc::string::String, serde_json::map::Map<alloc::string::String, serde_json::value::Value>)
+impl crabode_testkit::show::Show<crabode_runtime::entity::InputText> for &str
+pub fn &str::into_state(self) -> (alloc::string::String, serde_json::map::Map<alloc::string::String, serde_json::value::Value>)
 impl crabode_testkit::show::Show<crabode_runtime::entity::LawnMower> for crabode_runtime::state::LawnMowerActivity
 pub fn crabode_runtime::state::LawnMowerActivity::into_state(self) -> (alloc::string::String, serde_json::map::Map<alloc::string::String, serde_json::value::Value>)
 impl crabode_testkit::show::Show<crabode_runtime::entity::MediaPlayer> for crabode_testkit::show::Media
@@ -747,8 +781,14 @@ impl crabode_testkit::show::Show<crabode_runtime::entity::Sensor<jiff::timestamp
 pub fn crabode_testkit::show::Moment::into_state(self) -> (alloc::string::String, serde_json::map::Map<alloc::string::String, serde_json::value::Value>)
 impl crabode_testkit::show::Show<crabode_runtime::entity::Sensor> for &str
 pub fn &str::into_state(self) -> (alloc::string::String, serde_json::map::Map<alloc::string::String, serde_json::value::Value>)
+impl crabode_testkit::show::Show<crabode_runtime::entity::Text> for &str
+pub fn &str::into_state(self) -> (alloc::string::String, serde_json::map::Map<alloc::string::String, serde_json::value::Value>)
+impl crabode_testkit::show::Show<crabode_runtime::entity::Time> for jiff::civil::time::Time
+pub fn jiff::civil::time::Time::into_state(self) -> (alloc::string::String, serde_json::map::Map<alloc::string::String, serde_json::value::Value>)
 impl crabode_testkit::show::Show<crabode_runtime::entity::WaterHeater> for crabode_testkit::show::Boiler
 pub fn crabode_testkit::show::Boiler::into_state(self) -> (alloc::string::String, serde_json::map::Map<alloc::string::String, serde_json::value::Value>)
+impl crabode_testkit::show::Show<crabode_runtime::entity::Zone> for u32
+pub fn u32::into_state(self) -> (alloc::string::String, serde_json::map::Map<alloc::string::String, serde_json::value::Value>)
 impl<E: crabode_runtime::entity::Entity> crabode_testkit::show::Show<E> for crabode_testkit::show::Raw
 pub fn crabode_testkit::show::Raw::into_state(self) -> (alloc::string::String, serde_json::map::Map<alloc::string::String, serde_json::value::Value>)
 impl<E: crabode_runtime::entity::Entity> crabode_testkit::show::Show<E> for crabode_testkit::show::Unavailable

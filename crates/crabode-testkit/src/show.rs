@@ -13,6 +13,10 @@
 //! - **Alarm panels and lawn mowers**: their status itself, `AlarmControlPanelStatus::ArmedAway` or
 //!   `LawnMowerActivity::Docked`. **Water heaters**: [`water_heater`]`(WaterHeaterMode::Eco).current(48.5)`.
 //!   A humidifier is on or off, with `.attr("humidity", 50)`.
+//! - **Values**: a `jiff` date for a `Date`, a time of day for a `Time`, a `Timestamp` for a
+//!   `Datetime`, a whole number for a `Counter`, the number of people for a `Zone`, text for a `Text`
+//!   or an `InputText`. An `InputDatetime` takes a date, a time of day, or a zoned date and time (in
+//!   Home Assistant's zone). A schedule is on or off.
 //! - **Media players**: [`playing`], [`paused`], [`idle`], [`standby`] and [`buffering`]
 //!   (`Media::on()` and `Media::off()` for the plain states), each with optional `.source("HDMI 1")`,
 //!   `.volume(0.35)`, `.muted(false)`, `.title("..")` and `.attr(key, value)`.
@@ -45,10 +49,11 @@
 
 use crabode_runtime::Timestamp;
 use crabode_runtime::entity::{
-    AlarmControlPanel, Climate, Entity, LawnMower, MediaPlayer, Sensor, Toggles, WaterHeater,
+    AlarmControlPanel, Climate, Counter, Date, Datetime, Entity, InputDatetime, InputText,
+    LawnMower, MediaPlayer, Sensor, Text, Time, Toggles, WaterHeater, Zone,
 };
-use crabode_runtime::jiff::ZonedDateTime;
 use crabode_runtime::jiff::tz::Offset;
+use crabode_runtime::jiff::{ZonedDateTime, civil};
 use crabode_runtime::state::{AlarmControlPanelStatus, LawnMowerActivity, WaterHeaterMode};
 use serde_json::{Map, Value, json};
 
@@ -553,4 +558,93 @@ impl Show<Sensor<Timestamp>> for Moment {
     fn into_state(self) -> (String, Map<String, Value>) {
         (self.state, self.attributes)
     }
+}
+
+impl Show<Date> for civil::Date {
+    fn into_state(self) -> (String, Map<String, Value>) {
+        (self.strftime("%Y-%m-%d").to_string(), Map::new())
+    }
+}
+
+impl Show<Time> for civil::Time {
+    fn into_state(self) -> (String, Map<String, Value>) {
+        (iso_time(self), Map::new())
+    }
+}
+
+/// A `datetime` entity writes its point in time in UTC, to the second.
+impl Show<Datetime> for Timestamp {
+    fn into_state(self) -> (String, Map<String, Value>) {
+        (
+            self.strftime("%Y-%m-%dT%H:%M:%S+00:00").to_string(),
+            Map::new(),
+        )
+    }
+}
+
+/// An `input_datetime` with only a date.
+impl Show<InputDatetime> for civil::Date {
+    fn into_state(self) -> (String, Map<String, Value>) {
+        let (state, _) = Show::<Date>::into_state(self);
+        (state, helper_shape(true, false))
+    }
+}
+
+/// An `input_datetime` with only a time of day.
+impl Show<InputDatetime> for civil::Time {
+    fn into_state(self) -> (String, Map<String, Value>) {
+        (iso_time(self), helper_shape(false, true))
+    }
+}
+
+/// An `input_datetime` with a date and a time, in the zone of `self`, which should be Home
+/// Assistant's: the state is the local time and the attribute `timestamp` the point in time.
+impl Show<InputDatetime> for ZonedDateTime {
+    fn into_state(self) -> (String, Map<String, Value>) {
+        let mut attributes = helper_shape(true, true);
+        let seconds = self.timestamp().as_second();
+        attributes.insert("timestamp".to_owned(), json!(seconds));
+        (self.strftime("%Y-%m-%d %H:%M:%S").to_string(), attributes)
+    }
+}
+
+impl Show<Text> for &str {
+    fn into_state(self) -> (String, Map<String, Value>) {
+        (self.to_owned(), Map::new())
+    }
+}
+
+impl Show<InputText> for &str {
+    fn into_state(self) -> (String, Map<String, Value>) {
+        (self.to_owned(), Map::new())
+    }
+}
+
+impl Show<Counter> for i64 {
+    fn into_state(self) -> (String, Map<String, Value>) {
+        (self.to_string(), Map::new())
+    }
+}
+
+/// A zone with this many people in it.
+impl Show<Zone> for u32 {
+    fn into_state(self) -> (String, Map<String, Value>) {
+        (self.to_string(), Map::new())
+    }
+}
+
+/// A time of day as Python's `isoformat` writes it: microseconds only when there are any.
+pub(crate) fn iso_time(time: civil::Time) -> String {
+    let seconds = time.strftime("%H:%M:%S").to_string();
+    match time.subsec_nanosecond() / 1000 {
+        0 => seconds,
+        micros => format!("{seconds}.{micros:06}"),
+    }
+}
+
+fn helper_shape(has_date: bool, has_time: bool) -> Map<String, Value> {
+    let mut attributes = Map::new();
+    attributes.insert("has_date".to_owned(), json!(has_date));
+    attributes.insert("has_time".to_owned(), json!(has_time));
+    attributes
 }

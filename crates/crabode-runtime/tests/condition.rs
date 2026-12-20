@@ -4,10 +4,11 @@
 
 use crabode_runtime::condition::{self, DOMAIN_CONDITIONS, HANDLE_CONDITIONS, all, any, not, when};
 use crabode_runtime::entity::{
-    AlarmControlPanel, Automation, BinarySensor, Button, Climate, Cover, DeviceTracker, Entity,
-    EntityId, Fan, GenericEntity, Humidifier, InputBoolean, InputNumber, InputSelect, InputText,
-    LawnMower, Light, Lock, MediaPlayer, Number, Person, Remote, Script, Select, Sensor, Sun,
-    Switch, TYPED_DOMAINS, Timer, TypedEntity, Update, Vacuum, WaterHeater, Weather,
+    AlarmControlPanel, Automation, BinarySensor, Button, Climate, Counter, Cover, Date, Datetime,
+    DeviceTracker, Entity, EntityId, Fan, GenericEntity, Humidifier, InputBoolean, InputDatetime,
+    InputNumber, InputSelect, InputText, LawnMower, Light, Lock, MediaPlayer, Number, Person,
+    Remote, Schedule, Script, Select, Sensor, Sun, Switch, TYPED_DOMAINS, Text, Time, Timer,
+    TypedEntity, Update, Vacuum, WaterHeater, Weather, Zone,
 };
 use crabode_runtime::state::{Reading, WaterHeaterMode};
 use crabode_runtime::{Condition, StateCache, StateView, Timestamp};
@@ -217,6 +218,49 @@ fn the_conditions_of_the_other_domains_follow_the_state() {
     assert_true_for(timer, &timer.active(), &statuses, &["active"]);
     assert_true_for(timer, &timer.idle(), &statuses, &["idle"]);
 
+    let quiet_hours = Schedule::new("schedule.quiet_hours");
+    let switched = ["on", "off", "idle"];
+    assert_true_for(quiet_hours, &quiet_hours.on(), &switched, &["on"]);
+    assert_true_for(quiet_hours, &quiet_hours.off(), &switched, &["off"]);
+
+    let office = Zone::new("zone.office");
+    let counts = ["0", "1", "3", "-1", "1.0", "many"];
+    assert_true_for(office, &office.occupied(), &counts, &["1", "3"]);
+    assert_true_for(office, &office.unoccupied(), &counts, &["0"]);
+
+    // In a zone by `in_zones`: overlapping zones at once, whatever the state says.
+    let gym = Zone::new("zone.gym");
+    let in_zones = |zones: Value| {
+        cache(&[
+            ("person.alex", "Office", json!({"in_zones": zones})),
+            (
+                "device_tracker.alex_phone",
+                "home",
+                json!({"in_zones": zones}),
+            ),
+        ])
+    };
+    let both = in_zones(json!(["zone.office", "zone.home"]));
+    for (entity, in_office, not_in_gym) in [
+        (person.id(), person.in_zone(office), person.not_in_zone(gym)),
+        (
+            tracker.id(),
+            tracker.in_zone(office),
+            tracker.not_in_zone(gym),
+        ),
+    ] {
+        assert!(in_office.holds(&both), "{entity}");
+        assert!(not_in_gym.holds(&both), "{entity}");
+        assert!(!in_office.holds(&in_zones(json!([]))), "{entity}");
+    }
+    assert!(person.in_zone(Zone::new("zone.home")).holds(&both));
+    assert!(!person.in_zone(gym).holds(&both));
+    assert!(!person.not_in_zone(office).holds(&both));
+    // Before Home Assistant 2026.5 there is no `in_zones`: in no zone at all.
+    let older = cache(&[("person.alex", "Office", json!({}))]);
+    assert!(!person.in_zone(office).holds(&older));
+    assert!(person.not_in_zone(office).holds(&older));
+
     let mode = Select::new("select.attic_fan_mode");
     let helper = InputSelect::new("input_select.house_mode");
     let options = ["Away", "away", "Home", ""];
@@ -284,6 +328,13 @@ fn numbers_are_compared_and_a_state_that_is_not_a_number_is_never_above_or_below
         &states,
         &["49.5", "50"],
     );
+
+    // A counter is a whole number, like Home Assistant's `int`.
+    let visitors = Counter::new("counter.visitors");
+    let states = ["-2", "0", "5", "6", "5.0", "n/a"];
+    assert_true_for(visitors, &visitors.above(5.0), &states, &["6"]);
+    assert_true_for(visitors, &visitors.below(0.5), &states, &["-2", "0"]);
+    assert_true_for(visitors, &visitors.between(0.0, 5.0), &states, &["0", "5"]);
 }
 
 #[test]
@@ -387,6 +438,9 @@ fn value_conditions() -> Vec<(EntityId, Condition)> {
     let climate = Climate::new("climate.studio");
     let note = InputText::new("input_text.note");
     let button = Button::new("button.attic_fan_restart");
+    let visitors = Counter::new("counter.visitors");
+    let quiet_hours = Schedule::new("schedule.quiet_hours");
+    let office = Zone::new("zone.office");
 
     let mut conditions = vec![
         (light.id(), light.on()),
@@ -413,6 +467,16 @@ fn value_conditions() -> Vec<(EntityId, Condition)> {
         (person.id(), person.not_home()),
         (tracker.id(), tracker.home()),
         (tracker.id(), tracker.not_home()),
+        (person.id(), person.in_zone(office)),
+        (person.id(), person.not_in_zone(office)),
+        (tracker.id(), tracker.in_zone(office)),
+        (tracker.id(), tracker.not_in_zone(office)),
+        (visitors.id(), visitors.above(f64::NEG_INFINITY)),
+        (visitors.id(), visitors.below(f64::INFINITY)),
+        (quiet_hours.id(), quiet_hours.on()),
+        (quiet_hours.id(), quiet_hours.off()),
+        (office.id(), office.occupied()),
+        (office.id(), office.unoccupied()),
         (player.id(), player.playing()),
         (player.id(), player.off()),
         (door.id(), door.open()),
@@ -912,7 +976,9 @@ fn the_table_of_domain_conditions_is_what_the_handles_have() {
         row!(Automation::new("automation.porch_light") => off(), on()),
         row!(BinarySensor::new("binary_sensor.porch_motion") => off(), on()),
         row!(Cover::new("cover.garage_door") => closed(), open()),
-        row!(DeviceTracker::new("device_tracker.alex_phone") => home(), not_home()),
+        row!(Counter::new("counter.visitors") => above(1.0), below(1.0), between(1.0, 2.0)),
+        row!(DeviceTracker::new("device_tracker.alex_phone") => home(),
+            in_zone(Zone::new("zone.office")), not_home(), not_in_zone(Zone::new("zone.office"))),
         row!(Fan::new("fan.attic") => off(), on()),
         row!(InputBoolean::new("input_boolean.guests") => off(), on()),
         row!(InputNumber::new("input_number.comfort_temperature") => above(1.0), below(1.0), between(1.0, 2.0)),
@@ -921,7 +987,10 @@ fn the_table_of_domain_conditions_is_what_the_handles_have() {
         row!(Lock::new("lock.front_door") => locked(), unlocked()),
         row!(MediaPlayer::new("media_player.studio") => off(), playing()),
         row!(Number::new("number.attic_fan_speed") => above(1.0), below(1.0), between(1.0, 2.0)),
-        row!(Person::new("person.alex") => home(), not_home()),
+        row!(Person::new("person.alex") => home(), in_zone(Zone::new("zone.office")), not_home(),
+            not_in_zone(Zone::new("zone.office"))),
+        row!(Schedule::new("schedule.quiet_hours") => off(), on()),
+        row!(Zone::new("zone.office") => occupied(), unoccupied()),
         row!(Remote::new("remote.studio") => off(), on()),
         row!(Script::new("script.goodnight") => off(), on()),
         row!(Select::new("select.attic_fan_mode") => option_is("Boost")),
@@ -1005,6 +1074,11 @@ fn every_kind_of_handle_has_the_conditions_of_every_handle() {
     handle_conditions!(Weather::new("weather.home"));
     handle_conditions!(InputText::new("input_text.note"));
     handle_conditions!(Button::new("button.attic_fan_restart"));
+    handle_conditions!(Text::new("text.display_message"));
+    handle_conditions!(Date::new("date.holiday_start"));
+    handle_conditions!(Time::new("time.wake_up"));
+    handle_conditions!(Datetime::new("datetime.next_service"));
+    handle_conditions!(InputDatetime::new("input_datetime.guests_arrive"));
 
     // `is` is given the state type of the handle.
     let _ = PORCH_CAMERA.is(|camera| camera.state() == "recording");

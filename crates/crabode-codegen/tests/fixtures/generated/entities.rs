@@ -161,10 +161,9 @@ pub mod input_boolean {
     pub const ALL: &[InputBoolean] = &[GUEST_MODE];
 }
 
-/// Entities of the `input_datetime` domain: `InputDatetime` handles, read as text. The runtime has no handle
-/// type for this domain, so the module has its own.
+/// Entities of the `input_datetime` domain: `InputDatetime` handles.
 pub mod input_datetime {
-    ::crabode::define_handle!(pub InputDatetime, "input_datetime");
+    pub use ::crabode::entity::InputDatetime;
 
     /// Wake up · `input_datetime.wake_up`
     pub const WAKE_UP: InputDatetime = InputDatetime::new("input_datetime.wake_up");
@@ -410,10 +409,9 @@ pub mod weather {
     pub const ALL: &[Weather] = &[FORECAST];
 }
 
-/// Entities of the `zone` domain: `Zone` handles, read as text. The runtime has no handle
-/// type for this domain, so the module has its own.
+/// Entities of the `zone` domain: `Zone` handles.
 pub mod zone {
-    ::crabode::define_handle!(pub Zone, "zone");
+    pub use ::crabode::entity::Zone;
 
     /// Home · `zone.home`
     pub const HOME: Zone = Zone::new("zone.home");

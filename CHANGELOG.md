@@ -18,14 +18,28 @@ adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 - `crabode-testkit`: the statuses as state words (`AlarmControlPanelStatus::ArmedAway`,
   `LawnMowerActivity::Docked`), `water_heater(mode)` with `.current()` and `.target()`, and with
   `devices_obey` the fake home carries out these domains' services.
+- `crabode-runtime`: typed handles and states for values: `Date`, `Time`, `Datetime` (`DateState`,
+  `TimeState`, `DatetimeState`, read as `jiff` dates, times of day and timestamps), `Text` (`TextState`), and
+  the helpers `InputDatetime` (`InputDatetimeState`: its date, time or both), `Counter` (`CounterState`),
+  `Schedule` (`ScheduleState`, with `next_event()`) and `Zone` (`ZoneState`: who is in it). Conditions as Home
+  Assistant's: `VISITORS.above(5.0)`, `QUIET_HOURS.on()`, `ALLOTMENT.occupied()`, `unoccupied()`.
+- `crabode-runtime`: `PresenceState::in_zones()` and `is_in_zone(zone)`, and the conditions
+  `PERSON.in_zone(ZONE)` and `not_in_zone(ZONE)`, from the attribute `in_zones` (Home Assistant 2026.5 and
+  later).
+- `crabode-testkit`: values as state words (a `jiff` date for a `Date`, a time of day, a `Timestamp` for a
+  `Datetime`, a number for a `Counter` or a `Zone`, text for a `Text` or an `InputText`; an `InputDatetime`
+  takes a date, a time or a zoned date and time), a schedule is `on()` or `off()`, and with `devices_obey` the
+  fake home carries out `set_value`, `set_datetime` and a counter's `increment`, `decrement` and `reset`.
 
 ### Changed
 
-- `crabode-codegen`: entities of these four domains get the runtime's handles. After generating again, their
+- `crabode-codegen`: entities of these twelve domains get the runtime's handles. After generating again, their
   state is the typed one: `ha.state(BOILER)` gives a `WaterHeaterState`, so a `.state()` text becomes
   `.mode()`, and likewise `.status()` and `.activity()`; `.raw().state` is the text. The old path
   `entities::water_heater::WaterHeater` still names the handle: every domain module now re-exports its
-  runtime handle type (`pub use`).
+  runtime handle type (`pub use`). A `schedule`, `zone`, `counter`, `input_datetime`, `date`, `time`,
+  `datetime` or `text` that was read as text gets its typed state the same way: `.state()` becomes
+  `.value()`, `.date()` and the like, and `.raw().state` is the text.
 
 ## [0.1.1] - 2026-12-20
 

@@ -43,8 +43,9 @@ use crabode_runtime::features::{
     ValveFeatures, WaterHeaterFeatures,
 };
 use crabode_runtime::state::{
-    self, AlarmControlPanelState, HumidifierState, LawnMowerState, RawState, TypedState,
-    WaterHeaterState,
+    self, AlarmControlPanelState, CounterState, DateState, DatetimeState, HumidifierState,
+    InputDatetimeState, LawnMowerState, PresenceState, RawState, ScheduleState, TimeState,
+    TypedState, WaterHeaterState, ZoneState,
 };
 use serde_json::{Value, json};
 use tokio::time::{sleep, timeout};
@@ -1660,9 +1661,18 @@ async fn date_time_and_datetime() {
         .expect("set");
     let at: Timestamp = "2026-12-24T18:00:00Z".parse().unwrap();
     visit.set(Some(at)).await.expect("set");
-    rig.expect_state(&ids[0], "2026-12-24").await;
-    rig.expect_state(&ids[1], "07:30:00").await;
-    rig.expect_state(&ids[2], "2026-12-24T18:00:00+00:00").await;
+    let state = rig.expect_state(&ids[0], "2026-12-24").await;
+    assert_eq!(
+        typed::<DateState>(&state).date(),
+        Date::constant(2026, 12, 24)
+    );
+    let state = rig.expect_state(&ids[1], "07:30:00").await;
+    assert_eq!(
+        typed::<TimeState>(&state).time(),
+        Time::constant(7, 30, 0, 0)
+    );
+    let state = rig.expect_state(&ids[2], "2026-12-24T18:00:00+00:00").await;
+    assert_eq!(typed::<DatetimeState>(&state).timestamp(), at);
     holiday.set(None).await.expect("set");
     rig.expect_state(&ids[0], "unknown").await;
 
@@ -1697,6 +1707,86 @@ async fn date_time_and_datetime() {
     }
     assert_eq!(rig.complaints().await, [] as [String; 0]);
     rig.finish(&entities).await;
+}
+
+/// The zone of the throwaway Home Assistant (`scripts/throwaway.sh`).
+const TEST_ZONE: &str = "zone.test_zone";
+
+/// The helpers of the throwaway's `configuration.yaml`: their states and services as the runtime
+/// reads them.
+#[tokio::test]
+#[ignore = "needs a throwaway Home Assistant and broker, see the module documentation"]
+async fn helpers() {
+    use jiff::civil::{Date, Time};
+
+    let Some(rig) = Rig::new().await else { return };
+
+    let counter = "counter.test_counter";
+    rig.service("counter", "reset", counter, json!({})).await;
+    let state = rig.expect_state(counter, "3").await;
+    let read = typed::<CounterState>(&state);
+    assert_eq!(read.value(), 3);
+    assert_eq!((read.initial(), read.step()), (Some(3), Some(2)));
+    assert_eq!((read.minimum(), read.maximum()), (Some(0), Some(10)));
+    rig.service("counter", "set_value", counter, json!({"value": 9}))
+        .await;
+    rig.expect_state(counter, "9").await;
+    // Up by its step, and no further than its maximum.
+    rig.service("counter", "increment", counter, json!({}))
+        .await;
+    let state = rig.expect_state(counter, "10").await;
+    assert_eq!(typed::<CounterState>(&state).value(), 10);
+
+    let both = "input_datetime.test_both";
+    let only_time = "input_datetime.test_time";
+    rig.service(
+        "input_datetime",
+        "set_datetime",
+        both,
+        json!({"datetime": "2026-12-24 18:30:00"}),
+    )
+    .await;
+    let state = rig.expect_state(both, "2026-12-24 18:30:00").await;
+    let read = typed::<InputDatetimeState>(&state);
+    assert!(read.has_date() && read.has_time());
+    assert_eq!(
+        read.datetime(),
+        Some(Date::constant(2026, 12, 24).at(18, 30, 0, 0))
+    );
+    // Its point in time is the local time in Home Assistant's time zone.
+    let config = rig.ws("get_config", Value::Null).await;
+    let zone = config["time_zone"].as_str().expect("a time zone");
+    let local = Date::constant(2026, 12, 24).at(18, 30, 0, 0);
+    let at = local.in_tz(zone).expect("a known time zone").timestamp();
+    assert_eq!(read.timestamp(), Some(at));
+    rig.service(
+        "input_datetime",
+        "set_datetime",
+        only_time,
+        json!({"time": "07:30:00"}),
+    )
+    .await;
+    let state = rig.expect_state(only_time, "07:30:00").await;
+    let read = typed::<InputDatetimeState>(&state);
+    assert_eq!(read.time(), Some(Time::constant(7, 30, 0, 0)));
+    assert_eq!((read.date(), read.timestamp()), (None, None));
+
+    // On every day from midnight to midnight, with data.
+    let schedule = rig.expect_state("schedule.test_schedule", "on").await;
+    let read = typed::<ScheduleState>(&schedule);
+    assert!(read.is_on());
+    assert_eq!(read.attr::<String>("volume").as_deref(), Some("low"));
+
+    let zone = rig.state(TEST_ZONE).await.expect("the test zone");
+    let read = typed::<ZoneState>(&zone);
+    assert_eq!(
+        (read.latitude(), read.longitude(), read.radius()),
+        (Some(1.0), Some(1.0), Some(1000.0))
+    );
+    assert_eq!(read.is_passive(), Some(false));
+    assert!(read.is_unoccupied() && read.persons().is_empty());
+
+    assert_eq!(rig.complaints().await, [] as [String; 0]);
 }
 
 /// GETs a path of Home Assistant over plain HTTP/1.1, with the token, and returns the body.
@@ -1806,6 +1896,24 @@ async fn device_tracker() {
     let state = rig.expect_state(&phone_id, "home").await;
     assert_eq!(state["attributes"]["source_type"], "gps");
     assert_eq!(state["attributes"]["gps_accuracy"], 10.0);
+    let in_zones = rig.needs((2026, 5), "a tracker's `in_zones`");
+    if in_zones {
+        assert_eq!(typed::<PresenceState>(&state).in_zones(), ["zone.home"]);
+    }
+    // The throwaway's `zone.test_zone`, at 1, 1 with a radius of 1 km.
+    phone.set_position(1.0, 1.0, 10.0).await.expect("set");
+    let state = rig.expect_state(&phone_id, "Test zone").await;
+    if in_zones {
+        assert_eq!(typed::<PresenceState>(&state).in_zones(), [TEST_ZONE]);
+    }
+    if rig.needs((2026, 10), "a zone's `device_trackers`") {
+        let zone = rig
+            .state_where(TEST_ZONE, |zone| {
+                zone["attributes"]["device_trackers"] == json!([phone_id])
+            })
+            .await;
+        assert_eq!(typed::<ZoneState>(&zone).occupants(), 0);
+    }
     phone
         .set_position(home_lat + 1.0, home_lon, 10.0)
         .await
