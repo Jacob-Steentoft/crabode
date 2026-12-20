@@ -23,10 +23,10 @@ workspace = true
 [dependencies]
 futures-core = { version = "0.3.34", default-features = false }
 futures-util = { version = "0.3.34", default-features = false, features = ["std"] }
-crabode-client = { version = "0.1.0", path = "../crabode-client" }
-crabode-queue = { version = "0.1.0", path = "../crabode-queue" }
+crabode-client = { version = "0.1.1", path = "../crabode-client" }
+crabode-queue = { version = "0.1.1", path = "../crabode-queue" }
 # Optional: entities of the program's own over MQTT discovery (`Ha::mqtt`).
-crabode-mqtt = { version = "0.1.0", path = "../crabode-mqtt", optional = true }
+crabode-mqtt = { version = "0.1.1", path = "../crabode-mqtt", optional = true }
 # `serde`: a `Timestamp` can be kept in the persistent store as it is.
 # `tz-system`, `tzdb-zoneinfo`: Home Assistant's time zone by name (`Europe/Berlin`) from the
 # system's time zone database (`/usr/share/zoneinfo`); `tzdb-bundle-platform`: a database of
@@ -53,7 +53,7 @@ testing = ["dep:tokio-tungstenite", "futures-util/sink", "tokio/io-util"]
 
 [dev-dependencies]
 # The tests of the `mqtt` feature play the broker with `FakeBroker`.
-crabode-mqtt = { version = "0.1.0", path = "../crabode-mqtt", features = ["testing"] }
+crabode-mqtt = { version = "0.1.1", path = "../crabode-mqtt", features = ["testing"] }
 futures-util = { version = "0.3.34", default-features = false, features = ["sink", "std"] }
 # The crate's own tests use `FakeHa`: this turns the `testing` feature on for them, so that a
 # plain `cargo test` runs them all.

@@ -30,10 +30,10 @@ testing = ["dep:crabode-testkit", "crabode-runtime/testing", "crabode-mqtt?/test
 rustls = ["crabode-client/rustls", "crabode-mqtt?/rustls"]
 
 [dependencies]
-crabode-client = { version = "0.1.0", path = "../crabode-client" }
-crabode-mqtt = { version = "0.1.0", path = "../crabode-mqtt", optional = true }
-crabode-runtime = { version = "0.1.0", path = "../crabode-runtime" }
-crabode-testkit = { version = "0.1.0", path = "../crabode-testkit", default-features = false, optional = true }
+crabode-client = { version = "0.1.1", path = "../crabode-client" }
+crabode-mqtt = { version = "0.1.1", path = "../crabode-mqtt", optional = true }
+crabode-runtime = { version = "0.1.1", path = "../crabode-runtime" }
+crabode-testkit = { version = "0.1.1", path = "../crabode-testkit", default-features = false, optional = true }
 serde_json = "1.0.157"
 
 [dev-dependencies]

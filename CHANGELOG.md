@@ -7,6 +7,13 @@ adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
 ## [Unreleased]
 
+## [0.1.1] - 2026-12-20
+
+A Home Assistant app now reaches the Supervisor over the Unix socket the Supervisor gives it, in place of
+the token over TCP that the Supervisor has deprecated. There are also streams without gaps, and small
+additions to the test kit and the generator. Nothing breaks 0.1.0 code. Supports Home Assistant 2025.12
+to 2026.12, as 0.1.0 does.
+
 ### Added
 
 - `crabode`: `crabode::serde_json`, so a program that reads attributes or builds service data needs no
@@ -106,5 +113,6 @@ break the API and says so here.
 - The bounded queue behind every stream: a send never blocks the connection, and a slow reader is told how
   much it missed (`Lagged`). Programs meet it through the other crates.
 
-[Unreleased]: https://github.com/Jacob-Steentoft/crabode/compare/v0.1.0...HEAD
+[Unreleased]: https://github.com/Jacob-Steentoft/crabode/compare/v0.1.1...HEAD
+[0.1.1]: https://github.com/Jacob-Steentoft/crabode/compare/v0.1.0...v0.1.1
 [0.1.0]: https://github.com/Jacob-Steentoft/crabode/releases/tag/v0.1.0

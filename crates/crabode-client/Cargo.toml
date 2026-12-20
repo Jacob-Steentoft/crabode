@@ -21,7 +21,7 @@ targets = ["x86_64-unknown-linux-gnu"]
 workspace = true
 
 [dependencies]
-crabode-queue = { version = "0.1.0", path = "../crabode-queue" }
+crabode-queue = { version = "0.1.1", path = "../crabode-queue" }
 futures-util = { version = "0.3.34", default-features = false, features = ["sink", "std"] }
 rustls = { version = "0.23", default-features = false, features = ["aws_lc_rs", "prefer-post-quantum", "std", "tls12"], optional = true }
 rustls-native-certs = { version = "0.8", optional = true }
