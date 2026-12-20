@@ -677,8 +677,12 @@ impl Scenario {
                 );
                 return CallReply::refused(code, message);
             }
-            if obeying {
-                obey(&faults, call, home);
+            if obeying && let Some((code, message)) = obey(&faults, call, home) {
+                handler_journal.push(
+                    start.elapsed(),
+                    format!("refused  {}.{}  ({code})", call.domain, call.service),
+                );
+                return CallReply::refused(code, message);
             }
             match react.as_mut() {
                 Some(react) => react(call, home),

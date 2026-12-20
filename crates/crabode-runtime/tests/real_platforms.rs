@@ -1728,14 +1728,38 @@ async fn helpers() {
     assert_eq!(read.value(), 3);
     assert_eq!((read.initial(), read.step()), (Some(3), Some(2)));
     assert_eq!((read.minimum(), read.maximum()), (Some(0), Some(10)));
-    rig.service("counter", "set_value", counter, json!({"value": 9}))
-        .await;
-    rig.expect_state(counter, "9").await;
-    // Up by its step, and no further than its maximum.
-    rig.service("counter", "increment", counter, json!({}))
+    rig.service("counter", "set_value", counter, json!({"value": 10}))
         .await;
     let state = rig.expect_state(counter, "10").await;
     assert_eq!(typed::<CounterState>(&state).value(), 10);
+    // No further than its maximum, and down by its step.
+    rig.service("counter", "increment", counter, json!({}))
+        .await;
+    rig.service("counter", "decrement", counter, json!({}))
+        .await;
+    rig.expect_state(counter, "8").await;
+    // A value off the step or outside the limits is refused, as the test kit's fake refuses it.
+    for (value, why) in [
+        (9, "is not a multiple of the step size 2"),
+        (12, "exceeding the maximum value of 10"),
+        (-2, "exceeding the minimum value of 0"),
+    ] {
+        let refused = rig
+            .ha
+            .call(
+                "call_service",
+                json!({"domain": "counter", "service": "set_value",
+                       "service_data": {"value": value}, "target": {"entity_id": counter}}),
+            )
+            .await
+            .expect_err("refused");
+        let refused = refused.to_string();
+        assert!(
+            refused.contains(&format!("Value {value} for {counter} {why}"))
+                && refused.contains("unknown_error"),
+            "{refused}"
+        );
+    }
 
     let both = "input_datetime.test_both";
     let only_time = "input_datetime.test_time";

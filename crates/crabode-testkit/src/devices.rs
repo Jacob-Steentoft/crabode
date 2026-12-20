@@ -7,7 +7,7 @@ use std::sync::{Arc, Mutex, PoisonError};
 use crabode_runtime::Timestamp;
 use crabode_runtime::entity::EntityId;
 use crabode_runtime::jiff::civil::{Date, DateTime, Time};
-use crabode_runtime::testing::{Batch, CallReply, RecordedCall};
+use crabode_runtime::testing::{Batch, RecordedCall};
 use serde_json::{Map, Value, json};
 
 use crate::show::iso_time;
@@ -58,10 +58,16 @@ impl Faults {
 /// - An `input_datetime`'s `set_datetime` with `date`, `time` or `datetime` sets those parts of
 ///   the state it has (not `timestamp`, which needs Home Assistant's time zone).
 /// - A counter's `increment` and `decrement` move it by its `step` within its `minimum` and
-///   `maximum`, `reset` sets its `initial`, and `set_value` sets the value.
+///   `maximum`, `reset` sets its `initial`, and `set_value` sets the value. As Core, `set_value`
+///   is refused (`unknown_error`) above the maximum, below the minimum, or off the step.
 ///
-/// Anything else is accepted and changes nothing.
-pub(crate) fn obey(faults: &Faults, call: &RecordedCall, home: &mut Batch<'_>) -> CallReply {
+/// Anything else is accepted and changes nothing. The answer is the refusal, `(code, message)`, if
+/// Home Assistant would refuse the call.
+pub(crate) fn obey(
+    faults: &Faults,
+    call: &RecordedCall,
+    home: &mut Batch<'_>,
+) -> Option<(&'static str, String)> {
     for entity in call.entity_ids() {
         let Some(current) = home.state(entity) else {
             continue;
@@ -69,12 +75,15 @@ pub(crate) fn obey(faults: &Faults, call: &RecordedCall, home: &mut Batch<'_>) -
         if current.is_unavailable() || faults.is_deaf(entity) {
             continue;
         }
+        if let Some(message) = refused(call, entity, &current.attributes) {
+            return Some(("unknown_error", message));
+        }
         let mut attributes = current.attributes.clone();
         if let Some(state) = obeyed(call, &current.state, &mut attributes) {
             home.set_state(entity, &state, Value::Object(attributes));
         }
     }
-    CallReply::Done
+    None
 }
 
 /// The state that `call` leaves an entity in, with its `attributes` changed in place. `None`
@@ -143,6 +152,34 @@ fn obeyed(call: &RecordedCall, state: &str, attributes: &mut Map<String, Value>)
         _ => return None,
     };
     Some(state.to_owned())
+}
+
+/// Why Core refuses `call` for `entity`, in its words: a counter's `set_value` outside its limits
+/// or off its step (`counter/entity.py`).
+fn refused(
+    call: &RecordedCall,
+    entity: EntityId,
+    attributes: &Map<String, Value>,
+) -> Option<String> {
+    if !call.is("counter", "set_value") {
+        return None;
+    }
+    let value = call.service_data.get("value")?.as_i64()?;
+    let number = |key: &str| attributes.get(key).and_then(Value::as_i64);
+    if let Some(maximum) = number("maximum").filter(|maximum| value > *maximum) {
+        return Some(format!(
+            "Value {value} for {entity} exceeding the maximum value of {maximum}"
+        ));
+    }
+    if let Some(minimum) = number("minimum").filter(|minimum| value < *minimum) {
+        return Some(format!(
+            "Value {value} for {entity} exceeding the minimum value of {minimum}"
+        ));
+    }
+    let step = number("step").filter(|step| *step != 0 && value.rem_euclid(*step) != 0)?;
+    Some(format!(
+        "Value {value} for {entity} is not a multiple of the step size {step}"
+    ))
 }
 
 /// The state that a call of a value domain leaves an entity in. `None` for any other call, and
