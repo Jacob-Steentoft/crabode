@@ -40,9 +40,14 @@ async fn count(ha: Ha) -> AutomationResult {
     ha.wait_until(VISITORS.between(10.0, 10.0)).await;
     ha.call(&call("counter", "decrement", VISITORS)).await?;
     ha.wait_until(VISITORS.between(8.0, 8.0)).await;
-    ha.call(&set_to(-5)).await?;
-    ha.wait_until(VISITORS.between(0.0, 0.0)).await;
-    ha.call(&call("counter", "reset", VISITORS)).await?;
+    ha.call(&set_to(2)).await?;
+    ha.wait_until(VISITORS.between(2.0, 2.0)).await;
+    // Refused as Home Assistant refuses it: off the step of 2, and above the maximum.
+    for refused in [set_to(5), set_to(12)] {
+        if ha.call(&refused).await.is_err() {
+            ha.call(&call("counter", "reset", VISITORS)).await?;
+        }
+    }
     Ok(())
 }
 
@@ -65,7 +70,10 @@ async fn a_counter_steps_within_its_limits() {
         call("counter", "increment", VISITORS),
         call("counter", "increment", VISITORS),
         call("counter", "decrement", VISITORS),
-        set_to(-5),
+        set_to(2),
+        set_to(5),
+        call("counter", "reset", VISITORS),
+        set_to(12),
         call("counter", "reset", VISITORS),
     ]);
     assert_eq!(run.state(VISITORS), "3");
