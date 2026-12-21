@@ -299,6 +299,17 @@ dependencies = [
 ]
 
 [[package]]
+name = "crabode-book-listings"
+version = "0.1.3"
+dependencies = [
+ "crabode",
+ "crabode-codegen",
+ "tokio",
+ "tracing",
+ "tracing-subscriber",
+]
+
+[[package]]
 name = "crabode-client"
 version = "0.1.3"
 dependencies = [

@@ -21,6 +21,9 @@ cargo hack clippy --workspace --each-feature --no-dev-deps -- -D warnings  # car
 cargo +<msrv> test --workspace --all-features --locked     # the toolchain named in rust-version
 cargo +<msrv> clippy --workspace --all-targets --all-features --locked -- -D warnings
 cargo publish --dry-run --workspace --locked                      # packs and builds every crate as crates.io gets it; no upload
+cargo install mdbook --version =0.5.4 --locked             # the version of the book job in .github/workflows/ci.yml
+mdbook build book                                          # the book, into book/book/
+cargo run -p crabode-codegen -- generate --snapshot book/home/snapshot.json --out-dir book/listings/src/generated --check  # the book's generated code is up to date
 ```
 
 Each crate directory holds a plain copy of `LICENSE` so that the published packages carry it; CI fails
