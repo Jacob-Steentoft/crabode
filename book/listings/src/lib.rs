@@ -29,4 +29,16 @@ mod tutorial;
 /// ```
 #[doc = include_str!("../compile_fail/brightness_pct.rs")]
 /// ```
+///
+/// An entity that the house does not have does not compile:
+///
+/// ```compile_fail,E0425
+#[doc = include_str!("../compile_fail/porch_lamp.rs")]
+/// ```
+///
+/// The same line with the porch light that it has:
+///
+/// ```
+#[doc = include_str!("../compile_fail/porch.rs")]
+/// ```
 pub mod compile_fail {}

@@ -106,7 +106,7 @@ Each starts with what it shows and how to run it, and has a test in [`tests/`].
 
 More: the [design notes], the [CHANGELOG]. Licensed under the [MIT licence].
 
-[Getting started]: https://github.com/Jacob-Steentoft/crabode/blob/main/docs/getting-started.md
+[Getting started]: https://jacob-steentoft.github.io/crabode/getting-started/index.html
 [Goals]: https://github.com/Jacob-Steentoft/crabode#goals
 [design notes]: https://github.com/Jacob-Steentoft/crabode/blob/main/docs/design.md
 [CHANGELOG]: https://github.com/Jacob-Steentoft/crabode/blob/main/CHANGELOG.md
