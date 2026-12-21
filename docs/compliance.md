@@ -45,6 +45,7 @@ and the *(real)* tests skip themselves below it with a message that names both r
 | A calendar event's status (`CalendarEvent::status`) | 2026.10 | `EVENT_STATUS` in `calendar/const.py` first at `2026.10.0`; `None` before |
 | A zone's device trackers (`ZoneState::device_trackers`) | 2026.10 | `DEVICE_TRACKERS` in `zone/__init__.py` first at `2026.10.0`; empty before |
 | A lawn mower's stop (`LawnMowerCommand::Stop`) | 2026.10 | `STOP` in `lawn_mower/const.py` and `mqtt/lawn_mower.py` first at `2026.10.0` |
+| An unsupported forecast type refused as a validation error (`service_validation_error`, as `FakeHa` refuses it) | 2026.11 | `raise_unsupported_forecast` in `weather/services.py` raises `ServiceValidationError` (`unsupported_forecast_type`) from `2026.11.0`; before, `HomeAssistantError` (`home_assistant_error`) in `weather/__init__.py` |
 | A refusal of a failing `test_condition` (instead of no answer) | 2026.6 | `exceptions.py`: `ConditionError` calls `HomeAssistantError.__init__` from `2026.6.0` |
 
 The typed WebSocket commands that came after 2025.12 say their release in their documentation.
