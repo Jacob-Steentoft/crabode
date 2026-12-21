@@ -259,9 +259,14 @@ fn soon(seconds: i64) -> Timestamp {
         .expect("a time")
 }
 
-/// The time of day of `at` in UTC, the zone of the throwaway Home Assistant.
-fn time_of_day(at: Timestamp) -> jiff::civil::Time {
-    jiff::tz::TimeZone::UTC.to_datetime(at).time()
+/// The time of day of `at` in Home Assistant's time zone.
+async fn time_of_day(rig: &Rig, at: Timestamp) -> jiff::civil::Time {
+    let config = rig.ws("get_config", Value::Null).await;
+    let zone = config["time_zone"].as_str().expect("a time zone");
+    jiff::tz::TimeZone::get(zone)
+        .expect("a known time zone")
+        .to_datetime(at)
+        .time()
 }
 
 fn near_now(at: Option<Timestamp>) -> bool {
@@ -555,7 +560,7 @@ async fn times_and_the_sun() {
     assert!(near_now(tick.at()));
     assert_eq!(tick.entity_id(), None);
 
-    let at = time_of_day(soon(3));
+    let at = time_of_day(&rig, soon(3)).await;
     let firing = rig
         .fire(
             "time",
@@ -575,10 +580,11 @@ async fn times_and_the_sun() {
     assert!(near_now(firing.time().unwrap().at()));
 
     let alarm = InputDatetime::new("input_datetime.test_time");
+    let alarm_at = time_of_day(&rig, soon(5)).await;
     rig.ws(
         "call_service",
         json!({"domain": "input_datetime", "service": "set_datetime",
-               "service_data": {"time": time_of_day(soon(5)).strftime("%H:%M:%S").to_string()},
+               "service_data": {"time": alarm_at.strftime("%H:%M:%S").to_string()},
                "target": {"entity_id": alarm.id().as_str()}}),
     )
     .await;
