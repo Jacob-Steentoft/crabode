@@ -123,7 +123,7 @@ RUN mkdir src && echo 'fn main() {}' > src/main.rs && cargo build --release --lo
 COPY src src
 RUN touch src/main.rs && cargo build --release --locked
 
-FROM alpine:3.23
+FROM alpine:3.25
 RUN apk add --no-cache tzdata
 WORKDIR /data
 ENV RUST_LOG=info
@@ -131,7 +131,7 @@ COPY --from=build /build/target/release/automations /usr/bin/automations
 CMD ["/usr/bin/automations"]
 ```
 
-(The first `cargo build` on a stub builds the dependencies, so that a change to your code does not build them again. Both stages use the same Alpine release. The executable is called after the package: `name = "automations"` in `Cargo.toml` gives `automations`.)
+(The first `cargo build` on a stub builds the dependencies, so that a change to your code does not build them again. The program is linked statically against musl, so it needs nothing from the build image and runs on a newer Alpine than the one it was built on; these are the releases the app template uses. The executable is called after the package: `name = "automations"` in `Cargo.toml` gives `automations`.)
 
 > **Note:** **Do not leave out the time zone database.** The program uses Home Assistant's time zone, by its name (`Europe/Berlin`), from the system's database. A small image may have none: on Alpine, install `tzdata`. Without it the program falls back to UTC and says so in its log, and everything that depends on the time of day is hours off.
 
