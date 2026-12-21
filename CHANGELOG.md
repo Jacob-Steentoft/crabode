@@ -7,6 +7,19 @@ adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
 ## [Unreleased]
 
+### Added
+
+- `crabode`: the crabode book, a user guide with tested listings (`book/`, built with mdBook and published with each
+  release at https://jacob-steentoft.github.io/crabode/): a tutorial, one chapter per part of the runtime, the test kit, MQTT entities, running a program, a
+  cookbook of eleven recipes, a chapter for people who come from YAML automations, and appendices (glossary,
+  compiler errors, cargo features, environment variables, supported versions, further reading). Every Rust
+  listing is code of the crate `crabode-book-listings` (not published), compiled and tested with the workspace.
+
+### Changed
+
+- `crabode`: `docs/getting-started.md`, `docs/running-as-an-app.md` and `docs/migrating-tests.md` moved into the
+  book, and the links to them lead there.
+
 ## [0.1.3] - 2026-12-21
 
 Calendars and to-do lists are typed, and the answers of `calendar.get_events`, `todo.get_items` and

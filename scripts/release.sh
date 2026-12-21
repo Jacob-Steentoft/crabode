@@ -60,6 +60,6 @@ fi
 
 echo "crabode $old -> $new, CHANGELOG section [$new] - $today."
 if [[ ${old%.*} != "${new%.*}" ]]; then
-    echo "A new minor version: the docs that name \"${old%.*}\" (README, getting-started, the crate READMEs) need the new one."
+    echo "A new minor version: the docs that name \"${old%.*}\" (README, book/, the crate READMEs) need the new one."
 fi
 git status --short
