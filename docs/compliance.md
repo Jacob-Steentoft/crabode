@@ -40,6 +40,7 @@ and the *(real)* tests skip themselves below it with a message that names both r
 | A vacuum's `clean_area` (`VacuumBuilder::segments`) | 2026.5 | `mqtt/vacuum.py` sets `CLEAN_AREA` from `2026.5.0` (the feature itself is in `vacuum/const.py` from `2026.3.0`) |
 | MQTT infrared (`Entities::infrared_emitter`, `infrared_receiver`), and LED Infrared in the real test | 2026.8 | `mqtt/infrared.py` and `led_infrared/` first at `2026.8.0` |
 | Who is in which zone (`PresenceState::in_zones`, `is_in_zone`; the conditions `in_zone`, `not_in_zone`) | 2026.5 | `ATTR_IN_ZONES` in `device_tracker/const.py` and `person/__init__.py` first at `2026.5.0`; before, `in_zone` is never true |
+| A counter's negative values (`set_value` below zero, as `FakeHa` takes it) | 2026.9 | `counter/__init__.py`: `set_value` and `initial` are `cv.positive_int` up to `2026.8.0`, `vol.Coerce(int)` from `2026.9.0`; before, Home Assistant refuses a negative value with `invalid_format` |
 | A zone's device trackers (`ZoneState::device_trackers`) | 2026.10 | `DEVICE_TRACKERS` in `zone/__init__.py` first at `2026.10.0`; empty before |
 | A lawn mower's stop (`LawnMowerCommand::Stop`) | 2026.10 | `STOP` in `lawn_mower/const.py` and `mqtt/lawn_mower.py` first at `2026.10.0` |
 | A refusal of a failing `test_condition` (instead of no answer) | 2026.6 | `exceptions.py`: `ConditionError` calls `HomeAssistantError.__init__` from `2026.6.0` |

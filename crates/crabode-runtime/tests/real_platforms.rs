@@ -1739,11 +1739,32 @@ async fn helpers() {
         .await;
     rig.expect_state(counter, "8").await;
     // A value off the step or outside the limits is refused, as the test kit's fake refuses it.
+    // Before 2026.9 the service took no negative value, and refused one before the counter did.
+    let negatives = rig.needs((2026, 9), "a counter's negative `set_value`");
+    if !negatives {
+        let refused = rig
+            .ha
+            .call(
+                "call_service",
+                json!({"domain": "counter", "service": "set_value",
+                       "service_data": {"value": -2}, "target": {"entity_id": counter}}),
+            )
+            .await
+            .expect_err("refused")
+            .to_string();
+        assert!(
+            refused.contains("value must be at least 0") && refused.contains("invalid_format"),
+            "{refused}"
+        );
+    }
+    let below = negatives.then_some((-2, "exceeding the minimum value of 0"));
     for (value, why) in [
         (9, "is not a multiple of the step size 2"),
         (12, "exceeding the maximum value of 10"),
-        (-2, "exceeding the minimum value of 0"),
-    ] {
+    ]
+    .into_iter()
+    .chain(below)
+    {
         let refused = rig
             .ha
             .call(
