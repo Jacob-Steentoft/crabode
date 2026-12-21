@@ -14,11 +14,12 @@ workspace = true
 [dependencies]
 crabode = { path = "../../crates/crabode", features = ["mqtt"] }
 tracing = { version = "0.1.45", default-features = false, features = ["std"] }
+tokio = { version = "1.54.2", default-features = false, features = ["macros"] }
 
 [dev-dependencies]
 crabode = { path = "../../crates/crabode", features = ["mqtt", "testing"] }
 crabode-codegen = { path = "../../crates/crabode-codegen", default-features = false }
-tokio = { version = "1.54.2", features = ["macros", "rt", "rt-multi-thread", "test-util"] }
+tokio = { version = "1.54.2", features = ["macros", "rt", "rt-multi-thread", "sync", "test-util"] }
 tracing-subscriber = "0.3"
 
 [[example]]
@@ -27,4 +28,8 @@ test = true
 
 [[example]]
 name = "porch_light"
+test = true
+
+[[example]]
+name = "house_program"
 test = true
