@@ -41,6 +41,30 @@ mod tutorial;
 /// ```
 #[doc = include_str!("../compile_fail/porch.rs")]
 /// ```
+///
+/// An area has a module for the domains it has entities of, and no other:
+///
+/// ```compile_fail,E0433
+#[doc = include_str!("../compile_fail/hall_has_no_covers.rs")]
+/// ```
+///
+/// The garage has a cover:
+///
+/// ```
+#[doc = include_str!("../compile_fail/garage_has_covers.rs")]
+/// ```
+///
+/// A value of the store has to be serializable:
+///
+/// ```compile_fail,E0277
+#[doc = include_str!("../compile_fail/store_needs_serde.rs")]
+/// ```
+///
+/// A type that is one is kept:
+///
+/// ```
+#[doc = include_str!("../compile_fail/store_takes_serde.rs")]
+/// ```
 pub mod compile_fail {}
 
 /// The mistakes of chapter 3 that the compiler catches, each next to its compiling twin.
