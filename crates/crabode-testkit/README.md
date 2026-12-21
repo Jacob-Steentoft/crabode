@@ -109,7 +109,7 @@ order.
   for a first test in a project of its own.
 - The tests of the `crabode` crate, [`crates/crabode/tests`](https://github.com/Jacob-Steentoft/crabode/tree/main/crates/crabode/tests),
   and its [examples](https://github.com/Jacob-Steentoft/crabode/tree/main/crates/crabode/examples).
-- [Moving an older test onto the kit](https://github.com/Jacob-Steentoft/crabode/blob/main/docs/migrating-tests.md).
+- [Moving an older test onto the kit](https://jacob-steentoft.github.io/crabode/testing.html#moving-an-older-test-onto-the-kit).
 - The [CHANGELOG](https://github.com/Jacob-Steentoft/crabode/blob/main/CHANGELOG.md).
 
 [`FakeHa`]: https://docs.rs/crabode/latest/crabode/testing/struct.FakeHa.html

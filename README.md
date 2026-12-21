@@ -87,7 +87,7 @@ Both blocks are compiled and run by this repository's tests: they are lines of
 3. **Test** it with the test kit, `crabode::testkit`.
 4. **Run** the program wherever it can reach Home Assistant: on any machine, in a container, or as a Home
    Assistant app (add-on). It reads the address and a long-lived access token from `HASS_SERVER` and
-   `HASS_TOKEN`; as an app it finds the Supervisor by itself. [Running as an app](docs/running-as-an-app.md)
+   `HASS_TOKEN`; as an app it finds the Supervisor by itself. [Running as an app](https://jacob-steentoft.github.io/crabode/running.html#as-a-home-assistant-app)
    and the [app template](https://github.com/Jacob-Steentoft/crabode-app-template) show how.
 
 [The book](https://jacob-steentoft.github.io/crabode/) (published with the next release; until then its source is in
