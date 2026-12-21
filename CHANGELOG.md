@@ -31,11 +31,24 @@ adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
   as any typed state), `time()`, `event()`, `tag()`, `zone()`, `sun()`, `calendar()` (the event as a
   `CalendarEvent`), `webhook()`, `mqtt()`, `conversation()` and `notification()`; `alias()` and `index()`;
   and `Firing::new` for tests.
+- `crabode-runtime`: `FakeHa` fires subscribed triggers by itself, as Home Assistant does: `state` (with `for`),
+  `numeric_state` (armed outside its range, with `for`), `event`, `tag`, `time` (a time of day, an
+  `input_datetime` or a timestamp sensor, with an offset and weekdays) and `time_pattern`, in its own time zone
+  and with the firings Home Assistant sends. `FakeHa::receive_webhook` and `receive_mqtt` play a request and a
+  message for `webhook` and `mqtt` triggers.
+- `crabode-testkit`: `run.webhook(id, json)` and `run.mqtt_message(topic, payload)`; `run.mqtt().publish`
+  reaches Home Assistant's `mqtt` triggers too.
 
 ### Changed
 
 - `crabode-codegen`: entities of `calendar` and `todo` get the runtime's handles, as the domains of 0.1.2 did:
   a calendar's state becomes `CalendarState`, a to-do list's `TodoState`.
+- `crabode-runtime`: a test whose automation subscribes to a `state`, `numeric_state`, `event`, `tag`, `time` or
+  `time_pattern` trigger now gets its firings from the fake itself; one that also fires them by hand gets them
+  twice. `FakeHa::fire_trigger` takes any configuration that serialises, such as a builder.
+- `crabode-testkit`: `fire_trigger` takes any configuration that serialises. An `input_datetime` shows the
+  attributes Home Assistant gives it: `year`, `month`, `day`, `hour`, `minute`, `second`, `editable`, and
+  `timestamp` for a time of day.
 
 ## [0.1.2] - 2026-12-21
 

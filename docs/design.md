@@ -596,7 +596,9 @@ JSON, for a list of different platforms. A state trigger's `to` and `from` take 
 domain (`AlarmControlPanelStatus::Triggered` only for an alarm panel). Conditions are not trigger words: a `Condition`
 is evaluated by the program, a trigger by Home Assistant. A firing has a view per platform (`firing.state_change()`,
 `event()`, `time()`, `zone()`, `calendar()`, `mqtt()`, …) that reads what Home Assistant sends, recorded from both
-supported releases; `trigger()` and `get` stay for the rest.
+supported releases; `trigger()` and `get` stay for the rest. `FakeHa` fires the triggers whose source it has (states,
+events, its clock) by itself, in the shapes recorded from Home Assistant; a webhook and an MQTT message come from the
+test (`run.webhook`, `run.mqtt_message`), and any other trigger is fired by hand (`fire_trigger`).
 
 ## Generator
 

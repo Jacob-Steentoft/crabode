@@ -226,7 +226,8 @@ pub struct Mqtt<'a> {
 
 impl<'a> Mqtt<'a> {
     /// Somebody publishes `payload` to `topic` (a command to one of the program's
-    /// entities), and everything reacts.
+    /// entities), and everything reacts. Home Assistant hears it too: its `mqtt` triggers that
+    /// match fire.
     ///
     /// # Cancel safety
     ///
@@ -236,6 +237,7 @@ impl<'a> Mqtt<'a> {
     pub async fn publish(&self, topic: &str, payload: &str) {
         self.run.record(format!("mqtt publish {topic} = {payload}"));
         self.broker.publish(Publish::text(topic, payload));
+        let _ = self.run.fake_home_assistant().receive_mqtt(topic, payload);
         self.run.settle().await;
     }
 
@@ -409,7 +411,8 @@ impl<'a> Mqtt<'a> {
     }
 
     /// Another client publishes `payload` to `topic` and the broker keeps it (a status or a
-    /// last will that another program leaves), and everything reacts.
+    /// last will that another program leaves), and everything reacts. Home Assistant's `mqtt`
+    /// triggers that match fire.
     ///
     /// # Cancel safety
     ///
@@ -421,6 +424,7 @@ impl<'a> Mqtt<'a> {
             .record(format!("mqtt publish {topic} = {payload}  [retained]"));
         self.broker
             .publish(Publish::text(topic, payload).retain(true));
+        let _ = self.run.fake_home_assistant().receive_mqtt(topic, payload);
         self.run.settle().await;
     }
 

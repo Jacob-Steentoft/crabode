@@ -5347,7 +5347,7 @@ pub fn crabode_runtime::testing::FakeHa::drop_connection(&self)
 pub async fn crabode_runtime::testing::FakeHa::expect_call(&self, &str, &str) -> crabode_runtime::testing::RecordedCall
 pub fn crabode_runtime::testing::FakeHa::finish_startup(&self)
 pub fn crabode_runtime::testing::FakeHa::fire_event(&self, &str, serde_json::value::Value)
-pub fn crabode_runtime::testing::FakeHa::fire_trigger(&self, &serde_json::value::Value, serde_json::value::Value) -> usize
+pub fn crabode_runtime::testing::FakeHa::fire_trigger(&self, &impl serde_core::ser::Serialize, serde_json::value::Value) -> usize
 pub fn crabode_runtime::testing::FakeHa::fire_trigger_at_all(&self, serde_json::value::Value) -> usize
 pub fn crabode_runtime::testing::FakeHa::fire_trigger_with(&self, impl core::ops::function::Fn(&crabode_runtime::testing::TriggerSubscription) -> bool, serde_json::value::Value, core::option::Option<crabode_client::command::Context>) -> usize
 pub fn crabode_runtime::testing::FakeHa::load(&self, impl crabode_runtime::entity::Entity)
@@ -5357,6 +5357,8 @@ pub async fn crabode_runtime::testing::FakeHa::next_call(&self) -> crabode_runti
 pub fn crabode_runtime::testing::FakeHa::now(&self) -> jiff::timestamp::Timestamp
 pub fn crabode_runtime::testing::FakeHa::on_call(&self, impl core::ops::function::FnMut(&crabode_runtime::testing::RecordedCall, &mut crabode_runtime::testing::Batch<'_>) -> crabode_runtime::testing::CallReply + core::marker::Send + 'static)
 pub fn crabode_runtime::testing::FakeHa::open_stream(&self) -> tokio::io::util::mem::DuplexStream
+pub fn crabode_runtime::testing::FakeHa::receive_mqtt(&self, &str, &str) -> usize
+pub fn crabode_runtime::testing::FakeHa::receive_webhook(&self, &str, &serde_json::value::Value) -> usize
 pub fn crabode_runtime::testing::FakeHa::received(&self, &str) -> u64
 pub fn crabode_runtime::testing::FakeHa::refuse_command(&self, &str, &str, &str)
 pub fn crabode_runtime::testing::FakeHa::refuse_connections(&self, bool)
