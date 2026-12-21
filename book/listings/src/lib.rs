@@ -42,3 +42,56 @@ mod tutorial;
 #[doc = include_str!("../compile_fail/porch.rs")]
 /// ```
 pub mod compile_fail {}
+
+/// The mistakes of chapter 3 that the compiler catches, each next to its compiling twin.
+///
+/// A sensor reports no features:
+///
+/// ```compile_fail,E0277
+#[doc = include_str!("../compile_fail/sensor_features.rs")]
+/// ```
+///
+/// ```
+#[doc = include_str!("../compile_fail/light_features.rs")]
+/// ```
+///
+/// A switch is not compared with a number:
+///
+/// ```compile_fail,E0599
+#[doc = include_str!("../compile_fail/switch_above.rs")]
+/// ```
+///
+/// ```
+#[doc = include_str!("../compile_fail/sensor_above.rs")]
+/// ```
+///
+/// A wait is for a condition, not for a handle:
+///
+/// ```compile_fail,E0308
+#[doc = include_str!("../compile_fail/wait_for_a_handle.rs")]
+/// ```
+///
+/// ```
+#[doc = include_str!("../compile_fail/wait_for_a_condition.rs")]
+/// ```
+///
+/// A light service is not aimed at a switch:
+///
+/// ```compile_fail,E0277
+#[doc = include_str!("../compile_fail/switch_turn_on_light.rs")]
+/// ```
+///
+/// ```
+#[doc = include_str!("../compile_fail/light_turn_on_light.rs")]
+/// ```
+///
+/// A sleep takes a duration, not a number:
+///
+/// ```compile_fail,E0308
+#[doc = include_str!("../compile_fail/sleep_seconds.rs")]
+/// ```
+///
+/// ```
+#[doc = include_str!("../compile_fail/sleep_duration.rs")]
+/// ```
+pub mod concepts_compile_fail {}
