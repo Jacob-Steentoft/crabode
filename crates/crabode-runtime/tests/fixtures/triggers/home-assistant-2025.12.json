@@ -1,0 +1,627 @@
+{
+  "firings": {
+    "calendar": {
+      "context": null,
+      "variables": {
+        "trigger": {
+          "alias": null,
+          "calendar_event": {
+            "all_day": false,
+            "description": "Blue bin",
+            "end": "2026-12-21T15:38:58.426214+00:00",
+            "location": "Kerb",
+            "start": "2026-12-21T15:37:02.426181+00:00",
+            "summary": "Bins out",
+            "uid": "5bca60a2-fd54-11f1-badb-cad6b6ff8b5c"
+          },
+          "event": "start",
+          "id": "0",
+          "idx": "0",
+          "offset": {
+            "__type": "<class 'datetime.timedelta'>",
+            "total_seconds": -1.0
+          },
+          "platform": "calendar"
+        }
+      }
+    },
+    "conversation": {
+      "context": null,
+      "variables": {
+        "trigger": {
+          "alias": null,
+          "details": {
+            "room": {
+              "name": "room",
+              "text": "kitchen",
+              "value": "kitchen"
+            }
+          },
+          "device_id": null,
+          "id": "0",
+          "idx": "0",
+          "platform": "conversation",
+          "satellite_id": null,
+          "sentence": "crabode test kitchen",
+          "slots": {
+            "room": "kitchen"
+          },
+          "user_input": {
+            "agent_id": "conversation.home_assistant",
+            "context": {
+              "id": "01MACKZQHH0BASMKXYGP6BQ3E8",
+              "parent_id": null,
+              "user_id": "99222d0979604c96b11099f3bccfe197"
+            },
+            "conversation_id": null,
+            "device_id": null,
+            "extra_system_prompt": null,
+            "language": "en",
+            "satellite_id": null,
+            "text": "crabode test kitchen"
+          }
+        }
+      }
+    },
+    "event": {
+      "context": {
+        "id": "01MACKZFQTXG269BJQ0JKRJQY5",
+        "parent_id": null,
+        "user_id": "99222d0979604c96b11099f3bccfe197"
+      },
+      "variables": {
+        "trigger": {
+          "alias": null,
+          "description": "event 'rec_ring'",
+          "event": {
+            "context": {
+              "id": "01MACKZFQTXG269BJQ0JKRJQY5",
+              "parent_id": null,
+              "user_id": "99222d0979604c96b11099f3bccfe197"
+            },
+            "data": {
+              "button": "front",
+              "pressed": 2
+            },
+            "event_type": "rec_ring",
+            "origin": "LOCAL",
+            "time_fired": "2026-12-21T15:37:01.434456+00:00"
+          },
+          "id": "0",
+          "idx": "0",
+          "platform": "event"
+        }
+      }
+    },
+    "event_list": {
+      "context": {
+        "id": "01MACKZFQVAK0JXC8Q7QJ3SW21",
+        "parent_id": null,
+        "user_id": "99222d0979604c96b11099f3bccfe197"
+      },
+      "variables": {
+        "trigger": {
+          "alias": null,
+          "description": "event 'rec_ring'",
+          "event": {
+            "context": {
+              "id": "01MACKZFQVAK0JXC8Q7QJ3SW21",
+              "parent_id": null,
+              "user_id": "99222d0979604c96b11099f3bccfe197"
+            },
+            "data": {},
+            "event_type": "rec_ring",
+            "origin": "LOCAL",
+            "time_fired": "2026-12-21T15:37:01.435170+00:00"
+          },
+          "id": "second",
+          "idx": "1",
+          "platform": "event"
+        }
+      }
+    },
+    "mqtt": {
+      "context": null,
+      "variables": {
+        "trigger": {
+          "alias": null,
+          "description": "mqtt topic crabode-test/rec/button",
+          "id": "0",
+          "idx": "0",
+          "payload": "{\"action\":\"single\"}",
+          "payload_json": {
+            "action": "single"
+          },
+          "platform": "mqtt",
+          "qos": 1,
+          "topic": "crabode-test/rec/button"
+        }
+      }
+    },
+    "mqtt_text": {
+      "context": null,
+      "variables": {
+        "trigger": {
+          "alias": null,
+          "description": "mqtt topic crabode-test/rec/button",
+          "id": "0",
+          "idx": "0",
+          "payload": "pressed",
+          "platform": "mqtt",
+          "qos": 0,
+          "topic": "crabode-test/rec/button"
+        }
+      }
+    },
+    "numeric_state": {
+      "context": {
+        "id": "01MACKZH79GXDK1SDD6RQSKWH7",
+        "parent_id": null,
+        "user_id": "99222d0979604c96b11099f3bccfe197"
+      },
+      "variables": {
+        "trigger": {
+          "above": 4.0,
+          "alias": null,
+          "below": 50.5,
+          "description": "numeric state of sensor.rec_level",
+          "entity_id": "sensor.rec_level",
+          "for": null,
+          "from_state": {
+            "attributes": {
+              "unit_of_measurement": "%"
+            },
+            "context": {
+              "id": "01MACKZH77TY4BF44GXQBMCM1C",
+              "parent_id": null,
+              "user_id": "99222d0979604c96b11099f3bccfe197"
+            },
+            "entity_id": "sensor.rec_level",
+            "last_changed": "2026-12-21T15:37:02.951515+00:00",
+            "last_reported": "2026-12-21T15:37:02.951515+00:00",
+            "last_updated": "2026-12-21T15:37:02.951515+00:00",
+            "state": "3"
+          },
+          "id": "0",
+          "idx": "0",
+          "platform": "numeric_state",
+          "to_state": {
+            "attributes": {
+              "unit_of_measurement": "%"
+            },
+            "context": {
+              "id": "01MACKZH79GXDK1SDD6RQSKWH7",
+              "parent_id": null,
+              "user_id": "99222d0979604c96b11099f3bccfe197"
+            },
+            "entity_id": "sensor.rec_level",
+            "last_changed": "2026-12-21T15:37:02.953169+00:00",
+            "last_reported": "2026-12-21T15:37:02.953169+00:00",
+            "last_updated": "2026-12-21T15:37:02.953169+00:00",
+            "state": "5.5"
+          }
+        }
+      }
+    },
+    "persistent_notification": {
+      "context": null,
+      "variables": {
+        "trigger": {
+          "alias": null,
+          "id": "0",
+          "idx": "0",
+          "notification": {
+            "created_at": "2026-12-21T15:37:01.436268+00:00",
+            "message": "Put the bins out",
+            "notification_id": "rec_note",
+            "title": "Bins"
+          },
+          "platform": "persistent_notification",
+          "update_type": "added"
+        }
+      }
+    },
+    "persistent_notification_removed": {
+      "context": null,
+      "variables": {
+        "trigger": {
+          "alias": null,
+          "id": "0",
+          "idx": "0",
+          "notification": {
+            "created_at": "2026-12-21T15:37:01.436268+00:00",
+            "message": "Put the bins out",
+            "notification_id": "rec_note",
+            "title": "Bins"
+          },
+          "platform": "persistent_notification",
+          "update_type": "removed"
+        }
+      }
+    },
+    "state": {
+      "context": {
+        "id": "01MACKZFR1F2AZ3KA97CAANE27",
+        "parent_id": null,
+        "user_id": "99222d0979604c96b11099f3bccfe197"
+      },
+      "variables": {
+        "trigger": {
+          "alias": null,
+          "attribute": null,
+          "description": "state of binary_sensor.rec_motion",
+          "entity_id": "binary_sensor.rec_motion",
+          "for": null,
+          "from_state": {
+            "attributes": {
+              "device_class": "motion"
+            },
+            "context": {
+              "id": "01MACKZFR14KXFHA1R1G0B3NVG",
+              "parent_id": null,
+              "user_id": "99222d0979604c96b11099f3bccfe197"
+            },
+            "entity_id": "binary_sensor.rec_motion",
+            "last_changed": "2026-12-21T15:37:01.441081+00:00",
+            "last_reported": "2026-12-21T15:37:01.441081+00:00",
+            "last_updated": "2026-12-21T15:37:01.441081+00:00",
+            "state": "off"
+          },
+          "id": "0",
+          "idx": "0",
+          "platform": "state",
+          "to_state": {
+            "attributes": {
+              "device_class": "motion"
+            },
+            "context": {
+              "id": "01MACKZFR1F2AZ3KA97CAANE27",
+              "parent_id": null,
+              "user_id": "99222d0979604c96b11099f3bccfe197"
+            },
+            "entity_id": "binary_sensor.rec_motion",
+            "last_changed": "2026-12-21T15:37:01.441961+00:00",
+            "last_reported": "2026-12-21T15:37:01.441961+00:00",
+            "last_updated": "2026-12-21T15:37:01.441961+00:00",
+            "state": "on"
+          }
+        }
+      }
+    },
+    "state_attribute": {
+      "context": {
+        "id": "01MACKZH73055Q0CYKYZN59YM3",
+        "parent_id": null,
+        "user_id": "99222d0979604c96b11099f3bccfe197"
+      },
+      "variables": {
+        "trigger": {
+          "alias": null,
+          "attribute": "level",
+          "description": "state of binary_sensor.rec_motion",
+          "entity_id": "binary_sensor.rec_motion",
+          "for": null,
+          "from_state": {
+            "attributes": {
+              "device_class": "motion"
+            },
+            "context": {
+              "id": "01MACKZFR3DEKSQDETSV49MY70",
+              "parent_id": null,
+              "user_id": "99222d0979604c96b11099f3bccfe197"
+            },
+            "entity_id": "binary_sensor.rec_motion",
+            "last_changed": "2026-12-21T15:37:01.443618+00:00",
+            "last_reported": "2026-12-21T15:37:01.443618+00:00",
+            "last_updated": "2026-12-21T15:37:01.443618+00:00",
+            "state": "on"
+          },
+          "id": "0",
+          "idx": "0",
+          "platform": "state",
+          "to_state": {
+            "attributes": {
+              "device_class": "motion",
+              "level": 4
+            },
+            "context": {
+              "id": "01MACKZH73055Q0CYKYZN59YM3",
+              "parent_id": null,
+              "user_id": "99222d0979604c96b11099f3bccfe197"
+            },
+            "entity_id": "binary_sensor.rec_motion",
+            "last_changed": "2026-12-21T15:37:01.443618+00:00",
+            "last_reported": "2026-12-21T15:37:02.947333+00:00",
+            "last_updated": "2026-12-21T15:37:02.947333+00:00",
+            "state": "on"
+          }
+        }
+      }
+    },
+    "state_for": {
+      "context": {
+        "id": "01MACKZFR3DEKSQDETSV49MY70",
+        "parent_id": null,
+        "user_id": "99222d0979604c96b11099f3bccfe197"
+      },
+      "variables": {
+        "trigger": {
+          "alias": "Motion held",
+          "attribute": null,
+          "description": "state of binary_sensor.rec_motion",
+          "entity_id": "binary_sensor.rec_motion",
+          "for": {
+            "__type": "<class 'datetime.timedelta'>",
+            "total_seconds": 1.5
+          },
+          "from_state": {
+            "attributes": {
+              "device_class": "motion"
+            },
+            "context": {
+              "id": "01MACKZFR2D3B99Z1284H3XTXW",
+              "parent_id": null,
+              "user_id": "99222d0979604c96b11099f3bccfe197"
+            },
+            "entity_id": "binary_sensor.rec_motion",
+            "last_changed": "2026-12-21T15:37:01.442740+00:00",
+            "last_reported": "2026-12-21T15:37:01.442740+00:00",
+            "last_updated": "2026-12-21T15:37:01.442740+00:00",
+            "state": "off"
+          },
+          "id": "held",
+          "idx": "0",
+          "platform": "state",
+          "to_state": {
+            "attributes": {
+              "device_class": "motion"
+            },
+            "context": {
+              "id": "01MACKZFR3DEKSQDETSV49MY70",
+              "parent_id": null,
+              "user_id": "99222d0979604c96b11099f3bccfe197"
+            },
+            "entity_id": "binary_sensor.rec_motion",
+            "last_changed": "2026-12-21T15:37:01.443618+00:00",
+            "last_reported": "2026-12-21T15:37:01.443618+00:00",
+            "last_updated": "2026-12-21T15:37:01.443618+00:00",
+            "state": "on"
+          }
+        }
+      }
+    },
+    "tag": {
+      "context": {
+        "id": "01MACKZFQV6W99E6FC2HNWDX19",
+        "parent_id": null,
+        "user_id": "99222d0979604c96b11099f3bccfe197"
+      },
+      "variables": {
+        "trigger": {
+          "alias": null,
+          "description": "Tag scanned",
+          "event": {
+            "context": {
+              "id": "01MACKZFQV6W99E6FC2HNWDX19",
+              "parent_id": null,
+              "user_id": "99222d0979604c96b11099f3bccfe197"
+            },
+            "data": {
+              "device_id": null,
+              "tag_id": "rec_tag"
+            },
+            "event_type": "tag_scanned",
+            "origin": "LOCAL",
+            "time_fired": "2026-12-21T15:37:01.435680+00:00"
+          },
+          "id": "0",
+          "idx": "0",
+          "platform": "tag"
+        }
+      }
+    },
+    "template": {
+      "context": {
+        "id": "01MACKZH76KZY5N358BY9VJNSD",
+        "parent_id": null,
+        "user_id": "99222d0979604c96b11099f3bccfe197"
+      },
+      "variables": {
+        "trigger": {
+          "alias": null,
+          "description": "binary_sensor.rec_motion via template",
+          "entity_id": "binary_sensor.rec_motion",
+          "for": null,
+          "from_state": {
+            "attributes": {},
+            "context": {
+              "id": "01MACKZH74VAMXK4XJ43ZJCZWY",
+              "parent_id": null,
+              "user_id": "99222d0979604c96b11099f3bccfe197"
+            },
+            "entity_id": "binary_sensor.rec_motion",
+            "last_changed": "2026-12-21T15:37:02.948295+00:00",
+            "last_reported": "2026-12-21T15:37:02.948295+00:00",
+            "last_updated": "2026-12-21T15:37:02.948295+00:00",
+            "state": "off"
+          },
+          "id": "0",
+          "idx": "0",
+          "platform": "template",
+          "to_state": {
+            "attributes": {},
+            "context": {
+              "id": "01MACKZH76KZY5N358BY9VJNSD",
+              "parent_id": null,
+              "user_id": "99222d0979604c96b11099f3bccfe197"
+            },
+            "entity_id": "binary_sensor.rec_motion",
+            "last_changed": "2026-12-21T15:37:02.950025+00:00",
+            "last_reported": "2026-12-21T15:37:02.950025+00:00",
+            "last_updated": "2026-12-21T15:37:02.950025+00:00",
+            "state": "on"
+          }
+        }
+      }
+    },
+    "time": {
+      "context": null,
+      "variables": {
+        "trigger": {
+          "alias": null,
+          "description": "time",
+          "entity_id": null,
+          "id": "0",
+          "idx": "0",
+          "now": "2026-12-21T15:37:05.335182+00:00",
+          "platform": "time"
+        }
+      }
+    },
+    "time_entity": {
+      "context": null,
+      "variables": {
+        "trigger": {
+          "alias": null,
+          "description": "time set in input_datetime.test_time",
+          "entity_id": "input_datetime.test_time",
+          "id": "0",
+          "idx": "0",
+          "now": "2026-12-21T15:37:08.367949+00:00",
+          "platform": "time"
+        }
+      }
+    },
+    "time_pattern": {
+      "context": null,
+      "variables": {
+        "trigger": {
+          "alias": null,
+          "description": "time pattern",
+          "id": "0",
+          "idx": "0",
+          "now": "2026-12-21T15:37:02.960525+00:00",
+          "platform": "time_pattern"
+        }
+      }
+    },
+    "webhook_form": {
+      "context": null,
+      "variables": {
+        "trigger": {
+          "alias": null,
+          "data": {
+            "__type": "<class 'multidict._multidict.MultiDictProxy'>",
+            "repr": "<MultiDictProxy('action': 'close', 'count': '3')>"
+          },
+          "description": "webhook",
+          "id": "0",
+          "idx": "0",
+          "platform": "webhook",
+          "query": {
+            "__type": "<class 'multidict._multidict.MultiDictProxy'>",
+            "repr": "<MultiDictProxy()>"
+          },
+          "webhook_id": "rec_hook"
+        }
+      }
+    },
+    "webhook_json": {
+      "context": null,
+      "variables": {
+        "trigger": {
+          "alias": null,
+          "description": "webhook",
+          "id": "0",
+          "idx": "0",
+          "json": {
+            "action": "open",
+            "count": 2
+          },
+          "platform": "webhook",
+          "query": {
+            "__type": "<class 'multidict._multidict.MultiDictProxy'>",
+            "repr": "<MultiDictProxy('room': 'hall', 'room': 'porch', 'n': '1')>"
+          },
+          "webhook_id": "rec_hook"
+        }
+      }
+    },
+    "zone": {
+      "context": {
+        "id": "01MACKZPGRNJ7RG0MTDWSPPVRT",
+        "parent_id": null,
+        "user_id": "99222d0979604c96b11099f3bccfe197"
+      },
+      "variables": {
+        "trigger": {
+          "alias": null,
+          "description": "device_tracker.rec_phone entering Test zone",
+          "entity_id": "device_tracker.rec_phone",
+          "event": "enter",
+          "from_state": {
+            "attributes": {
+              "gps_accuracy": 5,
+              "latitude": 10.0,
+              "longitude": 10.0,
+              "source_type": "gps"
+            },
+            "context": {
+              "id": "01MACKZPGQW4TBGXWWQDHVEKS2",
+              "parent_id": null,
+              "user_id": "99222d0979604c96b11099f3bccfe197"
+            },
+            "entity_id": "device_tracker.rec_phone",
+            "last_changed": "2026-12-21T15:37:08.375451+00:00",
+            "last_reported": "2026-12-21T15:37:08.375451+00:00",
+            "last_updated": "2026-12-21T15:37:08.375451+00:00",
+            "state": "not_home"
+          },
+          "id": "0",
+          "idx": "0",
+          "platform": "zone",
+          "to_state": {
+            "attributes": {
+              "gps_accuracy": 5,
+              "latitude": 1.0,
+              "longitude": 1.0,
+              "source_type": "gps"
+            },
+            "context": {
+              "id": "01MACKZPGRNJ7RG0MTDWSPPVRT",
+              "parent_id": null,
+              "user_id": "99222d0979604c96b11099f3bccfe197"
+            },
+            "entity_id": "device_tracker.rec_phone",
+            "last_changed": "2026-12-21T15:37:08.376345+00:00",
+            "last_reported": "2026-12-21T15:37:08.376345+00:00",
+            "last_updated": "2026-12-21T15:37:08.376345+00:00",
+            "state": "Test zone"
+          },
+          "zone": {
+            "attributes": {
+              "editable": false,
+              "friendly_name": "Test zone",
+              "latitude": 1.0,
+              "longitude": 1.0,
+              "passive": false,
+              "persons": [],
+              "radius": 1000.0
+            },
+            "context": {
+              "id": "01MACKXTR208709PDS14EMQ6SP",
+              "parent_id": null,
+              "user_id": null
+            },
+            "entity_id": "zone.test_zone",
+            "last_changed": "2026-12-21T15:36:07.170946+00:00",
+            "last_reported": "2026-12-21T15:36:07.170946+00:00",
+            "last_updated": "2026-12-21T15:36:07.170946+00:00",
+            "state": "0"
+          }
+        }
+      }
+    }
+  },
+  "ha_version": "2025.12.5"
+}

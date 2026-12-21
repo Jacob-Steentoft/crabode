@@ -182,6 +182,8 @@ frontend:
 config:
 api:
 websocket_api:
+webhook:
+conversation:
 input_boolean:
   test_flag:
     name: Test flag

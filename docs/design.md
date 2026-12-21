@@ -587,7 +587,16 @@ and only a live one, like a `Change`: what fired while the program was not subsc
 or while it was disconnected) is never replayed, so an automation reads what matters as a state. The command needs
 an **admin** token; `TriggerError` says whether it was not allowed (`unauthorized`, with the hint to use an admin
 token), the configuration was refused (Home Assistant's code and message, `invalid_format` for a trigger that does
-not validate), or the connection ended. Typed builders for individual trigger kinds are not part of it.
+not validate), or the connection ended.
+
+**Typed triggers.** A builder per platform writes the configuration (`StateTrigger::of(PORCH_MOTION).to("on")
+.for_at_least(..)`, `NumericStateTrigger::above(ATTIC, 28.0)`, `TimeTrigger::at(..)`, `EventTrigger::of(..)`, and the
+others), in the legacy form `trigger: <platform>` that every supported release takes; `Trigger` holds any of them, or
+JSON, for a list of different platforms. A state trigger's `to` and `from` take text, or the status of the handle's
+domain (`AlarmControlPanelStatus::Triggered` only for an alarm panel). Conditions are not trigger words: a `Condition`
+is evaluated by the program, a trigger by Home Assistant. A firing has a view per platform (`firing.state_change()`,
+`event()`, `time()`, `zone()`, `calendar()`, `mqtt()`, …) that reads what Home Assistant sends, recorded from both
+supported releases; `trigger()` and `get` stay for the rest.
 
 ## Generator
 
