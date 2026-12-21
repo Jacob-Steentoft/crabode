@@ -1772,9 +1772,16 @@ async fn calendar_todo_and_weather() {
         CalendarEvent, DayOrTime, Forecast, ForecastKind, TodoItem, TodoStatus,
     };
     use crabode_runtime::entity::{Calendar, EntityId, Todo, Weather};
+    use jiff::ToSpan;
     use jiff::civil::Date;
+    use jiff::tz::TimeZone;
 
     let Some(rig) = Rig::new().await else { return };
+
+    // A calendar's state looks a year ahead at most.
+    let today = TimeZone::UTC.to_datetime(jiff::Timestamp::now()).date();
+    let day = |days: i64| today.checked_add(days.days()).expect("a day");
+    let (out_day, paper_day) = (day(2), day(4));
 
     let calendar_entry = config_flow(
         &rig,
@@ -1787,7 +1794,8 @@ async fn calendar_todo_and_weather() {
         "calendar",
         "create_event",
         &calendar,
-        json!({"summary": "Paper", "start_date": "2030-01-03", "end_date": "2030-01-04",
+        json!({"summary": "Paper", "start_date": paper_day.to_string(),
+               "end_date": day(5).to_string(),
                "description": "Blue bin"}),
     )
     .await;
@@ -1796,8 +1804,8 @@ async fn calendar_todo_and_weather() {
         "create_event",
         &calendar,
         json!({"summary": "Bins out", "location": "Kerb",
-               "start_date_time": "2030-01-02T19:00:00+00:00",
-               "end_date_time": "2030-01-02T19:15:00+00:00"}),
+               "start_date_time": format!("{out_day}T19:00:00+00:00"),
+               "end_date_time": format!("{out_day}T19:15:00+00:00")}),
     )
     .await;
     let state = rig
@@ -1817,8 +1825,8 @@ async fn calendar_todo_and_weather() {
         "calendar",
         "get_events",
         &calendar,
-        json!({"start_date_time": "2030-01-02T00:00:00+00:00",
-               "end_date_time": "2030-01-04T00:00:00+00:00"}),
+        json!({"start_date_time": format!("{out_day}T00:00:00+00:00"),
+               "end_date_time": format!("{}T00:00:00+00:00", day(7))}),
     )
     .await;
     let events = CalendarEvent::list_from(&events, handle).expect("readable events");
@@ -1833,16 +1841,16 @@ async fn calendar_todo_and_weather() {
     assert_eq!(events.len(), 2, "{events:?}");
     assert_eq!(
         out.start(),
-        DayOrTime::Time("2030-01-02T19:00:00Z".parse().unwrap())
+        DayOrTime::Time(format!("{out_day}T19:00:00Z").parse().unwrap())
     );
     assert_eq!(
         out.end(),
-        DayOrTime::Time("2030-01-02T19:15:00Z".parse().unwrap())
+        DayOrTime::Time(format!("{out_day}T19:15:00Z").parse().unwrap())
     );
     assert_eq!(out.location(), Some("Kerb"));
     assert!(paper.is_all_day());
-    assert_eq!(paper.start(), DayOrTime::Day(Date::constant(2030, 1, 3)));
-    assert_eq!(paper.end(), DayOrTime::Day(Date::constant(2030, 1, 4)));
+    assert_eq!(paper.start(), DayOrTime::Day(paper_day));
+    assert_eq!(paper.end(), DayOrTime::Day(day(5)));
     assert_eq!(paper.description(), Some("Blue bin"));
 
     let list_entry = config_flow(
@@ -1939,8 +1947,17 @@ async fn calendar_todo_and_weather() {
         .await
         .expect_err("no hourly forecast")
         .to_string();
+    // Before 2026.11 the refusal was a plain error.
+    let code = if rig.needs(
+        (2026, 11),
+        "the validation error of an unsupported forecast",
+    ) {
+        "service_validation_error"
+    } else {
+        "home_assistant_error"
+    };
     assert!(
-        refused.contains("service_validation_error") || refused.contains("not_supported"),
+        refused.contains(code) && refused.contains("hourly"),
         "{refused}"
     );
 
