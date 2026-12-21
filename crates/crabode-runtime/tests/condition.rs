@@ -4,11 +4,11 @@
 
 use crabode_runtime::condition::{self, DOMAIN_CONDITIONS, HANDLE_CONDITIONS, all, any, not, when};
 use crabode_runtime::entity::{
-    AlarmControlPanel, Automation, BinarySensor, Button, Climate, Counter, Cover, Date, Datetime,
-    DeviceTracker, Entity, EntityId, Fan, GenericEntity, Humidifier, InputBoolean, InputDatetime,
-    InputNumber, InputSelect, InputText, LawnMower, Light, Lock, MediaPlayer, Number, Person,
-    Remote, Schedule, Script, Select, Sensor, Sun, Switch, TYPED_DOMAINS, Text, Time, Timer,
-    TypedEntity, Update, Vacuum, WaterHeater, Weather, Zone,
+    AlarmControlPanel, Automation, BinarySensor, Button, Calendar, Climate, Counter, Cover, Date,
+    Datetime, DeviceTracker, Entity, EntityId, Fan, GenericEntity, Humidifier, InputBoolean,
+    InputDatetime, InputNumber, InputSelect, InputText, LawnMower, Light, Lock, MediaPlayer,
+    Number, Person, Remote, Schedule, Script, Select, Sensor, Sun, Switch, TYPED_DOMAINS, Text,
+    Time, Timer, Todo, TypedEntity, Update, Vacuum, WaterHeater, Weather, Zone,
 };
 use crabode_runtime::state::{Reading, WaterHeaterMode};
 use crabode_runtime::{Condition, StateCache, StateView, Timestamp};
@@ -222,6 +222,14 @@ fn the_conditions_of_the_other_domains_follow_the_state() {
     let switched = ["on", "off", "idle"];
     assert_true_for(quiet_hours, &quiet_hours.on(), &switched, &["on"]);
     assert_true_for(quiet_hours, &quiet_hours.off(), &switched, &["off"]);
+
+    let bins = Calendar::new("calendar.bin_collection");
+    assert_true_for(bins, &bins.event_active(), &switched, &["on"]);
+    let shopping = Todo::new("todo.shopping");
+    let counts = ["0", "1", "3", "-1", "1.0", "many"];
+    assert_true_for(shopping, &shopping.all_completed(), &counts, &["0"]);
+    assert_true_for(shopping, &shopping.above(1.0), &counts, &["3"]);
+    assert_true_for(shopping, &shopping.between(0.0, 1.0), &counts, &["0", "1"]);
 
     let office = Zone::new("zone.office");
     let counts = ["0", "1", "3", "-1", "1.0", "many"];
@@ -976,6 +984,8 @@ fn the_table_of_domain_conditions_is_what_the_handles_have() {
         row!(Automation::new("automation.porch_light") => off(), on()),
         row!(BinarySensor::new("binary_sensor.porch_motion") => off(), on()),
         row!(Cover::new("cover.garage_door") => closed(), open()),
+        row!(Calendar::new("calendar.bin_collection") => event_active()),
+        row!(Todo::new("todo.shopping") => above(1.0), all_completed(), below(1.0), between(1.0, 2.0)),
         row!(Counter::new("counter.visitors") => above(1.0), below(1.0), between(1.0, 2.0)),
         row!(DeviceTracker::new("device_tracker.alex_phone") => home(),
             in_zone(Zone::new("zone.office")), not_home(), not_in_zone(Zone::new("zone.office"))),

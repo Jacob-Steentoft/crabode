@@ -91,11 +91,12 @@ use std::sync::{Mutex, PoisonError};
 use serde::{Serialize, Serializer};
 
 use crate::state::{
-    AlarmControlPanelState, ButtonState, ClimateState, CounterState, CoverState, DateState,
-    DatetimeState, EventState, FanState, HumidifierState, InputDatetimeState, LawnMowerState,
-    LightState, LockState, MediaPlayerState, NumberState, OnOffState, PresenceState, SceneState,
-    ScheduleState, SelectState, SensorState, SensorValue, SunState, TextState, TimeState,
-    TimerState, TypedState, VacuumState, WaterHeaterState, ZoneState,
+    AlarmControlPanelState, ButtonState, CalendarState, ClimateState, CounterState, CoverState,
+    DateState, DatetimeState, EventState, FanState, HumidifierState, InputDatetimeState,
+    LawnMowerState, LightState, LockState, MediaPlayerState, NumberState, OnOffState,
+    PresenceState, SceneState, ScheduleState, SelectState, SensorState, SensorValue, SunState,
+    TextState, TimeState, TimerState, TodoState, TypedState, VacuumState, WaterHeaterState,
+    ZoneState,
 };
 
 /// What is wrong with a string that should be an entity id.
@@ -616,6 +617,10 @@ typed_handles! {
     Schedule, "schedule", ScheduleState;
     /// A zone: an area on the map, with the number of people in it. State: [`ZoneState`].
     Zone, "zone", ZoneState;
+    /// A calendar: on while one of its events is going on. State: [`CalendarState`].
+    Calendar, "calendar", CalendarState;
+    /// A to-do list: its state is how many items need doing. State: [`TodoState`].
+    Todo, "todo", TodoState;
 }
 
 impl Toggles for Light {}
@@ -626,6 +631,7 @@ impl Toggles for InputBoolean {}
 impl Toggles for Script {}
 impl Toggles for Humidifier {}
 impl Toggles for Schedule {}
+impl Toggles for Calendar {}
 impl Toggles for Automation {}
 impl Toggles for Remote {}
 impl Toggles for Update {}

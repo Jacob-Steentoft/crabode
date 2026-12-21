@@ -2,6 +2,7 @@
 #![doc(test(attr(deny(warnings), allow(dead_code, unused_variables))))]
 #![doc = include_str!("../README.md")]
 
+mod answers;
 mod devices;
 pub mod expect;
 mod format;

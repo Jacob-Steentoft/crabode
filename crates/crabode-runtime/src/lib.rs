@@ -63,6 +63,9 @@
 //!   ([`Outcome`], [`ServiceError`]); in dry-run mode ([`call::Mode::DryRun`]) it logs
 //!   them instead; and it remembers the contexts of its calls, so that a change can be
 //!   told from someone else's.
+//! - [`answer`]: the answers of the services that answer with data, read as types: the events of a
+//!   calendar ([`Ha::calendar_events`]), the items of a to-do list ([`Ha::todo_items`]) and the
+//!   forecasts of a weather entity ([`Ha::forecasts`]).
 //! - [`limit`]: [`limit::CallLimit`], a safety net on how fast one automation may call
 //!   services (a burst of 100, then one a second, by default): a call over the limit is
 //!   not sent, and fails with [`call::ServiceErrorKind::RateLimited`]. Each automation can
@@ -139,6 +142,7 @@
 //!
 //! See `docs/design.md` in the repository root.
 
+pub mod answer;
 pub mod cache;
 pub mod call;
 pub mod clock;

@@ -88,6 +88,8 @@
 //! | `Select`, `InputSelect` | `option_is("text")` |
 //! | `Person`, `DeviceTracker` | `home()`, `not_home()`, `in_zone(ZONE)`, `not_in_zone(ZONE)` |
 //! | `Zone` | `occupied()`, `unoccupied()` |
+//! | `Calendar` | `event_active()` |
+//! | `Todo` | `all_completed()`; `above(x)`, `below(x)`, `between(low, high)` on how many items need doing |
 //! | `MediaPlayer` | `playing()`, `off()` |
 //! | `Cover` | `open()`, `closed()` |
 //! | `Lock` | `locked()`, `unlocked()` |
@@ -185,10 +187,10 @@ use std::sync::Arc;
 
 use crate::cache::StateView;
 use crate::entity::{
-    AlarmControlPanel, Automation, BinarySensor, Counter, Cover, DeviceTracker, Entity, EntityId,
-    Fan, GenericEntity, Humidifier, InputBoolean, InputNumber, InputSelect, LawnMower, Light, Lock,
-    MediaPlayer, Number, Person, Remote, Schedule, Script, Select, Sensor, Sun, Switch, Timer,
-    Update, Vacuum, WaterHeater, Zone,
+    AlarmControlPanel, Automation, BinarySensor, Calendar, Counter, Cover, DeviceTracker, Entity,
+    EntityId, Fan, GenericEntity, Humidifier, InputBoolean, InputNumber, InputSelect, LawnMower,
+    Light, Lock, MediaPlayer, Number, Person, Remote, Schedule, Script, Select, Sensor, Sun,
+    Switch, Timer, Todo, Update, Vacuum, WaterHeater, Zone,
 };
 use crate::state::{Reading, SensorValue, TextState, WaterHeaterMode};
 
@@ -770,6 +772,7 @@ pub const DOMAIN_CONDITIONS: &[(&str, &[&str])] = &[
     ),
     ("automation", &["off", "on"]),
     ("binary_sensor", &["off", "on"]),
+    ("calendar", &["event_active"]),
     ("counter", &["above", "below", "between"]),
     ("cover", &["closed", "open"]),
     (
@@ -801,6 +804,7 @@ pub const DOMAIN_CONDITIONS: &[(&str, &[&str])] = &[
     ("sun", &["above_horizon", "below_horizon"]),
     ("switch", &["off", "on"]),
     ("timer", &["active", "idle"]),
+    ("todo", &["above", "all_completed", "below", "between"]),
     ("update", &["off", "on"]),
     ("vacuum", &["cleaning", "docked"]),
     ("water_heater", &["mode_is", "off", "on"]),
@@ -923,6 +927,16 @@ predicates!(LawnMower => {
     error = is_error;
 });
 
+predicates!(Calendar => {
+    /// A condition that is true while one of its events is going on.
+    event_active = is_event_active;
+});
+
+predicates!(Todo => {
+    /// A condition that is true while no item needs doing.
+    all_completed = is_all_completed;
+});
+
 predicates!(Zone => {
     /// A condition that is true while someone (a `person`) is in the zone.
     occupied = is_occupied;
@@ -1016,6 +1030,7 @@ numeric!([T: Numeric] Sensor<T>, state => state.value().to_f64());
 numeric!([] Number, state => state.value());
 numeric!([] InputNumber, state => state.value());
 numeric!([] Counter, state => Numeric::to_f64(&state.value()));
+numeric!([] Todo, state => f64::from(state.incomplete()));
 
 /// The condition on the chosen option.
 macro_rules! option_is {

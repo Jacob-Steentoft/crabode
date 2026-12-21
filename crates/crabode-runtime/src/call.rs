@@ -459,7 +459,7 @@ where
 }
 
 impl ServiceError {
-    fn new(call: &ServiceCall, kind: ServiceErrorKind) -> Self {
+    pub(crate) fn new(call: &ServiceCall, kind: ServiceErrorKind) -> Self {
         Self {
             domain: call.domain().to_owned(),
             service: call.service().to_owned(),
@@ -524,7 +524,7 @@ impl ServiceError {
             | ServiceErrorKind::EmptyTarget
             | ServiceErrorKind::RateLimited => Delivery::NotSent,
             ServiceErrorKind::Refused(refusal) => refusal_delivery(refusal),
-            ServiceErrorKind::NoResponse => Delivery::Done,
+            ServiceErrorKind::NoResponse | ServiceErrorKind::Unreadable(_) => Delivery::Done,
             ServiceErrorKind::OutcomeUnknown => Delivery::Unknown,
         }
     }
@@ -592,6 +592,10 @@ pub enum ServiceErrorKind {
     /// Home Assistant carried the call out, and its reply had no response data.
     #[error("Home Assistant carried the call out, but its reply has no response data")]
     NoResponse,
+    /// Home Assistant carried the call out, and its answer is not in the shape it gives this
+    /// service. See [`answer`](crate::answer).
+    #[error("Home Assistant carried the call out, but {0}")]
+    Unreadable(crate::answer::Unreadable),
 }
 
 /// "the field `a` is", "the fields `a`, `b` are".

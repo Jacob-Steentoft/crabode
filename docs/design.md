@@ -259,6 +259,8 @@ is imported for them:
 | `Select`, `InputSelect` | `option_is("text")` |
 | `Person`, `DeviceTracker` | `home()`, `not_home()`, `in_zone(ZONE)`, `not_in_zone(ZONE)` |
 | `Zone` | `occupied()`, `unoccupied()` |
+| `Calendar` | `event_active()` |
+| `Todo` | `all_completed()`; `above(x)`, `below(x)`, `between(low, high)` on how many items need doing |
 | `MediaPlayer` | `playing()`, `off()` |
 | `Cover` | `open()`, `closed()` |
 | `Lock` | `locked()`, `unlocked()` |

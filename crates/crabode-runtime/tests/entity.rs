@@ -5,12 +5,12 @@ use std::any::type_name;
 use std::collections::{BTreeSet, HashSet};
 
 use crabode_runtime::entity::{
-    AlarmControlPanel, Automation, BinarySensor, Button, Climate, Counter, Cover, Date, Datetime,
-    DeviceTracker, EntityId, Event, Fan, GenericEntity, Humidifier, InputBoolean, InputButton,
-    InputDatetime, InputNumber, InputSelect, InputText, InvalidEntityId, LawnMower, Light, Lock,
-    MediaPlayer, Number, Person, Remote, Scene, Schedule, Script, Select, Sensor, Sun, Switch,
-    TYPED_DOMAINS, Text, Time, Timer, TypedEntity, Update, Vacuum, WaterHeater, Weather,
-    WrongDomain, Zone,
+    AlarmControlPanel, Automation, BinarySensor, Button, Calendar, Climate, Counter, Cover, Date,
+    Datetime, DeviceTracker, EntityId, Event, Fan, GenericEntity, Humidifier, InputBoolean,
+    InputButton, InputDatetime, InputNumber, InputSelect, InputText, InvalidEntityId, LawnMower,
+    Light, Lock, MediaPlayer, Number, Person, Remote, Scene, Schedule, Script, Select, Sensor, Sun,
+    Switch, TYPED_DOMAINS, Text, Time, Timer, Todo, TypedEntity, Update, Vacuum, WaterHeater,
+    Weather, WrongDomain, Zone,
 };
 use jiff::Timestamp;
 use serde_json::json;
@@ -236,8 +236,10 @@ fn typed_domains_lists_exactly_the_handle_types() {
         row::<Counter>(),
         row::<Schedule>(),
         row::<Zone>(),
+        row::<Calendar>(),
+        row::<Todo>(),
     ];
-    assert_eq!(expected.len(), 41);
+    assert_eq!(expected.len(), 43);
     assert_eq!(TYPED_DOMAINS.len(), expected.len());
 
     let table: BTreeSet<(&str, &str)> = TYPED_DOMAINS.iter().copied().collect();

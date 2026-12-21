@@ -88,7 +88,7 @@ order.
 
 | Module | What it covers |
 |---|---|
-| [`scenario`] | [`Scenario`]: the home and the program before the start (states, devices that obey, services, the store, dry run, MQTT), and the fakes behind it. |
+| [`scenario`] | [`Scenario`]: the home and the program before the start (states, devices that obey, services, the answers of calendars, to-do lists and weather forecasts, the store, dry run, MQTT), and the fakes behind it. |
 | [`run`] | [`Run`]: the program while it runs; starting, stopping, restarting, and what [`finish`] is strict about. |
 | [`time`] | The paused clock: [`advance`], the one [`settle`], and the timeline of what happened. |
 | [`home`] | What a test does to the home: states, devices, the connection, restarts, triggers, events, refused calls, templates. |

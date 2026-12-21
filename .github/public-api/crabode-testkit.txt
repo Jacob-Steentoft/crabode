@@ -266,11 +266,13 @@ pub mod crabode_testkit::scenario
 pub struct crabode_testkit::scenario::Scenario
 impl crabode_testkit::scenario::Scenario
 pub fn crabode_testkit::scenario::Scenario::automation<F, Fut, E>(self, &str, F) -> Self where F: core::ops::function::Fn(crabode_runtime::ha::Ha) -> Fut + core::marker::Send + core::marker::Sync + 'static, Fut: core::future::future::Future<Output = core::result::Result<(), E>> + core::marker::Send + 'static, E: core::convert::Into<crabode_runtime::runtime::BoxError>
+pub fn crabode_testkit::scenario::Scenario::calendar(self, crabode_runtime::entity::Calendar, impl core::iter::traits::collect::IntoIterator<Item = crabode_runtime::answer::CalendarEvent>) -> Self
 pub fn crabode_testkit::scenario::Scenario::color_modes(self, crabode_runtime::entity::Light, impl core::iter::traits::collect::IntoIterator<Item = crabode_runtime::state::ColorMode>) -> Self
 pub fn crabode_testkit::scenario::Scenario::devices_obey(self) -> Self
 pub fn crabode_testkit::scenario::Scenario::dry_run(self) -> Self
 pub fn crabode_testkit::scenario::Scenario::fake_broker(&self) -> &crabode_mqtt::testing::FakeBroker
 pub fn crabode_testkit::scenario::Scenario::fake_home_assistant(&self) -> &crabode_runtime::testing::FakeHa
+pub fn crabode_testkit::scenario::Scenario::forecast(self, crabode_runtime::entity::Weather, crabode_runtime::answer::ForecastKind, impl core::iter::traits::collect::IntoIterator<Item = crabode_runtime::answer::Forecast>) -> Self
 pub fn crabode_testkit::scenario::Scenario::home_reacts(self, impl core::ops::function::FnMut(&crabode_runtime::testing::RecordedCall, &mut crabode_runtime::testing::Batch<'_>) -> crabode_runtime::testing::CallReply + core::marker::Send + 'static) -> Self
 pub fn crabode_testkit::scenario::Scenario::lenient(self) -> Self
 pub fn crabode_testkit::scenario::Scenario::mqtt_policy(self, crabode_runtime::runtime::MqttPolicy) -> Self
@@ -288,6 +290,7 @@ pub fn crabode_testkit::scenario::Scenario::states<E: crabode_runtime::entity::E
 pub fn crabode_testkit::scenario::Scenario::states_from<E: crabode_runtime::entity::Entity, S: crabode_testkit::show::Show<E>>(self, impl core::iter::traits::collect::IntoIterator<Item = (E, S)>) -> Self
 pub fn crabode_testkit::scenario::Scenario::store(self, crabode_runtime::store::Store) -> Self
 pub fn crabode_testkit::scenario::Scenario::supports<E: crabode_runtime::features::HasFeatures>(self, E, <E as crabode_runtime::features::HasFeatures>::Features) -> Self
+pub fn crabode_testkit::scenario::Scenario::todo_list(self, crabode_runtime::entity::Todo, impl core::iter::traits::collect::IntoIterator<Item = crabode_runtime::answer::TodoItem>) -> Self
 pub fn crabode_testkit::scenario::Scenario::waiting_for_triggers(self, usize) -> Self
 pub fn crabode_testkit::scenario::Scenario::with_mqtt(self, &str) -> Self
 impl core::default::Default for crabode_testkit::scenario::Scenario
@@ -390,6 +393,8 @@ impl crabode_testkit::show::Show<crabode_runtime::entity::Text> for &str
 pub fn &str::into_state(self) -> (alloc::string::String, serde_json::map::Map<alloc::string::String, serde_json::value::Value>)
 impl crabode_testkit::show::Show<crabode_runtime::entity::Time> for jiff::civil::time::Time
 pub fn jiff::civil::time::Time::into_state(self) -> (alloc::string::String, serde_json::map::Map<alloc::string::String, serde_json::value::Value>)
+impl crabode_testkit::show::Show<crabode_runtime::entity::Todo> for u32
+pub fn u32::into_state(self) -> (alloc::string::String, serde_json::map::Map<alloc::string::String, serde_json::value::Value>)
 impl crabode_testkit::show::Show<crabode_runtime::entity::WaterHeater> for crabode_testkit::show::Boiler
 pub fn crabode_testkit::show::Boiler::into_state(self) -> (alloc::string::String, serde_json::map::Map<alloc::string::String, serde_json::value::Value>)
 impl crabode_testkit::show::Show<crabode_runtime::entity::Zone> for u32
@@ -580,11 +585,13 @@ pub fn crabode_testkit::run::Run::drop(&mut self)
 pub struct crabode_testkit::Scenario
 impl crabode_testkit::scenario::Scenario
 pub fn crabode_testkit::scenario::Scenario::automation<F, Fut, E>(self, &str, F) -> Self where F: core::ops::function::Fn(crabode_runtime::ha::Ha) -> Fut + core::marker::Send + core::marker::Sync + 'static, Fut: core::future::future::Future<Output = core::result::Result<(), E>> + core::marker::Send + 'static, E: core::convert::Into<crabode_runtime::runtime::BoxError>
+pub fn crabode_testkit::scenario::Scenario::calendar(self, crabode_runtime::entity::Calendar, impl core::iter::traits::collect::IntoIterator<Item = crabode_runtime::answer::CalendarEvent>) -> Self
 pub fn crabode_testkit::scenario::Scenario::color_modes(self, crabode_runtime::entity::Light, impl core::iter::traits::collect::IntoIterator<Item = crabode_runtime::state::ColorMode>) -> Self
 pub fn crabode_testkit::scenario::Scenario::devices_obey(self) -> Self
 pub fn crabode_testkit::scenario::Scenario::dry_run(self) -> Self
 pub fn crabode_testkit::scenario::Scenario::fake_broker(&self) -> &crabode_mqtt::testing::FakeBroker
 pub fn crabode_testkit::scenario::Scenario::fake_home_assistant(&self) -> &crabode_runtime::testing::FakeHa
+pub fn crabode_testkit::scenario::Scenario::forecast(self, crabode_runtime::entity::Weather, crabode_runtime::answer::ForecastKind, impl core::iter::traits::collect::IntoIterator<Item = crabode_runtime::answer::Forecast>) -> Self
 pub fn crabode_testkit::scenario::Scenario::home_reacts(self, impl core::ops::function::FnMut(&crabode_runtime::testing::RecordedCall, &mut crabode_runtime::testing::Batch<'_>) -> crabode_runtime::testing::CallReply + core::marker::Send + 'static) -> Self
 pub fn crabode_testkit::scenario::Scenario::lenient(self) -> Self
 pub fn crabode_testkit::scenario::Scenario::mqtt_policy(self, crabode_runtime::runtime::MqttPolicy) -> Self
@@ -602,6 +609,7 @@ pub fn crabode_testkit::scenario::Scenario::states<E: crabode_runtime::entity::E
 pub fn crabode_testkit::scenario::Scenario::states_from<E: crabode_runtime::entity::Entity, S: crabode_testkit::show::Show<E>>(self, impl core::iter::traits::collect::IntoIterator<Item = (E, S)>) -> Self
 pub fn crabode_testkit::scenario::Scenario::store(self, crabode_runtime::store::Store) -> Self
 pub fn crabode_testkit::scenario::Scenario::supports<E: crabode_runtime::features::HasFeatures>(self, E, <E as crabode_runtime::features::HasFeatures>::Features) -> Self
+pub fn crabode_testkit::scenario::Scenario::todo_list(self, crabode_runtime::entity::Todo, impl core::iter::traits::collect::IntoIterator<Item = crabode_runtime::answer::TodoItem>) -> Self
 pub fn crabode_testkit::scenario::Scenario::waiting_for_triggers(self, usize) -> Self
 pub fn crabode_testkit::scenario::Scenario::with_mqtt(self, &str) -> Self
 impl core::default::Default for crabode_testkit::scenario::Scenario
@@ -785,6 +793,8 @@ impl crabode_testkit::show::Show<crabode_runtime::entity::Text> for &str
 pub fn &str::into_state(self) -> (alloc::string::String, serde_json::map::Map<alloc::string::String, serde_json::value::Value>)
 impl crabode_testkit::show::Show<crabode_runtime::entity::Time> for jiff::civil::time::Time
 pub fn jiff::civil::time::Time::into_state(self) -> (alloc::string::String, serde_json::map::Map<alloc::string::String, serde_json::value::Value>)
+impl crabode_testkit::show::Show<crabode_runtime::entity::Todo> for u32
+pub fn u32::into_state(self) -> (alloc::string::String, serde_json::map::Map<alloc::string::String, serde_json::value::Value>)
 impl crabode_testkit::show::Show<crabode_runtime::entity::WaterHeater> for crabode_testkit::show::Boiler
 pub fn crabode_testkit::show::Boiler::into_state(self) -> (alloc::string::String, serde_json::map::Map<alloc::string::String, serde_json::value::Value>)
 impl crabode_testkit::show::Show<crabode_runtime::entity::Zone> for u32
