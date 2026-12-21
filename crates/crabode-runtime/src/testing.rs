@@ -163,10 +163,13 @@
 //! [`FakeHa::batch`] changes goes out as one frame), `ping`, `get_config`,
 //! `subscribe_entities` (with its compressed diffs), `subscribe_events` (for
 //! `homeassistant_started` and whatever [`FakeHa::fire_event`] fires; and every
-//! change of state as a `state_changed` event), `subscribe_trigger` (the test fires triggers with
-//! [`FakeHa::fire_trigger`] and can refuse a subscription with
-//! [`FakeHa::refuse_next_trigger_subscription`]; the fake does not validate the trigger
-//! configuration beyond its being an object or a list), `unsubscribe_events` and
+//! change of state as a `state_changed` event), `subscribe_trigger` (the fake fires `state`,
+//! `numeric_state` without a `value_template`, `event`, `tag`, `time` and `time_pattern`
+//! triggers by itself, as Home Assistant 2026.12 does, `webhook` and `mqtt` triggers for
+//! [`FakeHa::receive_webhook`] and [`FakeHa::receive_mqtt`], and any trigger for
+//! [`FakeHa::fire_trigger`]; it can refuse a subscription with
+//! [`FakeHa::refuse_next_trigger_subscription`], and does not validate the trigger
+//! configuration beyond its being an object or a list and its platform), `unsubscribe_events` and
 //! `call_service`. Any other
 //! command gets the error `unknown_command`, as from Home Assistant.
 use std::collections::{BTreeMap, BTreeSet, HashMap, VecDeque};
@@ -191,6 +194,7 @@ use crate::runtime::{ConnectFuture, Connector};
 use crate::state::{ColorMode, Context, RawState};
 
 mod commands;
+mod triggers;
 
 pub use commands::FiredEvent;
 use commands::{ConditionSubscription, Selection, TemplateSubscription};
@@ -308,6 +312,8 @@ struct State {
     exposure: BTreeMap<String, BTreeMap<String, bool>>,
     /// The entities of each area.
     areas: BTreeMap<String, BTreeSet<EntityId>>,
+    /// The moments a task will wake the fake for its triggers.
+    trigger_wakes: BTreeSet<Timestamp>,
 }
 
 /// One entity of the fake.
@@ -335,6 +341,8 @@ struct Connection {
     event_subscriptions: BTreeMap<u64, Option<String>>,
     /// `subscribe_trigger` subscriptions.
     trigger_subscriptions: BTreeMap<u64, TriggerSubscription>,
+    /// The triggers of each `subscribe_trigger` subscription that the fake plays itself.
+    armed_triggers: BTreeMap<u64, Vec<triggers::Armed>>,
     /// `render_template` subscriptions.
     template_subscriptions: BTreeMap<u64, TemplateSubscription>,
     /// `subscribe_condition` subscriptions.
@@ -579,6 +587,7 @@ impl FakeHa {
             templates: HashMap::new(),
             exposure: BTreeMap::new(),
             areas: BTreeMap::new(),
+            trigger_wakes: BTreeSet::new(),
         };
         Self {
             inner: Arc::new(Inner {
@@ -728,6 +737,7 @@ impl FakeHa {
                     entity_subscriptions: BTreeMap::new(),
                     event_subscriptions: BTreeMap::new(),
                     trigger_subscriptions: BTreeMap::new(),
+                    armed_triggers: BTreeMap::new(),
                     template_subscriptions: BTreeMap::new(),
                     condition_subscriptions: BTreeMap::new(),
                 },
@@ -1001,8 +1011,12 @@ impl FakeHa {
     /// on the clock of the fake).
     ///
     /// To state the time as a local time, see [`set_local_time`](Self::set_local_time).
+    ///
+    /// The `time` and `time_pattern` triggers fire next at their first moment after `time`;
+    /// the moments between are skipped.
     pub fn set_time(&self, time: Timestamp) {
         self.clock().set(time);
+        self.step(State::reschedule_times);
     }
 
     /// Like [`set_time`](Self::set_time), with a date and time on the clocks of the
@@ -1058,7 +1072,10 @@ impl FakeHa {
         if let Err(error) = jiff::tz::TimeZone::get(time_zone) {
             panic!("`{time_zone}` is not a time zone of the time zone database: {error}");
         }
-        time_zone.clone_into(&mut self.lock().time_zone);
+        self.step(|state| {
+            time_zone.clone_into(&mut state.time_zone);
+            state.reschedule_times();
+        });
     }
 
     /// Like [`set_time_zone`](Self::set_time_zone), without the check: `get_config` reports
@@ -1066,7 +1083,10 @@ impl FakeHa {
     /// (the runtime then uses UTC and logs one warning). A later
     /// [`set_local_time`](Self::set_local_time) panics for such a name.
     pub fn set_time_zone_unchecked(&self, time_zone: &str) {
-        time_zone.clone_into(&mut self.lock().time_zone);
+        self.step(|state| {
+            time_zone.clone_into(&mut state.time_zone);
+            state.reschedule_times();
+        });
     }
 
     /// The version this Home Assistant reports to connections made from now on.
@@ -1239,8 +1259,32 @@ impl FakeHa {
     /// `{"platform": "device", "entity_id": "media_player.tv", "description": "..."}`.
     /// There is no context; [`fire_trigger_with`](Self::fire_trigger_with) gives one.
     #[must_use = "0 means nobody was subscribed, and the test fires at nothing: check it"]
-    pub fn fire_trigger(&self, config: &Value, trigger: Value) -> usize {
-        self.fire_trigger_with(|subscription| subscription.includes(config), trigger, None)
+    pub fn fire_trigger(&self, config: &impl serde::Serialize, trigger: Value) -> usize {
+        let config = serde_json::to_value(config).unwrap_or(Value::Null);
+        self.fire_trigger_with(|subscription| subscription.includes(&config), trigger, None)
+    }
+
+    /// A request with this JSON body arrives at the webhook `webhook_id`, by `POST`: the
+    /// subscribed `webhook` triggers for it fire, as Home Assistant fires them. Returns how many
+    /// fired.
+    ///
+    /// The fake plays `state`, `numeric_state` (without a `value_template`), `event`, `tag`,
+    /// `time` and `time_pattern` triggers by itself, when a state changes, an event is fired or
+    /// the clock comes to their time; a webhook and an MQTT message
+    /// ([`receive_mqtt`](Self::receive_mqtt)) come from outside, and a test sends them. Any
+    /// other trigger fires only by [`fire_trigger`](Self::fire_trigger).
+    #[must_use = "0 means no trigger was for this webhook, and the test fires at nothing: check it"]
+    pub fn receive_webhook(&self, webhook_id: &str, body: &Value) -> usize {
+        self.step(|state| state.receive_webhook(webhook_id, "POST", body))
+    }
+
+    /// A message arrives on Home Assistant's MQTT broker: the subscribed `mqtt` triggers whose
+    /// topic matches and whose `payload`, if they have one, is this payload fire. A trigger with
+    /// a `value_template` and a `payload` never fires here: the fake renders no templates.
+    /// Returns how many fired. See [`receive_webhook`](Self::receive_webhook).
+    #[must_use = "0 means no trigger was for this message, and the test fires at nothing: check it"]
+    pub fn receive_mqtt(&self, topic: &str, payload: &str) -> usize {
+        self.step(|state| state.receive_mqtt(topic, payload))
     }
 
     /// Fires `trigger` at every trigger subscription, whatever it is for. Returns how many
@@ -1429,10 +1473,34 @@ impl FakeHa {
             let mut state = self.lock();
             let done = step(&mut state);
             state.flush();
+            self.wake_for_triggers(&mut state);
             done
         };
         self.inner.activity.send_replace(());
         done
+    }
+
+    /// Makes sure a task wakes the fake when the next time-bound trigger is due: a time, a
+    /// pattern, or the end of a `for`. Without a Tokio runtime nothing wakes it.
+    fn wake_for_triggers(&self, state: &mut State) {
+        let Some(due) = state.next_trigger_due() else {
+            return;
+        };
+        let Ok(runtime) = tokio::runtime::Handle::try_current() else {
+            return;
+        };
+        if !state.trigger_wakes.insert(due) {
+            return;
+        }
+        let wait = Duration::try_from(state.clock.now().duration_until(due)).unwrap_or_default();
+        let fake = self.clone();
+        runtime.spawn(async move {
+            tokio::time::sleep(wait).await;
+            fake.step(|state| {
+                state.trigger_wakes.remove(&due);
+                state.fire_due_triggers();
+            });
+        });
     }
 
     /// The task of one connection, until it ends one way or another.
@@ -1844,10 +1912,11 @@ impl State {
                 self.entities.insert(
                     entity,
                     Entry {
-                        shown: new,
+                        shown: new.clone(),
                         shelved: None,
                     },
                 );
+                self.tell_triggers_of_change(entity, None, Some(&new));
             }
             Some(entry) => {
                 // Whatever was waiting to be loaded is overtaken by this.
@@ -1871,6 +1940,7 @@ impl State {
                 let event = json!({"c": {entity.as_str(): difference(old, &new)}});
                 let old = std::mem::replace(&mut entry.shown, new.clone());
                 self.tell_entity_subscribers(entity, &event, Some(&old), Some(&new));
+                self.tell_triggers_of_change(entity, Some(&old), Some(&new));
             }
         }
         self.tell_condition_subscribers();
@@ -1905,6 +1975,7 @@ impl State {
                 Some(&old),
                 None,
             );
+            self.tell_triggers_of_change(entity, Some(&old), None);
             self.tell_condition_subscribers();
         }
     }
@@ -1970,6 +2041,7 @@ impl State {
         for (connection, message) in messages {
             self.send(connection, message);
         }
+        self.tell_triggers_of_event(&event, context);
     }
 
     // ---- Commands ----
@@ -2047,6 +2119,7 @@ impl State {
                         entry.entity_subscriptions.remove(&subscription).is_some()
                             | entry.event_subscriptions.remove(&subscription).is_some()
                             | entry.trigger_subscriptions.remove(&subscription).is_some()
+                            | entry.armed_triggers.remove(&subscription).is_some()
                             | entry.template_subscriptions.remove(&subscription).is_some()
                             | entry
                                 .condition_subscriptions
@@ -2116,10 +2189,12 @@ impl State {
             self.send(connection, reply);
             return;
         }
+        let armed = self.arm_triggers(&config);
         if let Some(entry) = self.connections.get_mut(&connection) {
             entry
                 .trigger_subscriptions
                 .insert(id, TriggerSubscription { config, variables });
+            entry.armed_triggers.insert(id, armed);
         }
         self.send(connection, result_message(id, &Value::Null));
     }

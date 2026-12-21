@@ -77,9 +77,14 @@
 //!
 //! # Triggers and events
 //!
-//! [`fire_trigger`](Run::fire_trigger) plays Home Assistant firing a trigger at the automations
-//! that subscribed to it with `ha.triggers` (`fire_trigger_at_all` for any subscriber), and
-//! [`fire_event`](Run::fire_event) an event for `subscribe_events`. A trigger that reaches nobody
+//! The fake Home Assistant fires `state`, `numeric_state`, `event`, `tag`, `time` and
+//! `time_pattern` triggers by itself, as Home Assistant does: when a test [`set`](Run::set)s a
+//! state or fires an event, and when the clock comes to their time. [`webhook`](Run::webhook) and
+//! [`mqtt_message`](Run::mqtt_message) are a request and a message from outside, for `webhook` and
+//! `mqtt` triggers. Any other trigger (a `template`, `sun`, `zone`, `calendar` or device trigger,
+//! …) the test fires itself with [`fire_trigger`](Run::fire_trigger), giving what Home Assistant
+//! would put in the variable `trigger` (`fire_trigger_at_all` for any subscriber), and
+//! [`fire_event`](Run::fire_event) fires an event for `subscribe_events` and the event triggers. A trigger that reaches nobody
 //! fails the test and lists what is subscribed (a test that fires at nothing checks nothing); an event
 //! nobody listens to does not, because an event is a broadcast. Use
 //! [`waiting_for_triggers`](crate::Scenario::waiting_for_triggers) so that the automations have
@@ -147,6 +152,7 @@ use crabode_runtime::Store;
 use crabode_runtime::entity::Entity;
 use crabode_runtime::state::RawState;
 use crabode_runtime::testing::{Batch, FakeHa};
+use serde::Serialize;
 use serde::de::DeserializeOwned;
 use serde_json::Value;
 use tokio::time::Instant;
@@ -486,8 +492,12 @@ impl Run {
     /// Cancel safe. The trigger is delivered when this is called, not when the future is
     /// polled; dropping the future only skips the settle.
     #[track_caller]
-    #[expect(clippy::needless_pass_by_value)]
-    pub fn fire_trigger(&self, config: Value, trigger: Value) -> impl Future<Output = ()> + '_ {
+    pub fn fire_trigger(
+        &self,
+        config: impl Serialize,
+        trigger: Value,
+    ) -> impl Future<Output = ()> + '_ {
+        let config = serde_json::to_value(config).unwrap_or(Value::Null);
         self.record(format!("fire trigger {config}: {trigger}"));
         let reached = self.fake.fire_trigger(&config, trigger);
         if reached == 0 {
@@ -531,6 +541,96 @@ impl Run {
                 vec![
                     "expected: an automation subscribed to a trigger".to_owned(),
                     "happened: no automation is subscribed to any trigger".to_owned(),
+                ],
+            );
+        }
+        self.settle()
+    }
+
+    /// A request with this JSON body arrives at the webhook `webhook_id` of Home Assistant, by
+    /// `POST`, and everything settles: the automations subscribed to a `webhook` trigger for it
+    /// get its firing, as Home Assistant sends it.
+    ///
+    /// ```
+    /// # use crabode_runtime::{Ha, runtime::BoxError, entity::Light, service::ServiceCall};
+    /// # use crabode_runtime::trigger::WebhookTrigger;
+    /// # use crabode::testkit::Scenario;
+    /// # use serde_json::json;
+    /// # const GATE_LIGHT: Light = Light::new("light.garden_gate");
+    /// # tokio::runtime::Builder::new_current_thread().enable_time().start_paused(true).build().unwrap().block_on(async {
+    /// let run = Scenario::new()
+    ///     .automation("gate", |ha: Ha| async move {
+    ///         let mut opened = ha.triggers(WebhookTrigger::new("garden-gate-7c1e")).await?;
+    ///         let firing = opened.next().await?;
+    ///         if firing.webhook().and_then(|hook| hook.json()) == Some(&json!({"open": true})) {
+    ///             ha.call(&ServiceCall::new("light", "turn_on").target(GATE_LIGHT)).await?;
+    ///         }
+    ///         Ok::<(), BoxError>(())
+    ///     })
+    ///     .waiting_for_triggers(1)
+    ///     .start()
+    ///     .await;
+    /// run.webhook("garden-gate-7c1e", json!({"open": true})).await;
+    /// run.expect_call(&ServiceCall::new("light", "turn_on").target(GATE_LIGHT));
+    /// run.finish().await;
+    /// # });
+    /// ```
+    ///
+    /// # Panics
+    ///
+    /// If no automation is subscribed to a webhook trigger for `webhook_id`.
+    ///
+    /// # Cancel safety
+    ///
+    /// Cancel safe. The request arrives when this is called, not when the future is polled;
+    /// dropping the future only skips the settle.
+    #[track_caller]
+    #[expect(clippy::needless_pass_by_value)]
+    pub fn webhook(&self, webhook_id: &str, body: Value) -> impl Future<Output = ()> + '_ {
+        self.record(format!("webhook {webhook_id}: {body}"));
+        if self.fake.receive_webhook(webhook_id, &body) == 0 {
+            self.fail(
+                "the webhook reached nobody",
+                vec![
+                    format!("expected: an automation subscribed to the webhook {webhook_id}"),
+                    "happened: no webhook trigger is for it".to_owned(),
+                ],
+            );
+        }
+        self.settle()
+    }
+
+    /// A message arrives on Home Assistant's MQTT broker, and everything settles: the
+    /// automations subscribed to an `mqtt` trigger whose topic and payload match get its firing.
+    /// In a scenario `with_mqtt` (feature `mqtt`) that broker is the program's too, and the
+    /// message is published there as well, as `run.mqtt().publish` does.
+    ///
+    /// # Panics
+    ///
+    /// If the scenario has no broker and no `mqtt` trigger matches.
+    ///
+    /// # Cancel safety
+    ///
+    /// Cancel safe. The message arrives when this is called, not when the future is polled;
+    /// dropping the future only skips the settle.
+    #[track_caller]
+    pub fn mqtt_message(&self, topic: &str, payload: &str) -> impl Future<Output = ()> + '_ {
+        self.record(format!("mqtt message {topic} = {payload}"));
+        let fired = self.fake.receive_mqtt(topic, payload);
+        #[cfg(feature = "mqtt")]
+        let on_a_broker = self.broker.as_ref().is_some_and(|(broker, _)| {
+            broker.publish(crabode_mqtt::Publish::text(topic, payload));
+            true
+        });
+        #[cfg(not(feature = "mqtt"))]
+        let on_a_broker = false;
+        if fired == 0 && !on_a_broker {
+            self.fail(
+                "the MQTT message reached nobody",
+                vec![
+                    format!("expected: an automation subscribed to an mqtt trigger for {topic}"),
+                    "happened: no mqtt trigger matches it, and the scenario has no broker"
+                        .to_owned(),
                 ],
             );
         }

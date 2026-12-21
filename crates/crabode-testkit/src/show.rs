@@ -582,18 +582,24 @@ impl Show<Datetime> for Timestamp {
     }
 }
 
-/// An `input_datetime` with only a date.
+/// An `input_datetime` with only a date. Without the attribute `timestamp`, which Home
+/// Assistant reckons in its own time zone.
 impl Show<InputDatetime> for civil::Date {
     fn into_state(self) -> (String, Map<String, Value>) {
         let (state, _) = Show::<Date>::into_state(self);
-        (state, helper_shape(true, false))
+        (state, helper_shape(Some(self), None))
     }
 }
 
 /// An `input_datetime` with only a time of day.
 impl Show<InputDatetime> for civil::Time {
     fn into_state(self) -> (String, Map<String, Value>) {
-        (iso_time(self), helper_shape(false, true))
+        let mut attributes = helper_shape(None, Some(self));
+        let seconds = i32::from(self.hour()) * 3600
+            + i32::from(self.minute()) * 60
+            + i32::from(self.second());
+        attributes.insert("timestamp".to_owned(), json!(seconds));
+        (iso_time(self), attributes)
     }
 }
 
@@ -601,7 +607,7 @@ impl Show<InputDatetime> for civil::Time {
 /// Assistant's: the state is the local time and the attribute `timestamp` the point in time.
 impl Show<InputDatetime> for ZonedDateTime {
     fn into_state(self) -> (String, Map<String, Value>) {
-        let mut attributes = helper_shape(true, true);
+        let mut attributes = helper_shape(Some(self.date()), Some(self.time()));
         let seconds = self.timestamp().as_second();
         attributes.insert("timestamp".to_owned(), json!(seconds));
         (self.strftime("%Y-%m-%d %H:%M:%S").to_string(), attributes)
@@ -642,10 +648,22 @@ pub(crate) fn iso_time(time: civil::Time) -> String {
     }
 }
 
-fn helper_shape(has_date: bool, has_time: bool) -> Map<String, Value> {
+/// The attributes of an `input_datetime` (`input_datetime/entity.py`), but `timestamp`.
+fn helper_shape(date: Option<civil::Date>, time: Option<civil::Time>) -> Map<String, Value> {
     let mut attributes = Map::new();
-    attributes.insert("has_date".to_owned(), json!(has_date));
-    attributes.insert("has_time".to_owned(), json!(has_time));
+    attributes.insert("has_date".to_owned(), json!(date.is_some()));
+    attributes.insert("has_time".to_owned(), json!(time.is_some()));
+    attributes.insert("editable".to_owned(), json!(false));
+    if let Some(date) = date {
+        attributes.insert("year".to_owned(), json!(date.year()));
+        attributes.insert("month".to_owned(), json!(date.month()));
+        attributes.insert("day".to_owned(), json!(date.day()));
+    }
+    if let Some(time) = time {
+        attributes.insert("hour".to_owned(), json!(time.hour()));
+        attributes.insert("minute".to_owned(), json!(time.minute()));
+        attributes.insert("second".to_owned(), json!(time.second()));
+    }
     attributes
 }
 

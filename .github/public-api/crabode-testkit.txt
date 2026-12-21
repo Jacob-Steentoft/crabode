@@ -220,14 +220,16 @@ pub fn crabode_testkit::run::Run::store(&self) -> &crabode_runtime::store::Store
 impl crabode_testkit::run::Run
 pub async fn crabode_testkit::run::Run::break_connection(&self)
 pub async fn crabode_testkit::run::Run::fire_event(&self, &str, serde_json::value::Value)
-pub fn crabode_testkit::run::Run::fire_trigger(&self, serde_json::value::Value, serde_json::value::Value) -> impl core::future::future::Future<Output = ()> + '_
+pub fn crabode_testkit::run::Run::fire_trigger(&self, impl serde_core::ser::Serialize, serde_json::value::Value) -> impl core::future::future::Future<Output = ()> + '_
 pub fn crabode_testkit::run::Run::fire_trigger_at_all(&self, serde_json::value::Value) -> impl core::future::future::Future<Output = ()> + '_
+pub fn crabode_testkit::run::Run::mqtt_message(&self, &str, &str) -> impl core::future::future::Future<Output = ()> + '_
 pub fn crabode_testkit::run::Run::refuse_next_call(&self)
 pub fn crabode_testkit::run::Run::refuse_next_call_with(&self, &str, &str)
 pub fn crabode_testkit::run::Run::refuse_next_service(&self, &str)
 pub fn crabode_testkit::run::Run::refuse_next_service_with(&self, &str, &str, &str)
 pub async fn crabode_testkit::run::Run::restore_connection(&self)
 pub async fn crabode_testkit::run::Run::set_all<E: crabode_runtime::entity::Entity, S: crabode_testkit::show::Show<E>>(&self, impl core::iter::traits::collect::IntoIterator<Item = (E, S)>)
+pub fn crabode_testkit::run::Run::webhook(&self, &str, serde_json::value::Value) -> impl core::future::future::Future<Output = ()> + '_
 impl crabode_testkit::run::Run
 pub fn crabode_testkit::run::Run::expect_call(&self, &impl crabode_runtime::call::ToServiceCall) -> core::time::Duration
 pub fn crabode_testkit::run::Run::expect_calls(&self, impl core::iter::traits::collect::IntoIterator<Item = crabode_runtime::service::ServiceCall>) -> core::time::Duration
@@ -540,14 +542,16 @@ pub fn crabode_testkit::run::Run::store(&self) -> &crabode_runtime::store::Store
 impl crabode_testkit::run::Run
 pub async fn crabode_testkit::run::Run::break_connection(&self)
 pub async fn crabode_testkit::run::Run::fire_event(&self, &str, serde_json::value::Value)
-pub fn crabode_testkit::run::Run::fire_trigger(&self, serde_json::value::Value, serde_json::value::Value) -> impl core::future::future::Future<Output = ()> + '_
+pub fn crabode_testkit::run::Run::fire_trigger(&self, impl serde_core::ser::Serialize, serde_json::value::Value) -> impl core::future::future::Future<Output = ()> + '_
 pub fn crabode_testkit::run::Run::fire_trigger_at_all(&self, serde_json::value::Value) -> impl core::future::future::Future<Output = ()> + '_
+pub fn crabode_testkit::run::Run::mqtt_message(&self, &str, &str) -> impl core::future::future::Future<Output = ()> + '_
 pub fn crabode_testkit::run::Run::refuse_next_call(&self)
 pub fn crabode_testkit::run::Run::refuse_next_call_with(&self, &str, &str)
 pub fn crabode_testkit::run::Run::refuse_next_service(&self, &str)
 pub fn crabode_testkit::run::Run::refuse_next_service_with(&self, &str, &str, &str)
 pub async fn crabode_testkit::run::Run::restore_connection(&self)
 pub async fn crabode_testkit::run::Run::set_all<E: crabode_runtime::entity::Entity, S: crabode_testkit::show::Show<E>>(&self, impl core::iter::traits::collect::IntoIterator<Item = (E, S)>)
+pub fn crabode_testkit::run::Run::webhook(&self, &str, serde_json::value::Value) -> impl core::future::future::Future<Output = ()> + '_
 impl crabode_testkit::run::Run
 pub fn crabode_testkit::run::Run::expect_call(&self, &impl crabode_runtime::call::ToServiceCall) -> core::time::Duration
 pub fn crabode_testkit::run::Run::expect_calls(&self, impl core::iter::traits::collect::IntoIterator<Item = crabode_runtime::service::ServiceCall>) -> core::time::Duration
