@@ -25,9 +25,9 @@ workspace = true
 mqtt = ["dep:crabode-mqtt", "crabode-runtime/mqtt"]
 
 [dependencies]
-crabode-client = { version = "0.1.2", path = "../crabode-client" }
-crabode-mqtt = { version = "0.1.2", path = "../crabode-mqtt", features = ["testing"], optional = true }
-crabode-runtime = { version = "0.1.2", path = "../crabode-runtime", features = ["testing"] }
+crabode-client = { version = "0.1.3", path = "../crabode-client" }
+crabode-mqtt = { version = "0.1.3", path = "../crabode-mqtt", features = ["testing"], optional = true }
+crabode-runtime = { version = "0.1.3", path = "../crabode-runtime", features = ["testing"] }
 serde = "1.0.230"
 serde_json = "1.0.157"
 tokio = { version = "1.54.2", default-features = false, features = ["macros", "rt", "sync", "test-util", "time"] }
