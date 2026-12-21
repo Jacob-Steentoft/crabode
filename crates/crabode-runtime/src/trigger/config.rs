@@ -138,14 +138,12 @@ macro_rules! builder {
         impl$(<$entity>)? $name$(<$entity>)? {
             /// The `id` of the trigger, which its firings carry ([`Firing::id`](super::Firing::id)).
             /// Without one, Home Assistant uses the trigger's position in the list.
-            #[must_use]
             pub fn id(mut self, id: impl Into<String>) -> Self {
                 self.fields.insert("id".to_owned(), Value::String(id.into()));
                 self
             }
 
             /// A name for the trigger, which its firings carry as `alias`.
-            #[must_use]
             pub fn alias(mut self, alias: impl Into<String>) -> Self {
                 self.fields
                     .insert("alias".to_owned(), Value::String(alias.into()));
