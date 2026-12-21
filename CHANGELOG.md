@@ -7,6 +7,13 @@ adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
 ## [Unreleased]
 
+## [0.1.2] - 2026-12-21
+
+Twelve more domains are typed: alarm control panels, water heaters, humidifiers and lawn mowers, and the values
+`date`, `time`, `datetime`, `text`, `input_datetime`, `counter`, `schedule` and `zone`, each with Home
+Assistant's own conditions and test-kit support. The crates only gain API; code generated again gets the
+typed states for these domains (see Changed). Supports Home Assistant 2025.12 to 2026.12, as 0.1.1 does.
+
 ### Added
 
 - `crabode-runtime`: typed handles and states for alarm control panels, water heaters, humidifiers and lawn
@@ -147,6 +154,7 @@ break the API and says so here.
 - The bounded queue behind every stream: a send never blocks the connection, and a slow reader is told how
   much it missed (`Lagged`). Programs meet it through the other crates.
 
-[Unreleased]: https://github.com/Jacob-Steentoft/crabode/compare/v0.1.1...HEAD
+[Unreleased]: https://github.com/Jacob-Steentoft/crabode/compare/v0.1.2...HEAD
+[0.1.2]: https://github.com/Jacob-Steentoft/crabode/compare/v0.1.1...v0.1.2
 [0.1.1]: https://github.com/Jacob-Steentoft/crabode/compare/v0.1.0...v0.1.1
 [0.1.0]: https://github.com/Jacob-Steentoft/crabode/releases/tag/v0.1.0
