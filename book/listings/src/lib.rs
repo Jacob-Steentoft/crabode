@@ -6,6 +6,69 @@
 
 pub mod generated;
 
+/// The mistakes of Appendix B: each one does not compile, and its twin does.
+///
+/// ```compile_fail,E0599
+#[doc = include_str!("../compile_fail/wrong_service_for_domain.rs")]
+/// ```
+///
+/// ```
+#[doc = include_str!("../compile_fail/right_service_for_domain.rs")]
+/// ```
+///
+/// ```compile_fail,E0277
+#[doc = include_str!("../compile_fail/builder_for_wrong_domain.rs")]
+/// ```
+///
+/// ```
+#[doc = include_str!("../compile_fail/builder_for_right_domain.rs")]
+/// ```
+///
+/// ```compile_fail,E0277
+#[doc = include_str!("../compile_fail/field_of_wrong_type.rs")]
+/// ```
+///
+/// ```compile_fail,E0599
+#[doc = include_str!("../compile_fail/condition_of_wrong_domain.rs")]
+/// ```
+///
+/// ```
+#[doc = include_str!("../compile_fail/condition_of_right_domain.rs")]
+/// ```
+///
+/// ```compile_fail,E0599
+#[doc = include_str!("../compile_fail/missing_prelude.rs")]
+/// ```
+///
+/// ```
+#[doc = include_str!("../compile_fail/with_prelude.rs")]
+/// ```
+///
+/// ```compile_fail
+#[doc = include_str!("../compile_fail/future_not_send.rs")]
+/// ```
+///
+/// ```
+#[doc = include_str!("../compile_fail/future_send.rs")]
+/// ```
+///
+/// ```compile_fail,E0277
+#[doc = include_str!("../compile_fail/question_mark_in_unit_fn.rs")]
+/// ```
+///
+/// ```
+#[doc = include_str!("../compile_fail/question_mark_in_result_fn.rs")]
+/// ```
+///
+/// ```compile_fail,E0308
+#[doc = include_str!("../compile_fail/missing_ok.rs")]
+/// ```
+///
+/// ```
+#[doc = include_str!("../compile_fail/with_ok.rs")]
+/// ```
+pub mod compiler_errors {}
+
 mod appendices;
 mod concepts;
 mod cookbook;
