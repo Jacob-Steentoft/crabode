@@ -1297,6 +1297,8 @@ pub const crabode_runtime::entity::AlarmControlPanel::DOMAIN: &'static str
 pub fn crabode_runtime::entity::AlarmControlPanel::from_id(crabode_runtime::entity::EntityId) -> core::result::Result<Self, crabode_runtime::entity::WrongDomain>
 impl crabode_runtime::features::HasFeatures for crabode_runtime::entity::AlarmControlPanel
 pub type crabode_runtime::entity::AlarmControlPanel::Features = crabode_runtime::features::AlarmControlPanelFeatures
+impl crabode_runtime::trigger::StateWord<crabode_runtime::entity::AlarmControlPanel> for crabode_runtime::state::AlarmControlPanelStatus
+pub fn crabode_runtime::state::AlarmControlPanelStatus::into_word(self) -> alloc::string::String
 impl serde_core::ser::Serialize for crabode_runtime::entity::AlarmControlPanel
 pub fn crabode_runtime::entity::AlarmControlPanel::serialize<S: serde_core::ser::Serializer>(&self, S) -> core::result::Result<<S as serde_core::ser::Serializer>::Ok, <S as serde_core::ser::Serializer>::Error>
 pub struct crabode_runtime::entity::Automation
@@ -1442,6 +1444,8 @@ pub const crabode_runtime::entity::Climate::DOMAIN: &'static str
 pub fn crabode_runtime::entity::Climate::from_id(crabode_runtime::entity::EntityId) -> core::result::Result<Self, crabode_runtime::entity::WrongDomain>
 impl crabode_runtime::features::HasFeatures for crabode_runtime::entity::Climate
 pub type crabode_runtime::entity::Climate::Features = crabode_runtime::features::ClimateFeatures
+impl crabode_runtime::trigger::StateWord<crabode_runtime::entity::Climate> for crabode_runtime::state::HvacMode
+pub fn crabode_runtime::state::HvacMode::into_word(self) -> alloc::string::String
 impl serde_core::ser::Serialize for crabode_runtime::entity::Climate
 pub fn crabode_runtime::entity::Climate::serialize<S: serde_core::ser::Serializer>(&self, S) -> core::result::Result<<S as serde_core::ser::Serializer>::Ok, <S as serde_core::ser::Serializer>::Error>
 pub struct crabode_runtime::entity::Counter
@@ -1503,6 +1507,8 @@ pub const crabode_runtime::entity::Cover::DOMAIN: &'static str
 pub fn crabode_runtime::entity::Cover::from_id(crabode_runtime::entity::EntityId) -> core::result::Result<Self, crabode_runtime::entity::WrongDomain>
 impl crabode_runtime::features::HasFeatures for crabode_runtime::entity::Cover
 pub type crabode_runtime::entity::Cover::Features = crabode_runtime::features::CoverFeatures
+impl crabode_runtime::trigger::StateWord<crabode_runtime::entity::Cover> for crabode_runtime::state::CoverStatus
+pub fn crabode_runtime::state::CoverStatus::into_word(self) -> alloc::string::String
 impl serde_core::ser::Serialize for crabode_runtime::entity::Cover
 pub fn crabode_runtime::entity::Cover::serialize<S: serde_core::ser::Serializer>(&self, S) -> core::result::Result<<S as serde_core::ser::Serializer>::Ok, <S as serde_core::ser::Serializer>::Error>
 pub struct crabode_runtime::entity::Date
@@ -1906,6 +1912,8 @@ pub fn crabode_runtime::entity::InputDatetime::unavailable(self) -> crabode_runt
 pub fn crabode_runtime::entity::InputDatetime::unknown(self) -> crabode_runtime::condition::Condition
 impl core::convert::From<crabode_runtime::entity::InputDatetime> for crabode_runtime::entity::EntityId
 pub fn crabode_runtime::entity::EntityId::from(crabode_runtime::entity::InputDatetime) -> crabode_runtime::entity::EntityId
+impl core::convert::From<crabode_runtime::entity::InputDatetime> for crabode_runtime::trigger::At
+pub fn crabode_runtime::trigger::At::from(crabode_runtime::entity::InputDatetime) -> Self
 impl core::fmt::Display for crabode_runtime::entity::InputDatetime
 pub fn crabode_runtime::entity::InputDatetime::fmt(&self, &mut core::fmt::Formatter<'_>) -> core::fmt::Result
 impl crabode_runtime::entity::Entity for crabode_runtime::entity::InputDatetime
@@ -2033,6 +2041,8 @@ pub const crabode_runtime::entity::LawnMower::DOMAIN: &'static str
 pub fn crabode_runtime::entity::LawnMower::from_id(crabode_runtime::entity::EntityId) -> core::result::Result<Self, crabode_runtime::entity::WrongDomain>
 impl crabode_runtime::features::HasFeatures for crabode_runtime::entity::LawnMower
 pub type crabode_runtime::entity::LawnMower::Features = crabode_runtime::features::LawnMowerFeatures
+impl crabode_runtime::trigger::StateWord<crabode_runtime::entity::LawnMower> for crabode_runtime::state::LawnMowerActivity
+pub fn crabode_runtime::state::LawnMowerActivity::into_word(self) -> alloc::string::String
 impl serde_core::ser::Serialize for crabode_runtime::entity::LawnMower
 pub fn crabode_runtime::entity::LawnMower::serialize<S: serde_core::ser::Serializer>(&self, S) -> core::result::Result<<S as serde_core::ser::Serializer>::Ok, <S as serde_core::ser::Serializer>::Error>
 pub struct crabode_runtime::entity::Light
@@ -2096,6 +2106,8 @@ pub const crabode_runtime::entity::Lock::DOMAIN: &'static str
 pub fn crabode_runtime::entity::Lock::from_id(crabode_runtime::entity::EntityId) -> core::result::Result<Self, crabode_runtime::entity::WrongDomain>
 impl crabode_runtime::features::HasFeatures for crabode_runtime::entity::Lock
 pub type crabode_runtime::entity::Lock::Features = crabode_runtime::features::LockFeatures
+impl crabode_runtime::trigger::StateWord<crabode_runtime::entity::Lock> for crabode_runtime::state::LockStatus
+pub fn crabode_runtime::state::LockStatus::into_word(self) -> alloc::string::String
 impl serde_core::ser::Serialize for crabode_runtime::entity::Lock
 pub fn crabode_runtime::entity::Lock::serialize<S: serde_core::ser::Serializer>(&self, S) -> core::result::Result<<S as serde_core::ser::Serializer>::Ok, <S as serde_core::ser::Serializer>::Error>
 pub struct crabode_runtime::entity::MediaPlayer
@@ -2127,6 +2139,8 @@ pub const crabode_runtime::entity::MediaPlayer::DOMAIN: &'static str
 pub fn crabode_runtime::entity::MediaPlayer::from_id(crabode_runtime::entity::EntityId) -> core::result::Result<Self, crabode_runtime::entity::WrongDomain>
 impl crabode_runtime::features::HasFeatures for crabode_runtime::entity::MediaPlayer
 pub type crabode_runtime::entity::MediaPlayer::Features = crabode_runtime::features::MediaPlayerFeatures
+impl crabode_runtime::trigger::StateWord<crabode_runtime::entity::MediaPlayer> for crabode_runtime::state::MediaStatus
+pub fn crabode_runtime::state::MediaStatus::into_word(self) -> alloc::string::String
 impl serde_core::ser::Serialize for crabode_runtime::entity::MediaPlayer
 pub fn crabode_runtime::entity::MediaPlayer::serialize<S: serde_core::ser::Serializer>(&self, S) -> core::result::Result<<S as serde_core::ser::Serializer>::Ok, <S as serde_core::ser::Serializer>::Error>
 pub struct crabode_runtime::entity::Number
@@ -2356,6 +2370,8 @@ pub const fn crabode_runtime::entity::Sensor<T>::cast<U>(self) -> crabode_runtim
 pub fn crabode_runtime::entity::Sensor<T>::from_id(crabode_runtime::entity::EntityId) -> core::result::Result<Self, crabode_runtime::entity::WrongDomain>
 pub const fn crabode_runtime::entity::Sensor<T>::id(&self) -> crabode_runtime::entity::EntityId
 pub const fn crabode_runtime::entity::Sensor<T>::new(&'static str) -> Self
+impl core::convert::From<crabode_runtime::entity::Sensor<jiff::timestamp::Timestamp>> for crabode_runtime::trigger::At
+pub fn crabode_runtime::trigger::At::from(crabode_runtime::entity::Sensor<jiff::timestamp::Timestamp>) -> Self
 impl<T: crabode_runtime::state::SensorValue> crabode_runtime::entity::Entity for crabode_runtime::entity::Sensor<T>
 pub type crabode_runtime::entity::Sensor<T>::State = crabode_runtime::state::SensorState<T>
 pub fn crabode_runtime::entity::Sensor<T>::id(&self) -> crabode_runtime::entity::EntityId
@@ -2520,6 +2536,8 @@ pub fn crabode_runtime::entity::Timer::id(&self) -> crabode_runtime::entity::Ent
 impl crabode_runtime::entity::TypedEntity for crabode_runtime::entity::Timer
 pub const crabode_runtime::entity::Timer::DOMAIN: &'static str
 pub fn crabode_runtime::entity::Timer::from_id(crabode_runtime::entity::EntityId) -> core::result::Result<Self, crabode_runtime::entity::WrongDomain>
+impl crabode_runtime::trigger::StateWord<crabode_runtime::entity::Timer> for crabode_runtime::state::TimerStatus
+pub fn crabode_runtime::state::TimerStatus::into_word(self) -> alloc::string::String
 impl serde_core::ser::Serialize for crabode_runtime::entity::Timer
 pub fn crabode_runtime::entity::Timer::serialize<S: serde_core::ser::Serializer>(&self, S) -> core::result::Result<<S as serde_core::ser::Serializer>::Ok, <S as serde_core::ser::Serializer>::Error>
 pub struct crabode_runtime::entity::Todo
@@ -2617,6 +2635,8 @@ pub const crabode_runtime::entity::Vacuum::DOMAIN: &'static str
 pub fn crabode_runtime::entity::Vacuum::from_id(crabode_runtime::entity::EntityId) -> core::result::Result<Self, crabode_runtime::entity::WrongDomain>
 impl crabode_runtime::features::HasFeatures for crabode_runtime::entity::Vacuum
 pub type crabode_runtime::entity::Vacuum::Features = crabode_runtime::features::VacuumFeatures
+impl crabode_runtime::trigger::StateWord<crabode_runtime::entity::Vacuum> for crabode_runtime::state::VacuumStatus
+pub fn crabode_runtime::state::VacuumStatus::into_word(self) -> alloc::string::String
 impl serde_core::ser::Serialize for crabode_runtime::entity::Vacuum
 pub fn crabode_runtime::entity::Vacuum::serialize<S: serde_core::ser::Serializer>(&self, S) -> core::result::Result<<S as serde_core::ser::Serializer>::Ok, <S as serde_core::ser::Serializer>::Error>
 pub struct crabode_runtime::entity::WaterHeater
@@ -2650,6 +2670,8 @@ pub const crabode_runtime::entity::WaterHeater::DOMAIN: &'static str
 pub fn crabode_runtime::entity::WaterHeater::from_id(crabode_runtime::entity::EntityId) -> core::result::Result<Self, crabode_runtime::entity::WrongDomain>
 impl crabode_runtime::features::HasFeatures for crabode_runtime::entity::WaterHeater
 pub type crabode_runtime::entity::WaterHeater::Features = crabode_runtime::features::WaterHeaterFeatures
+impl crabode_runtime::trigger::StateWord<crabode_runtime::entity::WaterHeater> for crabode_runtime::state::WaterHeaterMode
+pub fn crabode_runtime::state::WaterHeaterMode::into_word(self) -> alloc::string::String
 impl serde_core::ser::Serialize for crabode_runtime::entity::WaterHeater
 pub fn crabode_runtime::entity::WaterHeater::serialize<S: serde_core::ser::Serializer>(&self, S) -> core::result::Result<<S as serde_core::ser::Serializer>::Ok, <S as serde_core::ser::Serializer>::Error>
 pub struct crabode_runtime::entity::Weather
@@ -4513,6 +4535,8 @@ pub fn crabode_runtime::state::AlarmControlPanelStatus::as_str(&self) -> &str
 pub fn crabode_runtime::state::AlarmControlPanelStatus::from_text(&str) -> Self
 impl core::fmt::Display for crabode_runtime::state::AlarmControlPanelStatus
 pub fn crabode_runtime::state::AlarmControlPanelStatus::fmt(&self, &mut core::fmt::Formatter<'_>) -> core::fmt::Result
+impl crabode_runtime::trigger::StateWord<crabode_runtime::entity::AlarmControlPanel> for crabode_runtime::state::AlarmControlPanelStatus
+pub fn crabode_runtime::state::AlarmControlPanelStatus::into_word(self) -> alloc::string::String
 #[non_exhaustive] pub enum crabode_runtime::state::ColorMode
 pub crabode_runtime::state::ColorMode::Brightness
 pub crabode_runtime::state::ColorMode::ColorTemp
@@ -4541,6 +4565,8 @@ pub fn crabode_runtime::state::CoverStatus::as_str(&self) -> &str
 pub fn crabode_runtime::state::CoverStatus::from_text(&str) -> Self
 impl core::fmt::Display for crabode_runtime::state::CoverStatus
 pub fn crabode_runtime::state::CoverStatus::fmt(&self, &mut core::fmt::Formatter<'_>) -> core::fmt::Result
+impl crabode_runtime::trigger::StateWord<crabode_runtime::entity::Cover> for crabode_runtime::state::CoverStatus
+pub fn crabode_runtime::state::CoverStatus::into_word(self) -> alloc::string::String
 #[non_exhaustive] pub enum crabode_runtime::state::HumidifierAction
 pub crabode_runtime::state::HumidifierAction::Drying
 pub crabode_runtime::state::HumidifierAction::Humidifying
@@ -4581,6 +4607,8 @@ pub fn crabode_runtime::state::HvacMode::as_str(&self) -> &str
 pub fn crabode_runtime::state::HvacMode::from_text(&str) -> Self
 impl core::fmt::Display for crabode_runtime::state::HvacMode
 pub fn crabode_runtime::state::HvacMode::fmt(&self, &mut core::fmt::Formatter<'_>) -> core::fmt::Result
+impl crabode_runtime::trigger::StateWord<crabode_runtime::entity::Climate> for crabode_runtime::state::HvacMode
+pub fn crabode_runtime::state::HvacMode::into_word(self) -> alloc::string::String
 #[non_exhaustive] pub enum crabode_runtime::state::LawnMowerActivity
 pub crabode_runtime::state::LawnMowerActivity::Docked
 pub crabode_runtime::state::LawnMowerActivity::Error
@@ -4594,6 +4622,8 @@ pub fn crabode_runtime::state::LawnMowerActivity::as_str(&self) -> &str
 pub fn crabode_runtime::state::LawnMowerActivity::from_text(&str) -> Self
 impl core::fmt::Display for crabode_runtime::state::LawnMowerActivity
 pub fn crabode_runtime::state::LawnMowerActivity::fmt(&self, &mut core::fmt::Formatter<'_>) -> core::fmt::Result
+impl crabode_runtime::trigger::StateWord<crabode_runtime::entity::LawnMower> for crabode_runtime::state::LawnMowerActivity
+pub fn crabode_runtime::state::LawnMowerActivity::into_word(self) -> alloc::string::String
 #[non_exhaustive] pub enum crabode_runtime::state::LockStatus
 pub crabode_runtime::state::LockStatus::Jammed
 pub crabode_runtime::state::LockStatus::Locked
@@ -4608,6 +4638,8 @@ pub fn crabode_runtime::state::LockStatus::as_str(&self) -> &str
 pub fn crabode_runtime::state::LockStatus::from_text(&str) -> Self
 impl core::fmt::Display for crabode_runtime::state::LockStatus
 pub fn crabode_runtime::state::LockStatus::fmt(&self, &mut core::fmt::Formatter<'_>) -> core::fmt::Result
+impl crabode_runtime::trigger::StateWord<crabode_runtime::entity::Lock> for crabode_runtime::state::LockStatus
+pub fn crabode_runtime::state::LockStatus::into_word(self) -> alloc::string::String
 #[non_exhaustive] pub enum crabode_runtime::state::MediaStatus
 pub crabode_runtime::state::MediaStatus::Buffering
 pub crabode_runtime::state::MediaStatus::Idle
@@ -4622,6 +4654,8 @@ pub fn crabode_runtime::state::MediaStatus::as_str(&self) -> &str
 pub fn crabode_runtime::state::MediaStatus::from_text(&str) -> Self
 impl core::fmt::Display for crabode_runtime::state::MediaStatus
 pub fn crabode_runtime::state::MediaStatus::fmt(&self, &mut core::fmt::Formatter<'_>) -> core::fmt::Result
+impl crabode_runtime::trigger::StateWord<crabode_runtime::entity::MediaPlayer> for crabode_runtime::state::MediaStatus
+pub fn crabode_runtime::state::MediaStatus::into_word(self) -> alloc::string::String
 pub enum crabode_runtime::state::Reading<T>
 pub crabode_runtime::state::Reading::Malformed
 pub crabode_runtime::state::Reading::Missing
@@ -4651,6 +4685,8 @@ pub fn crabode_runtime::state::TimerStatus::as_str(&self) -> &str
 pub fn crabode_runtime::state::TimerStatus::from_text(&str) -> Self
 impl core::fmt::Display for crabode_runtime::state::TimerStatus
 pub fn crabode_runtime::state::TimerStatus::fmt(&self, &mut core::fmt::Formatter<'_>) -> core::fmt::Result
+impl crabode_runtime::trigger::StateWord<crabode_runtime::entity::Timer> for crabode_runtime::state::TimerStatus
+pub fn crabode_runtime::state::TimerStatus::into_word(self) -> alloc::string::String
 #[non_exhaustive] pub enum crabode_runtime::state::VacuumStatus
 pub crabode_runtime::state::VacuumStatus::Cleaning
 pub crabode_runtime::state::VacuumStatus::Docked
@@ -4664,6 +4700,8 @@ pub fn crabode_runtime::state::VacuumStatus::as_str(&self) -> &str
 pub fn crabode_runtime::state::VacuumStatus::from_text(&str) -> Self
 impl core::fmt::Display for crabode_runtime::state::VacuumStatus
 pub fn crabode_runtime::state::VacuumStatus::fmt(&self, &mut core::fmt::Formatter<'_>) -> core::fmt::Result
+impl crabode_runtime::trigger::StateWord<crabode_runtime::entity::Vacuum> for crabode_runtime::state::VacuumStatus
+pub fn crabode_runtime::state::VacuumStatus::into_word(self) -> alloc::string::String
 #[non_exhaustive] pub enum crabode_runtime::state::WaterHeaterMode
 pub crabode_runtime::state::WaterHeaterMode::Eco
 pub crabode_runtime::state::WaterHeaterMode::Electric
@@ -4678,6 +4716,8 @@ pub fn crabode_runtime::state::WaterHeaterMode::as_str(&self) -> &str
 pub fn crabode_runtime::state::WaterHeaterMode::from_text(&str) -> Self
 impl core::fmt::Display for crabode_runtime::state::WaterHeaterMode
 pub fn crabode_runtime::state::WaterHeaterMode::fmt(&self, &mut core::fmt::Formatter<'_>) -> core::fmt::Result
+impl crabode_runtime::trigger::StateWord<crabode_runtime::entity::WaterHeater> for crabode_runtime::state::WaterHeaterMode
+pub fn crabode_runtime::state::WaterHeaterMode::into_word(self) -> alloc::string::String
 pub struct crabode_runtime::state::AlarmControlPanelState
 impl crabode_runtime::state::AlarmControlPanelState
 pub fn crabode_runtime::state::AlarmControlPanelState::attr<A: serde_core::de::DeserializeOwned>(&self, &str) -> core::option::Option<A>
@@ -5401,13 +5441,125 @@ pub fn crabode_runtime::testing::real_time_limit(core::time::Duration) -> core::
 pub fn crabode_runtime::testing::within<F: core::future::future::Future>(core::time::Duration, F) -> impl core::future::future::Future<Output = <F as core::future::future::Future>::Output>
 pub fn crabode_runtime::testing::within_real<F: core::future::future::Future>(core::time::Duration, core::time::Duration, F) -> impl core::future::future::Future<Output = <F as core::future::future::Future>::Output>
 pub mod crabode_runtime::trigger
+#[non_exhaustive] pub enum crabode_runtime::trigger::NotificationUpdate
+pub crabode_runtime::trigger::NotificationUpdate::Added
+pub crabode_runtime::trigger::NotificationUpdate::Current
+pub crabode_runtime::trigger::NotificationUpdate::Removed
+pub crabode_runtime::trigger::NotificationUpdate::Updated
+pub enum crabode_runtime::trigger::TimePattern
+pub crabode_runtime::trigger::TimePattern::Any
+pub crabode_runtime::trigger::TimePattern::At(u8)
+pub crabode_runtime::trigger::TimePattern::Every(u8)
 #[non_exhaustive] pub enum crabode_runtime::trigger::TriggerError
 pub crabode_runtime::trigger::TriggerError::Closed(crabode_client::error::CloseReason)
 pub crabode_runtime::trigger::TriggerError::InvalidConfig(alloc::string::String)
 pub crabode_runtime::trigger::TriggerError::NotAllowed
 pub crabode_runtime::trigger::TriggerError::NotAllowed::message: alloc::string::String
 pub crabode_runtime::trigger::TriggerError::Refused(crabode_client::error::Refusal)
+pub enum crabode_runtime::trigger::WebhookMethod
+pub crabode_runtime::trigger::WebhookMethod::Get
+pub crabode_runtime::trigger::WebhookMethod::Head
+pub crabode_runtime::trigger::WebhookMethod::Post
+pub crabode_runtime::trigger::WebhookMethod::Put
+pub struct crabode_runtime::trigger::At(_)
+impl crabode_runtime::trigger::At
+pub fn crabode_runtime::trigger::At::offset_after(self, core::time::Duration) -> Self
+pub fn crabode_runtime::trigger::At::offset_before(self, core::time::Duration) -> Self
+impl core::convert::From<crabode_runtime::entity::InputDatetime> for crabode_runtime::trigger::At
+pub fn crabode_runtime::trigger::At::from(crabode_runtime::entity::InputDatetime) -> Self
+impl core::convert::From<crabode_runtime::entity::Sensor<jiff::timestamp::Timestamp>> for crabode_runtime::trigger::At
+pub fn crabode_runtime::trigger::At::from(crabode_runtime::entity::Sensor<jiff::timestamp::Timestamp>) -> Self
+impl core::convert::From<jiff::civil::time::Time> for crabode_runtime::trigger::At
+pub fn crabode_runtime::trigger::At::from(jiff::civil::time::Time) -> Self
+pub struct crabode_runtime::trigger::AttributeTrigger<E>
+impl<E: crabode_runtime::entity::Entity> crabode_runtime::trigger::AttributeTrigger<E>
+pub fn crabode_runtime::trigger::AttributeTrigger<E>::for_at_least(self, core::time::Duration) -> Self
+pub fn crabode_runtime::trigger::AttributeTrigger<E>::from(self, impl core::convert::Into<serde_json::value::Value>) -> Self
+pub fn crabode_runtime::trigger::AttributeTrigger<E>::to(self, impl core::convert::Into<serde_json::value::Value>) -> Self
+impl<E> crabode_runtime::trigger::AttributeTrigger<E>
+pub fn crabode_runtime::trigger::AttributeTrigger<E>::alias(self, impl core::convert::Into<alloc::string::String>) -> Self
+pub fn crabode_runtime::trigger::AttributeTrigger<E>::id(self, impl core::convert::Into<alloc::string::String>) -> Self
+pub fn crabode_runtime::trigger::AttributeTrigger<E>::to_json(&self) -> serde_json::value::Value
+impl<E> core::convert::From<crabode_runtime::trigger::AttributeTrigger<E>> for crabode_runtime::trigger::Trigger
+pub fn crabode_runtime::trigger::Trigger::from(crabode_runtime::trigger::AttributeTrigger<E>) -> Self
+impl<E> serde_core::ser::Serialize for crabode_runtime::trigger::AttributeTrigger<E>
+pub fn crabode_runtime::trigger::AttributeTrigger<E>::serialize<S: serde_core::ser::Serializer>(&self, S) -> core::result::Result<<S as serde_core::ser::Serializer>::Ok, <S as serde_core::ser::Serializer>::Error>
+pub struct crabode_runtime::trigger::CalendarFiring<'a>
+impl crabode_runtime::trigger::CalendarFiring<'_>
+pub fn crabode_runtime::trigger::CalendarFiring<'_>::event(&self) -> core::option::Option<crabode_runtime::answer::CalendarEvent>
+pub fn crabode_runtime::trigger::CalendarFiring<'_>::is_end(&self) -> bool
+pub fn crabode_runtime::trigger::CalendarFiring<'_>::is_start(&self) -> bool
+pub fn crabode_runtime::trigger::CalendarFiring<'_>::offset(&self) -> core::option::Option<jiff::signed_duration::SignedDuration>
+pub struct crabode_runtime::trigger::CalendarTrigger
+impl crabode_runtime::trigger::CalendarTrigger
+pub fn crabode_runtime::trigger::CalendarTrigger::alias(self, impl core::convert::Into<alloc::string::String>) -> Self
+pub fn crabode_runtime::trigger::CalendarTrigger::id(self, impl core::convert::Into<alloc::string::String>) -> Self
+pub fn crabode_runtime::trigger::CalendarTrigger::to_json(&self) -> serde_json::value::Value
+impl crabode_runtime::trigger::CalendarTrigger
+pub fn crabode_runtime::trigger::CalendarTrigger::end(crabode_runtime::entity::Calendar) -> Self
+pub fn crabode_runtime::trigger::CalendarTrigger::offset_after(self, core::time::Duration) -> Self
+pub fn crabode_runtime::trigger::CalendarTrigger::offset_before(self, core::time::Duration) -> Self
+pub fn crabode_runtime::trigger::CalendarTrigger::start(crabode_runtime::entity::Calendar) -> Self
+impl core::convert::From<crabode_runtime::trigger::CalendarTrigger> for crabode_runtime::trigger::Trigger
+pub fn crabode_runtime::trigger::Trigger::from(crabode_runtime::trigger::CalendarTrigger) -> Self
+impl serde_core::ser::Serialize for crabode_runtime::trigger::CalendarTrigger
+pub fn crabode_runtime::trigger::CalendarTrigger::serialize<S: serde_core::ser::Serializer>(&self, S) -> core::result::Result<<S as serde_core::ser::Serializer>::Ok, <S as serde_core::ser::Serializer>::Error>
+pub struct crabode_runtime::trigger::ConversationFiring<'a>
+impl<'a> crabode_runtime::trigger::ConversationFiring<'a>
+pub fn crabode_runtime::trigger::ConversationFiring<'a>::device_id(&self) -> core::option::Option<&'a str>
+pub fn crabode_runtime::trigger::ConversationFiring<'a>::language(&self) -> core::option::Option<&'a str>
+pub fn crabode_runtime::trigger::ConversationFiring<'a>::satellite_id(&self) -> core::option::Option<&'a str>
+pub fn crabode_runtime::trigger::ConversationFiring<'a>::sentence(&self) -> core::option::Option<&'a str>
+pub fn crabode_runtime::trigger::ConversationFiring<'a>::slot(&self, &str) -> core::option::Option<&'a serde_json::value::Value>
+pub fn crabode_runtime::trigger::ConversationFiring<'a>::slots(&self) -> core::option::Option<&'a serde_json::map::Map<alloc::string::String, serde_json::value::Value>>
+pub struct crabode_runtime::trigger::ConversationTrigger
+impl crabode_runtime::trigger::ConversationTrigger
+pub fn crabode_runtime::trigger::ConversationTrigger::alias(self, impl core::convert::Into<alloc::string::String>) -> Self
+pub fn crabode_runtime::trigger::ConversationTrigger::id(self, impl core::convert::Into<alloc::string::String>) -> Self
+pub fn crabode_runtime::trigger::ConversationTrigger::to_json(&self) -> serde_json::value::Value
+impl crabode_runtime::trigger::ConversationTrigger
+pub fn crabode_runtime::trigger::ConversationTrigger::new(impl core::convert::Into<alloc::string::String>) -> Self
+pub fn crabode_runtime::trigger::ConversationTrigger::or(self, impl core::convert::Into<alloc::string::String>) -> Self
+impl core::convert::From<crabode_runtime::trigger::ConversationTrigger> for crabode_runtime::trigger::Trigger
+pub fn crabode_runtime::trigger::Trigger::from(crabode_runtime::trigger::ConversationTrigger) -> Self
+impl serde_core::ser::Serialize for crabode_runtime::trigger::ConversationTrigger
+pub fn crabode_runtime::trigger::ConversationTrigger::serialize<S: serde_core::ser::Serializer>(&self, S) -> core::result::Result<<S as serde_core::ser::Serializer>::Ok, <S as serde_core::ser::Serializer>::Error>
+pub struct crabode_runtime::trigger::EventFiring<'a>
+impl<'a> crabode_runtime::trigger::EventFiring<'a>
+pub fn crabode_runtime::trigger::EventFiring<'a>::context(&self) -> core::option::Option<crabode_client::command::Context>
+pub fn crabode_runtime::trigger::EventFiring<'a>::data(&self) -> &'a serde_json::value::Value
+pub fn crabode_runtime::trigger::EventFiring<'a>::event_type(&self) -> core::option::Option<&'a str>
+pub fn crabode_runtime::trigger::EventFiring<'a>::origin(&self) -> core::option::Option<&'a str>
+pub fn crabode_runtime::trigger::EventFiring<'a>::time_fired(&self) -> core::option::Option<jiff::timestamp::Timestamp>
+pub struct crabode_runtime::trigger::EventTrigger
+impl crabode_runtime::trigger::EventTrigger
+pub fn crabode_runtime::trigger::EventTrigger::alias(self, impl core::convert::Into<alloc::string::String>) -> Self
+pub fn crabode_runtime::trigger::EventTrigger::id(self, impl core::convert::Into<alloc::string::String>) -> Self
+pub fn crabode_runtime::trigger::EventTrigger::to_json(&self) -> serde_json::value::Value
+impl crabode_runtime::trigger::EventTrigger
+pub fn crabode_runtime::trigger::EventTrigger::by_user(self, impl core::convert::Into<alloc::string::String>) -> Self
+pub fn crabode_runtime::trigger::EventTrigger::data(self, impl core::convert::Into<alloc::string::String>, impl core::convert::Into<serde_json::value::Value>) -> Self
+pub fn crabode_runtime::trigger::EventTrigger::of(impl core::convert::Into<alloc::string::String>) -> Self
+pub fn crabode_runtime::trigger::EventTrigger::or(self, impl core::convert::Into<alloc::string::String>) -> Self
+impl core::convert::From<crabode_runtime::trigger::EventTrigger> for crabode_runtime::trigger::Trigger
+pub fn crabode_runtime::trigger::Trigger::from(crabode_runtime::trigger::EventTrigger) -> Self
+impl serde_core::ser::Serialize for crabode_runtime::trigger::EventTrigger
+pub fn crabode_runtime::trigger::EventTrigger::serialize<S: serde_core::ser::Serializer>(&self, S) -> core::result::Result<<S as serde_core::ser::Serializer>::Ok, <S as serde_core::ser::Serializer>::Error>
 pub struct crabode_runtime::trigger::Firing
+impl crabode_runtime::trigger::Firing
+pub fn crabode_runtime::trigger::Firing::alias(&self) -> core::option::Option<&str>
+pub fn crabode_runtime::trigger::Firing::calendar(&self) -> core::option::Option<crabode_runtime::trigger::CalendarFiring<'_>>
+pub fn crabode_runtime::trigger::Firing::conversation(&self) -> core::option::Option<crabode_runtime::trigger::ConversationFiring<'_>>
+pub fn crabode_runtime::trigger::Firing::event(&self) -> core::option::Option<crabode_runtime::trigger::EventFiring<'_>>
+pub fn crabode_runtime::trigger::Firing::index(&self) -> core::option::Option<usize>
+pub fn crabode_runtime::trigger::Firing::mqtt(&self) -> core::option::Option<crabode_runtime::trigger::MqttFiring<'_>>
+pub fn crabode_runtime::trigger::Firing::notification(&self) -> core::option::Option<crabode_runtime::trigger::NotificationFiring<'_>>
+pub fn crabode_runtime::trigger::Firing::state_change(&self) -> core::option::Option<crabode_runtime::trigger::StateChange<'_>>
+pub fn crabode_runtime::trigger::Firing::sun(&self) -> core::option::Option<crabode_runtime::trigger::SunFiring<'_>>
+pub fn crabode_runtime::trigger::Firing::tag(&self) -> core::option::Option<crabode_runtime::trigger::TagFiring<'_>>
+pub fn crabode_runtime::trigger::Firing::time(&self) -> core::option::Option<crabode_runtime::trigger::TimeFiring<'_>>
+pub fn crabode_runtime::trigger::Firing::webhook(&self) -> core::option::Option<crabode_runtime::trigger::WebhookFiring<'_>>
+pub fn crabode_runtime::trigger::Firing::zone(&self) -> core::option::Option<crabode_runtime::trigger::ZoneFiring<'_>>
 impl crabode_runtime::trigger::Firing
 pub fn crabode_runtime::trigger::Firing::context(&self) -> core::option::Option<&crabode_client::command::Context>
 pub fn crabode_runtime::trigger::Firing::description(&self) -> core::option::Option<&str>
@@ -5415,9 +5567,242 @@ pub fn crabode_runtime::trigger::Firing::entity_id(&self) -> core::option::Optio
 pub fn crabode_runtime::trigger::Firing::get(&self, &str) -> core::option::Option<&serde_json::value::Value>
 pub fn crabode_runtime::trigger::Firing::id(&self) -> core::option::Option<&str>
 pub fn crabode_runtime::trigger::Firing::into_variables(self) -> serde_json::value::Value
+pub fn crabode_runtime::trigger::Firing::new(serde_json::value::Value, core::option::Option<crabode_client::command::Context>) -> Self
 pub fn crabode_runtime::trigger::Firing::platform(&self) -> core::option::Option<&str>
 pub fn crabode_runtime::trigger::Firing::trigger(&self) -> &serde_json::value::Value
 pub fn crabode_runtime::trigger::Firing::variables(&self) -> &serde_json::value::Value
+pub struct crabode_runtime::trigger::HomeAssistantTrigger
+impl crabode_runtime::trigger::HomeAssistantTrigger
+pub fn crabode_runtime::trigger::HomeAssistantTrigger::alias(self, impl core::convert::Into<alloc::string::String>) -> Self
+pub fn crabode_runtime::trigger::HomeAssistantTrigger::id(self, impl core::convert::Into<alloc::string::String>) -> Self
+pub fn crabode_runtime::trigger::HomeAssistantTrigger::to_json(&self) -> serde_json::value::Value
+impl crabode_runtime::trigger::HomeAssistantTrigger
+pub fn crabode_runtime::trigger::HomeAssistantTrigger::shutdown() -> Self
+pub fn crabode_runtime::trigger::HomeAssistantTrigger::start() -> Self
+impl core::convert::From<crabode_runtime::trigger::HomeAssistantTrigger> for crabode_runtime::trigger::Trigger
+pub fn crabode_runtime::trigger::Trigger::from(crabode_runtime::trigger::HomeAssistantTrigger) -> Self
+impl serde_core::ser::Serialize for crabode_runtime::trigger::HomeAssistantTrigger
+pub fn crabode_runtime::trigger::HomeAssistantTrigger::serialize<S: serde_core::ser::Serializer>(&self, S) -> core::result::Result<<S as serde_core::ser::Serializer>::Ok, <S as serde_core::ser::Serializer>::Error>
+pub struct crabode_runtime::trigger::Limit(_)
+impl crabode_runtime::trigger::Limit
+pub fn crabode_runtime::trigger::Limit::entity(impl crabode_runtime::entity::Entity) -> Self
+impl core::convert::From<f64> for crabode_runtime::trigger::Limit
+pub fn crabode_runtime::trigger::Limit::from(f64) -> Self
+impl core::convert::From<i32> for crabode_runtime::trigger::Limit
+pub fn crabode_runtime::trigger::Limit::from(i32) -> Self
+pub struct crabode_runtime::trigger::MqttFiring<'a>
+impl<'a> crabode_runtime::trigger::MqttFiring<'a>
+pub fn crabode_runtime::trigger::MqttFiring<'a>::payload(&self) -> core::option::Option<&'a str>
+pub fn crabode_runtime::trigger::MqttFiring<'a>::payload_json(&self) -> core::option::Option<&'a serde_json::value::Value>
+pub fn crabode_runtime::trigger::MqttFiring<'a>::qos(&self) -> core::option::Option<u8>
+pub fn crabode_runtime::trigger::MqttFiring<'a>::topic(&self) -> core::option::Option<&'a str>
+pub struct crabode_runtime::trigger::MqttTrigger
+impl crabode_runtime::trigger::MqttTrigger
+pub fn crabode_runtime::trigger::MqttTrigger::alias(self, impl core::convert::Into<alloc::string::String>) -> Self
+pub fn crabode_runtime::trigger::MqttTrigger::id(self, impl core::convert::Into<alloc::string::String>) -> Self
+pub fn crabode_runtime::trigger::MqttTrigger::to_json(&self) -> serde_json::value::Value
+impl crabode_runtime::trigger::MqttTrigger
+pub fn crabode_runtime::trigger::MqttTrigger::payload(self, impl core::convert::Into<alloc::string::String>) -> Self
+pub fn crabode_runtime::trigger::MqttTrigger::qos(self, u8) -> Self
+pub fn crabode_runtime::trigger::MqttTrigger::topic(impl core::convert::Into<alloc::string::String>) -> Self
+pub fn crabode_runtime::trigger::MqttTrigger::value_template(self, impl core::convert::Into<alloc::string::String>) -> Self
+impl core::convert::From<crabode_runtime::trigger::MqttTrigger> for crabode_runtime::trigger::Trigger
+pub fn crabode_runtime::trigger::Trigger::from(crabode_runtime::trigger::MqttTrigger) -> Self
+impl serde_core::ser::Serialize for crabode_runtime::trigger::MqttTrigger
+pub fn crabode_runtime::trigger::MqttTrigger::serialize<S: serde_core::ser::Serializer>(&self, S) -> core::result::Result<<S as serde_core::ser::Serializer>::Ok, <S as serde_core::ser::Serializer>::Error>
+pub struct crabode_runtime::trigger::NotificationFiring<'a>
+impl<'a> crabode_runtime::trigger::NotificationFiring<'a>
+pub fn crabode_runtime::trigger::NotificationFiring<'a>::created_at(&self) -> core::option::Option<jiff::timestamp::Timestamp>
+pub fn crabode_runtime::trigger::NotificationFiring<'a>::message(&self) -> core::option::Option<&'a str>
+pub fn crabode_runtime::trigger::NotificationFiring<'a>::notification_id(&self) -> core::option::Option<&'a str>
+pub fn crabode_runtime::trigger::NotificationFiring<'a>::title(&self) -> core::option::Option<&'a str>
+pub fn crabode_runtime::trigger::NotificationFiring<'a>::update(&self) -> core::option::Option<crabode_runtime::trigger::NotificationUpdate>
+pub struct crabode_runtime::trigger::NotificationTrigger
+impl crabode_runtime::trigger::NotificationTrigger
+pub fn crabode_runtime::trigger::NotificationTrigger::alias(self, impl core::convert::Into<alloc::string::String>) -> Self
+pub fn crabode_runtime::trigger::NotificationTrigger::id(self, impl core::convert::Into<alloc::string::String>) -> Self
+pub fn crabode_runtime::trigger::NotificationTrigger::to_json(&self) -> serde_json::value::Value
+impl crabode_runtime::trigger::NotificationTrigger
+pub fn crabode_runtime::trigger::NotificationTrigger::any() -> Self
+pub fn crabode_runtime::trigger::NotificationTrigger::of(impl core::convert::Into<alloc::string::String>) -> Self
+pub fn crabode_runtime::trigger::NotificationTrigger::updates(self, impl core::iter::traits::collect::IntoIterator<Item = crabode_runtime::trigger::NotificationUpdate>) -> Self
+impl core::convert::From<crabode_runtime::trigger::NotificationTrigger> for crabode_runtime::trigger::Trigger
+pub fn crabode_runtime::trigger::Trigger::from(crabode_runtime::trigger::NotificationTrigger) -> Self
+impl serde_core::ser::Serialize for crabode_runtime::trigger::NotificationTrigger
+pub fn crabode_runtime::trigger::NotificationTrigger::serialize<S: serde_core::ser::Serializer>(&self, S) -> core::result::Result<<S as serde_core::ser::Serializer>::Ok, <S as serde_core::ser::Serializer>::Error>
+pub struct crabode_runtime::trigger::NumericStateTrigger<E>
+impl<E: crabode_runtime::entity::Entity> crabode_runtime::trigger::NumericStateTrigger<E>
+pub fn crabode_runtime::trigger::NumericStateTrigger<E>::above(E, impl core::convert::Into<crabode_runtime::trigger::Limit>) -> Self
+pub fn crabode_runtime::trigger::NumericStateTrigger<E>::and_above(self, impl core::convert::Into<crabode_runtime::trigger::Limit>) -> Self
+pub fn crabode_runtime::trigger::NumericStateTrigger<E>::and_below(self, impl core::convert::Into<crabode_runtime::trigger::Limit>) -> Self
+pub fn crabode_runtime::trigger::NumericStateTrigger<E>::attribute(self, impl core::convert::Into<alloc::string::String>) -> Self
+pub fn crabode_runtime::trigger::NumericStateTrigger<E>::below(E, impl core::convert::Into<crabode_runtime::trigger::Limit>) -> Self
+pub fn crabode_runtime::trigger::NumericStateTrigger<E>::between(E, impl core::convert::Into<crabode_runtime::trigger::Limit>, impl core::convert::Into<crabode_runtime::trigger::Limit>) -> Self
+pub fn crabode_runtime::trigger::NumericStateTrigger<E>::for_at_least(self, core::time::Duration) -> Self
+pub fn crabode_runtime::trigger::NumericStateTrigger<E>::or(self, E) -> Self
+pub fn crabode_runtime::trigger::NumericStateTrigger<E>::value_template(self, impl core::convert::Into<alloc::string::String>) -> Self
+impl<E> crabode_runtime::trigger::NumericStateTrigger<E>
+pub fn crabode_runtime::trigger::NumericStateTrigger<E>::alias(self, impl core::convert::Into<alloc::string::String>) -> Self
+pub fn crabode_runtime::trigger::NumericStateTrigger<E>::id(self, impl core::convert::Into<alloc::string::String>) -> Self
+pub fn crabode_runtime::trigger::NumericStateTrigger<E>::to_json(&self) -> serde_json::value::Value
+impl<E> core::convert::From<crabode_runtime::trigger::NumericStateTrigger<E>> for crabode_runtime::trigger::Trigger
+pub fn crabode_runtime::trigger::Trigger::from(crabode_runtime::trigger::NumericStateTrigger<E>) -> Self
+impl<E> serde_core::ser::Serialize for crabode_runtime::trigger::NumericStateTrigger<E>
+pub fn crabode_runtime::trigger::NumericStateTrigger<E>::serialize<S: serde_core::ser::Serializer>(&self, S) -> core::result::Result<<S as serde_core::ser::Serializer>::Ok, <S as serde_core::ser::Serializer>::Error>
+pub struct crabode_runtime::trigger::StateChange<'a>
+impl crabode_runtime::trigger::StateChange<'_>
+pub fn crabode_runtime::trigger::StateChange<'_>::above(&self) -> core::option::Option<f64>
+pub fn crabode_runtime::trigger::StateChange<'_>::attribute(&self) -> core::option::Option<&str>
+pub fn crabode_runtime::trigger::StateChange<'_>::below(&self) -> core::option::Option<f64>
+pub fn crabode_runtime::trigger::StateChange<'_>::entity_id(&self) -> core::option::Option<&str>
+pub fn crabode_runtime::trigger::StateChange<'_>::from(&self) -> core::option::Option<crabode_runtime::state::RawState>
+pub fn crabode_runtime::trigger::StateChange<'_>::from_as<T: crabode_runtime::state::TypedState>(&self) -> crabode_runtime::state::Reading<T>
+pub fn crabode_runtime::trigger::StateChange<'_>::held_for(&self) -> core::option::Option<core::time::Duration>
+pub fn crabode_runtime::trigger::StateChange<'_>::to(&self) -> core::option::Option<crabode_runtime::state::RawState>
+pub fn crabode_runtime::trigger::StateChange<'_>::to_as<T: crabode_runtime::state::TypedState>(&self) -> crabode_runtime::state::Reading<T>
+pub struct crabode_runtime::trigger::StateTrigger<E>
+impl<E: crabode_runtime::entity::Entity> crabode_runtime::trigger::StateTrigger<E>
+pub fn crabode_runtime::trigger::StateTrigger<E>::attribute(self, impl core::convert::Into<alloc::string::String>) -> crabode_runtime::trigger::AttributeTrigger<E>
+pub fn crabode_runtime::trigger::StateTrigger<E>::for_at_least(self, core::time::Duration) -> Self
+pub fn crabode_runtime::trigger::StateTrigger<E>::from(self, impl crabode_runtime::trigger::StateWord<E>) -> Self
+pub fn crabode_runtime::trigger::StateTrigger<E>::from_any<W: crabode_runtime::trigger::StateWord<E>>(self, impl core::iter::traits::collect::IntoIterator<Item = W>) -> Self
+pub fn crabode_runtime::trigger::StateTrigger<E>::not_from(self, impl crabode_runtime::trigger::StateWord<E>) -> Self
+pub fn crabode_runtime::trigger::StateTrigger<E>::not_from_any<W: crabode_runtime::trigger::StateWord<E>>(self, impl core::iter::traits::collect::IntoIterator<Item = W>) -> Self
+pub fn crabode_runtime::trigger::StateTrigger<E>::not_to(self, impl crabode_runtime::trigger::StateWord<E>) -> Self
+pub fn crabode_runtime::trigger::StateTrigger<E>::not_to_any<W: crabode_runtime::trigger::StateWord<E>>(self, impl core::iter::traits::collect::IntoIterator<Item = W>) -> Self
+pub fn crabode_runtime::trigger::StateTrigger<E>::of(E) -> Self
+pub fn crabode_runtime::trigger::StateTrigger<E>::or(self, E) -> Self
+pub fn crabode_runtime::trigger::StateTrigger<E>::state_changes_only(self) -> Self
+pub fn crabode_runtime::trigger::StateTrigger<E>::to(self, impl crabode_runtime::trigger::StateWord<E>) -> Self
+pub fn crabode_runtime::trigger::StateTrigger<E>::to_any<W: crabode_runtime::trigger::StateWord<E>>(self, impl core::iter::traits::collect::IntoIterator<Item = W>) -> Self
+impl<E> crabode_runtime::trigger::StateTrigger<E>
+pub fn crabode_runtime::trigger::StateTrigger<E>::alias(self, impl core::convert::Into<alloc::string::String>) -> Self
+pub fn crabode_runtime::trigger::StateTrigger<E>::id(self, impl core::convert::Into<alloc::string::String>) -> Self
+pub fn crabode_runtime::trigger::StateTrigger<E>::to_json(&self) -> serde_json::value::Value
+impl<E> core::convert::From<crabode_runtime::trigger::StateTrigger<E>> for crabode_runtime::trigger::Trigger
+pub fn crabode_runtime::trigger::Trigger::from(crabode_runtime::trigger::StateTrigger<E>) -> Self
+impl<E> serde_core::ser::Serialize for crabode_runtime::trigger::StateTrigger<E>
+pub fn crabode_runtime::trigger::StateTrigger<E>::serialize<S: serde_core::ser::Serializer>(&self, S) -> core::result::Result<<S as serde_core::ser::Serializer>::Ok, <S as serde_core::ser::Serializer>::Error>
+pub struct crabode_runtime::trigger::SunFiring<'a>
+impl crabode_runtime::trigger::SunFiring<'_>
+pub fn crabode_runtime::trigger::SunFiring<'_>::is_sunrise(&self) -> bool
+pub fn crabode_runtime::trigger::SunFiring<'_>::is_sunset(&self) -> bool
+pub fn crabode_runtime::trigger::SunFiring<'_>::offset(&self) -> core::option::Option<jiff::signed_duration::SignedDuration>
+pub struct crabode_runtime::trigger::SunTrigger
+impl crabode_runtime::trigger::SunTrigger
+pub fn crabode_runtime::trigger::SunTrigger::alias(self, impl core::convert::Into<alloc::string::String>) -> Self
+pub fn crabode_runtime::trigger::SunTrigger::id(self, impl core::convert::Into<alloc::string::String>) -> Self
+pub fn crabode_runtime::trigger::SunTrigger::to_json(&self) -> serde_json::value::Value
+impl crabode_runtime::trigger::SunTrigger
+pub fn crabode_runtime::trigger::SunTrigger::offset_after(self, core::time::Duration) -> Self
+pub fn crabode_runtime::trigger::SunTrigger::offset_before(self, core::time::Duration) -> Self
+pub fn crabode_runtime::trigger::SunTrigger::sunrise() -> Self
+pub fn crabode_runtime::trigger::SunTrigger::sunset() -> Self
+impl core::convert::From<crabode_runtime::trigger::SunTrigger> for crabode_runtime::trigger::Trigger
+pub fn crabode_runtime::trigger::Trigger::from(crabode_runtime::trigger::SunTrigger) -> Self
+impl serde_core::ser::Serialize for crabode_runtime::trigger::SunTrigger
+pub fn crabode_runtime::trigger::SunTrigger::serialize<S: serde_core::ser::Serializer>(&self, S) -> core::result::Result<<S as serde_core::ser::Serializer>::Ok, <S as serde_core::ser::Serializer>::Error>
+pub struct crabode_runtime::trigger::TagFiring<'a>
+impl<'a> crabode_runtime::trigger::TagFiring<'a>
+pub fn crabode_runtime::trigger::TagFiring<'a>::device_id(&self) -> core::option::Option<&'a str>
+pub fn crabode_runtime::trigger::TagFiring<'a>::event(&self) -> crabode_runtime::trigger::EventFiring<'a>
+pub fn crabode_runtime::trigger::TagFiring<'a>::tag_id(&self) -> core::option::Option<&'a str>
+pub struct crabode_runtime::trigger::TagTrigger
+impl crabode_runtime::trigger::TagTrigger
+pub fn crabode_runtime::trigger::TagTrigger::alias(self, impl core::convert::Into<alloc::string::String>) -> Self
+pub fn crabode_runtime::trigger::TagTrigger::id(self, impl core::convert::Into<alloc::string::String>) -> Self
+pub fn crabode_runtime::trigger::TagTrigger::to_json(&self) -> serde_json::value::Value
+impl crabode_runtime::trigger::TagTrigger
+pub fn crabode_runtime::trigger::TagTrigger::of(impl core::convert::Into<alloc::string::String>) -> Self
+pub fn crabode_runtime::trigger::TagTrigger::or(self, impl core::convert::Into<alloc::string::String>) -> Self
+pub fn crabode_runtime::trigger::TagTrigger::scanned_by(self, impl core::convert::Into<alloc::string::String>) -> Self
+impl core::convert::From<crabode_runtime::trigger::TagTrigger> for crabode_runtime::trigger::Trigger
+pub fn crabode_runtime::trigger::Trigger::from(crabode_runtime::trigger::TagTrigger) -> Self
+impl serde_core::ser::Serialize for crabode_runtime::trigger::TagTrigger
+pub fn crabode_runtime::trigger::TagTrigger::serialize<S: serde_core::ser::Serializer>(&self, S) -> core::result::Result<<S as serde_core::ser::Serializer>::Ok, <S as serde_core::ser::Serializer>::Error>
+pub struct crabode_runtime::trigger::TemplateTrigger
+impl crabode_runtime::trigger::TemplateTrigger
+pub fn crabode_runtime::trigger::TemplateTrigger::alias(self, impl core::convert::Into<alloc::string::String>) -> Self
+pub fn crabode_runtime::trigger::TemplateTrigger::id(self, impl core::convert::Into<alloc::string::String>) -> Self
+pub fn crabode_runtime::trigger::TemplateTrigger::to_json(&self) -> serde_json::value::Value
+impl crabode_runtime::trigger::TemplateTrigger
+pub fn crabode_runtime::trigger::TemplateTrigger::for_at_least(self, core::time::Duration) -> Self
+pub fn crabode_runtime::trigger::TemplateTrigger::new(impl core::convert::Into<alloc::string::String>) -> Self
+impl core::convert::From<crabode_runtime::trigger::TemplateTrigger> for crabode_runtime::trigger::Trigger
+pub fn crabode_runtime::trigger::Trigger::from(crabode_runtime::trigger::TemplateTrigger) -> Self
+impl serde_core::ser::Serialize for crabode_runtime::trigger::TemplateTrigger
+pub fn crabode_runtime::trigger::TemplateTrigger::serialize<S: serde_core::ser::Serializer>(&self, S) -> core::result::Result<<S as serde_core::ser::Serializer>::Ok, <S as serde_core::ser::Serializer>::Error>
+pub struct crabode_runtime::trigger::TimeFiring<'a>
+impl crabode_runtime::trigger::TimeFiring<'_>
+pub fn crabode_runtime::trigger::TimeFiring<'_>::at(&self) -> core::option::Option<jiff::timestamp::Timestamp>
+pub fn crabode_runtime::trigger::TimeFiring<'_>::entity_id(&self) -> core::option::Option<&str>
+pub struct crabode_runtime::trigger::TimePatternTrigger
+impl crabode_runtime::trigger::TimePatternTrigger
+pub fn crabode_runtime::trigger::TimePatternTrigger::alias(self, impl core::convert::Into<alloc::string::String>) -> Self
+pub fn crabode_runtime::trigger::TimePatternTrigger::id(self, impl core::convert::Into<alloc::string::String>) -> Self
+pub fn crabode_runtime::trigger::TimePatternTrigger::to_json(&self) -> serde_json::value::Value
+impl crabode_runtime::trigger::TimePatternTrigger
+pub fn crabode_runtime::trigger::TimePatternTrigger::hours(self, crabode_runtime::trigger::TimePattern) -> Self
+pub fn crabode_runtime::trigger::TimePatternTrigger::minutes(self, crabode_runtime::trigger::TimePattern) -> Self
+pub fn crabode_runtime::trigger::TimePatternTrigger::new() -> Self
+pub fn crabode_runtime::trigger::TimePatternTrigger::seconds(self, crabode_runtime::trigger::TimePattern) -> Self
+impl core::convert::From<crabode_runtime::trigger::TimePatternTrigger> for crabode_runtime::trigger::Trigger
+pub fn crabode_runtime::trigger::Trigger::from(crabode_runtime::trigger::TimePatternTrigger) -> Self
+impl core::default::Default for crabode_runtime::trigger::TimePatternTrigger
+pub fn crabode_runtime::trigger::TimePatternTrigger::default() -> Self
+impl serde_core::ser::Serialize for crabode_runtime::trigger::TimePatternTrigger
+pub fn crabode_runtime::trigger::TimePatternTrigger::serialize<S: serde_core::ser::Serializer>(&self, S) -> core::result::Result<<S as serde_core::ser::Serializer>::Ok, <S as serde_core::ser::Serializer>::Error>
+pub struct crabode_runtime::trigger::TimeTrigger
+impl crabode_runtime::trigger::TimeTrigger
+pub fn crabode_runtime::trigger::TimeTrigger::alias(self, impl core::convert::Into<alloc::string::String>) -> Self
+pub fn crabode_runtime::trigger::TimeTrigger::id(self, impl core::convert::Into<alloc::string::String>) -> Self
+pub fn crabode_runtime::trigger::TimeTrigger::to_json(&self) -> serde_json::value::Value
+impl crabode_runtime::trigger::TimeTrigger
+pub fn crabode_runtime::trigger::TimeTrigger::at(impl core::convert::Into<crabode_runtime::trigger::At>) -> Self
+pub fn crabode_runtime::trigger::TimeTrigger::on_weekdays(self, impl core::iter::traits::collect::IntoIterator<Item = jiff::civil::weekday::Weekday>) -> Self
+pub fn crabode_runtime::trigger::TimeTrigger::or_at(self, impl core::convert::Into<crabode_runtime::trigger::At>) -> Self
+impl core::convert::From<crabode_runtime::trigger::TimeTrigger> for crabode_runtime::trigger::Trigger
+pub fn crabode_runtime::trigger::Trigger::from(crabode_runtime::trigger::TimeTrigger) -> Self
+impl serde_core::ser::Serialize for crabode_runtime::trigger::TimeTrigger
+pub fn crabode_runtime::trigger::TimeTrigger::serialize<S: serde_core::ser::Serializer>(&self, S) -> core::result::Result<<S as serde_core::ser::Serializer>::Ok, <S as serde_core::ser::Serializer>::Error>
+pub struct crabode_runtime::trigger::Trigger(_)
+impl crabode_runtime::trigger::Trigger
+pub fn crabode_runtime::trigger::Trigger::as_json(&self) -> &serde_json::value::Value
+pub fn crabode_runtime::trigger::Trigger::json(serde_json::value::Value) -> Self
+impl core::convert::From<crabode_runtime::trigger::CalendarTrigger> for crabode_runtime::trigger::Trigger
+pub fn crabode_runtime::trigger::Trigger::from(crabode_runtime::trigger::CalendarTrigger) -> Self
+impl core::convert::From<crabode_runtime::trigger::ConversationTrigger> for crabode_runtime::trigger::Trigger
+pub fn crabode_runtime::trigger::Trigger::from(crabode_runtime::trigger::ConversationTrigger) -> Self
+impl core::convert::From<crabode_runtime::trigger::EventTrigger> for crabode_runtime::trigger::Trigger
+pub fn crabode_runtime::trigger::Trigger::from(crabode_runtime::trigger::EventTrigger) -> Self
+impl core::convert::From<crabode_runtime::trigger::HomeAssistantTrigger> for crabode_runtime::trigger::Trigger
+pub fn crabode_runtime::trigger::Trigger::from(crabode_runtime::trigger::HomeAssistantTrigger) -> Self
+impl core::convert::From<crabode_runtime::trigger::MqttTrigger> for crabode_runtime::trigger::Trigger
+pub fn crabode_runtime::trigger::Trigger::from(crabode_runtime::trigger::MqttTrigger) -> Self
+impl core::convert::From<crabode_runtime::trigger::NotificationTrigger> for crabode_runtime::trigger::Trigger
+pub fn crabode_runtime::trigger::Trigger::from(crabode_runtime::trigger::NotificationTrigger) -> Self
+impl core::convert::From<crabode_runtime::trigger::SunTrigger> for crabode_runtime::trigger::Trigger
+pub fn crabode_runtime::trigger::Trigger::from(crabode_runtime::trigger::SunTrigger) -> Self
+impl core::convert::From<crabode_runtime::trigger::TagTrigger> for crabode_runtime::trigger::Trigger
+pub fn crabode_runtime::trigger::Trigger::from(crabode_runtime::trigger::TagTrigger) -> Self
+impl core::convert::From<crabode_runtime::trigger::TemplateTrigger> for crabode_runtime::trigger::Trigger
+pub fn crabode_runtime::trigger::Trigger::from(crabode_runtime::trigger::TemplateTrigger) -> Self
+impl core::convert::From<crabode_runtime::trigger::TimePatternTrigger> for crabode_runtime::trigger::Trigger
+pub fn crabode_runtime::trigger::Trigger::from(crabode_runtime::trigger::TimePatternTrigger) -> Self
+impl core::convert::From<crabode_runtime::trigger::TimeTrigger> for crabode_runtime::trigger::Trigger
+pub fn crabode_runtime::trigger::Trigger::from(crabode_runtime::trigger::TimeTrigger) -> Self
+impl core::convert::From<crabode_runtime::trigger::WebhookTrigger> for crabode_runtime::trigger::Trigger
+pub fn crabode_runtime::trigger::Trigger::from(crabode_runtime::trigger::WebhookTrigger) -> Self
+impl serde_core::ser::Serialize for crabode_runtime::trigger::Trigger
+pub fn crabode_runtime::trigger::Trigger::serialize<S: serde_core::ser::Serializer>(&self, S) -> core::result::Result<<S as serde_core::ser::Serializer>::Ok, <S as serde_core::ser::Serializer>::Error>
+impl<E> core::convert::From<crabode_runtime::trigger::AttributeTrigger<E>> for crabode_runtime::trigger::Trigger
+pub fn crabode_runtime::trigger::Trigger::from(crabode_runtime::trigger::AttributeTrigger<E>) -> Self
+impl<E> core::convert::From<crabode_runtime::trigger::NumericStateTrigger<E>> for crabode_runtime::trigger::Trigger
+pub fn crabode_runtime::trigger::Trigger::from(crabode_runtime::trigger::NumericStateTrigger<E>) -> Self
+impl<E> core::convert::From<crabode_runtime::trigger::StateTrigger<E>> for crabode_runtime::trigger::Trigger
+pub fn crabode_runtime::trigger::Trigger::from(crabode_runtime::trigger::StateTrigger<E>) -> Self
+impl<E> core::convert::From<crabode_runtime::trigger::ZoneTrigger<E>> for crabode_runtime::trigger::Trigger
+pub fn crabode_runtime::trigger::Trigger::from(crabode_runtime::trigger::ZoneTrigger<E>) -> Self
 pub struct crabode_runtime::trigger::Triggers
 impl crabode_runtime::trigger::Triggers
 pub fn crabode_runtime::trigger::Triggers::end_reason(&self) -> core::option::Option<crabode_client::error::CloseReason>
@@ -5427,6 +5812,69 @@ pub fn crabode_runtime::trigger::Triggers::skip_lagged(self, impl core::convert:
 impl futures_core::stream::Stream for crabode_runtime::trigger::Triggers
 pub type crabode_runtime::trigger::Triggers::Item = core::result::Result<crabode_runtime::trigger::Firing, crabode_queue::Lagged>
 pub fn crabode_runtime::trigger::Triggers::poll_next(core::pin::Pin<&mut Self>, &mut core::task::wake::Context<'_>) -> core::task::poll::Poll<core::option::Option<core::result::Result<crabode_runtime::trigger::Firing, crabode_queue::Lagged>>>
+pub struct crabode_runtime::trigger::WebhookFiring<'a>
+impl<'a> crabode_runtime::trigger::WebhookFiring<'a>
+pub fn crabode_runtime::trigger::WebhookFiring<'a>::json(&self) -> core::option::Option<&'a serde_json::value::Value>
+pub fn crabode_runtime::trigger::WebhookFiring<'a>::webhook_id(&self) -> core::option::Option<&'a str>
+pub struct crabode_runtime::trigger::WebhookTrigger
+impl crabode_runtime::trigger::WebhookTrigger
+pub fn crabode_runtime::trigger::WebhookTrigger::alias(self, impl core::convert::Into<alloc::string::String>) -> Self
+pub fn crabode_runtime::trigger::WebhookTrigger::id(self, impl core::convert::Into<alloc::string::String>) -> Self
+pub fn crabode_runtime::trigger::WebhookTrigger::to_json(&self) -> serde_json::value::Value
+impl crabode_runtime::trigger::WebhookTrigger
+pub fn crabode_runtime::trigger::WebhookTrigger::local_only(self, bool) -> Self
+pub fn crabode_runtime::trigger::WebhookTrigger::methods(self, impl core::iter::traits::collect::IntoIterator<Item = crabode_runtime::trigger::WebhookMethod>) -> Self
+pub fn crabode_runtime::trigger::WebhookTrigger::new(impl core::convert::Into<alloc::string::String>) -> Self
+impl core::convert::From<crabode_runtime::trigger::WebhookTrigger> for crabode_runtime::trigger::Trigger
+pub fn crabode_runtime::trigger::Trigger::from(crabode_runtime::trigger::WebhookTrigger) -> Self
+impl serde_core::ser::Serialize for crabode_runtime::trigger::WebhookTrigger
+pub fn crabode_runtime::trigger::WebhookTrigger::serialize<S: serde_core::ser::Serializer>(&self, S) -> core::result::Result<<S as serde_core::ser::Serializer>::Ok, <S as serde_core::ser::Serializer>::Error>
+pub struct crabode_runtime::trigger::ZoneFiring<'a>
+impl crabode_runtime::trigger::ZoneFiring<'_>
+pub fn crabode_runtime::trigger::ZoneFiring<'_>::entered(&self) -> bool
+pub fn crabode_runtime::trigger::ZoneFiring<'_>::entity_id(&self) -> core::option::Option<&str>
+pub fn crabode_runtime::trigger::ZoneFiring<'_>::from(&self) -> core::option::Option<crabode_runtime::state::RawState>
+pub fn crabode_runtime::trigger::ZoneFiring<'_>::left(&self) -> bool
+pub fn crabode_runtime::trigger::ZoneFiring<'_>::to(&self) -> core::option::Option<crabode_runtime::state::RawState>
+pub fn crabode_runtime::trigger::ZoneFiring<'_>::zone(&self) -> core::option::Option<crabode_runtime::state::RawState>
+pub fn crabode_runtime::trigger::ZoneFiring<'_>::zone_id(&self) -> core::option::Option<&str>
+pub struct crabode_runtime::trigger::ZoneTrigger<E>
+impl<E: crabode_runtime::entity::Entity> crabode_runtime::trigger::ZoneTrigger<E>
+pub fn crabode_runtime::trigger::ZoneTrigger<E>::enter(E, crabode_runtime::entity::Zone) -> Self
+pub fn crabode_runtime::trigger::ZoneTrigger<E>::leave(E, crabode_runtime::entity::Zone) -> Self
+pub fn crabode_runtime::trigger::ZoneTrigger<E>::or(self, E) -> Self
+impl<E> crabode_runtime::trigger::ZoneTrigger<E>
+pub fn crabode_runtime::trigger::ZoneTrigger<E>::alias(self, impl core::convert::Into<alloc::string::String>) -> Self
+pub fn crabode_runtime::trigger::ZoneTrigger<E>::id(self, impl core::convert::Into<alloc::string::String>) -> Self
+pub fn crabode_runtime::trigger::ZoneTrigger<E>::to_json(&self) -> serde_json::value::Value
+impl<E> core::convert::From<crabode_runtime::trigger::ZoneTrigger<E>> for crabode_runtime::trigger::Trigger
+pub fn crabode_runtime::trigger::Trigger::from(crabode_runtime::trigger::ZoneTrigger<E>) -> Self
+impl<E> serde_core::ser::Serialize for crabode_runtime::trigger::ZoneTrigger<E>
+pub fn crabode_runtime::trigger::ZoneTrigger<E>::serialize<S: serde_core::ser::Serializer>(&self, S) -> core::result::Result<<S as serde_core::ser::Serializer>::Ok, <S as serde_core::ser::Serializer>::Error>
+pub trait crabode_runtime::trigger::StateWord<E>
+pub fn crabode_runtime::trigger::StateWord::into_word(self) -> alloc::string::String
+impl crabode_runtime::trigger::StateWord<crabode_runtime::entity::AlarmControlPanel> for crabode_runtime::state::AlarmControlPanelStatus
+pub fn crabode_runtime::state::AlarmControlPanelStatus::into_word(self) -> alloc::string::String
+impl crabode_runtime::trigger::StateWord<crabode_runtime::entity::Climate> for crabode_runtime::state::HvacMode
+pub fn crabode_runtime::state::HvacMode::into_word(self) -> alloc::string::String
+impl crabode_runtime::trigger::StateWord<crabode_runtime::entity::Cover> for crabode_runtime::state::CoverStatus
+pub fn crabode_runtime::state::CoverStatus::into_word(self) -> alloc::string::String
+impl crabode_runtime::trigger::StateWord<crabode_runtime::entity::LawnMower> for crabode_runtime::state::LawnMowerActivity
+pub fn crabode_runtime::state::LawnMowerActivity::into_word(self) -> alloc::string::String
+impl crabode_runtime::trigger::StateWord<crabode_runtime::entity::Lock> for crabode_runtime::state::LockStatus
+pub fn crabode_runtime::state::LockStatus::into_word(self) -> alloc::string::String
+impl crabode_runtime::trigger::StateWord<crabode_runtime::entity::MediaPlayer> for crabode_runtime::state::MediaStatus
+pub fn crabode_runtime::state::MediaStatus::into_word(self) -> alloc::string::String
+impl crabode_runtime::trigger::StateWord<crabode_runtime::entity::Timer> for crabode_runtime::state::TimerStatus
+pub fn crabode_runtime::state::TimerStatus::into_word(self) -> alloc::string::String
+impl crabode_runtime::trigger::StateWord<crabode_runtime::entity::Vacuum> for crabode_runtime::state::VacuumStatus
+pub fn crabode_runtime::state::VacuumStatus::into_word(self) -> alloc::string::String
+impl crabode_runtime::trigger::StateWord<crabode_runtime::entity::WaterHeater> for crabode_runtime::state::WaterHeaterMode
+pub fn crabode_runtime::state::WaterHeaterMode::into_word(self) -> alloc::string::String
+impl<E: crabode_runtime::entity::Entity> crabode_runtime::trigger::StateWord<E> for &str
+pub fn &str::into_word(self) -> alloc::string::String
+impl<E: crabode_runtime::entity::Entity> crabode_runtime::trigger::StateWord<E> for alloc::string::String
+pub fn alloc::string::String::into_word(self) -> alloc::string::String
 pub mod crabode_runtime::wait
 pub struct crabode_runtime::wait::OrError(_)
 impl crabode_runtime::wait::AtFeedEnd for crabode_runtime::wait::OrError
@@ -5740,12 +6188,27 @@ impl<T> core::convert::From<crabode_runtime::entity::Sensor<T>> for crabode_runt
 pub fn crabode_runtime::entity::EntityId::from(crabode_runtime::entity::Sensor<T>) -> crabode_runtime::entity::EntityId
 pub struct crabode_runtime::Firing
 impl crabode_runtime::trigger::Firing
+pub fn crabode_runtime::trigger::Firing::alias(&self) -> core::option::Option<&str>
+pub fn crabode_runtime::trigger::Firing::calendar(&self) -> core::option::Option<crabode_runtime::trigger::CalendarFiring<'_>>
+pub fn crabode_runtime::trigger::Firing::conversation(&self) -> core::option::Option<crabode_runtime::trigger::ConversationFiring<'_>>
+pub fn crabode_runtime::trigger::Firing::event(&self) -> core::option::Option<crabode_runtime::trigger::EventFiring<'_>>
+pub fn crabode_runtime::trigger::Firing::index(&self) -> core::option::Option<usize>
+pub fn crabode_runtime::trigger::Firing::mqtt(&self) -> core::option::Option<crabode_runtime::trigger::MqttFiring<'_>>
+pub fn crabode_runtime::trigger::Firing::notification(&self) -> core::option::Option<crabode_runtime::trigger::NotificationFiring<'_>>
+pub fn crabode_runtime::trigger::Firing::state_change(&self) -> core::option::Option<crabode_runtime::trigger::StateChange<'_>>
+pub fn crabode_runtime::trigger::Firing::sun(&self) -> core::option::Option<crabode_runtime::trigger::SunFiring<'_>>
+pub fn crabode_runtime::trigger::Firing::tag(&self) -> core::option::Option<crabode_runtime::trigger::TagFiring<'_>>
+pub fn crabode_runtime::trigger::Firing::time(&self) -> core::option::Option<crabode_runtime::trigger::TimeFiring<'_>>
+pub fn crabode_runtime::trigger::Firing::webhook(&self) -> core::option::Option<crabode_runtime::trigger::WebhookFiring<'_>>
+pub fn crabode_runtime::trigger::Firing::zone(&self) -> core::option::Option<crabode_runtime::trigger::ZoneFiring<'_>>
+impl crabode_runtime::trigger::Firing
 pub fn crabode_runtime::trigger::Firing::context(&self) -> core::option::Option<&crabode_client::command::Context>
 pub fn crabode_runtime::trigger::Firing::description(&self) -> core::option::Option<&str>
 pub fn crabode_runtime::trigger::Firing::entity_id(&self) -> core::option::Option<&str>
 pub fn crabode_runtime::trigger::Firing::get(&self, &str) -> core::option::Option<&serde_json::value::Value>
 pub fn crabode_runtime::trigger::Firing::id(&self) -> core::option::Option<&str>
 pub fn crabode_runtime::trigger::Firing::into_variables(self) -> serde_json::value::Value
+pub fn crabode_runtime::trigger::Firing::new(serde_json::value::Value, core::option::Option<crabode_client::command::Context>) -> Self
 pub fn crabode_runtime::trigger::Firing::platform(&self) -> core::option::Option<&str>
 pub fn crabode_runtime::trigger::Firing::trigger(&self) -> &serde_json::value::Value
 pub fn crabode_runtime::trigger::Firing::variables(&self) -> &serde_json::value::Value

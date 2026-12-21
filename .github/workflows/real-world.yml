@@ -41,7 +41,18 @@ jobs:
           save-if: ${{ github.ref == 'refs/heads/main' }}
       - run: cargo build --workspace --all-features --tests --examples
       - run: bash scripts/throwaway.sh up > /dev/null
-      - run: eval "$(bash scripts/throwaway.sh env)" && bash scripts/real-world-tests.sh
+      - env:
+          CRABODE_TRIGGER_RECORD_DIR: ${{ runner.temp }}/triggers
+        run: |
+          mkdir -p "$CRABODE_TRIGGER_RECORD_DIR"
+          eval "$(bash scripts/throwaway.sh env)" && bash scripts/real-world-tests.sh
+      - if: always()
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: trigger-firings-${{ matrix.home-assistant }}
+          path: ${{ runner.temp }}/triggers
+          if-no-files-found: ignore
+          retention-days: 7
       - if: failure()
         run: |
           docker logs --tail 200 crabode-test-ha || true

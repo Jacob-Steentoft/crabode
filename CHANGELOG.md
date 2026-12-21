@@ -21,6 +21,16 @@ adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 - `crabode-testkit`: `Scenario::calendar`, `todo_list` and `forecast` give the fake home its events, items and
   forecasts, which it answers with as Home Assistant does (the events of the time asked for, the items of a
   status, a refusal for a forecast kind it has not). A number is a to-do list's state word.
+- `crabode-runtime`: typed triggers (`trigger`). A builder per platform: `StateTrigger` (and `AttributeTrigger`),
+  `NumericStateTrigger`, `TimeTrigger`, `TimePatternTrigger`, `EventTrigger`, `HomeAssistantTrigger`,
+  `SunTrigger`, `ZoneTrigger`, `TemplateTrigger`, `WebhookTrigger`, `MqttTrigger`, `TagTrigger`,
+  `CalendarTrigger`, `ConversationTrigger` and `NotificationTrigger`, and `Trigger` for a list of different
+  ones or a configuration in JSON. A state trigger's `to` and `from` take text or the domain's status
+  (`StateWord`). Every builder and option is accepted by Home Assistant 2025.12 and 2026.12.
+- `crabode-runtime`: a view per platform of a `Firing`: `state_change()` (the states before and after, read
+  as any typed state), `time()`, `event()`, `tag()`, `zone()`, `sun()`, `calendar()` (the event as a
+  `CalendarEvent`), `webhook()`, `mqtt()`, `conversation()` and `notification()`; `alias()` and `index()`;
+  and `Firing::new` for tests.
 
 ### Changed
 

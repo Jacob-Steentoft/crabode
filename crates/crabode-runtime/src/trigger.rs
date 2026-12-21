@@ -39,15 +39,58 @@
 //! }
 //! ```
 //!
+//! # Typed triggers
+//!
+//! Each platform of Home Assistant has a builder that writes its configuration, and each kind
+//! of firing a view that reads it:
+//!
+//! ```no_run
+//! use std::time::Duration;
+//!
+//! use crabode::Ha;
+//! use crabode::entity::{BinarySensor, Light};
+//! use crabode::runtime::BoxError;
+//! use crabode::service::ServiceCall;
+//! use crabode::trigger::{EventTrigger, StateTrigger, Trigger};
+//!
+//! const HALL: Light = Light::new("light.hall");
+//! const DOOR: BinarySensor = BinarySensor::new("binary_sensor.front_door");
+//!
+//! /// The hall light goes on when the doorbell rings, or when the door has stood open for a
+//! /// minute.
+//! async fn hall_light(ha: Ha) -> Result<(), BoxError> {
+//!     let mut fired = ha
+//!         .triggers([
+//!             Trigger::from(EventTrigger::of("doorbell_pressed").data("button", "front")),
+//!             StateTrigger::of(DOOR).to("on").for_at_least(Duration::from_secs(60)).into(),
+//!         ])
+//!         .await?
+//!         .skip_lagged("hall light triggers");
+//!     while let Some(firing) = fired.next().await {
+//!         if let Some(change) = firing.state_change() {
+//!             tracing::info!(held = ?change.held_for(), "the door stood open");
+//!         }
+//!         ha.call(&ServiceCall::new("light", "turn_on").target(HALL)).await?;
+//!     }
+//!     Ok(())
+//! }
+//! ```
+//!
+//! The builders write the form every supported release of Home Assistant takes
+//! (`trigger: state`, with the keys of the platform). [`Trigger::json`] takes any other
+//! configuration as it is written in an automation, such as a device trigger.
+//!
 //! # What a firing is
 //!
 //! A [`Firing`] carries the `variables` that Home Assistant gives an automation when its
 //! trigger fires. The one that matters is `trigger`, which says what fired: `platform`,
 //! `entity_id`, `description`, and more depending on the kind of trigger (the
 //! [Home Assistant documentation](https://www.home-assistant.io/docs/automation/templating/#trigger)
-//! lists them). [`Firing`] has an accessor for the common fields, [`Firing::get`] for any
-//! other, and [`Firing::variables`] for all of it as JSON. It also carries the
-//! [`Context`] if there is one.
+//! lists them). [`Firing`] has an accessor for the common fields and a view per platform
+//! ([`state_change`](Firing::state_change), [`event`](Firing::event),
+//! [`time`](Firing::time), [`zone`](Firing::zone), [`mqtt`](Firing::mqtt), …), which is
+//! `None` for a firing of another platform; [`Firing::get`] reads any other field, and
+//! [`Firing::variables`] all of it as JSON. It also carries the [`Context`] if there is one.
 //!
 //! # Only live ones
 //!
@@ -105,6 +148,20 @@ use serde_json::{Map, Value};
 
 use crate::state::Context;
 
+mod config;
+mod fired;
+
+pub use config::{
+    At, AttributeTrigger, CalendarTrigger, ConversationTrigger, EventTrigger, HomeAssistantTrigger,
+    Limit, MqttTrigger, NotificationTrigger, NotificationUpdate, NumericStateTrigger, StateTrigger,
+    StateWord, SunTrigger, TagTrigger, TemplateTrigger, TimePattern, TimePatternTrigger,
+    TimeTrigger, Trigger, WebhookMethod, WebhookTrigger, ZoneTrigger,
+};
+pub use fired::{
+    CalendarFiring, ConversationFiring, EventFiring, MqttFiring, NotificationFiring, StateChange,
+    SunFiring, TagFiring, TimeFiring, WebhookFiring, ZoneFiring,
+};
+
 /// Why a subscription to triggers failed.
 #[derive(Debug, Clone, PartialEq, Eq, thiserror::Error)]
 #[non_exhaustive]
@@ -144,25 +201,17 @@ pub struct Firing {
 }
 
 impl Firing {
+    /// A firing with these variables (a JSON object with the `trigger` in it) and context, as
+    /// Home Assistant sends them: for a test of code that reads firings.
+    #[must_use]
+    pub fn new(variables: Value, context: Option<Context>) -> Self {
+        Self { variables, context }
+    }
+
     /// Reads the `event` of one `subscribe_trigger` message.
     fn from_event(mut event: Value) -> Self {
         let variables = event.get_mut("variables").map_or(Value::Null, Value::take);
-        let context = event
-            .get("context")
-            .filter(|context| context.is_object())
-            .map(|context| {
-                let text = |field: &str| {
-                    context
-                        .get(field)
-                        .and_then(Value::as_str)
-                        .map(str::to_owned)
-                };
-                let mut read = Context::default();
-                read.id = text("id");
-                read.parent_id = text("parent_id");
-                read.user_id = text("user_id");
-                read
-            });
+        let context = event.get("context").and_then(fired::context);
         Self { variables, context }
     }
 

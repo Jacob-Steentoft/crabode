@@ -314,6 +314,26 @@ impl CalendarEvent {
             .collect()
     }
 
+    /// An event with a `summary`, and a `start` and `end` that are each a day or a point in
+    /// time with an offset.
+    pub(crate) fn from_fields(fields: &Map<String, Value>) -> Option<Self> {
+        let when = |key: &str| {
+            fields
+                .get(key)
+                .and_then(Value::as_str)
+                .and_then(DayOrTime::parse)
+        };
+        fields
+            .get("summary")
+            .is_some_and(Value::is_string)
+            .then_some(())?;
+        Some(Self {
+            start: when("start")?,
+            end: when("end")?,
+            fields: fields.clone(),
+        })
+    }
+
     /// What the event is called.
     #[must_use]
     pub fn summary(&self) -> &str {

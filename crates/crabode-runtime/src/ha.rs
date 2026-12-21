@@ -485,8 +485,10 @@ impl Ha {
     /// trigger. Returns once Home Assistant has accepted the subscription.
     ///
     /// `config` is anything that serialises to the trigger configuration, as it is written
-    /// in a Home Assistant automation: one trigger, or a list of them (`serde_json::json!`
-    /// is the easy way). The firings come through [`Triggers::next`] and as a `Stream`.
+    /// in a Home Assistant automation: one trigger, or a list of them. The builders of the
+    /// [`trigger`](crate::trigger) module write it (`StateTrigger::of(DOOR).to("on")`), and
+    /// `serde_json::json!` anything else. The firings come through [`Triggers::next`] and as a
+    /// `Stream`.
     ///
     /// A firing is an edge, and only a live one: what fired before the subscription, or
     /// while the program was disconnected, is not replayed. Like the waits, `next` does not
