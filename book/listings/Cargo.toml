@@ -1,0 +1,26 @@
+[package]
+name = "crabode-book-listings"
+description = "The code of the crabode book, compiled and tested"
+edition.workspace = true
+version.workspace = true
+license.workspace = true
+repository.workspace = true
+rust-version.workspace = true
+publish = false
+
+[lints]
+workspace = true
+
+[dependencies]
+crabode = { path = "../../crates/crabode", features = ["mqtt"] }
+tracing = { version = "0.1.45", default-features = false, features = ["std"] }
+
+[dev-dependencies]
+crabode = { path = "../../crates/crabode", features = ["mqtt", "testing"] }
+crabode-codegen = { path = "../../crates/crabode-codegen", default-features = false }
+tokio = { version = "1.54.2", features = ["macros", "rt", "rt-multi-thread", "test-util"] }
+tracing-subscriber = "0.3"
+
+[[example]]
+name = "hello_house"
+test = true

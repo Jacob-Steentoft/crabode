@@ -1,0 +1,1390 @@
+{
+  "schema_version": 1,
+  "ha_version": "2026.12.0",
+  "unit_system": {
+    "accumulated_precipitation": "mm",
+    "area": "m²",
+    "length": "km",
+    "mass": "g",
+    "pressure": "Pa",
+    "temperature": "°C",
+    "volume": "L",
+    "wind_speed": "m/s"
+  },
+  "floors": {
+    "ground_floor": {
+      "name": "Ground floor",
+      "level": 0
+    },
+    "upstairs": {
+      "name": "Upstairs",
+      "level": 1
+    }
+  },
+  "areas": {
+    "bedroom": {
+      "name": "Bedroom",
+      "floor_id": "upstairs"
+    },
+    "garage": {
+      "name": "Garage",
+      "floor_id": "ground_floor"
+    },
+    "hall": {
+      "name": "Hall",
+      "floor_id": "ground_floor"
+    },
+    "kitchen": {
+      "name": "Kitchen",
+      "floor_id": "ground_floor"
+    },
+    "living_room": {
+      "name": "Living room",
+      "floor_id": "ground_floor"
+    },
+    "porch": {
+      "name": "Porch",
+      "floor_id": "ground_floor"
+    }
+  },
+  "labels": {
+    "night_lights": {
+      "name": "Night lights"
+    },
+    "outdoor": {
+      "name": "Outdoor"
+    }
+  },
+  "entities": {
+    "binary_sensor.back_door": {
+      "name": "Back door",
+      "area_id": "kitchen",
+      "device_id": "dev_back_door",
+      "platform": "acme_hub",
+      "device_class": "door",
+      "state_kind": "text"
+    },
+    "binary_sensor.front_door": {
+      "name": "Front door",
+      "area_id": "hall",
+      "device_id": "dev_front_door",
+      "platform": "acme_hub",
+      "device_class": "door",
+      "state_kind": "text"
+    },
+    "binary_sensor.hall_motion": {
+      "name": "Hall motion",
+      "area_id": "hall",
+      "device_id": "dev_hall_motion",
+      "platform": "acme_hub",
+      "device_class": "motion",
+      "state_kind": "text"
+    },
+    "binary_sensor.porch_motion": {
+      "name": "Porch motion",
+      "area_id": "porch",
+      "device_id": "dev_porch_motion",
+      "platform": "acme_hub",
+      "device_class": "motion",
+      "labels": [
+        "outdoor"
+      ],
+      "state_kind": "text"
+    },
+    "calendar.family": {
+      "name": "Family",
+      "platform": "local_calendar",
+      "supported_features": 7,
+      "state_kind": "text",
+      "attributes": {
+        "all_day": "boolean",
+        "description": "string",
+        "end_time": "string",
+        "location": "string",
+        "message": "string",
+        "start_time": "string"
+      }
+    },
+    "climate.living_room": {
+      "name": "Living room thermostat",
+      "area_id": "living_room",
+      "device_id": "dev_living_room_thermostat",
+      "platform": "acme_climate",
+      "supported_features": 401,
+      "state_kind": "text",
+      "capabilities": {
+        "hvac_modes": [
+          "off",
+          "heat"
+        ],
+        "max_temp": 28,
+        "min_temp": 7,
+        "preset_modes": [
+          "home",
+          "away",
+          "eco"
+        ],
+        "target_temp_step": 0.5
+      },
+      "attributes": {
+        "current_temperature": "number",
+        "hvac_action": "string",
+        "preset_mode": "string",
+        "temperature": "number"
+      }
+    },
+    "cover.garage_door": {
+      "name": "Garage door",
+      "area_id": "garage",
+      "device_id": "dev_garage_door",
+      "platform": "acme_hub",
+      "device_class": "garage",
+      "supported_features": 11,
+      "state_kind": "text"
+    },
+    "cover.living_room_blinds": {
+      "name": "Living room blinds",
+      "area_id": "living_room",
+      "device_id": "dev_living_room_blinds",
+      "platform": "acme_hub",
+      "device_class": "blind",
+      "supported_features": 15,
+      "state_kind": "text",
+      "attributes": {
+        "current_position": "number"
+      }
+    },
+    "device_tracker.alex_phone": {
+      "name": "Alex phone",
+      "device_id": "dev_alex_phone",
+      "platform": "mobile_app",
+      "state_kind": "text",
+      "attributes": {
+        "altitude": "number",
+        "battery_level": "number",
+        "gps_accuracy": "number",
+        "latitude": "number",
+        "longitude": "number",
+        "source_type": "string"
+      }
+    },
+    "event.hall_button": {
+      "name": "Hall button",
+      "area_id": "hall",
+      "device_id": "dev_hall_button",
+      "platform": "acme_hub",
+      "device_class": "button",
+      "state_kind": "timestamp",
+      "capabilities": {
+        "event_types": [
+          "single_press",
+          "double_press",
+          "long_press"
+        ]
+      },
+      "attributes": {
+        "event_type": "string"
+      }
+    },
+    "input_boolean.guest_mode": {
+      "name": "Guest mode",
+      "platform": "input_boolean",
+      "state_kind": "text",
+      "attributes": {
+        "editable": "boolean"
+      }
+    },
+    "input_select.house_mode": {
+      "name": "House mode",
+      "platform": "input_select",
+      "state_kind": "text",
+      "capabilities": {
+        "options": [
+          "Home",
+          "Away",
+          "Night"
+        ]
+      },
+      "attributes": {
+        "editable": "boolean"
+      }
+    },
+    "light.bedroom": {
+      "name": "Bedroom",
+      "area_id": "bedroom",
+      "device_id": "dev_bedroom_lamp",
+      "platform": "acme_light",
+      "labels": [
+        "night_lights"
+      ],
+      "supported_features": 32,
+      "state_kind": "text",
+      "capabilities": {
+        "supported_color_modes": [
+          "brightness"
+        ]
+      },
+      "attributes": {
+        "brightness": "number",
+        "color_mode": "string"
+      }
+    },
+    "light.garage": {
+      "name": "Garage",
+      "area_id": "garage",
+      "device_id": "dev_garage_lamp",
+      "platform": "acme_light",
+      "state_kind": "text",
+      "capabilities": {
+        "supported_color_modes": [
+          "onoff"
+        ]
+      },
+      "attributes": {
+        "color_mode": "string"
+      }
+    },
+    "light.hall": {
+      "name": "Hall",
+      "area_id": "hall",
+      "device_id": "dev_hall_lamp",
+      "platform": "acme_light",
+      "labels": [
+        "night_lights"
+      ],
+      "supported_features": 32,
+      "state_kind": "text",
+      "capabilities": {
+        "supported_color_modes": [
+          "brightness"
+        ]
+      },
+      "attributes": {
+        "brightness": "number",
+        "color_mode": "string"
+      }
+    },
+    "light.kitchen": {
+      "name": "Kitchen",
+      "area_id": "kitchen",
+      "device_id": "dev_kitchen_lamp",
+      "platform": "acme_light",
+      "supported_features": 32,
+      "state_kind": "text",
+      "capabilities": {
+        "max_color_temp_kelvin": 6500,
+        "min_color_temp_kelvin": 2200,
+        "supported_color_modes": [
+          "color_temp"
+        ]
+      },
+      "attributes": {
+        "brightness": "number",
+        "color_mode": "string",
+        "color_temp_kelvin": "number"
+      }
+    },
+    "light.living_room_ceiling": {
+      "name": "Living room ceiling",
+      "area_id": "living_room",
+      "device_id": "dev_living_room_lamp",
+      "platform": "acme_light",
+      "supported_features": 44,
+      "state_kind": "text",
+      "capabilities": {
+        "effect_list": [
+          "None",
+          "Candle",
+          "Sunrise"
+        ],
+        "max_color_temp_kelvin": 6500,
+        "min_color_temp_kelvin": 2200,
+        "supported_color_modes": [
+          "color_temp",
+          "xy"
+        ]
+      },
+      "attributes": {
+        "brightness": "number",
+        "color_mode": "string",
+        "color_temp_kelvin": "number",
+        "effect": "string",
+        "hs_color": "array",
+        "rgb_color": "array",
+        "xy_color": "array"
+      }
+    },
+    "light.porch": {
+      "name": "Porch",
+      "area_id": "porch",
+      "device_id": "dev_porch_lamp",
+      "platform": "acme_light",
+      "labels": [
+        "night_lights",
+        "outdoor"
+      ],
+      "supported_features": 32,
+      "state_kind": "text",
+      "capabilities": {
+        "max_color_temp_kelvin": 6500,
+        "min_color_temp_kelvin": 2200,
+        "supported_color_modes": [
+          "color_temp"
+        ]
+      },
+      "attributes": {
+        "brightness": "number",
+        "color_mode": "string",
+        "color_temp_kelvin": "number"
+      }
+    },
+    "person.alex": {
+      "name": "Alex",
+      "platform": "person",
+      "state_kind": "text",
+      "attributes": {
+        "device_trackers": "array",
+        "editable": "boolean",
+        "id": "string",
+        "source": "string",
+        "user_id": "string"
+      }
+    },
+    "person.sam": {
+      "name": "Sam",
+      "platform": "person",
+      "state_kind": "text",
+      "attributes": {
+        "device_trackers": "array",
+        "editable": "boolean",
+        "id": "string",
+        "user_id": "string"
+      }
+    },
+    "script.goodnight": {
+      "name": "Goodnight",
+      "platform": "script",
+      "state_kind": "text",
+      "attributes": {
+        "current": "number",
+        "last_triggered": "string",
+        "mode": "string"
+      }
+    },
+    "sensor.alex_phone_battery": {
+      "name": "Alex phone Battery",
+      "device_id": "dev_alex_phone",
+      "platform": "mobile_app",
+      "device_class": "battery",
+      "unit_of_measurement": "%",
+      "state_class": "measurement",
+      "state_kind": "numeric"
+    },
+    "sensor.bedroom_temperature": {
+      "name": "Bedroom temperature",
+      "area_id": "bedroom",
+      "platform": "acme_hub",
+      "device_class": "temperature",
+      "unit_of_measurement": "°C",
+      "state_class": "measurement",
+      "state_kind": "numeric"
+    },
+    "sensor.front_door_battery": {
+      "name": "Front door Battery",
+      "area_id": "hall",
+      "device_id": "dev_front_door",
+      "platform": "acme_hub",
+      "device_class": "battery",
+      "unit_of_measurement": "%",
+      "state_class": "measurement",
+      "entity_category": "diagnostic",
+      "state_kind": "numeric"
+    },
+    "sensor.hall_motion_battery": {
+      "name": "Hall motion Battery",
+      "area_id": "hall",
+      "device_id": "dev_hall_motion",
+      "platform": "acme_hub",
+      "device_class": "battery",
+      "unit_of_measurement": "%",
+      "state_class": "measurement",
+      "entity_category": "diagnostic",
+      "state_kind": "numeric"
+    },
+    "sensor.living_room_humidity": {
+      "name": "Living room humidity",
+      "area_id": "living_room",
+      "platform": "acme_hub",
+      "device_class": "humidity",
+      "unit_of_measurement": "%",
+      "state_class": "measurement",
+      "state_kind": "numeric"
+    },
+    "sensor.living_room_temperature": {
+      "name": "Living room temperature",
+      "area_id": "living_room",
+      "platform": "acme_hub",
+      "device_class": "temperature",
+      "unit_of_measurement": "°C",
+      "state_class": "measurement",
+      "state_kind": "numeric"
+    },
+    "sensor.outdoor_temperature": {
+      "name": "Outdoor temperature",
+      "area_id": "porch",
+      "platform": "acme_hub",
+      "device_class": "temperature",
+      "unit_of_measurement": "°C",
+      "state_class": "measurement",
+      "labels": [
+        "outdoor"
+      ],
+      "state_kind": "numeric"
+    },
+    "sensor.porch_motion_battery": {
+      "name": "Porch motion Battery",
+      "area_id": "porch",
+      "device_id": "dev_porch_motion",
+      "platform": "acme_hub",
+      "device_class": "battery",
+      "unit_of_measurement": "%",
+      "state_class": "measurement",
+      "entity_category": "diagnostic",
+      "state_kind": "numeric"
+    },
+    "sun.sun": {
+      "name": "Sun",
+      "state_kind": "text",
+      "attributes": {
+        "azimuth": "number",
+        "elevation": "number",
+        "next_dawn": "string",
+        "next_dusk": "string",
+        "next_midnight": "string",
+        "next_noon": "string",
+        "next_rising": "string",
+        "next_setting": "string",
+        "rising": "boolean"
+      }
+    },
+    "switch.coffee_machine": {
+      "name": "Coffee machine",
+      "area_id": "kitchen",
+      "device_id": "dev_coffee_machine",
+      "platform": "acme_plug",
+      "device_class": "outlet",
+      "state_kind": "text"
+    },
+    "todo.groceries": {
+      "name": "Groceries",
+      "platform": "local_todo",
+      "supported_features": 127,
+      "state_kind": "numeric"
+    },
+    "weather.home": {
+      "name": "Home",
+      "platform": "acme_weather",
+      "supported_features": 3,
+      "state_kind": "text",
+      "attributes": {
+        "humidity": "number",
+        "pressure": "number",
+        "pressure_unit": "string",
+        "temperature": "number",
+        "temperature_unit": "string",
+        "wind_bearing": "number",
+        "wind_speed": "number",
+        "wind_speed_unit": "string"
+      }
+    },
+    "zone.home": {
+      "name": "Home",
+      "state_kind": "numeric",
+      "attributes": {
+        "editable": "boolean",
+        "icon": "string",
+        "latitude": "number",
+        "longitude": "number",
+        "passive": "boolean",
+        "persons": "array",
+        "radius": "number"
+      }
+    }
+  },
+  "services": {
+    "calendar": {
+      "get_events": {
+        "name": "Get events",
+        "description": "Gets events on a calendar within a time range.",
+        "target": {
+          "entity": [
+            {
+              "domain": [
+                "calendar"
+              ]
+            }
+          ]
+        },
+        "response": "required",
+        "fields": {
+          "duration": {
+            "name": "Duration",
+            "description": "Returns active events from Start time for the specified duration.",
+            "selector": {
+              "kind": "duration",
+              "config": {}
+            }
+          },
+          "end_date_time": {
+            "name": "End time",
+            "description": "Returns active events before this time (exclusive). Cannot be used with Duration.",
+            "selector": {
+              "kind": "datetime",
+              "config": {}
+            }
+          },
+          "start_date_time": {
+            "name": "Start time",
+            "description": "Returns active events after this time (exclusive). When not set, defaults to now.",
+            "selector": {
+              "kind": "datetime",
+              "config": {}
+            }
+          }
+        }
+      }
+    },
+    "climate": {
+      "set_hvac_mode": {
+        "name": "Set HVAC mode",
+        "description": "Sets HVAC operation mode.",
+        "target": {
+          "entity": [
+            {
+              "domain": [
+                "climate"
+              ]
+            }
+          ]
+        },
+        "fields": {
+          "hvac_mode": {
+            "name": "HVAC mode",
+            "description": "HVAC operation mode.",
+            "selector": {
+              "kind": "state",
+              "config": {
+                "hide_states": [
+                  "unavailable",
+                  "unknown"
+                ],
+                "multiple": false
+              }
+            }
+          }
+        }
+      },
+      "set_preset_mode": {
+        "name": "Set preset mode",
+        "description": "Sets preset mode.",
+        "target": {
+          "entity": [
+            {
+              "domain": [
+                "climate"
+              ],
+              "supported_features": [
+                16
+              ]
+            }
+          ]
+        },
+        "fields": {
+          "preset_mode": {
+            "name": "Preset mode",
+            "description": "Preset mode.",
+            "required": true,
+            "selector": {
+              "kind": "state",
+              "config": {
+                "attribute": "preset_mode",
+                "multiple": false
+              }
+            }
+          }
+        }
+      },
+      "set_temperature": {
+        "name": "Set target temperature",
+        "description": "Sets the temperature setpoint.",
+        "target": {
+          "entity": [
+            {
+              "domain": [
+                "climate"
+              ],
+              "supported_features": [
+                1,
+                2
+              ]
+            }
+          ]
+        },
+        "fields": {
+          "hvac_mode": {
+            "name": "HVAC mode",
+            "description": "HVAC operation mode.",
+            "selector": {
+              "kind": "state",
+              "config": {
+                "hide_states": [
+                  "unavailable",
+                  "unknown"
+                ],
+                "multiple": false
+              }
+            }
+          },
+          "target_temp_high": {
+            "section": "temperature_range",
+            "name": "Upper target temperature",
+            "description": "The max temperature setpoint.",
+            "selector": {
+              "kind": "number",
+              "config": {
+                "max": 250.0,
+                "min": 0.0,
+                "mode": "box",
+                "step": 0.1
+              }
+            },
+            "filter": {
+              "supported_features": [
+                2
+              ]
+            }
+          },
+          "target_temp_low": {
+            "section": "temperature_range",
+            "name": "Lower target temperature",
+            "description": "The min temperature setpoint.",
+            "selector": {
+              "kind": "number",
+              "config": {
+                "max": 250.0,
+                "min": 0.0,
+                "mode": "box",
+                "step": 0.1
+              }
+            },
+            "filter": {
+              "supported_features": [
+                2
+              ]
+            }
+          },
+          "temperature": {
+            "name": "Target temperature",
+            "description": "The temperature setpoint.",
+            "selector": {
+              "kind": "number",
+              "config": {
+                "max": 250.0,
+                "min": 0.0,
+                "mode": "box",
+                "step": 0.1
+              }
+            },
+            "filter": {
+              "supported_features": [
+                1
+              ]
+            }
+          }
+        }
+      },
+      "turn_off": {
+        "name": "Turn off",
+        "description": "Turns climate device off.",
+        "target": {
+          "entity": [
+            {
+              "domain": [
+                "climate"
+              ],
+              "supported_features": [
+                128
+              ]
+            }
+          ]
+        }
+      },
+      "turn_on": {
+        "name": "Turn on",
+        "description": "Turns climate device on.",
+        "target": {
+          "entity": [
+            {
+              "domain": [
+                "climate"
+              ],
+              "supported_features": [
+                256
+              ]
+            }
+          ]
+        }
+      }
+    },
+    "cover": {
+      "close_cover": {
+        "name": "Close",
+        "description": "Closes a cover.",
+        "target": {
+          "entity": [
+            {
+              "domain": [
+                "cover"
+              ],
+              "supported_features": [
+                2
+              ]
+            }
+          ]
+        }
+      },
+      "open_cover": {
+        "name": "Open",
+        "description": "Opens a cover.",
+        "target": {
+          "entity": [
+            {
+              "domain": [
+                "cover"
+              ],
+              "supported_features": [
+                1
+              ]
+            }
+          ]
+        }
+      },
+      "set_cover_position": {
+        "name": "Set position",
+        "description": "Moves a cover to a specific position.",
+        "target": {
+          "entity": [
+            {
+              "domain": [
+                "cover"
+              ],
+              "supported_features": [
+                4
+              ]
+            }
+          ]
+        },
+        "fields": {
+          "position": {
+            "name": "Position",
+            "description": "Target position.",
+            "required": true,
+            "selector": {
+              "kind": "number",
+              "config": {
+                "max": 100.0,
+                "min": 0.0,
+                "mode": "slider",
+                "step": 1.0,
+                "unit_of_measurement": "%"
+              }
+            }
+          }
+        }
+      },
+      "stop_cover": {
+        "name": "Stop",
+        "description": "Stops the cover movement.",
+        "target": {
+          "entity": [
+            {
+              "domain": [
+                "cover"
+              ],
+              "supported_features": [
+                8
+              ]
+            }
+          ]
+        }
+      }
+    },
+    "input_boolean": {
+      "toggle": {
+        "name": "Toggle",
+        "description": "Toggles the helper on/off.",
+        "target": {
+          "entity": [
+            {
+              "domain": [
+                "input_boolean"
+              ]
+            }
+          ]
+        }
+      },
+      "turn_off": {
+        "name": "Turn off",
+        "description": "Turns off the helper.",
+        "target": {
+          "entity": [
+            {
+              "domain": [
+                "input_boolean"
+              ]
+            }
+          ]
+        }
+      },
+      "turn_on": {
+        "name": "Turn on",
+        "description": "Turns on the helper.",
+        "target": {
+          "entity": [
+            {
+              "domain": [
+                "input_boolean"
+              ]
+            }
+          ]
+        }
+      }
+    },
+    "input_select": {
+      "select_next": {
+        "name": "Next",
+        "description": "Selects the next option.",
+        "target": {
+          "entity": [
+            {
+              "domain": [
+                "input_select"
+              ]
+            }
+          ]
+        },
+        "fields": {
+          "cycle": {
+            "name": "Cycle",
+            "description": "If the option should cycle from the last to the first option on the list.",
+            "default": true,
+            "selector": {
+              "kind": "boolean",
+              "config": {}
+            }
+          }
+        }
+      },
+      "select_option": {
+        "name": "Select",
+        "description": "Selects an option.",
+        "target": {
+          "entity": [
+            {
+              "domain": [
+                "input_select"
+              ]
+            }
+          ]
+        },
+        "fields": {
+          "option": {
+            "name": "Option",
+            "description": "Option to be selected.",
+            "required": true,
+            "selector": {
+              "kind": "state",
+              "config": {
+                "hide_states": [
+                  "unavailable",
+                  "unknown"
+                ],
+                "multiple": false
+              }
+            }
+          }
+        }
+      }
+    },
+    "light": {
+      "toggle": {
+        "name": "Toggle",
+        "description": "Toggles one or more lights, from on to off, or off to on, based on their current state.",
+        "target": {
+          "entity": [
+            {
+              "domain": [
+                "light"
+              ]
+            }
+          ]
+        },
+        "fields": {
+          "transition": {
+            "name": "Transition",
+            "description": "Duration it takes to get to next state.",
+            "selector": {
+              "kind": "number",
+              "config": {
+                "max": 300.0,
+                "min": 0.0,
+                "mode": "slider",
+                "step": 1.0,
+                "unit_of_measurement": "seconds"
+              }
+            },
+            "filter": {
+              "supported_features": [
+                32
+              ]
+            }
+          }
+        }
+      },
+      "turn_off": {
+        "name": "Turn off",
+        "description": "Turns off one or more lights.",
+        "target": {
+          "entity": [
+            {
+              "domain": [
+                "light"
+              ]
+            }
+          ]
+        },
+        "fields": {
+          "transition": {
+            "name": "Transition",
+            "description": "Duration it takes to get to next state.",
+            "selector": {
+              "kind": "number",
+              "config": {
+                "max": 300.0,
+                "min": 0.0,
+                "mode": "slider",
+                "step": 1.0,
+                "unit_of_measurement": "seconds"
+              }
+            },
+            "filter": {
+              "supported_features": [
+                32
+              ]
+            }
+          }
+        }
+      },
+      "turn_on": {
+        "name": "Turn on",
+        "description": "Turns on one or more lights and adjusts their properties, even when they are turned on already.",
+        "target": {
+          "entity": [
+            {
+              "domain": [
+                "light"
+              ]
+            }
+          ]
+        },
+        "fields": {
+          "brightness_pct": {
+            "name": "Brightness",
+            "description": "Number indicating the percentage of full brightness, where 0 turns the light off, 1 is the minimum brightness, and 100 is the maximum brightness.",
+            "selector": {
+              "kind": "number",
+              "config": {
+                "max": 100.0,
+                "min": 0.0,
+                "mode": "slider",
+                "step": 1.0,
+                "unit_of_measurement": "%"
+              }
+            },
+            "filter": {
+              "attribute": {
+                "supported_color_modes": [
+                  "brightness",
+                  "color_temp",
+                  "hs",
+                  "xy",
+                  "rgb",
+                  "rgbw",
+                  "rgbww"
+                ]
+              }
+            }
+          },
+          "color_temp_kelvin": {
+            "name": "Color temperature",
+            "description": "Color temperature in Kelvin.",
+            "selector": {
+              "kind": "color_temp",
+              "config": {
+                "max": 6500,
+                "min": 2000,
+                "unit": "kelvin"
+              }
+            },
+            "filter": {
+              "attribute": {
+                "supported_color_modes": [
+                  "color_temp",
+                  "hs",
+                  "xy",
+                  "rgb",
+                  "rgbw",
+                  "rgbww"
+                ]
+              }
+            }
+          },
+          "effect": {
+            "name": "Effect",
+            "description": "Light effect.",
+            "selector": {
+              "kind": "state",
+              "config": {
+                "attribute": "effect",
+                "multiple": false
+              }
+            },
+            "filter": {
+              "supported_features": [
+                4
+              ]
+            }
+          },
+          "flash": {
+            "section": "advanced_fields",
+            "name": "Flash",
+            "description": "Tell light to flash, can be either value short or long.",
+            "selector": {
+              "kind": "select",
+              "config": {
+                "custom_value": false,
+                "multiple": false,
+                "options": [
+                  "long",
+                  "short"
+                ],
+                "sort": false,
+                "translation_key": "flash"
+              }
+            },
+            "filter": {
+              "supported_features": [
+                8
+              ]
+            }
+          },
+          "rgb_color": {
+            "name": "Color",
+            "description": "The color in RGB format. A list of three integers between 0 and 255 representing the values of red, green, and blue.",
+            "selector": {
+              "kind": "color_rgb",
+              "config": {}
+            },
+            "filter": {
+              "attribute": {
+                "supported_color_modes": [
+                  "hs",
+                  "xy",
+                  "rgb",
+                  "rgbw",
+                  "rgbww"
+                ]
+              }
+            }
+          },
+          "transition": {
+            "name": "Transition",
+            "description": "Duration it takes to get to next state.",
+            "selector": {
+              "kind": "number",
+              "config": {
+                "max": 300.0,
+                "min": 0.0,
+                "mode": "slider",
+                "step": 1.0,
+                "unit_of_measurement": "seconds"
+              }
+            },
+            "filter": {
+              "supported_features": [
+                32
+              ]
+            }
+          }
+        }
+      }
+    },
+    "notify": {
+      "mobile_app_alex_phone": {
+        "name": "Send a notification via mobile_app_alex_phone",
+        "description": "Sends a notification message using the mobile_app_alex_phone integration.",
+        "fields": {
+          "data": {
+            "name": "Data",
+            "description": "Some integrations provide extended functionality via this field.",
+            "selector": {
+              "kind": "object",
+              "config": {}
+            }
+          },
+          "message": {
+            "name": "Message",
+            "description": "Message body of the notification.",
+            "required": true,
+            "selector": {
+              "kind": "text",
+              "config": {}
+            }
+          },
+          "title": {
+            "name": "Title",
+            "description": "Title for your notification.",
+            "selector": {
+              "kind": "text",
+              "config": {}
+            }
+          }
+        }
+      }
+    },
+    "persistent_notification": {
+      "create": {
+        "name": "Create",
+        "description": "Shows a notification on the notifications panel.",
+        "fields": {
+          "message": {
+            "name": "Message",
+            "description": "Message body of the notification.",
+            "required": true,
+            "selector": {
+              "kind": "text",
+              "config": {}
+            }
+          },
+          "notification_id": {
+            "name": "Notification ID",
+            "description": "ID of the notification. This new notification will overwrite an existing notification with the same ID.",
+            "selector": {
+              "kind": "text",
+              "config": {}
+            }
+          },
+          "title": {
+            "name": "Title",
+            "description": "Optional title of the notification.",
+            "selector": {
+              "kind": "text",
+              "config": {}
+            }
+          }
+        }
+      }
+    },
+    "script": {
+      "goodnight": {
+        "name": "Goodnight",
+        "description": "Turns off the lights downstairs and sets the house to night."
+      },
+      "turn_off": {
+        "name": "Turn off",
+        "description": "Stops a running script.",
+        "target": {
+          "entity": [
+            {
+              "domain": [
+                "script"
+              ]
+            }
+          ]
+        }
+      },
+      "turn_on": {
+        "name": "Turn on",
+        "description": "Runs the sequence of actions defined in a script.",
+        "target": {
+          "entity": [
+            {
+              "domain": [
+                "script"
+              ]
+            }
+          ]
+        }
+      }
+    },
+    "switch": {
+      "toggle": {
+        "name": "Toggle",
+        "description": "Toggles a switch on/off.",
+        "target": {
+          "entity": [
+            {
+              "domain": [
+                "switch"
+              ]
+            }
+          ]
+        }
+      },
+      "turn_off": {
+        "name": "Turn off",
+        "description": "Turns a switch off.",
+        "target": {
+          "entity": [
+            {
+              "domain": [
+                "switch"
+              ]
+            }
+          ]
+        }
+      },
+      "turn_on": {
+        "name": "Turn on",
+        "description": "Turns a switch on.",
+        "target": {
+          "entity": [
+            {
+              "domain": [
+                "switch"
+              ]
+            }
+          ]
+        }
+      }
+    },
+    "todo": {
+      "add_item": {
+        "name": "Add to-do list item",
+        "description": "Adds a new to-do list item.",
+        "target": {
+          "entity": [
+            {
+              "domain": [
+                "todo"
+              ],
+              "supported_features": [
+                1
+              ]
+            }
+          ]
+        },
+        "fields": {
+          "description": {
+            "name": "Description",
+            "description": "A more complete description of the to-do item than provided by the item name.",
+            "selector": {
+              "kind": "text",
+              "config": {}
+            },
+            "filter": {
+              "supported_features": [
+                64
+              ]
+            }
+          },
+          "item": {
+            "name": "Item name",
+            "description": "The name that represents the to-do item.",
+            "required": true,
+            "selector": {
+              "kind": "text",
+              "config": {}
+            }
+          }
+        }
+      },
+      "get_items": {
+        "name": "Get to-do list items",
+        "description": "Gets items on a to-do list.",
+        "target": {
+          "entity": [
+            {
+              "domain": [
+                "todo"
+              ]
+            }
+          ]
+        },
+        "response": "required",
+        "fields": {
+          "status": {
+            "name": "Status",
+            "description": "Only return to-do items with the specified statuses. Returns not completed actions by default.",
+            "default": "needs_action",
+            "selector": {
+              "kind": "select",
+              "config": {
+                "custom_value": false,
+                "multiple": true,
+                "options": [
+                  "needs_action",
+                  "completed"
+                ],
+                "sort": false,
+                "translation_key": "status"
+              }
+            }
+          }
+        }
+      }
+    },
+    "weather": {
+      "get_forecasts": {
+        "name": "Get forecasts",
+        "description": "Get weather forecasts.",
+        "target": {
+          "entity": [
+            {
+              "domain": [
+                "weather"
+              ],
+              "supported_features": [
+                1,
+                2,
+                4
+              ]
+            }
+          ]
+        },
+        "response": "required",
+        "fields": {
+          "type": {
+            "name": "Forecast type",
+            "description": "The scope of the weather forecast.",
+            "required": true,
+            "selector": {
+              "kind": "select",
+              "config": {
+                "custom_value": false,
+                "multiple": false,
+                "options": [
+                  "daily",
+                  "hourly",
+                  "twice_daily"
+                ],
+                "sort": false,
+                "translation_key": "forecast_type"
+              }
+            }
+          }
+        }
+      }
+    }
+  }
+}

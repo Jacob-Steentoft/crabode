@@ -1,0 +1,17 @@
+[book]
+title = "The crabode book"
+authors = ["The crabode contributors"]
+description = "Home Assistant automations as a Rust program: from an empty project to a tested automation running live"
+language = "en"
+src = "src"
+
+[output.html]
+site-url = "/crabode/"
+git-repository-url = "https://github.com/Jacob-Steentoft/crabode"
+edit-url-template = "https://github.com/Jacob-Steentoft/crabode/edit/main/book/{path}"
+
+[output.html.search]
+enable = true
+
+[output.html.playground]
+runnable = false
