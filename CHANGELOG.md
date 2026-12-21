@@ -7,6 +7,14 @@ adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
 ## [Unreleased]
 
+## [0.1.3] - 2026-12-21
+
+Calendars and to-do lists are typed, and the answers of `calendar.get_events`, `todo.get_items` and
+`weather.get_forecasts` are read into types. Triggers are typed too: a builder for each of the 15 core platforms and a
+view of each kind of firing, recorded from real Home Assistant. The fake Home Assistant fires state, event and time
+triggers by itself (see Changed for what that means for a test that fired them by hand). Supports Home Assistant
+2025.12 to 2026.12, as 0.1.2 does.
+
 ### Added
 
 - `crabode-runtime`: typed answers in a new module `answer`: `ha.calendar_events(CALENDAR, from, to)`,
@@ -197,7 +205,8 @@ break the API and says so here.
 - The bounded queue behind every stream: a send never blocks the connection, and a slow reader is told how
   much it missed (`Lagged`). Programs meet it through the other crates.
 
-[Unreleased]: https://github.com/Jacob-Steentoft/crabode/compare/v0.1.2...HEAD
+[Unreleased]: https://github.com/Jacob-Steentoft/crabode/compare/v0.1.3...HEAD
+[0.1.3]: https://github.com/Jacob-Steentoft/crabode/compare/v0.1.2...v0.1.3
 [0.1.2]: https://github.com/Jacob-Steentoft/crabode/compare/v0.1.1...v0.1.2
 [0.1.1]: https://github.com/Jacob-Steentoft/crabode/compare/v0.1.0...v0.1.1
 [0.1.0]: https://github.com/Jacob-Steentoft/crabode/releases/tag/v0.1.0
