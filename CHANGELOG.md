@@ -7,6 +7,12 @@ adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
 ## [Unreleased]
 
+## [0.1.4] - 2026-12-21
+
+The crabode book, a user guide from an empty project to a tested automation running live, published at
+https://jacob-steentoft.github.io/crabode/. The code of the crates is that of 0.1.3; their READMEs now lead to the
+book. Supports Home Assistant 2025.12 to 2026.12, as 0.1.3 does.
+
 ### Added
 
 - `crabode`: the crabode book, a user guide with tested listings (`book/`, built with mdBook and published with each
@@ -218,7 +224,8 @@ break the API and says so here.
 - The bounded queue behind every stream: a send never blocks the connection, and a slow reader is told how
   much it missed (`Lagged`). Programs meet it through the other crates.
 
-[Unreleased]: https://github.com/Jacob-Steentoft/crabode/compare/v0.1.3...HEAD
+[Unreleased]: https://github.com/Jacob-Steentoft/crabode/compare/v0.1.4...HEAD
+[0.1.4]: https://github.com/Jacob-Steentoft/crabode/compare/v0.1.3...v0.1.4
 [0.1.3]: https://github.com/Jacob-Steentoft/crabode/compare/v0.1.2...v0.1.3
 [0.1.2]: https://github.com/Jacob-Steentoft/crabode/compare/v0.1.1...v0.1.2
 [0.1.1]: https://github.com/Jacob-Steentoft/crabode/compare/v0.1.0...v0.1.1
