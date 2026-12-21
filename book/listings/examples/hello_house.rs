@@ -35,13 +35,13 @@ async fn main() -> Result<(), BoxError> {
 }
 // ANCHOR_END: hello_house
 
+// ANCHOR: hello_house_test
 #[cfg(test)]
 mod tests {
     use crabode::testkit::{Level, Scenario, off, on, reading};
 
     use super::*;
 
-    // ANCHOR: hello_house_test
     #[tokio::test(start_paused = true)]
     async fn hello_house_only_reads() {
         let run = Scenario::new()
@@ -56,5 +56,5 @@ mod tests {
 
         run.finish().await;
     }
-    // ANCHOR_END: hello_house_test
 }
+// ANCHOR_END: hello_house_test

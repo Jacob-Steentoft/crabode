@@ -34,8 +34,8 @@ when a copy differs from the file at the root.
 A package holds `src`, the examples and the README, not `tests/`: the tests need the other crates of the
 workspace (a dev-dependency without a version is dropped on publish, which is what lets `crabode-runtime` and
 `crabode` use each other in tests), recordings of real servers and servers to run against. `crabode-codegen`
-keeps `tests/fixtures/compile` because its `compile_fail` doctests mount it. The code in the root `README.md` is code of `crates/crabode/tests/getting_started.rs`, and a test there fails when
-the two differ.
+keeps `tests/fixtures/compile` because its `compile_fail` doctests mount it. The code in the root `README.md` is code of `book/listings/examples/porch_light.rs`, and a test in
+`book/listings/tests/getting_started.rs` fails when the two differ.
 The doctests of a published crate that name a crate outside its dependencies do not run from the package; they run
 in the repository.
 

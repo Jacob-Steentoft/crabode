@@ -67,4 +67,4 @@ None is on by default.
 - The behaviour of each part against Home Assistant's documentation: [`docs/compliance.md`](https://github.com/Jacob-Steentoft/crabode/blob/main/docs/compliance.md).
 - How the parts fit together: [`docs/design.md`](https://github.com/Jacob-Steentoft/crabode/blob/main/docs/design.md).
 - What changed between versions: [`CHANGELOG.md`](https://github.com/Jacob-Steentoft/crabode/blob/main/CHANGELOG.md).
-- Programs that use it, each with a test: the [examples of `crabode`](https://github.com/Jacob-Steentoft/crabode/tree/main/crates/crabode/examples) (a motion light, a morning routine, a select the program owns, the connection setup), and [`docs/getting-started.md`](https://github.com/Jacob-Steentoft/crabode/blob/main/docs/getting-started.md).
+- Programs that use it, each with a test: the [examples of `crabode`](https://github.com/Jacob-Steentoft/crabode/tree/main/crates/crabode/examples) (a motion light, a morning routine, a select the program owns, the connection setup), and [the tutorial of the book](https://jacob-steentoft.github.io/crabode/tutorial.html).

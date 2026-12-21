@@ -15,7 +15,7 @@ crate for its tests. With `crabode`'s `mqtt` feature on, the kit's MQTT side is 
 switches on the Tokio features `macros` and `test-util` for your own tests, so
 `#[tokio::test(start_paused = true)]` works without asking for the `test-util` feature yourself.
 (`tokio` itself is still a dependency of the project that writes the test.)
-[Getting started](https://github.com/Jacob-Steentoft/crabode/blob/main/docs/getting-started.md)
+[The tutorial](https://jacob-steentoft.github.io/crabode/tutorial.html)
 shows a first test in a project of its own.
 
 ```toml
@@ -105,7 +105,7 @@ order.
 
 ## More
 
-- [Getting started](https://github.com/Jacob-Steentoft/crabode/blob/main/docs/getting-started.md),
+- [The tutorial](https://jacob-steentoft.github.io/crabode/tutorial.html),
   for a first test in a project of its own.
 - The tests of the `crabode` crate, [`crates/crabode/tests`](https://github.com/Jacob-Steentoft/crabode/tree/main/crates/crabode/tests),
   and its [examples](https://github.com/Jacob-Steentoft/crabode/tree/main/crates/crabode/examples).

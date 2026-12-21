@@ -72,7 +72,9 @@ async fn the_porch_light_follows_motion() {
 }
 ```
 
-Both blocks are compiled and run by this repository's tests, in `crates/crabode/tests/getting_started.rs`.
+Both blocks are compiled and run by this repository's tests: they are lines of
+[`book/listings/examples/porch_light.rs`](book/listings/examples/porch_light.rs), the program that
+[the tutorial](https://jacob-steentoft.github.io/crabode/tutorial.html) builds.
 
 ## How it is used
 
@@ -88,8 +90,12 @@ Both blocks are compiled and run by this repository's tests, in `crates/crabode/
    `HASS_TOKEN`; as an app it finds the Supervisor by itself. [Running as an app](docs/running-as-an-app.md)
    and the [app template](https://github.com/Jacob-Steentoft/crabode-app-template) show how.
 
-[docs/getting-started.md](docs/getting-started.md) goes through the four steps from an empty project, and the
-[examples](crates/crabode/examples) show a motion light, a morning routine on the wall clock, a select that the
+[The book](https://jacob-steentoft.github.io/crabode/) (published with the next release; until then its source is in
+[`book/src`](https://github.com/Jacob-Steentoft/crabode/tree/main/book/src)) goes through the four steps from an empty project
+([installation](https://jacob-steentoft.github.io/crabode/getting-started/installation.html),
+[generating your home](https://jacob-steentoft.github.io/crabode/getting-started/generating-your-home.html) and a
+[tutorial](https://jacob-steentoft.github.io/crabode/tutorial.html) that ends in a tested automation running live),
+and the [examples](crates/crabode/examples) show a motion light, a morning routine on the wall clock, a select that the
 program owns over MQTT, and the connection setup.
 
 ## Install
