@@ -175,6 +175,7 @@ const CONDITIONS_ON_HANDLES: &[(&str, &[&str])] = &[
     ),
     ("automation", &["off", "on"]),
     ("binary_sensor", &["off", "on"]),
+    ("calendar", &["event_active"]),
     ("counter", &["above", "below", "between"]),
     ("cover", &["closed", "open"]),
     (
@@ -206,6 +207,7 @@ const CONDITIONS_ON_HANDLES: &[(&str, &[&str])] = &[
     ("sun", &["above_horizon", "below_horizon"]),
     ("switch", &["off", "on"]),
     ("timer", &["active", "idle"]),
+    ("todo", &["above", "all_completed", "below", "between"]),
     ("update", &["off", "on"]),
     ("vacuum", &["cleaning", "docked"]),
     ("water_heater", &["mode_is", "off", "on"]),

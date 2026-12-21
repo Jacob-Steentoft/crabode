@@ -43,9 +43,9 @@ use crabode_runtime::features::{
     ValveFeatures, WaterHeaterFeatures,
 };
 use crabode_runtime::state::{
-    self, AlarmControlPanelState, CounterState, DateState, DatetimeState, HumidifierState,
-    InputDatetimeState, LawnMowerState, PresenceState, RawState, ScheduleState, TimeState,
-    TypedState, WaterHeaterState, ZoneState,
+    self, AlarmControlPanelState, CalendarState, CounterState, DateState, DatetimeState,
+    HumidifierState, InputDatetimeState, LawnMowerState, PresenceState, RawState, ScheduleState,
+    TimeState, TodoState, TypedState, WaterHeaterState, ZoneState,
 };
 use serde_json::{Value, json};
 use tokio::time::{sleep, timeout};
@@ -1707,6 +1707,254 @@ async fn date_time_and_datetime() {
     }
     assert_eq!(rig.complaints().await, [] as [String; 0]);
     rig.finish(&entities).await;
+}
+
+/// Sets up an integration through its config flow with `data` as the answer to its first form,
+/// and returns the id of the config entry.
+async fn config_flow(rig: &Rig, handler: &str, data: &Value) -> String {
+    let form = http_post(
+        rig,
+        "/api/config/config_entries/flow",
+        &json!({"handler": handler}),
+    )
+    .await;
+    assert_eq!(form["type"], "form", "{form}");
+    let flow = form["flow_id"].as_str().expect("a flow id");
+    let done = http_post(
+        rig,
+        &format!("/api/config/config_entries/flow/{flow}"),
+        data,
+    )
+    .await;
+    assert_eq!(done["type"], "create_entry", "{done}");
+    done["result"]["entry_id"]
+        .as_str()
+        .expect("an entry id")
+        .to_owned()
+}
+
+/// The entity of `domain` that a config entry made.
+async fn entity_of(rig: &Rig, entry: &str, domain: &str) -> String {
+    wait(&format!("the {domain} entity of {entry}"), || async {
+        rig.registry()
+            .await
+            .into_iter()
+            .find(|entity| {
+                entity["config_entry_id"] == entry
+                    && entity["entity_id"]
+                        .as_str()
+                        .is_some_and(|id| id.starts_with(&format!("{domain}.")))
+            })
+            .and_then(|entity| entity["entity_id"].as_str().map(str::to_owned))
+    })
+    .await
+}
+
+/// Calls a service for its answer, as `Caller::query` does, and returns the answer.
+async fn answer(rig: &Rig, domain: &str, service: &str, entity: &str, data: Value) -> Value {
+    let reply = rig
+        .ws(
+            "call_service",
+            json!({"domain": domain, "service": service, "service_data": data,
+                   "target": {"entity_id": entity}, "return_response": true}),
+        )
+        .await;
+    reply["response"].clone()
+}
+
+/// A local calendar, a local to-do list and the throwaway's template weather: their states,
+/// and the answers of `calendar.get_events`, `todo.get_items` and `weather.get_forecasts` as
+/// the runtime reads them.
+#[tokio::test]
+#[ignore = "needs a throwaway Home Assistant and broker, see the module documentation"]
+async fn calendar_todo_and_weather() {
+    use crabode_runtime::answer::{
+        CalendarEvent, DayOrTime, Forecast, ForecastKind, TodoItem, TodoStatus,
+    };
+    use crabode_runtime::entity::{Calendar, EntityId, Todo, Weather};
+    use jiff::civil::Date;
+
+    let Some(rig) = Rig::new().await else { return };
+
+    let calendar_entry = config_flow(
+        &rig,
+        "local_calendar",
+        &json!({"calendar_name": format!("Calendar {}", rig.run)}),
+    )
+    .await;
+    let calendar = entity_of(&rig, &calendar_entry, "calendar").await;
+    rig.service(
+        "calendar",
+        "create_event",
+        &calendar,
+        json!({"summary": "Paper", "start_date": "2030-01-03", "end_date": "2030-01-04",
+               "description": "Blue bin"}),
+    )
+    .await;
+    rig.service(
+        "calendar",
+        "create_event",
+        &calendar,
+        json!({"summary": "Bins out", "location": "Kerb",
+               "start_date_time": "2030-01-02T19:00:00+00:00",
+               "end_date_time": "2030-01-02T19:15:00+00:00"}),
+    )
+    .await;
+    let state = rig
+        .state_where(&calendar, |state| {
+            state["attributes"]["message"] == "Bins out"
+        })
+        .await;
+    let read = typed::<CalendarState>(&state);
+    assert!(!read.is_event_active());
+    assert_eq!(read.is_all_day(), Some(false));
+    assert!(read.start_time().is_some() && read.end_time().is_some());
+    assert_eq!(read.location(), Some("Kerb"));
+
+    let handle = Calendar::from_id(EntityId::parse(&calendar).expect("an id")).expect("a calendar");
+    let events = answer(
+        &rig,
+        "calendar",
+        "get_events",
+        &calendar,
+        json!({"start_date_time": "2030-01-02T00:00:00+00:00",
+               "end_date_time": "2030-01-04T00:00:00+00:00"}),
+    )
+    .await;
+    let events = CalendarEvent::list_from(&events, handle).expect("readable events");
+    let out = events
+        .iter()
+        .find(|event| event.summary() == "Bins out")
+        .expect("Bins out");
+    let paper = events
+        .iter()
+        .find(|event| event.summary() == "Paper")
+        .expect("Paper");
+    assert_eq!(events.len(), 2, "{events:?}");
+    assert_eq!(
+        out.start(),
+        DayOrTime::Time("2030-01-02T19:00:00Z".parse().unwrap())
+    );
+    assert_eq!(
+        out.end(),
+        DayOrTime::Time("2030-01-02T19:15:00Z".parse().unwrap())
+    );
+    assert_eq!(out.location(), Some("Kerb"));
+    assert!(paper.is_all_day());
+    assert_eq!(paper.start(), DayOrTime::Day(Date::constant(2030, 1, 3)));
+    assert_eq!(paper.end(), DayOrTime::Day(Date::constant(2030, 1, 4)));
+    assert_eq!(paper.description(), Some("Blue bin"));
+
+    let list_entry = config_flow(
+        &rig,
+        "local_todo",
+        &json!({"todo_list_name": format!("List {}", rig.run)}),
+    )
+    .await;
+    let list = entity_of(&rig, &list_entry, "todo").await;
+    rig.service(
+        "todo",
+        "add_item",
+        &list,
+        json!({"item": "Milk", "due_date": "2030-01-02", "description": "Oat"}),
+    )
+    .await;
+    rig.service("todo", "add_item", &list, json!({"item": "Bread"}))
+        .await;
+    rig.service(
+        "todo",
+        "update_item",
+        &list,
+        json!({"item": "Bread", "status": "completed"}),
+    )
+    .await;
+    let state = rig.expect_state(&list, "1").await;
+    assert_eq!(typed::<TodoState>(&state).incomplete(), 1);
+
+    let handle = Todo::from_id(EntityId::parse(&list).expect("an id")).expect("a list");
+    let items = answer(&rig, "todo", "get_items", &list, json!({})).await;
+    let items = TodoItem::list_from(&items, handle).expect("readable items");
+    let milk = items
+        .iter()
+        .find(|item| item.summary() == Some("Milk"))
+        .expect("Milk");
+    let bread = items
+        .iter()
+        .find(|item| item.summary() == Some("Bread"))
+        .expect("Bread");
+    assert_eq!(items.len(), 2, "{items:?}");
+    assert_eq!(milk.status(), Some(TodoStatus::NeedsAction));
+    assert_eq!(milk.due(), Some(DayOrTime::Day(Date::constant(2030, 1, 2))));
+    assert_eq!(milk.description(), Some("Oat"));
+    assert!(milk.uid().is_some());
+    assert!(bread.is_completed());
+    let open = answer(
+        &rig,
+        "todo",
+        "get_items",
+        &list,
+        json!({"status": "needs_action"}),
+    )
+    .await;
+    let open = TodoItem::list_from(&open, handle).expect("readable items");
+    assert_eq!(
+        open.iter().map(TodoItem::summary).collect::<Vec<_>>(),
+        [Some("Milk")]
+    );
+
+    // The throwaway's template weather, with one daily forecast.
+    let weather = "weather.test_weather";
+    let handle = Weather::new("weather.test_weather");
+    let forecasts = answer(
+        &rig,
+        "weather",
+        "get_forecasts",
+        weather,
+        json!({"type": "daily"}),
+    )
+    .await;
+    let forecasts = Forecast::list_from(&forecasts, handle).expect("readable forecasts");
+    let [snow] = &forecasts[..] else {
+        panic!("one forecast: {forecasts:?}")
+    };
+    assert_eq!(
+        snow.at(),
+        "2030-01-02T00:00:00Z".parse::<jiff::Timestamp>().unwrap()
+    );
+    assert_eq!(snow.condition(), Some("snowy"));
+    assert_eq!(
+        (snow.temperature(), snow.low_temperature()),
+        (Some(1.5), Some(-2.0))
+    );
+    assert_eq!(snow.precipitation(), Some(3.2));
+    assert_eq!(snow.precipitation_probability(), Some(70.0));
+    let refused = rig
+        .ha
+        .call(
+            "call_service",
+            json!({"domain": "weather", "service": "get_forecasts",
+                   "service_data": {"type": ForecastKind::Hourly.as_str()},
+                   "target": {"entity_id": weather}, "return_response": true}),
+        )
+        .await
+        .expect_err("no hourly forecast")
+        .to_string();
+    assert!(
+        refused.contains("service_validation_error") || refused.contains("not_supported"),
+        "{refused}"
+    );
+
+    for (entry, entity) in [(&calendar_entry, &calendar), (&list_entry, &list)] {
+        http(
+            &rig,
+            "DELETE",
+            &format!("/api/config/config_entries/entry/{entry}"),
+            None,
+        )
+        .await;
+        rig.gone(entity).await;
+    }
+    assert_eq!(rig.complaints().await, [] as [String; 0]);
 }
 
 /// The zone of the throwaway Home Assistant (`scripts/throwaway.sh`).

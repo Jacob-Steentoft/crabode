@@ -4,6 +4,105 @@ pub use crabode_runtime::Lagged
 pub use crabode_runtime::SkipLagged
 pub use crabode_runtime::Timestamp
 pub use crabode_runtime::jiff
+pub mod crabode_runtime::answer
+pub enum crabode_runtime::answer::DayOrTime
+pub crabode_runtime::answer::DayOrTime::Day(jiff::civil::date::Date)
+pub crabode_runtime::answer::DayOrTime::Time(jiff::timestamp::Timestamp)
+impl core::convert::From<jiff::civil::date::Date> for crabode_runtime::answer::DayOrTime
+pub fn crabode_runtime::answer::DayOrTime::from(jiff::civil::date::Date) -> Self
+impl core::convert::From<jiff::timestamp::Timestamp> for crabode_runtime::answer::DayOrTime
+pub fn crabode_runtime::answer::DayOrTime::from(jiff::timestamp::Timestamp) -> Self
+#[non_exhaustive] pub enum crabode_runtime::answer::EventStatus
+pub crabode_runtime::answer::EventStatus::Confirmed
+pub crabode_runtime::answer::EventStatus::Other(alloc::string::String)
+pub crabode_runtime::answer::EventStatus::Tentative
+impl crabode_runtime::answer::EventStatus
+pub fn crabode_runtime::answer::EventStatus::as_str(&self) -> &str
+impl core::fmt::Display for crabode_runtime::answer::EventStatus
+pub fn crabode_runtime::answer::EventStatus::fmt(&self, &mut core::fmt::Formatter<'_>) -> core::fmt::Result
+pub enum crabode_runtime::answer::ForecastKind
+pub crabode_runtime::answer::ForecastKind::Daily
+pub crabode_runtime::answer::ForecastKind::Hourly
+pub crabode_runtime::answer::ForecastKind::TwiceDaily
+impl crabode_runtime::answer::ForecastKind
+pub fn crabode_runtime::answer::ForecastKind::as_str(self) -> &'static str
+impl core::fmt::Display for crabode_runtime::answer::ForecastKind
+pub fn crabode_runtime::answer::ForecastKind::fmt(&self, &mut core::fmt::Formatter<'_>) -> core::fmt::Result
+#[non_exhaustive] pub enum crabode_runtime::answer::TodoStatus
+pub crabode_runtime::answer::TodoStatus::Completed
+pub crabode_runtime::answer::TodoStatus::NeedsAction
+pub crabode_runtime::answer::TodoStatus::Other(alloc::string::String)
+impl crabode_runtime::answer::TodoStatus
+pub fn crabode_runtime::answer::TodoStatus::as_str(&self) -> &str
+impl core::fmt::Display for crabode_runtime::answer::TodoStatus
+pub fn crabode_runtime::answer::TodoStatus::fmt(&self, &mut core::fmt::Formatter<'_>) -> core::fmt::Result
+pub struct crabode_runtime::answer::CalendarEvent
+impl crabode_runtime::answer::CalendarEvent
+pub fn crabode_runtime::answer::CalendarEvent::description(&self) -> core::option::Option<&str>
+pub fn crabode_runtime::answer::CalendarEvent::end(&self) -> crabode_runtime::answer::DayOrTime
+pub fn crabode_runtime::answer::CalendarEvent::field<A: serde_core::de::DeserializeOwned>(&self, &str) -> core::option::Option<A>
+pub fn crabode_runtime::answer::CalendarEvent::is_all_day(&self) -> bool
+pub fn crabode_runtime::answer::CalendarEvent::list_from(&serde_json::value::Value, crabode_runtime::entity::Calendar) -> core::result::Result<alloc::vec::Vec<Self>, crabode_runtime::answer::Unreadable>
+pub fn crabode_runtime::answer::CalendarEvent::location(&self) -> core::option::Option<&str>
+pub fn crabode_runtime::answer::CalendarEvent::new(impl core::convert::Into<alloc::string::String>, impl core::convert::Into<crabode_runtime::answer::DayOrTime>, impl core::convert::Into<crabode_runtime::answer::DayOrTime>) -> Self
+pub fn crabode_runtime::answer::CalendarEvent::start(&self) -> crabode_runtime::answer::DayOrTime
+pub fn crabode_runtime::answer::CalendarEvent::status(&self) -> core::option::Option<crabode_runtime::answer::EventStatus>
+pub fn crabode_runtime::answer::CalendarEvent::summary(&self) -> &str
+pub fn crabode_runtime::answer::CalendarEvent::to_json(&self) -> serde_json::value::Value
+pub fn crabode_runtime::answer::CalendarEvent::with_description(self, impl core::convert::Into<alloc::string::String>) -> Self
+pub fn crabode_runtime::answer::CalendarEvent::with_field(self, &str, impl core::convert::Into<serde_json::value::Value>) -> Self
+pub fn crabode_runtime::answer::CalendarEvent::with_location(self, impl core::convert::Into<alloc::string::String>) -> Self
+pub fn crabode_runtime::answer::CalendarEvent::with_status(self, &crabode_runtime::answer::EventStatus) -> Self
+pub struct crabode_runtime::answer::Forecast
+impl crabode_runtime::answer::Forecast
+pub fn crabode_runtime::answer::Forecast::apparent_temperature(&self) -> core::option::Option<f64>
+pub fn crabode_runtime::answer::Forecast::at(&self) -> jiff::timestamp::Timestamp
+pub fn crabode_runtime::answer::Forecast::cloud_coverage(&self) -> core::option::Option<f64>
+pub fn crabode_runtime::answer::Forecast::condition(&self) -> core::option::Option<&str>
+pub fn crabode_runtime::answer::Forecast::dew_point(&self) -> core::option::Option<f64>
+pub fn crabode_runtime::answer::Forecast::field<A: serde_core::de::DeserializeOwned>(&self, &str) -> core::option::Option<A>
+pub fn crabode_runtime::answer::Forecast::humidity(&self) -> core::option::Option<f64>
+pub fn crabode_runtime::answer::Forecast::is_daytime(&self) -> core::option::Option<bool>
+pub fn crabode_runtime::answer::Forecast::list_from(&serde_json::value::Value, crabode_runtime::entity::Weather) -> core::result::Result<alloc::vec::Vec<Self>, crabode_runtime::answer::Unreadable>
+pub fn crabode_runtime::answer::Forecast::low_temperature(&self) -> core::option::Option<f64>
+pub fn crabode_runtime::answer::Forecast::new(jiff::timestamp::Timestamp) -> Self
+pub fn crabode_runtime::answer::Forecast::precipitation(&self) -> core::option::Option<f64>
+pub fn crabode_runtime::answer::Forecast::precipitation_probability(&self) -> core::option::Option<f64>
+pub fn crabode_runtime::answer::Forecast::pressure(&self) -> core::option::Option<f64>
+pub fn crabode_runtime::answer::Forecast::temperature(&self) -> core::option::Option<f64>
+pub fn crabode_runtime::answer::Forecast::to_json(&self) -> serde_json::value::Value
+pub fn crabode_runtime::answer::Forecast::uv_index(&self) -> core::option::Option<f64>
+pub fn crabode_runtime::answer::Forecast::wind_bearing(&self) -> core::option::Option<f64>
+pub fn crabode_runtime::answer::Forecast::wind_gust_speed(&self) -> core::option::Option<f64>
+pub fn crabode_runtime::answer::Forecast::wind_speed(&self) -> core::option::Option<f64>
+pub fn crabode_runtime::answer::Forecast::with_condition(self, impl core::convert::Into<alloc::string::String>) -> Self
+pub fn crabode_runtime::answer::Forecast::with_field(self, &str, impl core::convert::Into<serde_json::value::Value>) -> Self
+pub fn crabode_runtime::answer::Forecast::with_low_temperature(self, f64) -> Self
+pub fn crabode_runtime::answer::Forecast::with_precipitation(self, f64) -> Self
+pub fn crabode_runtime::answer::Forecast::with_temperature(self, f64) -> Self
+pub struct crabode_runtime::answer::TodoItem
+impl crabode_runtime::answer::TodoItem
+pub fn crabode_runtime::answer::TodoItem::completed(&self) -> core::option::Option<jiff::timestamp::Timestamp>
+pub fn crabode_runtime::answer::TodoItem::completed_at(self, jiff::timestamp::Timestamp) -> Self
+pub fn crabode_runtime::answer::TodoItem::description(&self) -> core::option::Option<&str>
+pub fn crabode_runtime::answer::TodoItem::due(&self) -> core::option::Option<crabode_runtime::answer::DayOrTime>
+pub fn crabode_runtime::answer::TodoItem::field<A: serde_core::de::DeserializeOwned>(&self, &str) -> core::option::Option<A>
+pub fn crabode_runtime::answer::TodoItem::is_completed(&self) -> bool
+pub fn crabode_runtime::answer::TodoItem::list_from(&serde_json::value::Value, crabode_runtime::entity::Todo) -> core::result::Result<alloc::vec::Vec<Self>, crabode_runtime::answer::Unreadable>
+pub fn crabode_runtime::answer::TodoItem::new(impl core::convert::Into<alloc::string::String>) -> Self
+pub fn crabode_runtime::answer::TodoItem::status(&self) -> core::option::Option<crabode_runtime::answer::TodoStatus>
+pub fn crabode_runtime::answer::TodoItem::summary(&self) -> core::option::Option<&str>
+pub fn crabode_runtime::answer::TodoItem::to_json(&self) -> serde_json::value::Value
+pub fn crabode_runtime::answer::TodoItem::uid(&self) -> core::option::Option<&str>
+pub fn crabode_runtime::answer::TodoItem::with_description(self, impl core::convert::Into<alloc::string::String>) -> Self
+pub fn crabode_runtime::answer::TodoItem::with_due(self, impl core::convert::Into<crabode_runtime::answer::DayOrTime>) -> Self
+pub fn crabode_runtime::answer::TodoItem::with_field(self, &str, impl core::convert::Into<serde_json::value::Value>) -> Self
+pub fn crabode_runtime::answer::TodoItem::with_uid(self, impl core::convert::Into<alloc::string::String>) -> Self
+pub struct crabode_runtime::answer::Unreadable
+impl crabode_runtime::answer::Unreadable
+pub fn crabode_runtime::answer::Unreadable::entity(&self) -> crabode_runtime::entity::EntityId
+pub fn crabode_runtime::answer::Unreadable::reason(&self) -> &str
+pub fn crabode_runtime::answer::Unreadable::service(&self) -> &'static str
 pub mod crabode_runtime::cache
 #[non_exhaustive] pub enum crabode_runtime::cache::CacheError
 pub crabode_runtime::cache::CacheError::Entity
@@ -100,6 +199,7 @@ pub crabode_runtime::call::ServiceErrorKind::NullFields::fields: alloc::vec::Vec
 pub crabode_runtime::call::ServiceErrorKind::OutcomeUnknown
 pub crabode_runtime::call::ServiceErrorKind::RateLimited
 pub crabode_runtime::call::ServiceErrorKind::Refused(crabode_client::error::Refusal)
+pub crabode_runtime::call::ServiceErrorKind::Unreadable(crabode_runtime::answer::Unreadable)
 pub crabode_runtime::call::ServiceErrorKind::Unsupported(alloc::boxed::Box<crabode_runtime::service::Unsupported>)
 pub struct crabode_runtime::call::Caller
 impl crabode_runtime::call::Caller
@@ -107,6 +207,10 @@ pub fn crabode_runtime::call::Caller::act<C: crabode_client::command::Acts + ?co
 pub fn crabode_runtime::call::Caller::command<C: crabode_client::command::ReadOnly + ?core::marker::Sized>(&self, &C) -> impl core::future::future::Future<Output = core::result::Result<<C as crabode_client::command::Command>::Output, crabode_runtime::CommandError>> + core::marker::Send + use<C> where <C as crabode_client::command::Command>::Output: core::marker::Send
 pub async fn crabode_runtime::call::Caller::render_template(&self, &crabode_client::command::subscribe::RenderTemplate) -> core::result::Result<serde_json::value::Value, crabode_runtime::CommandError>
 pub async fn crabode_runtime::call::Caller::subscribe_to<C: crabode_client::command::Observes + ?core::marker::Sized>(&self, &C) -> core::result::Result<crabode_client::command::TypedSubscription<<C as crabode_client::command::SubscribeCommand>::Event>, crabode_runtime::CommandError>
+impl crabode_runtime::call::Caller
+pub fn crabode_runtime::call::Caller::calendar_events(&self, crabode_runtime::entity::Calendar, jiff::timestamp::Timestamp, jiff::timestamp::Timestamp) -> impl core::future::future::Future<Output = core::result::Result<alloc::vec::Vec<crabode_runtime::answer::CalendarEvent>, crabode_runtime::call::ServiceError>> + core::marker::Send + use<>
+pub fn crabode_runtime::call::Caller::forecasts(&self, crabode_runtime::entity::Weather, crabode_runtime::answer::ForecastKind) -> impl core::future::future::Future<Output = core::result::Result<alloc::vec::Vec<crabode_runtime::answer::Forecast>, crabode_runtime::call::ServiceError>> + core::marker::Send + use<>
+pub fn crabode_runtime::call::Caller::todo_items(&self, crabode_runtime::entity::Todo) -> impl core::future::future::Future<Output = core::result::Result<alloc::vec::Vec<crabode_runtime::answer::TodoItem>, crabode_runtime::call::ServiceError>> + core::marker::Send + use<>
 impl crabode_runtime::call::Caller
 pub fn crabode_runtime::call::Caller::call<C: crabode_runtime::call::ToServiceCall + ?core::marker::Sized>(&self, &C) -> impl core::future::future::Future<Output = core::result::Result<crabode_runtime::call::Outcome, crabode_runtime::call::ServiceError>> + core::marker::Send + use<C>
 pub fn crabode_runtime::call::Caller::call_for_response<C: crabode_runtime::call::ToServiceCall + ?core::marker::Sized>(&self, &C) -> impl core::future::future::Future<Output = core::result::Result<serde_json::value::Value, crabode_runtime::call::ServiceError>> + core::marker::Send + use<C>
@@ -402,6 +506,37 @@ pub const crabode_runtime::entity::Button::DOMAIN: &'static str
 pub fn crabode_runtime::entity::Button::from_id(crabode_runtime::entity::EntityId) -> core::result::Result<Self, crabode_runtime::entity::WrongDomain>
 impl serde_core::ser::Serialize for crabode_runtime::entity::Button
 pub fn crabode_runtime::entity::Button::serialize<S: serde_core::ser::Serializer>(&self, S) -> core::result::Result<<S as serde_core::ser::Serializer>::Ok, <S as serde_core::ser::Serializer>::Error>
+pub struct crabode_runtime::entity::Calendar
+impl crabode_runtime::entity::Calendar
+pub const crabode_runtime::entity::Calendar::DOMAIN: &'static str
+pub fn crabode_runtime::entity::Calendar::from_id(crabode_runtime::entity::EntityId) -> core::result::Result<Self, crabode_runtime::entity::WrongDomain>
+pub const fn crabode_runtime::entity::Calendar::id(&self) -> crabode_runtime::entity::EntityId
+pub const fn crabode_runtime::entity::Calendar::new(&'static str) -> Self
+impl crabode_runtime::entity::Calendar
+pub fn crabode_runtime::entity::Calendar::event_active(self) -> crabode_runtime::condition::Condition
+impl crabode_runtime::entity::Calendar
+pub fn crabode_runtime::entity::Calendar::has_value(self) -> crabode_runtime::condition::Condition
+pub fn crabode_runtime::entity::Calendar::is(self, impl core::ops::function::Fn(&<Self as crabode_runtime::entity::Entity>::State) -> bool + core::marker::Send + core::marker::Sync + 'static) -> crabode_runtime::condition::Condition
+pub fn crabode_runtime::entity::Calendar::missing(self) -> crabode_runtime::condition::Condition
+pub fn crabode_runtime::entity::Calendar::not_loaded(self) -> crabode_runtime::condition::Condition
+pub fn crabode_runtime::entity::Calendar::state_is(self, impl core::convert::Into<alloc::string::String>) -> crabode_runtime::condition::Condition
+pub fn crabode_runtime::entity::Calendar::unavailable(self) -> crabode_runtime::condition::Condition
+pub fn crabode_runtime::entity::Calendar::unknown(self) -> crabode_runtime::condition::Condition
+impl core::convert::From<crabode_runtime::entity::Calendar> for crabode_runtime::entity::EntityId
+pub fn crabode_runtime::entity::EntityId::from(crabode_runtime::entity::Calendar) -> crabode_runtime::entity::EntityId
+impl core::fmt::Display for crabode_runtime::entity::Calendar
+pub fn crabode_runtime::entity::Calendar::fmt(&self, &mut core::fmt::Formatter<'_>) -> core::fmt::Result
+impl crabode_runtime::entity::Entity for crabode_runtime::entity::Calendar
+pub type crabode_runtime::entity::Calendar::State = crabode_runtime::state::CalendarState
+pub fn crabode_runtime::entity::Calendar::id(&self) -> crabode_runtime::entity::EntityId
+impl crabode_runtime::entity::Toggles for crabode_runtime::entity::Calendar
+impl crabode_runtime::entity::TypedEntity for crabode_runtime::entity::Calendar
+pub const crabode_runtime::entity::Calendar::DOMAIN: &'static str
+pub fn crabode_runtime::entity::Calendar::from_id(crabode_runtime::entity::EntityId) -> core::result::Result<Self, crabode_runtime::entity::WrongDomain>
+impl crabode_runtime::features::HasFeatures for crabode_runtime::entity::Calendar
+pub type crabode_runtime::entity::Calendar::Features = crabode_runtime::features::CalendarFeatures
+impl serde_core::ser::Serialize for crabode_runtime::entity::Calendar
+pub fn crabode_runtime::entity::Calendar::serialize<S: serde_core::ser::Serializer>(&self, S) -> core::result::Result<<S as serde_core::ser::Serializer>::Ok, <S as serde_core::ser::Serializer>::Error>
 pub struct crabode_runtime::entity::Climate
 impl crabode_runtime::entity::Climate
 pub const crabode_runtime::entity::Climate::DOMAIN: &'static str
@@ -606,6 +741,8 @@ impl core::convert::From<crabode_runtime::entity::BinarySensor> for crabode_runt
 pub fn crabode_runtime::entity::EntityId::from(crabode_runtime::entity::BinarySensor) -> crabode_runtime::entity::EntityId
 impl core::convert::From<crabode_runtime::entity::Button> for crabode_runtime::entity::EntityId
 pub fn crabode_runtime::entity::EntityId::from(crabode_runtime::entity::Button) -> crabode_runtime::entity::EntityId
+impl core::convert::From<crabode_runtime::entity::Calendar> for crabode_runtime::entity::EntityId
+pub fn crabode_runtime::entity::EntityId::from(crabode_runtime::entity::Calendar) -> crabode_runtime::entity::EntityId
 impl core::convert::From<crabode_runtime::entity::Climate> for crabode_runtime::entity::EntityId
 pub fn crabode_runtime::entity::EntityId::from(crabode_runtime::entity::Climate) -> crabode_runtime::entity::EntityId
 impl core::convert::From<crabode_runtime::entity::Counter> for crabode_runtime::entity::EntityId
@@ -672,6 +809,8 @@ impl core::convert::From<crabode_runtime::entity::Time> for crabode_runtime::ent
 pub fn crabode_runtime::entity::EntityId::from(crabode_runtime::entity::Time) -> crabode_runtime::entity::EntityId
 impl core::convert::From<crabode_runtime::entity::Timer> for crabode_runtime::entity::EntityId
 pub fn crabode_runtime::entity::EntityId::from(crabode_runtime::entity::Timer) -> crabode_runtime::entity::EntityId
+impl core::convert::From<crabode_runtime::entity::Todo> for crabode_runtime::entity::EntityId
+pub fn crabode_runtime::entity::EntityId::from(crabode_runtime::entity::Todo) -> crabode_runtime::entity::EntityId
 impl core::convert::From<crabode_runtime::entity::Update> for crabode_runtime::entity::EntityId
 pub fn crabode_runtime::entity::EntityId::from(crabode_runtime::entity::Update) -> crabode_runtime::entity::EntityId
 impl core::convert::From<crabode_runtime::entity::Vacuum> for crabode_runtime::entity::EntityId
@@ -1504,6 +1643,40 @@ pub const crabode_runtime::entity::Timer::DOMAIN: &'static str
 pub fn crabode_runtime::entity::Timer::from_id(crabode_runtime::entity::EntityId) -> core::result::Result<Self, crabode_runtime::entity::WrongDomain>
 impl serde_core::ser::Serialize for crabode_runtime::entity::Timer
 pub fn crabode_runtime::entity::Timer::serialize<S: serde_core::ser::Serializer>(&self, S) -> core::result::Result<<S as serde_core::ser::Serializer>::Ok, <S as serde_core::ser::Serializer>::Error>
+pub struct crabode_runtime::entity::Todo
+impl crabode_runtime::entity::Todo
+pub const crabode_runtime::entity::Todo::DOMAIN: &'static str
+pub fn crabode_runtime::entity::Todo::from_id(crabode_runtime::entity::EntityId) -> core::result::Result<Self, crabode_runtime::entity::WrongDomain>
+pub const fn crabode_runtime::entity::Todo::id(&self) -> crabode_runtime::entity::EntityId
+pub const fn crabode_runtime::entity::Todo::new(&'static str) -> Self
+impl crabode_runtime::entity::Todo
+pub fn crabode_runtime::entity::Todo::above(self, f64) -> crabode_runtime::condition::Condition
+pub fn crabode_runtime::entity::Todo::below(self, f64) -> crabode_runtime::condition::Condition
+pub fn crabode_runtime::entity::Todo::between(self, f64, f64) -> crabode_runtime::condition::Condition
+impl crabode_runtime::entity::Todo
+pub fn crabode_runtime::entity::Todo::all_completed(self) -> crabode_runtime::condition::Condition
+impl crabode_runtime::entity::Todo
+pub fn crabode_runtime::entity::Todo::has_value(self) -> crabode_runtime::condition::Condition
+pub fn crabode_runtime::entity::Todo::is(self, impl core::ops::function::Fn(&<Self as crabode_runtime::entity::Entity>::State) -> bool + core::marker::Send + core::marker::Sync + 'static) -> crabode_runtime::condition::Condition
+pub fn crabode_runtime::entity::Todo::missing(self) -> crabode_runtime::condition::Condition
+pub fn crabode_runtime::entity::Todo::not_loaded(self) -> crabode_runtime::condition::Condition
+pub fn crabode_runtime::entity::Todo::state_is(self, impl core::convert::Into<alloc::string::String>) -> crabode_runtime::condition::Condition
+pub fn crabode_runtime::entity::Todo::unavailable(self) -> crabode_runtime::condition::Condition
+pub fn crabode_runtime::entity::Todo::unknown(self) -> crabode_runtime::condition::Condition
+impl core::convert::From<crabode_runtime::entity::Todo> for crabode_runtime::entity::EntityId
+pub fn crabode_runtime::entity::EntityId::from(crabode_runtime::entity::Todo) -> crabode_runtime::entity::EntityId
+impl core::fmt::Display for crabode_runtime::entity::Todo
+pub fn crabode_runtime::entity::Todo::fmt(&self, &mut core::fmt::Formatter<'_>) -> core::fmt::Result
+impl crabode_runtime::entity::Entity for crabode_runtime::entity::Todo
+pub type crabode_runtime::entity::Todo::State = crabode_runtime::state::TodoState
+pub fn crabode_runtime::entity::Todo::id(&self) -> crabode_runtime::entity::EntityId
+impl crabode_runtime::entity::TypedEntity for crabode_runtime::entity::Todo
+pub const crabode_runtime::entity::Todo::DOMAIN: &'static str
+pub fn crabode_runtime::entity::Todo::from_id(crabode_runtime::entity::EntityId) -> core::result::Result<Self, crabode_runtime::entity::WrongDomain>
+impl crabode_runtime::features::HasFeatures for crabode_runtime::entity::Todo
+pub type crabode_runtime::entity::Todo::Features = crabode_runtime::features::TodoFeatures
+impl serde_core::ser::Serialize for crabode_runtime::entity::Todo
+pub fn crabode_runtime::entity::Todo::serialize<S: serde_core::ser::Serializer>(&self, S) -> core::result::Result<<S as serde_core::ser::Serializer>::Ok, <S as serde_core::ser::Serializer>::Error>
 pub struct crabode_runtime::entity::Update
 impl crabode_runtime::entity::Update
 pub const crabode_runtime::entity::Update::DOMAIN: &'static str
@@ -1676,6 +1849,9 @@ pub fn crabode_runtime::entity::BinarySensor::id(&self) -> crabode_runtime::enti
 impl crabode_runtime::entity::Entity for crabode_runtime::entity::Button
 pub type crabode_runtime::entity::Button::State = crabode_runtime::state::ButtonState
 pub fn crabode_runtime::entity::Button::id(&self) -> crabode_runtime::entity::EntityId
+impl crabode_runtime::entity::Entity for crabode_runtime::entity::Calendar
+pub type crabode_runtime::entity::Calendar::State = crabode_runtime::state::CalendarState
+pub fn crabode_runtime::entity::Calendar::id(&self) -> crabode_runtime::entity::EntityId
 impl crabode_runtime::entity::Entity for crabode_runtime::entity::Climate
 pub type crabode_runtime::entity::Climate::State = crabode_runtime::state::ClimateState
 pub fn crabode_runtime::entity::Climate::id(&self) -> crabode_runtime::entity::EntityId
@@ -1775,6 +1951,9 @@ pub fn crabode_runtime::entity::Time::id(&self) -> crabode_runtime::entity::Enti
 impl crabode_runtime::entity::Entity for crabode_runtime::entity::Timer
 pub type crabode_runtime::entity::Timer::State = crabode_runtime::state::TimerState
 pub fn crabode_runtime::entity::Timer::id(&self) -> crabode_runtime::entity::EntityId
+impl crabode_runtime::entity::Entity for crabode_runtime::entity::Todo
+pub type crabode_runtime::entity::Todo::State = crabode_runtime::state::TodoState
+pub fn crabode_runtime::entity::Todo::id(&self) -> crabode_runtime::entity::EntityId
 impl crabode_runtime::entity::Entity for crabode_runtime::entity::Update
 pub type crabode_runtime::entity::Update::State = crabode_runtime::state::OnOffState
 pub fn crabode_runtime::entity::Update::id(&self) -> crabode_runtime::entity::EntityId
@@ -1796,6 +1975,7 @@ pub fn crabode_runtime::entity::Sensor<T>::id(&self) -> crabode_runtime::entity:
 pub trait crabode_runtime::entity::Toggles: crabode_runtime::entity::Entity
 impl crabode_runtime::entity::Toggles for crabode_runtime::entity::Automation
 impl crabode_runtime::entity::Toggles for crabode_runtime::entity::BinarySensor
+impl crabode_runtime::entity::Toggles for crabode_runtime::entity::Calendar
 impl crabode_runtime::entity::Toggles for crabode_runtime::entity::Fan
 impl crabode_runtime::entity::Toggles for crabode_runtime::entity::Humidifier
 impl crabode_runtime::entity::Toggles for crabode_runtime::entity::InputBoolean
@@ -1820,6 +2000,9 @@ pub fn crabode_runtime::entity::BinarySensor::from_id(crabode_runtime::entity::E
 impl crabode_runtime::entity::TypedEntity for crabode_runtime::entity::Button
 pub const crabode_runtime::entity::Button::DOMAIN: &'static str
 pub fn crabode_runtime::entity::Button::from_id(crabode_runtime::entity::EntityId) -> core::result::Result<Self, crabode_runtime::entity::WrongDomain>
+impl crabode_runtime::entity::TypedEntity for crabode_runtime::entity::Calendar
+pub const crabode_runtime::entity::Calendar::DOMAIN: &'static str
+pub fn crabode_runtime::entity::Calendar::from_id(crabode_runtime::entity::EntityId) -> core::result::Result<Self, crabode_runtime::entity::WrongDomain>
 impl crabode_runtime::entity::TypedEntity for crabode_runtime::entity::Climate
 pub const crabode_runtime::entity::Climate::DOMAIN: &'static str
 pub fn crabode_runtime::entity::Climate::from_id(crabode_runtime::entity::EntityId) -> core::result::Result<Self, crabode_runtime::entity::WrongDomain>
@@ -1913,6 +2096,9 @@ pub fn crabode_runtime::entity::Time::from_id(crabode_runtime::entity::EntityId)
 impl crabode_runtime::entity::TypedEntity for crabode_runtime::entity::Timer
 pub const crabode_runtime::entity::Timer::DOMAIN: &'static str
 pub fn crabode_runtime::entity::Timer::from_id(crabode_runtime::entity::EntityId) -> core::result::Result<Self, crabode_runtime::entity::WrongDomain>
+impl crabode_runtime::entity::TypedEntity for crabode_runtime::entity::Todo
+pub const crabode_runtime::entity::Todo::DOMAIN: &'static str
+pub fn crabode_runtime::entity::Todo::from_id(crabode_runtime::entity::EntityId) -> core::result::Result<Self, crabode_runtime::entity::WrongDomain>
 impl crabode_runtime::entity::TypedEntity for crabode_runtime::entity::Update
 pub const crabode_runtime::entity::Update::DOMAIN: &'static str
 pub fn crabode_runtime::entity::Update::from_id(crabode_runtime::entity::EntityId) -> core::result::Result<Self, crabode_runtime::entity::WrongDomain>
@@ -2910,6 +3096,8 @@ pub trait crabode_runtime::features::HasFeatures: crabode_runtime::entity::Entit
 pub type crabode_runtime::features::HasFeatures::Features: crabode_runtime::features::Features
 impl crabode_runtime::features::HasFeatures for crabode_runtime::entity::AlarmControlPanel
 pub type crabode_runtime::entity::AlarmControlPanel::Features = crabode_runtime::features::AlarmControlPanelFeatures
+impl crabode_runtime::features::HasFeatures for crabode_runtime::entity::Calendar
+pub type crabode_runtime::entity::Calendar::Features = crabode_runtime::features::CalendarFeatures
 impl crabode_runtime::features::HasFeatures for crabode_runtime::entity::Climate
 pub type crabode_runtime::entity::Climate::Features = crabode_runtime::features::ClimateFeatures
 impl crabode_runtime::features::HasFeatures for crabode_runtime::entity::Cover
@@ -2928,6 +3116,8 @@ impl crabode_runtime::features::HasFeatures for crabode_runtime::entity::MediaPl
 pub type crabode_runtime::entity::MediaPlayer::Features = crabode_runtime::features::MediaPlayerFeatures
 impl crabode_runtime::features::HasFeatures for crabode_runtime::entity::Remote
 pub type crabode_runtime::entity::Remote::Features = crabode_runtime::features::RemoteFeatures
+impl crabode_runtime::features::HasFeatures for crabode_runtime::entity::Todo
+pub type crabode_runtime::entity::Todo::Features = crabode_runtime::features::TodoFeatures
 impl crabode_runtime::features::HasFeatures for crabode_runtime::entity::Update
 pub type crabode_runtime::entity::Update::Features = crabode_runtime::features::UpdateFeatures
 impl crabode_runtime::features::HasFeatures for crabode_runtime::entity::Vacuum
@@ -2989,6 +3179,10 @@ pub fn crabode_runtime::ha::Ha::wait_until(&self, crabode_runtime::condition::Co
 pub fn crabode_runtime::ha::Ha::wait_until_next(&self, crabode_runtime::condition::Condition) -> crabode_runtime::wait::Wait<crabode_runtime::wait::OrNever>
 pub fn crabode_runtime::ha::Ha::watch(&self, impl core::iter::traits::collect::IntoIterator<Item = crabode_runtime::entity::EntityId>) -> crabode_runtime::live::Watch
 pub fn crabode_runtime::ha::Ha::watch_all(&self) -> crabode_runtime::live::Watch
+impl crabode_runtime::ha::Ha
+pub fn crabode_runtime::ha::Ha::calendar_events(&self, crabode_runtime::entity::Calendar, jiff::timestamp::Timestamp, jiff::timestamp::Timestamp) -> impl core::future::future::Future<Output = core::result::Result<alloc::vec::Vec<crabode_runtime::answer::CalendarEvent>, crabode_runtime::call::ServiceError>> + core::marker::Send + use<>
+pub fn crabode_runtime::ha::Ha::forecasts(&self, crabode_runtime::entity::Weather, crabode_runtime::answer::ForecastKind) -> impl core::future::future::Future<Output = core::result::Result<alloc::vec::Vec<crabode_runtime::answer::Forecast>, crabode_runtime::call::ServiceError>> + core::marker::Send + use<>
+pub fn crabode_runtime::ha::Ha::todo_items(&self, crabode_runtime::entity::Todo) -> impl core::future::future::Future<Output = core::result::Result<alloc::vec::Vec<crabode_runtime::answer::TodoItem>, crabode_runtime::call::ServiceError>> + core::marker::Send + use<>
 impl core::fmt::Debug for crabode_runtime::ha::Ha
 pub fn crabode_runtime::ha::Ha::fmt(&self, &mut core::fmt::Formatter<'_>) -> core::fmt::Result
 pub struct crabode_runtime::ha::Task<T>
@@ -3635,6 +3829,22 @@ pub fn crabode_runtime::state::ButtonState::last_pressed(&self) -> core::option:
 impl crabode_runtime::state::TypedState for crabode_runtime::state::ButtonState
 pub fn crabode_runtime::state::ButtonState::decode(&alloc::rcs::arc::Arc<crabode_runtime::state::RawState>) -> core::option::Option<Self>
 pub fn crabode_runtime::state::ButtonState::raw(&self) -> &alloc::rcs::arc::Arc<crabode_runtime::state::RawState>
+pub struct crabode_runtime::state::CalendarState
+impl crabode_runtime::state::CalendarState
+pub fn crabode_runtime::state::CalendarState::attr<A: serde_core::de::DeserializeOwned>(&self, &str) -> core::option::Option<A>
+pub fn crabode_runtime::state::CalendarState::raw(&self) -> &alloc::rcs::arc::Arc<crabode_runtime::state::RawState>
+impl crabode_runtime::state::CalendarState
+pub fn crabode_runtime::state::CalendarState::description(&self) -> core::option::Option<&str>
+pub fn crabode_runtime::state::CalendarState::end_time(&self) -> core::option::Option<jiff::civil::datetime::DateTime>
+pub fn crabode_runtime::state::CalendarState::is_all_day(&self) -> core::option::Option<bool>
+pub fn crabode_runtime::state::CalendarState::is_event_active(&self) -> bool
+pub fn crabode_runtime::state::CalendarState::location(&self) -> core::option::Option<&str>
+pub fn crabode_runtime::state::CalendarState::message(&self) -> core::option::Option<&str>
+pub fn crabode_runtime::state::CalendarState::start_time(&self) -> core::option::Option<jiff::civil::datetime::DateTime>
+pub fn crabode_runtime::state::CalendarState::supported_features(&self) -> crabode_runtime::features::CalendarFeatures
+impl crabode_runtime::state::TypedState for crabode_runtime::state::CalendarState
+pub fn crabode_runtime::state::CalendarState::decode(&alloc::rcs::arc::Arc<crabode_runtime::state::RawState>) -> core::option::Option<Self>
+pub fn crabode_runtime::state::CalendarState::raw(&self) -> &alloc::rcs::arc::Arc<crabode_runtime::state::RawState>
 pub struct crabode_runtime::state::ClimateState
 impl crabode_runtime::state::ClimateState
 pub fn crabode_runtime::state::ClimateState::attr<A: serde_core::de::DeserializeOwned>(&self, &str) -> core::option::Option<A>
@@ -3964,6 +4174,17 @@ pub fn crabode_runtime::state::TimerState::status(&self) -> &crabode_runtime::st
 impl crabode_runtime::state::TypedState for crabode_runtime::state::TimerState
 pub fn crabode_runtime::state::TimerState::decode(&alloc::rcs::arc::Arc<crabode_runtime::state::RawState>) -> core::option::Option<Self>
 pub fn crabode_runtime::state::TimerState::raw(&self) -> &alloc::rcs::arc::Arc<crabode_runtime::state::RawState>
+pub struct crabode_runtime::state::TodoState
+impl crabode_runtime::state::TodoState
+pub fn crabode_runtime::state::TodoState::attr<A: serde_core::de::DeserializeOwned>(&self, &str) -> core::option::Option<A>
+pub fn crabode_runtime::state::TodoState::raw(&self) -> &alloc::rcs::arc::Arc<crabode_runtime::state::RawState>
+impl crabode_runtime::state::TodoState
+pub fn crabode_runtime::state::TodoState::incomplete(&self) -> u32
+pub fn crabode_runtime::state::TodoState::is_all_completed(&self) -> bool
+pub fn crabode_runtime::state::TodoState::supported_features(&self) -> crabode_runtime::features::TodoFeatures
+impl crabode_runtime::state::TypedState for crabode_runtime::state::TodoState
+pub fn crabode_runtime::state::TodoState::decode(&alloc::rcs::arc::Arc<crabode_runtime::state::RawState>) -> core::option::Option<Self>
+pub fn crabode_runtime::state::TodoState::raw(&self) -> &alloc::rcs::arc::Arc<crabode_runtime::state::RawState>
 pub struct crabode_runtime::state::VacuumState
 impl crabode_runtime::state::VacuumState
 pub fn crabode_runtime::state::VacuumState::attr<A: serde_core::de::DeserializeOwned>(&self, &str) -> core::option::Option<A>
@@ -4035,6 +4256,9 @@ pub fn crabode_runtime::state::AlarmControlPanelState::raw(&self) -> &alloc::rcs
 impl crabode_runtime::state::TypedState for crabode_runtime::state::ButtonState
 pub fn crabode_runtime::state::ButtonState::decode(&alloc::rcs::arc::Arc<crabode_runtime::state::RawState>) -> core::option::Option<Self>
 pub fn crabode_runtime::state::ButtonState::raw(&self) -> &alloc::rcs::arc::Arc<crabode_runtime::state::RawState>
+impl crabode_runtime::state::TypedState for crabode_runtime::state::CalendarState
+pub fn crabode_runtime::state::CalendarState::decode(&alloc::rcs::arc::Arc<crabode_runtime::state::RawState>) -> core::option::Option<Self>
+pub fn crabode_runtime::state::CalendarState::raw(&self) -> &alloc::rcs::arc::Arc<crabode_runtime::state::RawState>
 impl crabode_runtime::state::TypedState for crabode_runtime::state::ClimateState
 pub fn crabode_runtime::state::ClimateState::decode(&alloc::rcs::arc::Arc<crabode_runtime::state::RawState>) -> core::option::Option<Self>
 pub fn crabode_runtime::state::ClimateState::raw(&self) -> &alloc::rcs::arc::Arc<crabode_runtime::state::RawState>
@@ -4104,6 +4328,9 @@ pub fn crabode_runtime::state::TimeState::raw(&self) -> &alloc::rcs::arc::Arc<cr
 impl crabode_runtime::state::TypedState for crabode_runtime::state::TimerState
 pub fn crabode_runtime::state::TimerState::decode(&alloc::rcs::arc::Arc<crabode_runtime::state::RawState>) -> core::option::Option<Self>
 pub fn crabode_runtime::state::TimerState::raw(&self) -> &alloc::rcs::arc::Arc<crabode_runtime::state::RawState>
+impl crabode_runtime::state::TypedState for crabode_runtime::state::TodoState
+pub fn crabode_runtime::state::TodoState::decode(&alloc::rcs::arc::Arc<crabode_runtime::state::RawState>) -> core::option::Option<Self>
+pub fn crabode_runtime::state::TodoState::raw(&self) -> &alloc::rcs::arc::Arc<crabode_runtime::state::RawState>
 impl crabode_runtime::state::TypedState for crabode_runtime::state::VacuumState
 pub fn crabode_runtime::state::VacuumState::decode(&alloc::rcs::arc::Arc<crabode_runtime::state::RawState>) -> core::option::Option<Self>
 pub fn crabode_runtime::state::VacuumState::raw(&self) -> &alloc::rcs::arc::Arc<crabode_runtime::state::RawState>
@@ -4433,6 +4660,10 @@ pub fn crabode_runtime::call::Caller::command<C: crabode_client::command::ReadOn
 pub async fn crabode_runtime::call::Caller::render_template(&self, &crabode_client::command::subscribe::RenderTemplate) -> core::result::Result<serde_json::value::Value, crabode_runtime::CommandError>
 pub async fn crabode_runtime::call::Caller::subscribe_to<C: crabode_client::command::Observes + ?core::marker::Sized>(&self, &C) -> core::result::Result<crabode_client::command::TypedSubscription<<C as crabode_client::command::SubscribeCommand>::Event>, crabode_runtime::CommandError>
 impl crabode_runtime::call::Caller
+pub fn crabode_runtime::call::Caller::calendar_events(&self, crabode_runtime::entity::Calendar, jiff::timestamp::Timestamp, jiff::timestamp::Timestamp) -> impl core::future::future::Future<Output = core::result::Result<alloc::vec::Vec<crabode_runtime::answer::CalendarEvent>, crabode_runtime::call::ServiceError>> + core::marker::Send + use<>
+pub fn crabode_runtime::call::Caller::forecasts(&self, crabode_runtime::entity::Weather, crabode_runtime::answer::ForecastKind) -> impl core::future::future::Future<Output = core::result::Result<alloc::vec::Vec<crabode_runtime::answer::Forecast>, crabode_runtime::call::ServiceError>> + core::marker::Send + use<>
+pub fn crabode_runtime::call::Caller::todo_items(&self, crabode_runtime::entity::Todo) -> impl core::future::future::Future<Output = core::result::Result<alloc::vec::Vec<crabode_runtime::answer::TodoItem>, crabode_runtime::call::ServiceError>> + core::marker::Send + use<>
+impl crabode_runtime::call::Caller
 pub fn crabode_runtime::call::Caller::call<C: crabode_runtime::call::ToServiceCall + ?core::marker::Sized>(&self, &C) -> impl core::future::future::Future<Output = core::result::Result<crabode_runtime::call::Outcome, crabode_runtime::call::ServiceError>> + core::marker::Send + use<C>
 pub fn crabode_runtime::call::Caller::call_for_response<C: crabode_runtime::call::ToServiceCall + ?core::marker::Sized>(&self, &C) -> impl core::future::future::Future<Output = core::result::Result<serde_json::value::Value, crabode_runtime::call::ServiceError>> + core::marker::Send + use<C>
 pub fn crabode_runtime::call::Caller::client(&self) -> &crabode_client::client::Client
@@ -4533,6 +4764,8 @@ impl core::convert::From<crabode_runtime::entity::BinarySensor> for crabode_runt
 pub fn crabode_runtime::entity::EntityId::from(crabode_runtime::entity::BinarySensor) -> crabode_runtime::entity::EntityId
 impl core::convert::From<crabode_runtime::entity::Button> for crabode_runtime::entity::EntityId
 pub fn crabode_runtime::entity::EntityId::from(crabode_runtime::entity::Button) -> crabode_runtime::entity::EntityId
+impl core::convert::From<crabode_runtime::entity::Calendar> for crabode_runtime::entity::EntityId
+pub fn crabode_runtime::entity::EntityId::from(crabode_runtime::entity::Calendar) -> crabode_runtime::entity::EntityId
 impl core::convert::From<crabode_runtime::entity::Climate> for crabode_runtime::entity::EntityId
 pub fn crabode_runtime::entity::EntityId::from(crabode_runtime::entity::Climate) -> crabode_runtime::entity::EntityId
 impl core::convert::From<crabode_runtime::entity::Counter> for crabode_runtime::entity::EntityId
@@ -4599,6 +4832,8 @@ impl core::convert::From<crabode_runtime::entity::Time> for crabode_runtime::ent
 pub fn crabode_runtime::entity::EntityId::from(crabode_runtime::entity::Time) -> crabode_runtime::entity::EntityId
 impl core::convert::From<crabode_runtime::entity::Timer> for crabode_runtime::entity::EntityId
 pub fn crabode_runtime::entity::EntityId::from(crabode_runtime::entity::Timer) -> crabode_runtime::entity::EntityId
+impl core::convert::From<crabode_runtime::entity::Todo> for crabode_runtime::entity::EntityId
+pub fn crabode_runtime::entity::EntityId::from(crabode_runtime::entity::Todo) -> crabode_runtime::entity::EntityId
 impl core::convert::From<crabode_runtime::entity::Update> for crabode_runtime::entity::EntityId
 pub fn crabode_runtime::entity::EntityId::from(crabode_runtime::entity::Update) -> crabode_runtime::entity::EntityId
 impl core::convert::From<crabode_runtime::entity::Vacuum> for crabode_runtime::entity::EntityId
@@ -4718,6 +4953,10 @@ pub fn crabode_runtime::ha::Ha::wait_until(&self, crabode_runtime::condition::Co
 pub fn crabode_runtime::ha::Ha::wait_until_next(&self, crabode_runtime::condition::Condition) -> crabode_runtime::wait::Wait<crabode_runtime::wait::OrNever>
 pub fn crabode_runtime::ha::Ha::watch(&self, impl core::iter::traits::collect::IntoIterator<Item = crabode_runtime::entity::EntityId>) -> crabode_runtime::live::Watch
 pub fn crabode_runtime::ha::Ha::watch_all(&self) -> crabode_runtime::live::Watch
+impl crabode_runtime::ha::Ha
+pub fn crabode_runtime::ha::Ha::calendar_events(&self, crabode_runtime::entity::Calendar, jiff::timestamp::Timestamp, jiff::timestamp::Timestamp) -> impl core::future::future::Future<Output = core::result::Result<alloc::vec::Vec<crabode_runtime::answer::CalendarEvent>, crabode_runtime::call::ServiceError>> + core::marker::Send + use<>
+pub fn crabode_runtime::ha::Ha::forecasts(&self, crabode_runtime::entity::Weather, crabode_runtime::answer::ForecastKind) -> impl core::future::future::Future<Output = core::result::Result<alloc::vec::Vec<crabode_runtime::answer::Forecast>, crabode_runtime::call::ServiceError>> + core::marker::Send + use<>
+pub fn crabode_runtime::ha::Ha::todo_items(&self, crabode_runtime::entity::Todo) -> impl core::future::future::Future<Output = core::result::Result<alloc::vec::Vec<crabode_runtime::answer::TodoItem>, crabode_runtime::call::ServiceError>> + core::marker::Send + use<>
 impl core::fmt::Debug for crabode_runtime::ha::Ha
 pub fn crabode_runtime::ha::Ha::fmt(&self, &mut core::fmt::Formatter<'_>) -> core::fmt::Result
 pub struct crabode_runtime::LabelId(_)
@@ -4847,6 +5086,9 @@ pub fn crabode_runtime::entity::BinarySensor::id(&self) -> crabode_runtime::enti
 impl crabode_runtime::entity::Entity for crabode_runtime::entity::Button
 pub type crabode_runtime::entity::Button::State = crabode_runtime::state::ButtonState
 pub fn crabode_runtime::entity::Button::id(&self) -> crabode_runtime::entity::EntityId
+impl crabode_runtime::entity::Entity for crabode_runtime::entity::Calendar
+pub type crabode_runtime::entity::Calendar::State = crabode_runtime::state::CalendarState
+pub fn crabode_runtime::entity::Calendar::id(&self) -> crabode_runtime::entity::EntityId
 impl crabode_runtime::entity::Entity for crabode_runtime::entity::Climate
 pub type crabode_runtime::entity::Climate::State = crabode_runtime::state::ClimateState
 pub fn crabode_runtime::entity::Climate::id(&self) -> crabode_runtime::entity::EntityId
@@ -4946,6 +5188,9 @@ pub fn crabode_runtime::entity::Time::id(&self) -> crabode_runtime::entity::Enti
 impl crabode_runtime::entity::Entity for crabode_runtime::entity::Timer
 pub type crabode_runtime::entity::Timer::State = crabode_runtime::state::TimerState
 pub fn crabode_runtime::entity::Timer::id(&self) -> crabode_runtime::entity::EntityId
+impl crabode_runtime::entity::Entity for crabode_runtime::entity::Todo
+pub type crabode_runtime::entity::Todo::State = crabode_runtime::state::TodoState
+pub fn crabode_runtime::entity::Todo::id(&self) -> crabode_runtime::entity::EntityId
 impl crabode_runtime::entity::Entity for crabode_runtime::entity::Update
 pub type crabode_runtime::entity::Update::State = crabode_runtime::state::OnOffState
 pub fn crabode_runtime::entity::Update::id(&self) -> crabode_runtime::entity::EntityId

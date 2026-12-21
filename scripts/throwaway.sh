@@ -215,6 +215,16 @@ zone:
     latitude: 1
     longitude: 1
     radius: 1000
+template:
+  - weather:
+      - name: Test weather
+        condition_template: "rainy"
+        temperature_template: "{{ 4.5 }}"
+        humidity_template: "{{ 80 }}"
+        forecast_daily_template: >-
+          {{ [{'datetime': '2030-01-02T00:00:00+00:00', 'condition': 'snowy',
+          'temperature': 1.5, 'templow': -2.0, 'precipitation': 3.2,
+          'precipitation_probability': 70}] }}
 EOF
   cat >"$DIR/broker/mosquitto.conf" <<'EOF'
 listener 1883

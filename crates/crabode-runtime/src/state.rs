@@ -35,9 +35,9 @@ use serde_json::{Map, Value};
 
 use crate::entity::{EntityId, Zone};
 use crate::features::{
-    AlarmControlPanelFeatures, ClimateFeatures, CoverFeatures, FanFeatures, Features,
-    HumidifierFeatures, LawnMowerFeatures, LightFeatures, LockFeatures, MediaPlayerFeatures,
-    VacuumFeatures, WaterHeaterFeatures,
+    AlarmControlPanelFeatures, CalendarFeatures, ClimateFeatures, CoverFeatures, FanFeatures,
+    Features, HumidifierFeatures, LawnMowerFeatures, LightFeatures, LockFeatures,
+    MediaPlayerFeatures, TodoFeatures, VacuumFeatures, WaterHeaterFeatures,
 };
 
 /// The state string of an entity that cannot be reached.
@@ -2164,5 +2164,120 @@ impl ZoneState {
 
 typed_state!(ZoneState, raw => Some(Self {
     occupants: raw.state.parse().ok()?,
+    raw: Arc::clone(raw),
+}));
+
+// ---------------------------------------------------------------------------------------
+// Calendar, to-do list
+// ---------------------------------------------------------------------------------------
+
+/// The state of a calendar: on while one of its events is going on, with the current or next
+/// event as attributes.
+///
+/// A state other than `on` and `off` reads as [`Reading::Malformed`]. The events of a stretch
+/// of time are an answer of Home Assistant's: [`Ha::calendar_events`](crate::Ha::calendar_events).
+#[derive(Debug, Clone)]
+pub struct CalendarState {
+    on: bool,
+    raw: Arc<RawState>,
+}
+
+impl CalendarState {
+    /// What it can do: the `supported_features` attribute. Empty if it is absent.
+    #[must_use]
+    pub fn supported_features(&self) -> CalendarFeatures {
+        self.raw.features()
+    }
+
+    /// Whether an event is going on now.
+    #[must_use]
+    pub fn is_event_active(&self) -> bool {
+        self.on
+    }
+
+    /// What the current or next event is called (the attribute `message`). `None` without an
+    /// event.
+    #[must_use]
+    pub fn message(&self) -> Option<&str> {
+        self.raw.attr_str("message")
+    }
+
+    /// Whether the current or next event lasts whole days.
+    #[must_use]
+    pub fn is_all_day(&self) -> Option<bool> {
+        self.raw.attr("all_day")
+    }
+
+    /// When the current or next event starts, in Home Assistant's time zone; midnight for an
+    /// all-day event.
+    #[must_use]
+    pub fn start_time(&self) -> Option<DateTime> {
+        local_time(self.raw.attr_str("start_time")?)
+    }
+
+    /// When it ends, in Home Assistant's time zone.
+    #[must_use]
+    pub fn end_time(&self) -> Option<DateTime> {
+        local_time(self.raw.attr_str("end_time")?)
+    }
+
+    /// Where it is. `None` when the event has no location (Home Assistant writes an empty
+    /// text).
+    #[must_use]
+    pub fn location(&self) -> Option<&str> {
+        self.raw
+            .attr_str("location")
+            .filter(|text| !text.is_empty())
+    }
+
+    /// Its description. `None` when it has none.
+    #[must_use]
+    pub fn description(&self) -> Option<&str> {
+        self.raw
+            .attr_str("description")
+            .filter(|text| !text.is_empty())
+    }
+}
+
+/// A date and time as Home Assistant writes the times of a calendar's state:
+/// `2026-12-24 18:30:00`.
+fn local_time(text: &str) -> Option<DateTime> {
+    DateTime::strptime("%Y-%m-%d %H:%M:%S", text).ok()
+}
+
+typed_state!(CalendarState, raw => Some(Self { on: on_off(&raw.state)?, raw: Arc::clone(raw) }));
+
+/// The state of a to-do list: how many of its items need doing.
+///
+/// A state that is not a count reads as [`Reading::Malformed`]. The items themselves are an
+/// answer of Home Assistant's: [`Ha::todo_items`](crate::Ha::todo_items).
+#[derive(Debug, Clone)]
+pub struct TodoState {
+    incomplete: u32,
+    raw: Arc<RawState>,
+}
+
+impl TodoState {
+    /// What it can do: the `supported_features` attribute. Empty if it is absent.
+    #[must_use]
+    pub fn supported_features(&self) -> TodoFeatures {
+        self.raw.features()
+    }
+
+    /// How many items need doing.
+    #[must_use]
+    pub fn incomplete(&self) -> u32 {
+        self.incomplete
+    }
+
+    /// Whether every item is done (or there is none).
+    #[must_use]
+    pub fn is_all_completed(&self) -> bool {
+        self.incomplete == 0
+    }
+}
+
+typed_state!(TodoState, raw => Some(Self {
+    incomplete: raw.state.parse().ok()?,
     raw: Arc::clone(raw),
 }));

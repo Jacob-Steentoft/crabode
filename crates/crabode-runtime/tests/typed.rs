@@ -9,14 +9,15 @@
 
 use crabode_runtime::StateCache;
 use crabode_runtime::entity::{
-    AlarmControlPanel, Automation, BinarySensor, Button, Climate, Counter, Cover, Date, Datetime,
-    DeviceTracker, Entity, EntityId, Event, Fan, GenericEntity, Humidifier, InputBoolean,
+    AlarmControlPanel, Automation, BinarySensor, Button, Calendar, Climate, Counter, Cover, Date,
+    Datetime, DeviceTracker, Entity, EntityId, Event, Fan, GenericEntity, Humidifier, InputBoolean,
     InputButton, InputDatetime, InputNumber, InputSelect, InputText, LawnMower, Light, Lock,
     MediaPlayer, Number, Person, Remote, Scene, Schedule, Script, Select, Sensor, Sun, Switch,
-    Text, Time, Timer, Update, Vacuum, WaterHeater, Weather, Zone,
+    Text, Time, Timer, Todo, Update, Vacuum, WaterHeater, Weather, Zone,
 };
 use crabode_runtime::features::{
-    AlarmControlPanelFeatures, HumidifierFeatures, LawnMowerFeatures, WaterHeaterFeatures,
+    AlarmControlPanelFeatures, CalendarFeatures, HumidifierFeatures, LawnMowerFeatures,
+    TodoFeatures, WaterHeaterFeatures,
 };
 use crabode_runtime::state::{
     AlarmCodeFormat, AlarmControlPanelStatus, ColorMode, CoverStatus, HumidifierAction, HvacAction,
@@ -132,6 +133,8 @@ fn availability_is_the_same_for_every_handle() {
     assert_availability(Counter::new("counter.visitors"));
     assert_availability(Schedule::new("schedule.quiet_hours"));
     assert_availability(Zone::new("zone.allotment"));
+    assert_availability(Calendar::new("calendar.bin_collection"));
+    assert_availability(Todo::new("todo.shopping"));
     assert_availability(GenericEntity::new("valve.garden_sprinkler"));
     assert_availability(EntityId::new("valve.garden_sprinkler"));
 }
@@ -1382,5 +1385,58 @@ fn zone() {
             read(ALLOTMENT, state, json!({})).is_malformed(),
             "{state:?}"
         );
+    }
+}
+
+#[test]
+fn calendar() {
+    const BINS: Calendar = Calendar::new("calendar.bin_collection");
+    let next = value(read(
+        BINS,
+        "off",
+        json!({"message": "Paper", "all_day": true, "start_time": "2026-12-28 00:00:00",
+               "end_time": "2026-12-29 00:00:00", "location": "", "description": "Blue bin",
+               "supported_features": 7}),
+    ));
+    assert!(!next.is_event_active());
+    assert_eq!(next.message(), Some("Paper"));
+    assert_eq!(next.is_all_day(), Some(true));
+    assert_eq!(
+        next.start_time(),
+        Some(civil::date(2026, 12, 28).at(0, 0, 0, 0))
+    );
+    assert_eq!(
+        next.end_time(),
+        Some(civil::date(2026, 12, 29).at(0, 0, 0, 0))
+    );
+    assert_eq!(
+        (next.location(), next.description()),
+        (None, Some("Blue bin"))
+    );
+    assert!(
+        next.supported_features()
+            .contains(CalendarFeatures::CREATE_EVENT)
+    );
+
+    // No event at all: no attributes.
+    let empty = value(read(BINS, "off", json!({})));
+    assert_eq!((empty.message(), empty.start_time()), (None, None));
+    assert!(value(read(BINS, "on", json!({}))).is_event_active());
+    assert!(read(BINS, "idle", json!({})).is_malformed());
+}
+
+#[test]
+fn todo_list() {
+    const SHOPPING: Todo = Todo::new("todo.shopping");
+    let list = value(read(SHOPPING, "3", json!({"supported_features": 15})));
+    assert_eq!(list.incomplete(), 3);
+    assert!(!list.is_all_completed());
+    assert!(
+        list.supported_features()
+            .contains(TodoFeatures::CREATE_TODO_ITEM)
+    );
+    assert!(value(read(SHOPPING, "0", json!({}))).is_all_completed());
+    for state in ["-1", "2.0", "many", ""] {
+        assert!(read(SHOPPING, state, json!({})).is_malformed(), "{state:?}");
     }
 }

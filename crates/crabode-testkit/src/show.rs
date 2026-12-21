@@ -50,7 +50,7 @@
 use crabode_runtime::Timestamp;
 use crabode_runtime::entity::{
     AlarmControlPanel, Climate, Counter, Date, Datetime, Entity, InputDatetime, InputText,
-    LawnMower, MediaPlayer, Sensor, Text, Time, Toggles, WaterHeater, Zone,
+    LawnMower, MediaPlayer, Sensor, Text, Time, Todo, Toggles, WaterHeater, Zone,
 };
 use crabode_runtime::jiff::tz::Offset;
 use crabode_runtime::jiff::{ZonedDateTime, civil};
@@ -647,4 +647,11 @@ fn helper_shape(has_date: bool, has_time: bool) -> Map<String, Value> {
     attributes.insert("has_date".to_owned(), json!(has_date));
     attributes.insert("has_time".to_owned(), json!(has_time));
     attributes
+}
+
+/// A to-do list with this many items that need doing.
+impl Show<Todo> for u32 {
+    fn into_state(self) -> (String, Map<String, Value>) {
+        (self.to_string(), Map::new())
+    }
 }

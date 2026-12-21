@@ -7,6 +7,26 @@ adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
 ## [Unreleased]
 
+### Added
+
+- `crabode-runtime`: typed answers in a new module `answer`: `ha.calendar_events(CALENDAR, from, to)`,
+  `ha.todo_items(LIST)` and `ha.forecasts(WEATHER, ForecastKind::Daily)` ask Home Assistant and read the
+  answer into `CalendarEvent`, `TodoItem` and `Forecast` (also on `Caller`). They only read, so they are sent
+  in dry-run mode too. `CalendarEvent::list_from`, `TodoItem::list_from` and `Forecast::list_from` read the
+  answer of a call built by hand; an answer in another shape is `ServiceErrorKind::Unreadable`.
+- `crabode-runtime`: typed handles and states for calendars and to-do lists: `Calendar` (`CalendarState`:
+  whether an event is going on, and the current or next one) and `Todo` (`TodoState`: how many items need
+  doing), with Home Assistant's conditions: `BINS.event_active()`, `SHOPPING.all_completed()`,
+  `SHOPPING.above(3.0)`.
+- `crabode-testkit`: `Scenario::calendar`, `todo_list` and `forecast` give the fake home its events, items and
+  forecasts, which it answers with as Home Assistant does (the events of the time asked for, the items of a
+  status, a refusal for a forecast kind it has not). A number is a to-do list's state word.
+
+### Changed
+
+- `crabode-codegen`: entities of `calendar` and `todo` get the runtime's handles, as the domains of 0.1.2 did:
+  a calendar's state becomes `CalendarState`, a to-do list's `TodoState`.
+
 ## [0.1.2] - 2026-12-21
 
 Twelve more domains are typed: alarm control panels, water heaters, humidifiers and lawn mowers, and the values

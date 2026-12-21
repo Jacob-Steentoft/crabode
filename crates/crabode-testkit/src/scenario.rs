@@ -132,7 +132,8 @@ use std::num::NonZeroUsize;
 use std::sync::Arc;
 use std::time::Duration;
 
-use crabode_runtime::entity::{Entity, Light};
+use crabode_runtime::answer::{CalendarEvent, Forecast, ForecastKind, TodoItem, TodoStatus};
+use crabode_runtime::entity::{Calendar, Entity, Light, Todo, Weather};
 use crabode_runtime::features::HasFeatures;
 use crabode_runtime::jiff::civil::DateTime;
 use crabode_runtime::runtime::BoxError;
@@ -146,6 +147,7 @@ use serde::Serialize;
 use serde_json::Value;
 use tokio::time::Instant;
 
+use crate::answers::Answers;
 use crate::devices::{Faults, Refusals, obey};
 use crate::log::capture;
 use crate::run::{ACTIVE, Boxed, Handler, Run};
@@ -184,6 +186,8 @@ pub struct Scenario {
     trigger_subscriptions: usize,
     real_time_limit: Duration,
     queue_limit: Option<NonZeroUsize>,
+    answers: Answers,
+    time_zone: String,
     #[cfg(feature = "mqtt")]
     broker: Option<(crabode_mqtt::testing::FakeBroker, String)>,
     #[cfg(feature = "mqtt")]
@@ -223,6 +227,8 @@ impl Scenario {
             trigger_subscriptions: 0,
             real_time_limit: REAL_TIME_LIMIT,
             queue_limit: None,
+            answers: Answers::default(),
+            time_zone: "UTC".to_owned(),
             #[cfg(feature = "mqtt")]
             broker: None,
             #[cfg(feature = "mqtt")]
@@ -247,9 +253,78 @@ impl Scenario {
     /// ```
     #[must_use]
     #[track_caller]
-    pub fn starting_at(self, local: DateTime, time_zone: &str) -> Self {
+    pub fn starting_at(mut self, local: DateTime, time_zone: &str) -> Self {
         self.fake.set_time_zone(time_zone);
         self.fake.set_local_time(local);
+        time_zone.clone_into(&mut self.time_zone);
+        self
+    }
+
+    /// The events of a calendar: what `calendar.get_events` answers with
+    /// ([`Ha::calendar_events`](crabode_runtime::Ha::calendar_events)). The fake gives the
+    /// events that overlap the time asked for, as Home Assistant does; an all-day event lasts
+    /// from midnight to midnight in the time zone of [`starting_at`](Self::starting_at) (UTC
+    /// without one). The calendar's state is the test's to set.
+    ///
+    /// ```
+    /// use crabode_runtime::answer::CalendarEvent;
+    /// use crabode_runtime::entity::Calendar;
+    /// use crabode_runtime::jiff::civil::date;
+    /// use crabode::testkit::{Scenario, off};
+    ///
+    /// const BINS: Calendar = Calendar::new("calendar.bin_collection");
+    ///
+    /// let scenario = Scenario::new()
+    ///     .state(BINS, off().attr("message", "Paper"))
+    ///     .calendar(BINS, [CalendarEvent::new("Paper", date(2026, 12, 28), date(2026, 12, 29))]);
+    /// # let _ = scenario;
+    /// ```
+    #[must_use]
+    pub fn calendar(
+        mut self,
+        calendar: Calendar,
+        events: impl IntoIterator<Item = CalendarEvent>,
+    ) -> Self {
+        self.answers
+            .calendars
+            .insert(calendar.id(), events.into_iter().collect());
+        self
+    }
+
+    /// The items of a to-do list: what `todo.get_items` answers with
+    /// ([`Ha::todo_items`](crabode_runtime::Ha::todo_items)), only those of the `status` asked
+    /// for if one is. The list's state becomes the number of items that need doing.
+    #[must_use]
+    pub fn todo_list(mut self, list: Todo, items: impl IntoIterator<Item = TodoItem>) -> Self {
+        let items: Vec<TodoItem> = items.into_iter().collect();
+        let needed = items
+            .iter()
+            .filter(|item| item.status() == Some(TodoStatus::NeedsAction))
+            .count();
+        self.fake.set_state(
+            list,
+            &needed.to_string(),
+            Value::Object(serde_json::Map::new()),
+        );
+        self.answers.lists.insert(list.id(), items);
+        self
+    }
+
+    /// The forecasts of one kind of a weather entity: what `weather.get_forecasts` answers
+    /// with ([`Ha::forecasts`](crabode_runtime::Ha::forecasts)). Asked for a kind it was given
+    /// none of, the fake refuses as Home Assistant does (`service_validation_error`).
+    #[must_use]
+    pub fn forecast(
+        mut self,
+        weather: Weather,
+        kind: ForecastKind,
+        forecasts: impl IntoIterator<Item = Forecast>,
+    ) -> Self {
+        self.answers
+            .forecasts
+            .entry(weather.id())
+            .or_default()
+            .insert(kind, forecasts.into_iter().collect());
         self
     }
 
@@ -669,6 +744,9 @@ impl Scenario {
         let handler_journal = journal.clone();
         let obeying = self.obey;
         let mut react = self.react.take();
+        let answers = std::mem::take(&mut self.answers);
+        let clock = self.fake.clock();
+        let time_zone = self.time_zone.clone();
         self.fake.on_call(move |call, home| {
             if let Some((code, message)) = refusing.take_for(call) {
                 handler_journal.push(
@@ -683,6 +761,9 @@ impl Scenario {
                     format!("refused  {}.{}  ({code})", call.domain, call.service),
                 );
                 return CallReply::refused(code, message);
+            }
+            if let Some(reply) = answers.reply(call, clock.now(), &time_zone) {
+                return reply;
             }
             match react.as_mut() {
                 Some(react) => react(call, home),
