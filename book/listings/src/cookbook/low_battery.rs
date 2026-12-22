@@ -76,7 +76,7 @@ mod tests {
     async fn one_report_lists_every_battery_below_the_limit() {
         let run = scenario().start().await;
 
-        run.advance(Duration::from_secs(3600)).await;
+        run.advance(Duration::from_hours(1)).await;
         run.expect_call(&notify(
             "Low batteries: Front door Battery 8%, Porch motion Battery 15%",
         ));
@@ -98,7 +98,7 @@ mod tests {
         )
         .await;
 
-        run.advance(Duration::from_secs(3600)).await;
+        run.advance(Duration::from_hours(1)).await;
         run.expect_no_calls();
 
         run.finish().await;

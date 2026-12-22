@@ -26,7 +26,7 @@ const PORCH: Light = Light::new("light.porch");
 const STUDIO: Light = Light::new("light.studio");
 const TV: MediaPlayer = MediaPlayer::new("media_player.tv");
 
-const LIMIT: Duration = Duration::from_secs(24 * 3600);
+const LIMIT: Duration = Duration::from_hours(24);
 
 /// `cover.set_cover_position` as the generator writes it: the service needs `SET_POSITION`,
 /// the field `speed` needs `SPEED`.

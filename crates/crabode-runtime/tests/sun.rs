@@ -17,10 +17,10 @@ use tokio::sync::{mpsc, oneshot};
 use tokio::task::JoinHandle;
 
 const SUN: Sun = Sun::new("sun.sun");
-const HALF_HOUR: Duration = Duration::from_secs(30 * 60);
+const HALF_HOUR: Duration = Duration::from_mins(30);
 
 /// The time a test gets, on the paused clock: a test that hangs gets here at once.
-const LIMIT: Duration = Duration::from_secs(10 * 24 * 3600);
+const LIMIT: Duration = Duration::from_hours(10 * 24);
 
 async fn within<T>(test: impl Future<Output = T>) -> T {
     tokio::time::timeout(LIMIT, test)
@@ -156,7 +156,7 @@ async fn sunrise_reads_next_rising_and_not_next_setting() {
         let (running, mut report) = run_with(&fake, |ha, report| async move {
             let moment = ha
                 .wait_for_sunrise()
-                .offset_after(Duration::from_secs(20 * 60))
+                .offset_after(Duration::from_mins(20))
                 .await;
             report.send((moment, ha.now_timestamp())).ok();
             Ok(())
@@ -311,8 +311,7 @@ async fn dropping_the_wait_cancels_it() {
         set_sun(&fake, "2026-06-02T03:00:00Z", "2026-06-01T19:00:00Z");
         let (running, mut report) = run_with(&fake, |ha, report| async move {
             // Gives up after an hour; then waits for something else.
-            let gave_up =
-                tokio::time::timeout(Duration::from_secs(3600), ha.wait_for_sunset()).await;
+            let gave_up = tokio::time::timeout(Duration::from_hours(1), ha.wait_for_sunset()).await;
             report
                 .send(("gave up", gave_up.is_err(), ha.now_timestamp()))
                 .ok();

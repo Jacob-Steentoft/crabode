@@ -65,7 +65,7 @@
 //!     .start()
 //!     .await;
 //! run.break_connection().await;
-//! run.advance(Duration::from_secs(3600)).await;   // away for an hour
+//! run.advance(Duration::from_hours(1)).await;   // away for an hour
 //! run.restore_connection().await;                 // back; the automation has started again
 //! run.restart_home_assistant([MOTION]).await;     // MOTION is only restored
 //! run.home_assistant_running().await;
@@ -784,7 +784,7 @@ impl Run {
     ///     .start()
     ///     .await;
     /// run.break_connection().await;
-    /// run.advance(Duration::from_secs(3600)).await;   // Home Assistant is away for an hour
+    /// run.advance(Duration::from_hours(1)).await;   // Home Assistant is away for an hour
     /// run.restore_connection().await;                 // back, and the program has started again
     /// run.finish().await;
     /// # });

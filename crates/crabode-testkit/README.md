@@ -41,7 +41,7 @@ async fn hall_light(ha: Ha) -> AutomationResult {
     loop {
         ha.wait_until(MOTION.on()).await;
         ha.call(&ServiceCall::new("light", "turn_on").target(HALL)).await?;
-        ha.wait_until(MOTION.off()).for_at_least(Duration::from_secs(120)).await;
+        ha.wait_until(MOTION.off()).for_at_least(Duration::from_mins(2)).await;
         ha.call(&ServiceCall::new("light", "turn_off").target(HALL)).await?;
     }
 }
@@ -70,7 +70,7 @@ run.advance(Duration::from_secs(2)).await;
 run.expect_call(&ServiceCall::new("light", "turn_off").target(HALL));
 
 // 5. And nothing else for an hour. `finish` stops the program and checks the end.
-run.expect_nothing_for(Duration::from_secs(3600)).await;
+run.expect_nothing_for(Duration::from_hours(1)).await;
 run.finish().await;
 # });
 # }

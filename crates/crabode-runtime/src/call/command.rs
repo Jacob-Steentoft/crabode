@@ -74,7 +74,7 @@ impl CommandError {
     /// let fake = FakeHa::new();
     /// // In a program: `ha.command(&GetConfig)`, with the `ha` an automation is given.
     /// let options = crabode::call::CallerOptions::default()
-    ///     .with_limit(CallLimit::new(1, Duration::from_secs(3600)));
+    ///     .with_limit(CallLimit::new(1, Duration::from_hours(1)));
     /// let caller = Caller::with_options(fake.connect().await?, options);
     /// caller.command(&GetConfig).await?;
     /// let error = caller.command(&GetConfig).await.expect_err("the limit is used up");

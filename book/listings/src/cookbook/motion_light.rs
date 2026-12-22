@@ -9,7 +9,7 @@ use crate::generated::prelude::*;
 
 const HALL: Light = light::HALL;
 const HALL_MOTION: BinarySensor = binary_sensor::HALL_MOTION;
-const HOLD: Duration = Duration::from_secs(120);
+const HOLD: Duration = Duration::from_mins(2);
 
 async fn motion_light(ha: Ha) -> AutomationResult {
     loop {
@@ -86,7 +86,7 @@ mod tests {
 
         run.set(HALL, on()).await;
         run.set(HALL_MOTION, off()).await;
-        run.expect_nothing_for(Duration::from_secs(600)).await;
+        run.expect_nothing_for(Duration::from_mins(10)).await;
 
         run.set(HALL_MOTION, on()).await;
         run.expect_call(&HALL.turn_on().brightness_pct(80));

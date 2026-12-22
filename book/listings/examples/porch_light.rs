@@ -20,7 +20,7 @@ async fn porch_light(ha: Ha) -> AutomationResult {
         ha.wait_until(MOTION.on()).await;
         ha.call(&PORCH.turn_on().brightness_pct(80)).await?;
         ha.wait_until(MOTION.off())
-            .for_at_least(Duration::from_secs(120))
+            .for_at_least(Duration::from_mins(2))
             .await;
         ha.call(&PORCH.turn_off()).await?;
     }

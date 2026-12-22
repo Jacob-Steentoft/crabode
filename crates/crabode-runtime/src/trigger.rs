@@ -62,7 +62,7 @@
 //!     let mut fired = ha
 //!         .triggers([
 //!             Trigger::from(EventTrigger::of("doorbell_pressed").data("button", "front")),
-//!             StateTrigger::of(DOOR).to("on").for_at_least(Duration::from_secs(60)).into(),
+//!             StateTrigger::of(DOOR).to("on").for_at_least(Duration::from_mins(1)).into(),
 //!         ])
 //!         .await?
 //!         .skip_lagged("hall light triggers");

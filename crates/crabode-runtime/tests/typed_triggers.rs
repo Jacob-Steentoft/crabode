@@ -109,7 +109,7 @@ fn a_state_trigger_keeps_only_one_of_each_pair() {
 #[test]
 fn a_numeric_state_trigger_takes_numbers_and_entities() {
     assert_eq!(
-        written(NumericStateTrigger::above(ATTIC, 28.0).for_at_least(Duration::from_secs(600))),
+        written(NumericStateTrigger::above(ATTIC, 28.0).for_at_least(Duration::from_mins(10))),
         json!({"trigger": "numeric_state", "entity_id": "sensor.attic_temperature",
                "above": 28.0, "for": {"seconds": 600}})
     );
@@ -136,7 +136,7 @@ fn time_triggers_write_times_entities_and_offsets() {
         written(
             TimeTrigger::at(time(6, 30, 0, 0))
                 .or_at(WAKE_UP)
-                .or_at(At::from(WASHER_DONE).offset_before(Duration::from_secs(300)))
+                .or_at(At::from(WASHER_DONE).offset_before(Duration::from_mins(5)))
                 .on_weekdays([Weekday::Monday, Weekday::Sunday])
         ),
         json!({"trigger": "time",
@@ -231,7 +231,7 @@ fn the_other_platforms_are_written_as_home_assistant_reads_them() {
         ),
         (
             CalendarTrigger::start(BINS)
-                .offset_before(Duration::from_secs(5 * 3600))
+                .offset_before(Duration::from_hours(5))
                 .into(),
             json!({"trigger": "calendar", "entity_id": "calendar.bins", "event": "start",
                    "offset": {"seconds": -18000}}),

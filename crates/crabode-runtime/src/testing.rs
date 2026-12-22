@@ -31,7 +31,7 @@
 //!             ha.call(&ServiceCall::new("light", "turn_on").target(PORCH)).await?;
 //!         }
 //!         ha.wait_until(PORCH_MOTION.off())
-//!             .for_at_least(Duration::from_secs(120))
+//!             .for_at_least(Duration::from_mins(2))
 //!             .await;
 //!         ha.call(&ServiceCall::new("light", "turn_off").target(PORCH)).await?;
 //!         ha.wait_until(PORCH_MOTION.on()).await;
@@ -71,8 +71,8 @@
 //!     let motion_stopped = Instant::now();
 //!     fake.update_state(PORCH_MOTION, "off");
 //!     // `within`: if it does not happen, the test fails here, and does not hang.
-//!     within(Duration::from_secs(300), fake.expect_call("light", "turn_off")).await;
-//!     assert!(motion_stopped.elapsed() >= Duration::from_secs(120));
+//!     within(Duration::from_mins(5), fake.expect_call("light", "turn_off")).await;
+//!     assert!(motion_stopped.elapsed() >= Duration::from_mins(2));
 //!
 //!     // The connection breaks. The runtime reconnects and starts the automation
 //!     // afresh, which looks at the world as it is now and turns the light off again.
@@ -2504,8 +2504,8 @@ const HANG_EXIT_CODE: i32 = 101;
 ///
 /// # tokio::runtime::Builder::new_current_thread().enable_time().start_paused(true).build().unwrap().block_on(async {
 /// // On the paused clock: ten virtual minutes pass at once, and the limit is an hour.
-/// let answer = within(Duration::from_secs(3600), async {
-///     tokio::time::sleep(Duration::from_secs(600)).await;
+/// let answer = within(Duration::from_hours(1), async {
+///     tokio::time::sleep(Duration::from_mins(10)).await;
 ///     42
 /// })
 /// .await;

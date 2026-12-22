@@ -21,7 +21,7 @@
 //! /// The garden lights go on half an hour before sunset, every day.
 //! async fn garden_lights(ha: Ha) -> Result<(), BoxError> {
 //!     loop {
-//!         ha.wait_for_sunset().offset_before(Duration::from_secs(30 * 60)).await;
+//!         ha.wait_for_sunset().offset_before(Duration::from_mins(30)).await;
 //!         ha.call(&ServiceCall::new("light", "turn_on").target(GARDEN)).await?;
 //!     }
 //! }

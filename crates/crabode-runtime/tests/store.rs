@@ -81,7 +81,7 @@ impl Drop for Scratch {
 }
 
 /// The time a test gets.
-const LIMIT: Duration = Duration::from_secs(60);
+const LIMIT: Duration = Duration::from_mins(1);
 
 /// Runs a test with a time limit, so that a regression fails instead of hanging.
 async fn within<T>(test: impl Future<Output = T>) -> T {

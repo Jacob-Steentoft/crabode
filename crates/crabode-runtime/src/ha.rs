@@ -22,7 +22,7 @@
 //!         // Generated code makes this `PORCH.turn_on()`; by hand it is a `ServiceCall`.
 //!         ha.call(&ServiceCall::new("light", "turn_on").target(PORCH)).await?;
 //!         ha.wait_until(PORCH_MOTION.off())
-//!             .for_at_least(Duration::from_secs(120))
+//!             .for_at_least(Duration::from_mins(2))
 //!             .await;
 //!         ha.call(&ServiceCall::new("light", "turn_off").target(PORCH)).await?;
 //!     }
@@ -422,12 +422,12 @@ impl Ha {
     ///         // No motion for two minutes: it is off now, so this takes exactly that.
     ///         let began = tokio::time::Instant::now();
     ///         ha.wait_until(PORCH_MOTION.off())
-    ///             .for_at_least(Duration::from_secs(120))
+    ///             .for_at_least(Duration::from_mins(2))
     ///             .await;
     ///         began.elapsed()
     ///     })
     ///     .await;
-    /// assert!(waited >= Duration::from_secs(120));
+    /// assert!(waited >= Duration::from_mins(2));
     /// # }
     /// ```
     pub fn wait_until(&self, condition: Condition) -> Wait<OrNever> {
@@ -1153,7 +1153,7 @@ impl Ha {
     /// # use std::time::Duration;
     /// # use crabode::Ha;
     /// # async fn example(ha: Ha) {
-    /// let moment = ha.wait_for_sunrise().offset_after(Duration::from_secs(20 * 60)).await;
+    /// let moment = ha.wait_for_sunrise().offset_after(Duration::from_mins(20)).await;
     /// # let _ = moment;
     /// # }
     /// ```
@@ -1172,7 +1172,7 @@ impl Ha {
     /// # use std::time::Duration;
     /// # use crabode::Ha;
     /// # async fn example(ha: Ha) {
-    /// let moment = ha.wait_for_sunset().offset_before(Duration::from_secs(30 * 60)).await;
+    /// let moment = ha.wait_for_sunset().offset_before(Duration::from_mins(30)).await;
     /// # let _ = moment;
     /// # }
     /// ```
@@ -1231,7 +1231,7 @@ impl Ha {
     ///         let task = ha.spawn({
     ///             let ha = ha.clone();
     ///             async move {
-    ///                 ha.sleep(Duration::from_secs(60)).await;
+    ///                 ha.sleep(Duration::from_mins(1)).await;
     ///                 42
     ///             }
     ///         });

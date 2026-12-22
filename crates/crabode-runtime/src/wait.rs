@@ -18,7 +18,7 @@
 //!         // … turn the light on …
 //!         states
 //!             .wait_until(PORCH_MOTION.off())
-//!             .for_at_least(Duration::from_secs(120))
+//!             .for_at_least(Duration::from_mins(2))
 //!             .await?;
 //!         // … turn the light off …
 //!     }
@@ -76,7 +76,7 @@
 //!
 //! # async fn example(states: &LiveStates) {
 //! const PORCH: Light = Light::new("light.porch");
-//! let _ = states.wait_until(PORCH.off()).for_at_least(Duration::from_secs(120)).await;
+//! let _ = states.wait_until(PORCH.off()).for_at_least(Duration::from_mins(2)).await;
 //! # }
 //! ```
 //!

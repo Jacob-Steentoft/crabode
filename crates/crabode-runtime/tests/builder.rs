@@ -11,7 +11,7 @@ use crabode_runtime::testing::{FakeHa, within};
 use crabode_runtime::{Ha, Runtime, Store};
 use tokio::sync::oneshot;
 
-const LIMIT: Duration = Duration::from_secs(24 * 3600);
+const LIMIT: Duration = Duration::from_hours(24);
 
 async fn turn_on(ha: Ha) -> AutomationResult {
     ha.call(&crabode_runtime::service::ServiceCall::new(

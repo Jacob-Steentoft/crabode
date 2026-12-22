@@ -22,7 +22,7 @@
 //!     .state(MOTION, on())
 //!     .state(HALL, on())
 //!     .automation("hall_light", |ha: Ha| async move {
-//!         ha.wait_until(MOTION.off()).for_at_least(Duration::from_secs(120)).await;
+//!         ha.wait_until(MOTION.off()).for_at_least(Duration::from_mins(2)).await;
 //!         ha.call(&ServiceCall::new("light", "turn_off").target(HALL)).await?;
 //!         Ok::<(), BoxError>(())
 //!     })
@@ -154,7 +154,7 @@ impl Run {
     /// # const MOTION: BinarySensor = BinarySensor::new("binary_sensor.hall_motion");
     /// # const HALL: Light = Light::new("light.hall");
     /// # async fn hall_light(ha: Ha) -> Result<(), BoxError> {
-    /// #     ha.wait_until(MOTION.off()).for_at_least(Duration::from_secs(120)).await;
+    /// #     ha.wait_until(MOTION.off()).for_at_least(Duration::from_mins(2)).await;
     /// #     ha.call(&ServiceCall::new("light", "turn_off").target(HALL)).await?;
     /// #     Ok(())
     /// # }

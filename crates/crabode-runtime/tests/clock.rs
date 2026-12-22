@@ -24,7 +24,7 @@ use tokio::task::JoinHandle;
 const LAST_BACKUP: Sensor<Timestamp> = Sensor::new("sensor.last_backup");
 
 /// The time a test gets, on the paused clock: a test that hangs gets here at once.
-const LIMIT: Duration = Duration::from_secs(5 * 366 * 24 * 3600);
+const LIMIT: Duration = Duration::from_hours(5 * 366 * 24);
 
 async fn within<T>(test: impl Future<Output = T>) -> T {
     tokio::time::timeout(LIMIT, test)
@@ -172,7 +172,7 @@ async fn the_clock_moves_with_tokios_clock_and_only_with_it() {
         assert_eq!(fake.now(), start);
         tokio::time::sleep(Duration::from_millis(1500)).await;
         assert_eq!(fake.now(), start + SignedDuration::from_millis(1500));
-        tokio::time::advance(Duration::from_secs(3600)).await;
+        tokio::time::advance(Duration::from_hours(1)).await;
         assert_eq!(
             fake.now(),
             start + SignedDuration::from_millis(1500) + SignedDuration::from_hours(1)
@@ -378,14 +378,14 @@ async fn sleep_until_returns_at_once_for_a_time_that_has_passed_and_takes_every_
             ha.sleep_until(&ha.now()).await;
             reports.send(started.elapsed()).ok();
             // A zoned time a minute away, by reference and by value.
-            let soon = ha.now() + SignedDuration::from_secs(60);
+            let soon = ha.now() + SignedDuration::from_mins(1);
             ha.sleep_until(&soon).await;
             ha.sleep_until(soon.clone()).await;
             reports.send(started.elapsed()).ok();
             Ok(())
         });
         assert_eq!(reports.recv().await, Some(Duration::ZERO));
-        assert_eq!(reports.recv().await, Some(Duration::from_secs(60)));
+        assert_eq!(reports.recv().await, Some(Duration::from_mins(1)));
         running.shut_down().await;
     })
     .await;
@@ -411,7 +411,7 @@ async fn sleep_until_looks_at_the_clock_again_when_it_is_stepped() {
         fake.set_time(target);
         let ended = reports.recv().await.expect("the wait ended");
         assert!(
-            ended - stepped <= Duration::from_secs(60),
+            ended - stepped <= Duration::from_mins(1),
             "{:?}",
             ended - stepped
         );
@@ -449,7 +449,7 @@ async fn a_time_wait_does_not_return_when_the_generation_ends() {
                 returned.lock().expect("lock").push(index);
             });
         }
-        tokio::time::sleep(Duration::from_secs(3 * 24 * 3600)).await;
+        tokio::time::sleep(Duration::from_hours(3 * 24)).await;
         assert_eq!(*returned.lock().expect("lock"), Vec::<usize>::new());
         running.shut_down().await;
     })

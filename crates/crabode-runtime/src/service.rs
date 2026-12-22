@@ -2065,7 +2065,7 @@ mod tests {
             json!({"hours": 0, "minutes": 0, "seconds": 0, "milliseconds": -250})
         );
         assert_eq!(
-            SignedDuration::from_secs(90 * 60).to_value(),
+            SignedDuration::from_mins(90).to_value(),
             json!({"hours": 1, "minutes": 30, "seconds": 0, "milliseconds": 0})
         );
         assert_eq!(

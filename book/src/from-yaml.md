@@ -26,12 +26,12 @@ condition is already true, which is a level, and has no YAML trigger.
 | YAML | crabode |
 |---|---|
 | `trigger: state`, `entity_id: binary_sensor.front_door`, `to: "on"` | `ha.wait_until_next(FRONT_DOOR.on()).await` |
-| the same with `for: "00:05:00"` | `ha.wait_until_next(FRONT_DOOR.on()).for_at_least(Duration::from_secs(300)).await` |
+| the same with `for: "00:05:00"` | `ha.wait_until_next(FRONT_DOOR.on()).for_at_least(Duration::from_mins(5)).await` |
 | `trigger: numeric_state`, `above: 28` | `ha.wait_until_next(LIVING_ROOM_TEMPERATURE.above(28.0)).await` |
 | `trigger: time`, `at: "07:00:00"` | `ha.wait_for_time(time(7, 0, 0, 0)).await` |
 | `trigger: time` and a weekday condition | `let moment = ha.wait_for_time(...).await;` and `moment.weekday()` |
-| `trigger: sun`, `event: sunset`, `offset: "-00:30:00"` | `ha.wait_for_sunset().offset_before(Duration::from_secs(1800)).await` |
-| `trigger: sun`, `event: sunrise`, `offset: "+00:20:00"` | `ha.wait_for_sunrise().offset_after(Duration::from_secs(1200)).await` |
+| `trigger: sun`, `event: sunset`, `offset: "-00:30:00"` | `ha.wait_for_sunset().offset_before(Duration::from_mins(30)).await` |
+| `trigger: sun`, `event: sunrise`, `offset: "+00:20:00"` | `ha.wait_for_sunrise().offset_after(Duration::from_mins(20)).await` |
 | `trigger: state` on a `person` that becomes `home`, or `trigger: zone` | `ha.wait_until_next(person::ALEX.home()).await` |
 | `trigger: event`, `event_type: doorbell_pressed` | `ha.triggers(EventTrigger::of("doorbell_pressed")).await?`, then `fired.next().await?` |
 | `trigger: webhook`, `webhook_id: garden-gate` | `ha.triggers(WebhookTrigger::new("garden-gate")).await?` |
@@ -103,7 +103,7 @@ result as JSON. It costs a round trip, so use it for what only Home Assistant's 
 | `action: light.turn_on`, `brightness_pct: 50` | `ha.call(&PORCH.turn_on().brightness_pct(50)).await?` |
 | a service the snapshot does not know | `ha.call(&ServiceCall::new("notify", "mobile_app_alex_phone").field("message", "Hello")).await?` |
 | `action: script.turn_on` | `ha.call(&script::GOODNIGHT.turn_on()).await?` |
-| `delay: "00:05:00"` | `ha.sleep(Duration::from_secs(300)).await` |
+| `delay: "00:05:00"` | `ha.sleep(Duration::from_mins(5)).await` |
 | `wait_template: "{{ is_state(...) }}"` | `ha.wait_until(FRONT_DOOR.off()).await` |
 | `wait_template` with `timeout` and `continue_on_timeout: true` | `tokio::select!` with `ha.wait_until(...)` and `ha.sleep(...)` as the two branches |
 | `wait_for_trigger` | `ha.wait_until_next(...)`, or `ha.triggers(...)` and `fired.next().await?` |

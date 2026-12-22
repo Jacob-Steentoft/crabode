@@ -37,7 +37,7 @@ async fn garage_watch(ha: Ha) -> AutomationResult {
     let left_open = cover::GARAGE_DOOR.open().and(nobody_home);
     loop {
         ha.wait_until(left_open.clone())
-            .for_at_least(Duration::from_secs(600))
+            .for_at_least(Duration::from_mins(10))
             .await;
         tracing::warn!("the garage is open and nobody is home");
         ha.wait_until(cover::GARAGE_DOOR.closed()).await;
@@ -122,7 +122,7 @@ mod tests {
             .automation("garage_watch", garage_watch)
             .start()
             .await;
-        run.expect_nothing_for(Duration::from_secs(3600)).await;
+        run.expect_nothing_for(Duration::from_hours(1)).await;
         assert_eq!(run.log_count(Level::WARN, "nobody is home"), 0);
 
         run.set(person::SAM, raw_state("not_home")).await;
@@ -143,7 +143,7 @@ mod tests {
             .automation("garage_watch", garage_watch)
             .start()
             .await;
-        run.expect_nothing_for(Duration::from_secs(3600)).await;
+        run.expect_nothing_for(Duration::from_hours(1)).await;
         assert_eq!(run.log_count(Level::WARN, "nobody is home"), 0);
         run.finish().await;
     }

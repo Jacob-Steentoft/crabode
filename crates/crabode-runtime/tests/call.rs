@@ -409,7 +409,7 @@ async fn within<T>(test: impl Future<Output = T>) -> T {
 /// The same for a test on the paused clock, which may move it by hours: when such a test
 /// hangs, the clock runs to this limit at once.
 async fn within_a_paused_day<T>(test: impl Future<Output = T>) -> T {
-    tokio::time::timeout(Duration::from_secs(24 * 60 * 60), test)
+    tokio::time::timeout(Duration::from_hours(24), test)
         .await
         .expect("the test did not finish in time")
 }
@@ -1475,12 +1475,12 @@ async fn a_context_is_forgotten_after_its_lifetime() {
         let (client, mut ha) = FakeHa::connect().await;
         let options = CallerOptions::default()
             .with_mode(Mode::Live)
-            .with_own_context_lifetime(Duration::from_secs(600));
+            .with_own_context_lifetime(Duration::from_mins(10));
         let caller = Caller::with_options(client, options);
 
         let (outcome, _) = exchange(caller.call(&porch_on()), &mut ha, context("c1")).await;
         assert!(outcome.expect("the call").was_sent());
-        tokio::time::advance(Duration::from_secs(300)).await;
+        tokio::time::advance(Duration::from_mins(5)).await;
         let (outcome, _) = exchange(caller.call(&porch_on()), &mut ha, context("c2")).await;
         assert!(outcome.expect("the call").was_sent());
 
@@ -1493,7 +1493,7 @@ async fn a_context_is_forgotten_after_its_lifetime() {
         assert!(!caller.is_own_settled(&change_by("c1")).await);
         assert!(!caller.is_own(&change(Some("c9"), Some("c1"))));
         assert!(caller.is_own(&change_by("c2")));
-        tokio::time::advance(Duration::from_secs(300)).await;
+        tokio::time::advance(Duration::from_mins(5)).await;
         assert!(!caller.is_own(&change_by("c2")));
 
         // The default is an hour.

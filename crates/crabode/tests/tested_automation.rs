@@ -36,6 +36,6 @@ async fn a_dip_below_the_limit_that_does_not_last_leaves_the_fan_on() {
     run.set(STUDIO_TEMPERATURE, reading(25.0)).await;
     run.advance(Duration::from_secs(200)).await;
     run.set(STUDIO_TEMPERATURE, reading(27.0)).await;
-    run.expect_nothing_for(Duration::from_secs(3600)).await;
+    run.expect_nothing_for(Duration::from_hours(1)).await;
     run.finish().await;
 }

@@ -613,7 +613,7 @@ async fn times_and_the_sun() {
             .seconds(TimePattern::Any),
     )
     .await;
-    rig.accepts(SunTrigger::sunset().offset_before(Duration::from_secs(3600)))
+    rig.accepts(SunTrigger::sunset().offset_before(Duration::from_hours(1)))
         .await;
     rig.accepts(SunTrigger::sunrise().offset_after(Duration::from_millis(90_500)))
         .await;
@@ -841,7 +841,7 @@ async fn calendar_events() {
         (Some("Kerb"), Some("Blue bin"))
     );
     assert!(!event.is_all_day());
-    rig.accepts(CalendarTrigger::end(calendar).offset_after(Duration::from_secs(600)))
+    rig.accepts(CalendarTrigger::end(calendar).offset_after(Duration::from_mins(10)))
         .await;
 
     http(

@@ -22,7 +22,7 @@ use tokio::time::Instant;
 const PORCH: Light = Light::new("light.porch");
 
 /// The virtual time a test gets.
-const LIMIT: Duration = Duration::from_secs(24 * 3600);
+const LIMIT: Duration = Duration::from_hours(24);
 
 fn seconds(seconds: u64) -> Duration {
     Duration::from_secs(seconds)
@@ -418,7 +418,7 @@ async fn the_bucket_is_kept_across_restarts_and_reconnects() {
         let (report, mut seen) = mpsc::unbounded_channel();
         let runtime = Runtime::builder()
             .connector(fake.connector())
-            .call_limit(CallLimit::new(7, Duration::from_secs(3600)))
+            .call_limit(CallLimit::new(7, Duration::from_hours(1)))
             .restart_backoff(Backoff::new(seconds(1), seconds(1)))
             .reconnect_backoff(Backoff::new(seconds(1), seconds(1)))
             .automation("restarting", move |ha: Ha| {

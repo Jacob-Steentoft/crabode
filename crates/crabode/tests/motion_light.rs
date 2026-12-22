@@ -17,7 +17,7 @@ async fn the_light_follows_the_motion_and_holds_for_two_minutes() {
         .automation("motion_light", motion_light)
         .start()
         .await;
-    run.expect_nothing_for(Duration::from_secs(600)).await;
+    run.expect_nothing_for(Duration::from_mins(10)).await;
 
     run.set(PORCH_MOTION, on()).await;
     run.expect_call(&turn_on());
@@ -27,7 +27,7 @@ async fn the_light_follows_the_motion_and_holds_for_two_minutes() {
     run.advance(Duration::from_secs(2)).await;
     run.expect_call(&turn_off());
 
-    run.expect_nothing_for(Duration::from_secs(3600)).await;
+    run.expect_nothing_for(Duration::from_hours(1)).await;
     run.finish().await;
 }
 

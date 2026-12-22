@@ -9,7 +9,7 @@ use crabode_client::command::{FireEvent, GetConfig};
 use crabode_runtime::service::ServiceCall;
 use crabode_runtime::testing::{FakeHa, within};
 
-const LIMIT: Duration = Duration::from_secs(60);
+const LIMIT: Duration = Duration::from_mins(1);
 
 /// A pair of tests for one way of making a call: `$kind` is the type of the command that
 /// arrives at the fake, `$make` makes the future.

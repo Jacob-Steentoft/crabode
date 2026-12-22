@@ -100,12 +100,12 @@ mod tests {
         // Monday 2026-12-21, 06:00.
         let run = scenario(date(2026, 12, 21).at(6, 0, 0, 0)).start().await;
 
-        run.advance(Duration::from_secs(29 * 60)).await;
+        run.advance(Duration::from_mins(29)).await;
         run.expect_no_calls();
-        run.advance(Duration::from_secs(60)).await;
+        run.advance(Duration::from_mins(1)).await;
         run.expect_call(&set(21.0));
 
-        run.advance(Duration::from_secs(2 * 3600)).await;
+        run.advance(Duration::from_hours(2)).await;
         run.expect_call(&set(18.0));
 
         run.finish().await;
@@ -116,7 +116,7 @@ mod tests {
         // Saturday 2026-03-28, 22:00. The clocks in Berlin go forward during the night.
         let run = scenario(date(2026, 3, 28).at(22, 0, 0, 0)).start().await;
 
-        run.advance(Duration::from_secs(3600)).await;
+        run.advance(Duration::from_hours(1)).await;
         run.expect_call(&set(17.0));
 
         // 08:00 on Sunday is eight hours after 23:00, not nine: one hour was skipped.

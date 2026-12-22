@@ -348,7 +348,7 @@ impl Default for CallerOptions {
         Self {
             mode: Mode::Live,
             own_contexts: 4096,
-            own_context_lifetime: Duration::from_secs(60 * 60),
+            own_context_lifetime: Duration::from_hours(1),
             limit: CallLimit::unlimited(),
         }
     }
@@ -1230,7 +1230,7 @@ mod tests {
     use super::{OwnState, field_list};
     use crate::state::Context;
 
-    const HOUR: Duration = Duration::from_secs(3600);
+    const HOUR: Duration = Duration::from_hours(1);
 
     fn context(id: &str) -> Context {
         Context::new(id)

@@ -41,7 +41,7 @@ async fn a_call_says_what_is_known_of_what_home_assistant_did() {
 #[tokio::test(start_paused = true)]
 async fn a_call_over_the_limit_or_in_dry_run_was_not_sent() {
     let fake = FakeHa::new();
-    let options = CallerOptions::default().with_limit(CallLimit::new(1, Duration::from_secs(3600)));
+    let options = CallerOptions::default().with_limit(CallLimit::new(1, Duration::from_hours(1)));
     let caller = Caller::with_options(fake.connect().await.unwrap(), options);
     caller.call(&light("turn_on")).await.unwrap();
     let error = caller.call(&light("turn_on")).await.unwrap_err();

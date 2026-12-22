@@ -26,7 +26,7 @@ async fn porch_light(ha: Ha) -> AutomationResult {
         ha.wait_until(binary_sensor::PORCH_MOTION.on()).await;
         ha.call(&light::PORCH.turn_on()).await?;
         ha.wait_until(binary_sensor::PORCH_MOTION.off())
-            .for_at_least(Duration::from_secs(120))
+            .for_at_least(Duration::from_mins(2))
             .await;
         ha.call(&light::PORCH.turn_off()).await?;
     }
@@ -149,7 +149,7 @@ mod tests {
         run.set(binary_sensor::FRONT_DOOR, off()).await;
         run.advance(Duration::from_secs(5)).await;
         run.set(binary_sensor::FRONT_DOOR, on()).await;
-        run.advance(Duration::from_secs(60)).await;
+        run.advance(Duration::from_mins(1)).await;
         assert_eq!(run.log_count(Level::INFO, "the front door opened"), 1);
         run.finish().await;
     }
@@ -167,7 +167,7 @@ mod tests {
         run.set(binary_sensor::FRONT_DOOR, off()).await;
         run.advance(Duration::from_secs(5)).await;
         run.set(binary_sensor::FRONT_DOOR, on()).await;
-        run.advance(Duration::from_secs(60)).await;
+        run.advance(Duration::from_mins(1)).await;
         assert_eq!(run.log_count(Level::INFO, "the front door opened"), 2);
         run.finish().await;
     }
@@ -193,7 +193,7 @@ mod tests {
     // ANCHOR: cooldown_test
     #[tokio::test(start_paused = true)]
     async fn one_reminder_per_hour() {
-        let reminded = Cooldown::new(Duration::from_secs(3600));
+        let reminded = Cooldown::new(Duration::from_hours(1));
         let run = Scenario::new()
             .state(sensor::FRONT_DOOR_BATTERY, reading(40.0))
             .automation("low_battery", move |ha| low_battery(ha, reminded.clone()))
@@ -204,12 +204,12 @@ mod tests {
         run.expect_warning("the battery of the front door sensor is low");
 
         run.set(sensor::FRONT_DOOR_BATTERY, reading(40.0)).await;
-        run.advance(Duration::from_secs(60)).await;
+        run.advance(Duration::from_mins(1)).await;
         run.set(sensor::FRONT_DOOR_BATTERY, reading(12.0)).await;
         assert_eq!(run.log_count(Level::WARN, "is low"), 1);
 
         run.set(sensor::FRONT_DOOR_BATTERY, reading(40.0)).await;
-        run.advance(Duration::from_secs(3600)).await;
+        run.advance(Duration::from_hours(1)).await;
         run.set(sensor::FRONT_DOOR_BATTERY, reading(12.0)).await;
         run.expect_warning("the battery of the front door sensor is low");
         run.finish().await;

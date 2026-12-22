@@ -34,7 +34,7 @@ async fn flaky(ha: Ha) -> AutomationResult {
         1 => panic!("an unexpected state"),
         _ => {
             tracing::info!("running");
-            ha.sleep(Duration::from_secs(3600)).await;
+            ha.sleep(Duration::from_hours(1)).await;
             Ok(())
         }
     }

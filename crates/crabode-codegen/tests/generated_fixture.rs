@@ -344,7 +344,7 @@ fn required_fields_are_arguments_and_the_others_follow() {
     // handle type that the generated code has made for the domain.
     let boost = services::acme_heater::Boost::new(
         entities::water_heater::ATTIC_HEATER,
-        Duration::from_secs(90 * 60),
+        Duration::from_mins(90),
     )
     .mode(services::acme_heater::BoostMode::Eco)
     .outdoor_sensor(entities::sensor::ATTIC_TEMPERATURE)
@@ -562,7 +562,7 @@ fn a_handle_type_keeps_its_path_when_the_runtime_takes_its_domain_over() {
     // A service that is restricted to water heaters takes those, an entity id as the way around,
     // and nothing of another domain: `Boost::new(entities::camera::PORCH, ..)` does not compile,
     // and neither does a `GenericEntity`.
-    let boost = services::acme_heater::Boost::new(attic, Duration::from_secs(60));
+    let boost = services::acme_heater::Boost::new(attic, Duration::from_mins(1));
     assert_eq!(
         command(&boost)["target"],
         json!({"entity_id": ["water_heater.attic_heater"]})

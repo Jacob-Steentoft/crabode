@@ -43,7 +43,7 @@ async fn subscribe(client: &Client, trigger: impl Serialize) -> Subscription {
 /// The next firing, read as `Ha::triggers` reads it, with its event as it came. On the paused
 /// clock a firing that is hours away comes at once.
 async fn next(fired: &mut Subscription) -> (Firing, Value) {
-    let event = timeout(Duration::from_secs(2 * 86_400), fired.next())
+    let event = timeout(Duration::from_hours(48), fired.next())
         .await
         .expect("a firing")
         .expect("open")
@@ -178,9 +178,9 @@ async fn a_state_trigger_with_for_fires_once_the_state_held() {
     let mut held = subscribe(&client, still).await;
 
     fake.update_state(MOTION, "on");
-    sleep(Duration::from_secs(60)).await;
+    sleep(Duration::from_mins(1)).await;
     fake.update_state(MOTION, "off");
-    sleep(Duration::from_secs(120)).await;
+    sleep(Duration::from_mins(2)).await;
     nothing(&mut held).await;
 
     fake.update_state(MOTION, "on");
@@ -259,7 +259,7 @@ async fn a_numeric_state_trigger_fires_when_the_number_comes_into_range() {
 
     let mut for_a_while = subscribe(
         &client,
-        NumericStateTrigger::below(ATTIC, 10).for_at_least(Duration::from_secs(300)),
+        NumericStateTrigger::below(ATTIC, 10).for_at_least(Duration::from_mins(5)),
     )
     .await;
     fake.update_state(ATTIC, "8");
@@ -269,7 +269,7 @@ async fn a_numeric_state_trigger_fires_when_the_number_comes_into_range() {
     let (firing, _) = next(&mut for_a_while).await;
     assert_eq!(
         firing.state_change().unwrap().held_for(),
-        Some(Duration::from_secs(300))
+        Some(Duration::from_mins(5))
     );
 }
 
@@ -366,7 +366,7 @@ async fn time_triggers_fire_at_their_time_in_home_assistants_zone() {
     nothing(&mut weekdays).await;
 
     // Over the change to summer time, to Monday morning.
-    sleep(Duration::from_secs(47 * 3600)).await;
+    sleep(Duration::from_hours(47)).await;
     let (firing, _) = next(&mut weekdays).await;
     assert_eq!(
         firing.time().unwrap().at(),
@@ -389,10 +389,10 @@ async fn a_time_trigger_follows_an_input_datetime() {
     let client = connect(&fake).await;
     let mut alarm = subscribe(
         &client,
-        TimeTrigger::at(At::from(WAKE_UP).offset_before(Duration::from_secs(600))),
+        TimeTrigger::at(At::from(WAKE_UP).offset_before(Duration::from_mins(10))),
     )
     .await;
-    sleep(Duration::from_secs(3600 + 4 * 60)).await;
+    sleep(Duration::from_hours(1) + Duration::from_mins(4)).await;
     nothing(&mut alarm).await;
     // Moved to 06:40: ten minutes before is in 6 minutes.
     fake.set_state(
@@ -402,7 +402,7 @@ async fn a_time_trigger_follows_an_input_datetime() {
                "second": 0, "timestamp": 24000}),
     );
     nothing(&mut alarm).await;
-    sleep(Duration::from_secs(60)).await;
+    sleep(Duration::from_mins(1)).await;
     nothing(&mut alarm).await;
     fake.set_state(
         WAKE_UP,
@@ -410,7 +410,7 @@ async fn a_time_trigger_follows_an_input_datetime() {
         json!({"has_date": false, "has_time": true, "editable": true, "hour": 7, "minute": 20,
                "second": 0, "timestamp": 26400}),
     );
-    sleep(Duration::from_secs(4 * 60)).await;
+    sleep(Duration::from_mins(4)).await;
     nothing(&mut alarm).await;
     let (firing, event) = next(&mut alarm).await;
     let fired = firing.time().unwrap();

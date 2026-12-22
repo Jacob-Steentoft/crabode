@@ -128,12 +128,12 @@ const CELLAR_PUMP: Light = Light::new("light.cellar_pump");
 const GARDEN_GATE: BinarySensor = BinarySensor::new("binary_sensor.garden_gate");
 
 const SECOND: Duration = Duration::from_secs(1);
-const MINUTE: Duration = Duration::from_secs(60);
-const HOUR: Duration = Duration::from_secs(3600);
+const MINUTE: Duration = Duration::from_mins(1);
+const HOUR: Duration = Duration::from_hours(1);
 
 /// The time a test gets, on the paused clock: a test that waits for something that never
 /// comes jumps here at once and fails.
-const LIMIT: Duration = Duration::from_secs(7 * 24 * 3600);
+const LIMIT: Duration = Duration::from_hours(7 * 24);
 
 /// Runs a test with a time limit, so that a regression fails instead of hanging.
 async fn within<T>(test: impl Future<Output = T>) -> T {

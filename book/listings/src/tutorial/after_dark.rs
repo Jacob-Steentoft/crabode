@@ -14,7 +14,7 @@ async fn porch_light(ha: Ha) -> AutomationResult {
             .await;
         ha.call(&PORCH.turn_on().brightness_pct(80)).await?;
         ha.wait_until(MOTION.off())
-            .for_at_least(Duration::from_secs(120))
+            .for_at_least(Duration::from_mins(2))
             .await;
         ha.call(&PORCH.turn_off()).await?;
     }
@@ -39,7 +39,7 @@ mod tests {
             .await;
 
         run.set(MOTION, on()).await;
-        run.expect_nothing_for(Duration::from_secs(3600)).await;
+        run.expect_nothing_for(Duration::from_hours(1)).await;
 
         run.set(MOTION, off()).await;
         run.set(sun::SUN, raw_state("below_horizon")).await;

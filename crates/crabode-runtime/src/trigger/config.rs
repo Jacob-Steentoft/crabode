@@ -193,7 +193,7 @@ fn fields(platform: &str) -> Map<String, Value> {
 ///
 /// let still = StateTrigger::of(PORCH_MOTION)
 ///     .to("off")
-///     .for_at_least(Duration::from_secs(120));
+///     .for_at_least(Duration::from_mins(2));
 /// let ringing = StateTrigger::of(ALARM).to(AlarmControlPanelStatus::Triggered);
 /// # let _ = (still, ringing);
 /// ```
@@ -392,7 +392,7 @@ impl From<i32> for Limit {
 /// const ATTIC: Sensor<f64> = Sensor::new("sensor.attic_temperature");
 /// const SET_POINT: InputNumber = InputNumber::new("input_number.attic_limit");
 ///
-/// let hot = NumericStateTrigger::above(ATTIC, 28.0).for_at_least(Duration::from_secs(600));
+/// let hot = NumericStateTrigger::above(ATTIC, 28.0).for_at_least(Duration::from_mins(10));
 /// let past_the_set_point = NumericStateTrigger::above(ATTIC, Limit::entity(SET_POINT));
 /// let comfortable = NumericStateTrigger::between(ATTIC, 18, 24);
 /// # let _ = (hot, past_the_set_point, comfortable);
@@ -574,7 +574,7 @@ impl From<Sensor<Timestamp>> for At {
 /// let weekday_mornings = TimeTrigger::at(time(6, 30, 0, 0))
 ///     .on_weekdays([Weekday::Monday, Weekday::Tuesday, Weekday::Wednesday]);
 /// let alarm = TimeTrigger::at(WAKE_UP);
-/// let nearly_done = TimeTrigger::at(At::from(WASHER_DONE).offset_before(Duration::from_secs(300)));
+/// let nearly_done = TimeTrigger::at(At::from(WASHER_DONE).offset_before(Duration::from_mins(5)));
 /// # let _ = (weekday_mornings, alarm, nearly_done);
 /// ```
 #[derive(Debug, Clone, PartialEq)]
@@ -805,7 +805,7 @@ impl HomeAssistantTrigger {
 /// use std::time::Duration;
 /// use crabode_runtime::trigger::SunTrigger;
 ///
-/// let dusk = SunTrigger::sunset().offset_before(Duration::from_secs(30 * 60));
+/// let dusk = SunTrigger::sunset().offset_before(Duration::from_mins(30));
 /// # let _ = dusk;
 /// ```
 #[derive(Debug, Clone, PartialEq)]
@@ -1121,7 +1121,7 @@ impl TagTrigger {
 ///
 /// const BINS: Calendar = Calendar::new("calendar.bins");
 ///
-/// let evening_before = CalendarTrigger::start(BINS).offset_before(Duration::from_secs(5 * 3600));
+/// let evening_before = CalendarTrigger::start(BINS).offset_before(Duration::from_hours(5));
 /// # let _ = evening_before;
 /// ```
 #[derive(Debug, Clone, PartialEq)]

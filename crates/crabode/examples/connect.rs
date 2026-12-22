@@ -25,7 +25,7 @@ use crabode::runtime::{BuildError, RuntimeBuilder};
 
 pub(crate) const PORCH: Light = Light::new("light.porch");
 
-pub(crate) const LIMIT: Duration = Duration::from_secs(8 * 3600);
+pub(crate) const LIMIT: Duration = Duration::from_hours(8);
 
 pub(crate) fn turn_off() -> ServiceCall {
     ServiceCall::new("light", "turn_off").target(PORCH)

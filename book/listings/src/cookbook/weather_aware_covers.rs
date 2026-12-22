@@ -12,7 +12,7 @@ use crate::generated::prelude::*;
 const BLINDS: Cover = cover::LIVING_ROOM_BLINDS;
 const HOME: Weather = weather::HOME;
 const HOT: f64 = 24.0;
-const CLOUDY_FOR: Duration = Duration::from_secs(10 * 60);
+const CLOUDY_FOR: Duration = Duration::from_mins(10);
 
 async fn sun_blinds(ha: Ha) -> AutomationResult {
     loop {
@@ -72,7 +72,7 @@ mod tests {
     -> Result<(), crabode::jiff::Error> {
         let run = scenario("sunny", 27.0)?.start().await;
 
-        run.advance(Duration::from_secs(3600)).await;
+        run.advance(Duration::from_hours(1)).await;
         run.expect_calls([asked(), call(&BLINDS.set_cover_position(30))]);
 
         run.set(HOME, raw_state("cloudy")).await;
@@ -88,7 +88,7 @@ mod tests {
     {
         let run = scenario("sunny", 27.0)?.start().await;
 
-        run.advance(Duration::from_secs(3600)).await;
+        run.advance(Duration::from_hours(1)).await;
         run.expect_calls([asked(), call(&BLINDS.set_cover_position(30))]);
         run.advance(Duration::from_secs(9 * 3600 - 1)).await;
         run.expect_no_calls();
@@ -103,9 +103,9 @@ mod tests {
     async fn a_cool_day_leaves_the_blinds_alone() -> Result<(), crabode::jiff::Error> {
         let run = scenario("sunny", 18.0)?.start().await;
 
-        run.advance(Duration::from_secs(3600)).await;
+        run.advance(Duration::from_hours(1)).await;
         run.expect_call(&asked());
-        run.expect_nothing_for(Duration::from_secs(11 * 3600)).await;
+        run.expect_nothing_for(Duration::from_hours(11)).await;
 
         run.finish().await;
         Ok(())
@@ -113,13 +113,13 @@ mod tests {
     #[tokio::test(start_paused = true)]
     async fn a_passing_cloud_does_not_open_the_blinds() -> Result<(), crabode::jiff::Error> {
         let run = scenario("sunny", 27.0)?.start().await;
-        run.advance(Duration::from_secs(3600)).await;
+        run.advance(Duration::from_hours(1)).await;
         run.expect_calls([asked(), call(&BLINDS.set_cover_position(30))]);
 
         run.set(HOME, raw_state("cloudy")).await;
-        run.advance(Duration::from_secs(5 * 60)).await;
+        run.advance(Duration::from_mins(5)).await;
         run.set(HOME, raw_state("sunny")).await;
-        run.expect_nothing_for(Duration::from_secs(3600)).await;
+        run.expect_nothing_for(Duration::from_hours(1)).await;
 
         run.finish().await;
         Ok(())

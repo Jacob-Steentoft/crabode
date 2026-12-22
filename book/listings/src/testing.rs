@@ -21,7 +21,7 @@ const KITCHEN: Light = light::KITCHEN;
 const BEDROOM: Light = light::BEDROOM;
 
 const fn minutes(count: u64) -> Duration {
-    Duration::from_secs(60 * count)
+    Duration::from_mins(count)
 }
 
 // ANCHOR: hall_light

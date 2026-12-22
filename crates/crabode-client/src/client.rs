@@ -48,7 +48,7 @@ const DEFAULT_MAX_MESSAGE_SIZE: NonZeroUsize = match NonZeroUsize::new(64 * 1024
 /// use crabode_client::ClientOptions;
 ///
 /// let options = ClientOptions::default()
-///     .with_ping_interval(Duration::from_secs(60))
+///     .with_ping_interval(Duration::from_mins(1))
 ///     .with_queue_limit(NonZeroUsize::new(256).unwrap());
 /// assert_eq!(options.pong_timeout, Duration::from_secs(10));
 /// ```

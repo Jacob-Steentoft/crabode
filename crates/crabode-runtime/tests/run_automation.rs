@@ -10,5 +10,5 @@ use crabode_runtime::testing::{FakeHa, within};
 async fn a_fake_that_refuses_connections_is_a_panic_and_not_a_wait_for_ever() {
     let fake = FakeHa::new();
     fake.refuse_connections(true);
-    within(Duration::from_secs(60), fake.run_automation(|_ha| async {})).await;
+    within(Duration::from_mins(1), fake.run_automation(|_ha| async {})).await;
 }

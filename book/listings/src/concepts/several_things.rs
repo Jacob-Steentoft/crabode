@@ -25,7 +25,7 @@ async fn light_when_motion(ha: Ha, motion: BinarySensor, lamp: Light) -> Automat
         ha.wait_until_next(motion.on()).await;
         ha.call(&lamp.turn_on()).await?;
         ha.wait_until(motion.off())
-            .for_at_least(Duration::from_secs(120))
+            .for_at_least(Duration::from_mins(2))
             .await;
         ha.call(&lamp.turn_off()).await?;
     }
@@ -48,7 +48,7 @@ async fn garage_nagging(ha: Ha) -> AutomationResult {
             let ha = ha.clone();
             async move {
                 loop {
-                    ha.sleep(Duration::from_secs(600)).await;
+                    ha.sleep(Duration::from_mins(10)).await;
                     let message = notify::MobileAppAlexPhone::new("The garage door is open");
                     if let Err(error) = ha.call(&message).await {
                         tracing::warn!(%error, "could not nag about the garage door");
@@ -69,7 +69,7 @@ async fn with_heartbeat(ha: Ha) -> AutomationResult {
         let ha = ha.clone();
         async move {
             loop {
-                ha.sleep(Duration::from_secs(3600)).await;
+                ha.sleep(Duration::from_hours(1)).await;
                 tracing::info!("still here");
             }
         }
@@ -112,7 +112,7 @@ async fn door_left_open(ha: Ha) -> AutomationResult {
         ha.wait_until_next(FRONT_DOOR.on()).await;
         tokio::select! {
             () = ha.wait_until(FRONT_DOOR.off()) => {}
-            () = ha.sleep(Duration::from_secs(300)) => {
+            () = ha.sleep(Duration::from_mins(5)) => {
                 let message = notify::MobileAppAlexPhone::new("The front door is open");
                 ha.call(&message).await?;
                 ha.wait_until(FRONT_DOOR.off()).await;
@@ -131,7 +131,7 @@ async fn door_counter(ha: Ha) -> AutomationResult {
                 tracing::info!("the front door opened");
                 opened = ha.wait_until_next(FRONT_DOOR.on());
             }
-            () = ha.sleep(Duration::from_secs(600)) => {
+            () = ha.sleep(Duration::from_mins(10)) => {
                 let message = notify::MobileAppAlexPhone::new("Nobody has used the front door for ten minutes");
                 ha.call(&message).await?;
                 ha.sleep(Duration::from_secs(30)).await;
@@ -161,14 +161,14 @@ mod tests {
         run.expect_call(&PORCH.turn_on());
         run.set(PORCH_MOTION, off()).await;
 
-        run.advance(Duration::from_secs(60)).await;
+        run.advance(Duration::from_mins(1)).await;
         run.set(HALL_MOTION, on()).await;
         run.expect_call(&HALL.turn_on());
         run.set(HALL_MOTION, off()).await;
 
-        run.advance(Duration::from_secs(60)).await;
+        run.advance(Duration::from_mins(1)).await;
         run.expect_call(&PORCH.turn_off());
-        run.advance(Duration::from_secs(60)).await;
+        run.advance(Duration::from_mins(1)).await;
         run.expect_call(&HALL.turn_off());
 
         run.finish().await;
@@ -205,11 +205,11 @@ mod tests {
         let nag = || call_of("The garage door is open");
 
         run.set(GARAGE_DOOR, raw_state("open")).await;
-        run.advance(Duration::from_secs(1200)).await;
+        run.advance(Duration::from_mins(20)).await;
         run.expect_calls([nag(), nag()]);
 
         run.set(GARAGE_DOOR, raw_state("closed")).await;
-        run.advance(Duration::from_secs(1200)).await;
+        run.advance(Duration::from_mins(20)).await;
         run.expect_no_calls();
 
         run.finish().await;
@@ -227,7 +227,7 @@ mod tests {
             .start()
             .await;
 
-        run.advance(Duration::from_secs(2 * 3600)).await;
+        run.advance(Duration::from_hours(2)).await;
         assert_eq!(run.log_count(Level::INFO, "still here"), 2);
 
         run.finish().await;
@@ -264,7 +264,7 @@ mod tests {
         run.expect_no_calls();
 
         run.set(FRONT_DOOR, on()).await;
-        run.advance(Duration::from_secs(300)).await;
+        run.advance(Duration::from_mins(5)).await;
         run.expect_call(&notify::MobileAppAlexPhone::new("The front door is open"));
 
         run.finish().await;
@@ -280,7 +280,7 @@ mod tests {
             .start()
             .await;
 
-        run.advance(Duration::from_secs(600)).await;
+        run.advance(Duration::from_mins(10)).await;
         run.expect_call(&notify::MobileAppAlexPhone::new(
             "Nobody has used the front door for ten minutes",
         ));

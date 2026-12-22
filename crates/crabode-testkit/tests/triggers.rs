@@ -53,7 +53,7 @@ fn a_state_trigger_fires_when_the_test_sets_the_state() {
     passes(async {
         let still = StateTrigger::of(MOTION)
             .to("off")
-            .for_at_least(Duration::from_secs(120));
+            .for_at_least(Duration::from_mins(2));
         let run = Scenario::new()
             .state(MOTION, on())
             .automation("porch", on_every(still, PORCH))
@@ -61,7 +61,7 @@ fn a_state_trigger_fires_when_the_test_sets_the_state() {
             .start()
             .await;
         run.set(MOTION, off()).await;
-        run.advance(Duration::from_secs(60)).await;
+        run.advance(Duration::from_mins(1)).await;
         run.set(MOTION, on()).await;
         run.set(MOTION, off()).await;
         run.advance(Duration::from_secs(119)).await;
@@ -105,8 +105,8 @@ fn a_time_trigger_fires_at_its_local_time() {
             .waiting_for_triggers(1)
             .start()
             .await;
-        run.advance(Duration::from_secs(29 * 60)).await;
-        run.advance(Duration::from_secs(60)).await;
+        run.advance(Duration::from_mins(29)).await;
+        run.advance(Duration::from_mins(1)).await;
         run.expect_call(&turn_on(HALL));
         run.finish().await;
     });

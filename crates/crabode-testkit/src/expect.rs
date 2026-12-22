@@ -89,7 +89,7 @@
 //! # tokio::runtime::Builder::new_current_thread().enable_time().start_paused(true).build().unwrap().block_on(async {
 //! let run = Scenario::new()
 //!     .automation("slow_lamp", |ha: Ha| async move {
-//!         ha.sleep(Duration::from_secs(60)).await;
+//!         ha.sleep(Duration::from_mins(1)).await;
 //!         tracing::warn!(room = "hall", "the lamp is slow");
 //!         Ok::<(), BoxError>(())
 //!     })
@@ -630,7 +630,7 @@ impl Run {
     /// # tokio::runtime::Builder::new_current_thread().enable_time().start_paused(true).build().unwrap().block_on(async {
     /// let run = Scenario::new()
     ///     .automation("slow_lamp", |ha: Ha| async move {
-    ///         ha.sleep(Duration::from_secs(60)).await;
+    ///         ha.sleep(Duration::from_mins(1)).await;
     ///         tracing::warn!("the lamp is slow");
     ///         Ok::<(), BoxError>(())
     ///     })

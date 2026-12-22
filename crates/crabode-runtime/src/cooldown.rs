@@ -29,7 +29,7 @@ use tokio::time::Instant;
 ///     }
 /// }
 /// # async fn start(states: &LiveStates) -> Result<(), FeedEnd> {
-/// announce_visitors(states, Cooldown::new(Duration::from_secs(60))).await
+/// announce_visitors(states, Cooldown::new(Duration::from_mins(1))).await
 /// # }
 /// ```
 ///
@@ -50,7 +50,7 @@ use tokio::time::Instant;
 ///
 /// use crabode::Cooldown;
 ///
-/// let cooldown = Cooldown::new(Duration::from_secs(60));
+/// let cooldown = Cooldown::new(Duration::from_mins(1));
 /// assert!(cooldown.ready()); // the first one goes through and starts the period
 /// assert!(!cooldown.ready());
 /// tokio::time::advance(Duration::from_secs(61)).await;

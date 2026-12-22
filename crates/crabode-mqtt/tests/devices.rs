@@ -15,7 +15,7 @@ use serde_json::json;
 const PORCH: &str = "homeassistant/device/porch/config";
 
 async fn within<F: Future>(future: F) -> F::Output {
-    tokio::time::timeout(Duration::from_secs(3600), future)
+    tokio::time::timeout(Duration::from_hours(1), future)
         .await
         .expect("did not happen within an hour of virtual time")
 }

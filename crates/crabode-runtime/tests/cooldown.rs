@@ -7,14 +7,14 @@ use std::time::Duration;
 use crabode_runtime::Cooldown;
 use tokio::time::{advance, sleep};
 
-const MINUTE: Duration = Duration::from_secs(60);
+const MINUTE: Duration = Duration::from_mins(1);
 const SECOND: Duration = Duration::from_secs(1);
 const MILLISECOND: Duration = Duration::from_millis(1);
 
 /// Runs a test with a time limit on the paused clock, so that a regression fails instead of
 /// hanging.
 async fn within<T>(test: impl Future<Output = T>) -> T {
-    tokio::time::timeout(Duration::from_secs(1000 * 24 * 3600), test)
+    tokio::time::timeout(Duration::from_hours(1000 * 24), test)
         .await
         .expect("the test did not finish in time")
 }

@@ -25,7 +25,7 @@ use crabode_mqtt::{Options, Publish, PublishError, QoS};
 use serde_json::{Value, json};
 
 async fn within<F: Future>(future: F) -> F::Output {
-    tokio::time::timeout(Duration::from_secs(3600), future)
+    tokio::time::timeout(Duration::from_hours(1), future)
         .await
         .expect("did not happen within an hour of virtual time")
 }
@@ -82,7 +82,7 @@ async fn next<C>(commands: &crabode_mqtt::entities::Commands<C>) -> C {
 
 /// No further command arrives.
 async fn nothing_more<C>(commands: &crabode_mqtt::entities::Commands<C>) {
-    let next = tokio::time::timeout(Duration::from_secs(60), commands.next()).await;
+    let next = tokio::time::timeout(Duration::from_mins(1), commands.next()).await;
     assert!(next.is_err(), "another command arrived");
 }
 

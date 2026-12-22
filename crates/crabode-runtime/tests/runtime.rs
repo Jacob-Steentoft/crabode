@@ -28,7 +28,7 @@ const GARAGE: Light = Light::new("light.garage");
 const ATTIC_TEMPERATURE: Sensor<f64> = Sensor::new("sensor.attic_temperature");
 
 /// The time a test gets, on the paused clock: a test that hangs gets here at once.
-const LIMIT: Duration = Duration::from_secs(24 * 3600);
+const LIMIT: Duration = Duration::from_hours(24);
 
 /// What the automations of these tests return.
 type Outcome = Result<(), BoxError>;

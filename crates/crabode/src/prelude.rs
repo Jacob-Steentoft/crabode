@@ -21,7 +21,7 @@
 //!     ha.wait_until(PORCH_MOTION.on()).await;
 //!     ha.call(&ServiceCall::new("light", "turn_on").target(PORCH)).await?;
 //!     ha.wait_until(PORCH_MOTION.off())
-//!         .for_at_least(Duration::from_secs(120))
+//!         .for_at_least(Duration::from_mins(2))
 //!         .await;
 //!     ha.call(&ServiceCall::new("light", "turn_off").target(PORCH)).await?;
 //!     Ok(())

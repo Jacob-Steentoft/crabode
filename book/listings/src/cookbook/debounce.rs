@@ -8,7 +8,7 @@ use crate::generated::entities::sensor;
 const HUMIDITY: Sensor<f64> = sensor::LIVING_ROOM_HUMIDITY;
 const TOO_DAMP: f64 = 65.0;
 const DRY_AGAIN: f64 = 60.0;
-const SETTLE: Duration = Duration::from_secs(10 * 60);
+const SETTLE: Duration = Duration::from_mins(10);
 
 fn notify(message: &str) -> ServiceCall {
     ServiceCall::new("notify", "mobile_app_alex_phone").field("message", message)
@@ -46,9 +46,9 @@ mod tests {
 
         for _ in 0..5 {
             run.set(HUMIDITY, reading(70.0)).await;
-            run.advance(Duration::from_secs(5 * 60)).await;
+            run.advance(Duration::from_mins(5)).await;
             run.set(HUMIDITY, reading(64.0)).await;
-            run.advance(Duration::from_secs(5 * 60)).await;
+            run.advance(Duration::from_mins(5)).await;
         }
         run.expect_no_calls();
 
@@ -93,9 +93,9 @@ mod tests {
         run.expect_call(&notify("The living room air is damp: open a window"));
 
         run.set(HUMIDITY, reading(55.0)).await;
-        run.advance(Duration::from_secs(9 * 60)).await;
+        run.advance(Duration::from_mins(9)).await;
         run.set(HUMIDITY, reading(70.0)).await;
-        run.expect_nothing_for(Duration::from_secs(3600)).await;
+        run.expect_nothing_for(Duration::from_hours(1)).await;
 
         run.finish().await;
     }

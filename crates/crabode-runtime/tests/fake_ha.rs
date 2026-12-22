@@ -32,7 +32,7 @@ const CELLAR_PUMP: Switch = Switch::new("switch.cellar_pump");
 const GARDEN_GATE: BinarySensor = BinarySensor::new("binary_sensor.garden_gate");
 
 /// The time a test gets, on the paused clock: a test that hangs gets here at once.
-const LIMIT: Duration = Duration::from_secs(3600);
+const LIMIT: Duration = Duration::from_hours(1);
 
 /// Runs a test with a time limit, so that a regression fails instead of hanging.
 async fn within<T>(test: impl Future<Output = T>) -> T {
@@ -577,7 +577,7 @@ async fn pings_are_answered_so_an_idle_connection_stays_open() {
     within(async {
         let fake = FakeHa::new();
         let client = fake.connect().await.expect("connecting");
-        tokio::time::sleep(Duration::from_secs(600)).await;
+        tokio::time::sleep(Duration::from_mins(10)).await;
         assert_eq!(client.close_reason(), None);
         // One every 30 seconds.
         assert!(fake.received("ping") >= 19, "{}", fake.received("ping"));
@@ -600,7 +600,7 @@ async fn a_fake_that_stops_answering_runs_into_the_heartbeat() {
         assert_eq!(started.elapsed(), Duration::from_secs(40));
 
         // A new connection gets no answer either.
-        let connecting = tokio::time::timeout(Duration::from_secs(120), fake.connect()).await;
+        let connecting = tokio::time::timeout(Duration::from_mins(2), fake.connect()).await;
         assert!(
             connecting.is_err(),
             "connected to a fake that does not answer"
@@ -612,7 +612,7 @@ async fn a_fake_that_stops_answering_runs_into_the_heartbeat() {
             let connector = fake.connector().with_options(patient);
             async move { connector.connect().await }
         });
-        tokio::time::sleep(Duration::from_secs(300)).await;
+        tokio::time::sleep(Duration::from_mins(5)).await;
         assert!(!connecting.is_finished());
         fake.resume_answering();
         let client = connecting.await.expect("the task").expect("connecting");
@@ -942,10 +942,10 @@ async fn waiting_for_a_call_skips_ahead_to_it() {
         assert!(call.is("light", "turn_on"));
         assert_eq!(started.elapsed(), Duration::from_secs(90));
         fake.expect_call("light", "turn_off").await;
-        assert_eq!(started.elapsed(), Duration::from_secs(120));
+        assert_eq!(started.elapsed(), Duration::from_mins(2));
         // Each call is handed out once.
         assert_eq!(fake.calls(), [] as [RecordedCall; 0]);
-        let nothing = tokio::time::timeout(Duration::from_secs(600), fake.next_call()).await;
+        let nothing = tokio::time::timeout(Duration::from_mins(10), fake.next_call()).await;
         assert!(nothing.is_err());
     })
     .await;

@@ -13,7 +13,7 @@ use crabode::prelude::*;
 
 pub(crate) const KITCHEN: Light = Light::new("light.kitchen");
 
-pub(crate) const DIMMED: Duration = Duration::from_secs(600);
+pub(crate) const DIMMED: Duration = Duration::from_mins(10);
 
 pub(crate) fn dimmed() -> ServiceCall {
     ServiceCall::new("light", "turn_on")
