@@ -243,7 +243,7 @@ const RESTORED_KEEPS: [&str; 5] = [
 ///
 /// let fake = FakeHa::new();
 /// fake.set_state(PORCH, "off", json!({}));
-/// fake.run_automation(|ha| async move {
+/// fake.run_automation(async |ha| {
 ///     ha.wait_until(PORCH.off()).await;
 ///     ha.call(&ServiceCall::new("light", "turn_on").target(PORCH)).await
 /// })
@@ -665,7 +665,7 @@ impl FakeHa {
     /// let fake = FakeHa::new();
     /// fake.set_state(PORCH, "on", json!({"brightness": 128}));
     /// let brightness = fake
-    ///     .run_automation(|ha| async move { ha.get(PORCH).value().and_then(|porch| porch.brightness_percent()) })
+    ///     .run_automation(async |ha| { ha.get(PORCH).value().and_then(|porch| porch.brightness_percent()) })
     ///     .await;
     /// assert_eq!(brightness, Some(50));
     /// # }

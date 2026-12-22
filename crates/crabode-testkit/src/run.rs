@@ -297,7 +297,7 @@ impl Run {
     /// # use crabode::testkit::Scenario;
     /// # tokio::runtime::Builder::new_current_thread().enable_time().start_paused(true).build().unwrap().block_on(async {
     /// let run = Scenario::new()
-    ///     .automation("counter", |ha: Ha| async move {
+    ///     .automation("counter", async |ha: Ha| {
     ///         let starts: u32 = ha.store().get("starts")?.unwrap_or(0);
     ///         ha.store().set("starts", &(starts + 1)).await?;
     ///         Ok::<(), BoxError>(())

@@ -184,7 +184,7 @@ mod tests {
             .state(PORCH_MOTION, off())
             .state(PORCH, off())
             .automation("porch_light", porch_light)
-            .automation("porch_timer", |ha: Ha| async move {
+            .automation("porch_timer", async |ha: Ha| {
                 ha.sleep(Duration::from_secs(10)).await;
                 ha.call(&PORCH.turn_off()).await?;
                 Ok::<(), BoxError>(())

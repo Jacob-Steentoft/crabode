@@ -27,7 +27,7 @@
 //!
 //! # tokio::runtime::Builder::new_current_thread().enable_time().start_paused(true).build().unwrap().block_on(async {
 //! let run = Scenario::new()
-//!     .automation("both", |ha: Ha| async move {
+//!     .automation("both", async |ha: Ha| {
 //!         ha.call(&ServiceCall::new("light", "turn_on").target(HALL)).await?;
 //!         ha.call(&ServiceCall::new("light", "turn_on").target(KITCHEN)).await?;
 //!         Ok::<(), BoxError>(())
@@ -88,7 +88,7 @@
 //!
 //! # tokio::runtime::Builder::new_current_thread().enable_time().start_paused(true).build().unwrap().block_on(async {
 //! let run = Scenario::new()
-//!     .automation("slow_lamp", |ha: Ha| async move {
+//!     .automation("slow_lamp", async |ha: Ha| {
 //!         ha.sleep(Duration::from_mins(1)).await;
 //!         tracing::warn!(room = "hall", "the lamp is slow");
 //!         Ok::<(), BoxError>(())
@@ -311,7 +311,7 @@ impl Run {
     /// # tokio::runtime::Builder::new_current_thread().enable_time().start_paused(true).build().unwrap().block_on(async {
     /// let run = Scenario::new()
     ///     .state(BUTTON, off())
-    ///     .automation("gate", |ha: Ha| async move {
+    ///     .automation("gate", async |ha: Ha| {
     ///         ha.wait_until(BUTTON.on()).await;
     ///         ha.fire_event("gate_opened", json!({"by": "button"})).await?;
     ///         Ok::<(), BoxError>(())
@@ -408,7 +408,7 @@ impl Run {
     /// # use crabode::testkit::Scenario;
     /// # tokio::runtime::Builder::new_current_thread().enable_time().start_paused(true).build().unwrap().block_on(async {
     /// let run = Scenario::new()
-    ///     .automation("noisy", |_ha: Ha| async {
+    ///     .automation("noisy", async |_ha: Ha| {
     ///         tracing::info!(room = "hall", "lamp checked");
     ///         tracing::info!(room = "porch", "lamp checked");
     ///         Ok::<(), BoxError>(())
@@ -432,7 +432,7 @@ impl Run {
     /// # use crabode::testkit::{Level, Scenario};
     /// # tokio::runtime::Builder::new_current_thread().enable_time().start_paused(true).build().unwrap().block_on(async {
     /// let run = Scenario::new()
-    ///     .automation("noisy", |_ha: Ha| async {
+    ///     .automation("noisy", async |_ha: Ha| {
     ///         tracing::info!(room = "hall", "lamp checked");
     ///         tracing::warn!(room = "porch", "lamp checked");
     ///         Ok::<(), BoxError>(())
@@ -466,7 +466,7 @@ impl Run {
     /// # use crabode::testkit::{Level, Scenario};
     /// # tokio::runtime::Builder::new_current_thread().enable_time().start_paused(true).build().unwrap().block_on(async {
     /// let run = Scenario::new()
-    ///     .automation("noisy", |_ha: Ha| async {
+    ///     .automation("noisy", async |_ha: Ha| {
     ///         tracing::warn!(room = "hall", "the lamp is slow");
     ///         Ok::<(), BoxError>(())
     ///     })
@@ -629,7 +629,7 @@ impl Run {
     /// # use crabode::testkit::Scenario;
     /// # tokio::runtime::Builder::new_current_thread().enable_time().start_paused(true).build().unwrap().block_on(async {
     /// let run = Scenario::new()
-    ///     .automation("slow_lamp", |ha: Ha| async move {
+    ///     .automation("slow_lamp", async |ha: Ha| {
     ///         ha.sleep(Duration::from_mins(1)).await;
     ///         tracing::warn!("the lamp is slow");
     ///         Ok::<(), BoxError>(())

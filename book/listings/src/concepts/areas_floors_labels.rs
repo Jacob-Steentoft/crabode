@@ -49,7 +49,7 @@ mod tests {
     #[tokio::test(start_paused = true)]
     async fn the_hall_is_switched_off_by_list_and_by_area() {
         let run = Scenario::new()
-            .automation("hall_off", |ha: Ha| async move { hall_off(&ha).await })
+            .automation("hall_off", async |ha: Ha| hall_off(&ha).await)
             .start()
             .await;
 
