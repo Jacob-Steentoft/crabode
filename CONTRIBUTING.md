@@ -69,8 +69,8 @@ version being released decides, so 0.1.1 cannot carry a breaking change.
 Features must stay additive: turning one on never removes or changes something that works without it.
 That is what the `cargo hack` line checks.
 
-The MSRV is written in `rust-version` and in the `msrv` job of `.github/workflows/ci.yml`; change both
-together. It may rise in a minor 0.x release, never in a patch release.
+The MSRV is `rust-version` in `Cargo.toml`, which the `msrv` job reads; the README and the book name it too.
+It may rise in a minor 0.x release, never in a patch release.
 
 ## Rules for this repository
 

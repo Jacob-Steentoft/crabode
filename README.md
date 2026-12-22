@@ -136,7 +136,7 @@ Version 0.1. While the version is 0.x, a minor release (0.1 to 0.2) may break th
   tests against a real Home Assistant and Mosquitto for the oldest and the newest release in that window,
   and every new release goes through a [checklist](docs/compliance.md#keeping-up). A feature that needs a
   newer release says which one in its documentation.
-- **Rust 1.89 or newer.** The minimum may rise in a minor 0.x release, never in a patch release.
+- **Rust 1.96 or newer.** The minimum may rise in a minor 0.x release, never in a patch release.
 - **As a Home Assistant app:** the [app template](https://github.com/Jacob-Steentoft/crabode-app-template) is
   installed under a real Supervisor in its CI, on every pull request and every week.
 
