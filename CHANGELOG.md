@@ -7,6 +7,11 @@ adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
 ## [Unreleased]
 
+## [0.2.0] - 2026-12-22
+
+A higher minimum Rust and a faster MQTT client. No API changes: code written for 0.1.4 compiles as it is with
+Rust 1.96 or newer. Supports Home Assistant 2025.12 to 2026.12, as 0.1.4 does.
+
 ### Changed
 
 - All crates need **Rust 1.96 or newer** (1.89 before).
@@ -238,7 +243,8 @@ break the API and says so here.
 - The bounded queue behind every stream: a send never blocks the connection, and a slow reader is told how
   much it missed (`Lagged`). Programs meet it through the other crates.
 
-[Unreleased]: https://github.com/Jacob-Steentoft/crabode/compare/v0.1.4...HEAD
+[Unreleased]: https://github.com/Jacob-Steentoft/crabode/compare/v0.2.0...HEAD
+[0.2.0]: https://github.com/Jacob-Steentoft/crabode/compare/v0.1.4...v0.2.0
 [0.1.4]: https://github.com/Jacob-Steentoft/crabode/compare/v0.1.3...v0.1.4
 [0.1.3]: https://github.com/Jacob-Steentoft/crabode/compare/v0.1.2...v0.1.3
 [0.1.2]: https://github.com/Jacob-Steentoft/crabode/compare/v0.1.1...v0.1.2

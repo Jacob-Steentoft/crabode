@@ -82,7 +82,7 @@ None is on by default. Features are additive.
 | Feature | What it adds |
 |---|---|
 | `mqtt` | [`Ha::mqtt`], [`RuntimeBuilder::mqtt`] and [`crabode::mqtt`]: entities of the program's own (selects, sensors, switches, thermostats, ...) over MQTT discovery. |
-| `testing` | The test kit [`crabode::testkit`], and the fake Home Assistant under it, [`crabode::testing::FakeHa`][`FakeHa`]. For `[dev-dependencies]`: `crabode = { version = "0.1", features = ["testing"] }`. With `mqtt` on too, the kit's MQTT side is on. |
+| `testing` | The test kit [`crabode::testkit`], and the fake Home Assistant under it, [`crabode::testing::FakeHa`][`FakeHa`]. For `[dev-dependencies]`: `crabode = { version = "0.2", features = ["testing"] }`. With `mqtt` on too, the kit's MQTT side is on. |
 | `rustls` | `https://` and `wss://` addresses, and MQTT over TLS ([`crabode::mqtt::Tls`][`Tls`]). |
 
 ## Examples

@@ -34,7 +34,7 @@ There are good ways to automate Home Assistant already, and crabode does not rep
 
 **NetDaemon.** [NetDaemon](https://netdaemon.xyz/) is the closest cousin: automations in C# on .NET, with code generated from your own Home Assistant so that entities and services are typed. If you already know C# and .NET, it is a good choice. crabode makes the same kind of promise in Rust, and a crabode program is one native binary.
 
-**What crabode does not give you.** It is young: its version is 0.x, and a minor release (0.1 to 0.2) may change the API; the [CHANGELOG](https://github.com/Jacob-Steentoft/crabode/blob/main/CHANGELOG.md) says what changed. It has no user interface and no add-on store. It is not an integration, so it adds no devices to Home Assistant by itself (the [MQTT chapter](mqtt.md) shows how a program adds entities of its own). A change to an automation means building and restarting the program. And you need to be comfortable with, or willing to learn, Rust.
+**What crabode does not give you.** It is young: its version is 0.x, and a minor release (0.2 to 0.3) may change the API; the [CHANGELOG](https://github.com/Jacob-Steentoft/crabode/blob/main/CHANGELOG.md) says what changed. It has no user interface and no add-on store. It is not an integration, so it adds no devices to Home Assistant by itself (the [MQTT chapter](mqtt.md) shows how a program adds entities of its own). A change to an automation means building and restarting the program. And you need to be comfortable with, or willing to learn, Rust.
 
 ## Who this book is for
 
@@ -61,7 +61,7 @@ Every piece of Rust in this book is code that is compiled and run by crabode's o
 
 All the examples are set in one fictional house: a hall, a porch, a kitchen, a living room, a bedroom and a garage, with two people and a few sensors. It is described by the generated code, in [Generating your home](getting-started/generating-your-home.md). Your home has its own entities; wherever the book writes `light::PORCH`, you write the constant that your own code has.
 
-This book is for crabode 0.1, Rust 1.96 or newer, and Home Assistant 2025.12 or newer. [Supported versions](appendices/supported-versions.md) has the details.
+This book is for crabode 0.2, Rust 1.96 or newer, and Home Assistant 2025.12 or newer. [Supported versions](appendices/supported-versions.md) has the details.
 
 ## Summary
 

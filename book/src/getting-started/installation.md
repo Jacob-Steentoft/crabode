@@ -26,13 +26,13 @@ Then add these to `Cargo.toml`:
 
 ```toml
 [dependencies]
-crabode = "0.1"
+crabode = "0.2"
 tokio = { version = "1", features = ["macros", "rt-multi-thread"] }
 tracing = "0.1"
 tracing-subscriber = "0.3"
 
 [dev-dependencies]
-crabode = { version = "0.1", features = ["testing"] }
+crabode = { version = "0.2", features = ["testing"] }
 ```
 
 What each line is for:
@@ -42,7 +42,7 @@ What each line is for:
 - `tokio` is the async runtime. `macros` gives you `#[tokio::main]` and `#[tokio::test]`, and `rt-multi-thread` is the runtime that `#[tokio::main]` starts. The test kit turns on the `test-util` feature of Tokio by itself (the paused clock that your tests use), so your tests need no `tokio` line of their own.
 - `tracing` is for the lines that your own code logs, and `tracing-subscriber` prints all log lines, crabode's included. The log is how a dry run tells you what it would have done.
 
-> **Note:** While the version is 0.x, a minor release (0.1 to 0.2) may break the API. The requirement `"0.1"` stays on 0.1.x until you change it yourself, and a patch release (0.1.3 to 0.1.4) does not break anything. The [CHANGELOG](https://github.com/Jacob-Steentoft/crabode/blob/main/CHANGELOG.md) lists what changed in each release.
+> **Note:** While the version is 0.x, a minor release (0.2 to 0.3) may break the API. The requirement `"0.2"` stays on 0.2.x until you change it yourself, and a patch release (0.2.0 to 0.2.1) does not break anything. The [CHANGELOG](https://github.com/Jacob-Steentoft/crabode/blob/main/CHANGELOG.md) lists what changed in each release.
 
 crabode has more features than `testing`; none is on by default. `mqtt` is for entities that the program owns, and `rustls` is for `https://` and `wss://` addresses of Home Assistant and for MQTT over TLS. [Appendix C](../appendices/cargo-features.md) lists them all.
 

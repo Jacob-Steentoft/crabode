@@ -6,10 +6,10 @@ You need the `mqtt` feature of `crabode`:
 
 ```toml
 [dependencies]
-crabode = { version = "0.1", features = ["mqtt"] }
+crabode = { version = "0.2", features = ["mqtt"] }
 
 [dev-dependencies]
-crabode = { version = "0.1", features = ["mqtt", "testing"] }
+crabode = { version = "0.2", features = ["mqtt", "testing"] }
 ```
 
 ## Why a program would own entities

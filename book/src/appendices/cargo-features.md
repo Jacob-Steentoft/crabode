@@ -7,10 +7,10 @@ Every feature is additive: turning one on never removes or changes something tha
 
 ```toml
 [dependencies]
-crabode = "0.1"
+crabode = "0.2"
 
 [dev-dependencies]
-crabode = { version = "0.1", features = ["testing"] }
+crabode = { version = "0.2", features = ["testing"] }
 ```
 
 | Feature | Default | What it adds |

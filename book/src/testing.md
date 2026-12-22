@@ -12,10 +12,10 @@ The test kit is built for that shape. It comes with the `testing` feature of `cr
 
 ```toml
 [dependencies]
-crabode = "0.1"
+crabode = "0.2"
 
 [dev-dependencies]
-crabode = { version = "0.1", features = ["testing"] }
+crabode = { version = "0.2", features = ["testing"] }
 ```
 
 The program under test is not a copy of your automation. It runs through the real runtime, the real client and the real state cache. Only Home Assistant and the MQTT broker are fakes ([`FakeHa`](https://docs.rs/crabode/latest/crabode/testing/struct.FakeHa.html) and [`FakeBroker`](https://docs.rs/crabode/latest/crabode/mqtt/testing/struct.FakeBroker.html)), and they run on Tokio's paused clock. A test that waits for two hours takes a few milliseconds.

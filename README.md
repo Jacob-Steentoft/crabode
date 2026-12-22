@@ -101,11 +101,11 @@ program owns over MQTT, and the connection setup.
 
 ```toml
 [dependencies]
-crabode = "0.1"
+crabode = "0.2"
 tokio = { version = "1", features = ["macros", "rt-multi-thread"] }
 
 [dev-dependencies]
-crabode = { version = "0.1", features = ["testing"] }
+crabode = { version = "0.2", features = ["testing"] }
 ```
 
 `crabode` has the features `mqtt` (entities of the program's own), `testing` (the test kit and a fake Home
@@ -128,8 +128,8 @@ How the parts work: [docs/design.md](docs/design.md).
 
 ## Status
 
-Version 0.1. While the version is 0.x, a minor release (0.1 to 0.2) may break the API and says so in the
-[CHANGELOG](CHANGELOG.md); a patch release (0.1.0 to 0.1.1) does not.
+Version 0.2. While the version is 0.x, a minor release (0.2 to 0.3) may break the API and says so in the
+[CHANGELOG](CHANGELOG.md); a patch release (0.2.0 to 0.2.1) does not.
 
 - **Home Assistant 2025.12 or newer.** crabode supports a year of Home Assistant's monthly releases (the
   newest and the 12 before it), which is Home Assistant's deprecation period for developers. CI runs the
