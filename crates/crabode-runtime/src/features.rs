@@ -127,17 +127,11 @@ fn describe(names: &[(u64, &str)], bits: u64, f: &mut fmt::Formatter<'_>) -> fmt
 /// `TURN_ON | TURN_OFF`. A domain this crate does not know shows numbers only.
 #[must_use]
 pub fn describe_bits(domain: &str, bits: u64) -> String {
-    struct Shown<'a>(&'a [(u64, &'static str)], u64);
-    impl fmt::Display for Shown<'_> {
-        fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
-            describe(self.0, self.1, f)
-        }
-    }
     let names = DOMAINS
         .iter()
         .find(|(known, _, _)| *known == domain)
         .map_or(&[][..], |(_, _, names)| names);
-    Shown(names, bits).to_string()
+    fmt::from_fn(|f| describe(names, bits, f)).to_string()
 }
 
 macro_rules! features {
