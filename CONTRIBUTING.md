@@ -26,6 +26,12 @@ mdbook build book                                          # the book, into book
 cargo run -p crabode-codegen -- generate --snapshot book/home/snapshot.json --out-dir book/listings/src/generated --check  # the book's generated code is up to date
 ```
 
+`bash scripts/lint.sh` runs the format and clippy lines on stable and on the MSRV, the two toolchains at the
+same time. Run it before every push: clippy of the MSRV reports things that clippy of stable does not.
+
+A change to the client, the runtime or MQTT, or to a test that needs a real server, also runs against a
+throwaway Home Assistant before the push (see "Tests").
+
 Each crate directory holds a plain copy of `LICENSE` so that the published packages carry it; CI fails
 when a copy differs from the file at the root.
 
