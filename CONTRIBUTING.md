@@ -83,7 +83,9 @@ It may rise in a minor 0.x release, never in a patch release.
    justify. Code and docs say what something does; the reasons go into commit messages and pull request
    descriptions. A comment in YAML or TOML is only for a line that cannot speak for itself (the version
    next to a pinned commit SHA, for example).
-4. Few, well-known dependencies. `cargo deny check` must pass.
+4. Few, well-known dependencies. `cargo deny check` must pass. The version of a dependency is written once, in
+   `[workspace.dependencies]` of the root `Cargo.toml`; a crate adds only the features it needs.
+   `book/listings` writes its own, because a test compares them with the installation page.
 5. `cargo fmt --check`, `cargo clippy` and `cargo test` (the list above) pass on every commit.
 6. The only file for AI coding assistants is the root `AGENTS.md`. No other instruction files, prompts,
    plans or notes for assistants are added.

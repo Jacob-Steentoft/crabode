@@ -52,26 +52,26 @@ name = "fetch"
 required-features = ["fetch"]
 
 [dependencies]
-clap = { version = "4.6.10", features = ["derive"], optional = true }
-crabode-client = { version = "0.1.4", path = "../crabode-client", optional = true }
+clap = { workspace = true, features = ["derive"], optional = true }
+crabode-client = { workspace = true, optional = true }
 # `generate` builds the code as tokens (proc-macro2, quote), checks that they are Rust (syn) and lays
 # them out (prettyplease). The layout is part of the output, byte for byte, so prettyplease is pinned
 # to one exact version: raise it on purpose, with the golden files, never through `cargo update`.
 prettyplease = "=0.3.0"
-proc-macro2 = "1.0.107"
-quote = "1.0.47"
-serde = { version = "1.0.230", features = ["derive"] }
+proc-macro2.workspace = true
+quote.workspace = true
+serde = { workspace = true, features = ["derive"] }
 # `float_roundtrip`: a number read from a snapshot is written back with the same digits.
-serde_json = { version = "1.0.157", features = ["float_roundtrip"] }
-syn = { version = "3.0.10", default-features = false, features = ["full", "parsing"] }
-thiserror = "2.0.21"
+serde_json = { workspace = true, features = ["float_roundtrip"] }
+syn = { workspace = true, features = ["full", "parsing"] }
+thiserror.workspace = true
 # `macros` for `join!` in the library; `rt` and `time` for the runtime and the timeout of the command.
-tokio = { version = "1.54.2", default-features = false, features = ["rt", "time", "macros"], optional = true }
+tokio = { workspace = true, features = ["rt", "time", "macros"], optional = true }
 
 [dev-dependencies]
-futures-util = { version = "0.3.34", default-features = false, features = ["sink", "std"] }
-crabode = { version = "0.1.4", path = "../crabode" }
-crabode-runtime = { version = "0.1.4", path = "../crabode-runtime" }
-insta = "1.49.0"
-tokio = { version = "1.54.2", features = ["rt", "macros", "time", "io-util", "net"] }
-tokio-tungstenite = { version = "0.30.0", default-features = false, features = ["handshake"] }
+futures-util = { workspace = true, features = ["sink", "std"] }
+crabode.workspace = true
+crabode-runtime.workspace = true
+insta.workspace = true
+tokio = { workspace = true, features = ["rt", "macros", "time", "io-util", "net"] }
+tokio-tungstenite = { workspace = true, features = ["handshake"] }

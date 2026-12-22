@@ -11,6 +11,34 @@ rust-version = "1.96"
 keywords = ["home-assistant", "home-automation", "automation", "async", "tokio"]
 categories = ["asynchronous", "network-programming"]
 
+[workspace.dependencies]
+aws-lc-rs = { version = "1.18", default-features = false }
+clap = "4.6.10"
+crabode = { version = "0.1.4", path = "crates/crabode" }
+crabode-client = { version = "0.1.4", path = "crates/crabode-client" }
+crabode-mqtt = { version = "0.1.4", path = "crates/crabode-mqtt" }
+crabode-queue = { version = "0.1.4", path = "crates/crabode-queue" }
+crabode-runtime = { version = "0.1.4", path = "crates/crabode-runtime" }
+crabode-testkit = { version = "0.1.4", path = "crates/crabode-testkit", default-features = false }
+futures-core = { version = "0.3.34", default-features = false }
+futures-util = { version = "0.3.34", default-features = false }
+insta = "1.49.0"
+jiff = { version = "1.1.1", default-features = false }
+proc-macro2 = "1.0.107"
+quote = "1.0.47"
+rcgen = { version = "0.14", default-features = false }
+rustls = { version = "0.23", default-features = false }
+rustls-native-certs = "0.8"
+serde = "1.0.230"
+serde_json = "1.0.157"
+syn = { version = "3.0.10", default-features = false }
+thiserror = "2.0.21"
+tokio = { version = "1.54.2", default-features = false }
+tokio-rustls = { version = "0.26", default-features = false }
+tokio-tungstenite = { version = "0.30.0", default-features = false }
+tracing = { version = "0.1.45", default-features = false }
+tracing-subscriber = "0.3"
+
 [workspace.lints.rust]
 unsafe_code = "forbid"
 missing_docs = "warn"
@@ -19,6 +47,9 @@ unexpected_cfgs = { level = "warn", check-cfg = ["cfg(fuzzing)", "cfg(docsrs)"] 
 missing_debug_implementations = "warn"
 unused_qualifications = "warn"
 rust_2018_idioms = { level = "warn", priority = -1 }
+
+[workspace.lints.cargo]
+unused_dependencies = "deny"
 
 [workspace.lints.clippy]
 all = { level = "warn", priority = -1 }

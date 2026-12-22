@@ -39,9 +39,7 @@ if [[ -z $unreleased ]]; then
 fi
 
 OLD=$old NEW=$new perl -0pi -e 's/(\[workspace\.package\][^\[]*?\nversion = ")\Q$ENV{OLD}\E"/$1$ENV{NEW}"/' Cargo.toml
-for manifest in crates/*/Cargo.toml; do
-    OLD=$old NEW=$new perl -pi -e 's/^(crabode[-a-z]* = \{ version = ")\Q$ENV{OLD}\E(", path = )/$1$ENV{NEW}$2/' "$manifest"
-done
+OLD=$old NEW=$new perl -pi -e 's/^(crabode[-a-z]* = \{ version = ")\Q$ENV{OLD}\E(", path = )/$1$ENV{NEW}$2/' Cargo.toml
 cargo update --workspace --quiet
 
 repository=https://github.com/Jacob-Steentoft/crabode
@@ -51,7 +49,7 @@ OLD=$old NEW=$new TODAY=$today REPO=$repository perl -0pi -e '
     s/^\[Unreleased\]: .*\n/[Unreleased]: $ENV{REPO}\/compare\/v$ENV{NEW}...HEAD\n[$ENV{NEW}]: $ENV{REPO}\/compare\/v$ENV{OLD}...v$ENV{NEW}\n/m;
 ' CHANGELOG.md
 
-left=$(git grep -n -F "version = \"$old\", path" -- 'crates/*/Cargo.toml' || true)
+left=$(git grep -n -F "version = \"$old\", path" -- '*Cargo.toml' || true)
 if [[ -n $left ]]; then
     echo "these internal dependencies still name $old:" >&2
     echo "$left" >&2
