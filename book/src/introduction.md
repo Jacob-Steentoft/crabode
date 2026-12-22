@@ -61,7 +61,7 @@ Every piece of Rust in this book is code that is compiled and run by crabode's o
 
 All the examples are set in one fictional house: a hall, a porch, a kitchen, a living room, a bedroom and a garage, with two people and a few sensors. It is described by the generated code, in [Generating your home](getting-started/generating-your-home.md). Your home has its own entities; wherever the book writes `light::PORCH`, you write the constant that your own code has.
 
-This book is for crabode 0.1, Rust 1.89 or newer, and Home Assistant 2025.12 or newer. [Supported versions](appendices/supported-versions.md) has the details.
+This book is for crabode 0.1, Rust 1.96 or newer, and Home Assistant 2025.12 or newer. [Supported versions](appendices/supported-versions.md) has the details.
 
 ## Summary
 

@@ -7,7 +7,7 @@ edition = "2024"
 version = "0.1.4"
 license = "MIT"
 repository = "https://github.com/Jacob-Steentoft/crabode"
-rust-version = "1.89"
+rust-version = "1.96"
 keywords = ["home-assistant", "home-automation", "automation", "async", "tokio"]
 categories = ["asynchronous", "network-programming"]
 

@@ -4,7 +4,7 @@ This page gets the tools onto your machine. When you have read it you will have 
 
 ## Rust
 
-crabode needs Rust 1.89 or newer. If you do not have Rust, install it with [rustup](https://rustup.rs). If you have it, check the version and update when it is older:
+crabode needs Rust 1.96 or newer. If you do not have Rust, install it with [rustup](https://rustup.rs). If you have it, check the version and update when it is older:
 
 ```console
 $ rustc --version
@@ -90,7 +90,7 @@ If a token has been in a place it should not have been, delete it in the same Se
 
 ## Summary
 
-- Install Rust 1.89 or newer, then `cargo new` a project and add the `[dependencies]` above. `testing` goes in `[dev-dependencies]`.
+- Install Rust 1.96 or newer, then `cargo new` a project and add the `[dependencies]` above. `testing` goes in `[dev-dependencies]`.
 - Install the generator with `cargo install crabode-codegen`, with `cargo binstall`, or as a ready-built program from the releases. For an `https://` Home Assistant, build it with `--features rustls` or use the ready-built one.
 - Make a long-lived access token in your profile, and keep it out of the project: in an environment variable or in a file in your home folder.
 - The generator reads `HA_URL` and `HA_TOKEN`; your program reads `HASS_SERVER` and `HASS_TOKEN`.

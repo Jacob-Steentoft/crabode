@@ -7,6 +7,10 @@ adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
 ## [Unreleased]
 
+### Changed
+
+- All crates need **Rust 1.96 or newer** (1.89 before).
+
 ### Fixed
 
 - `crabode-mqtt`: a burst of messages from the broker, such as the retained ones after a subscription, is read in

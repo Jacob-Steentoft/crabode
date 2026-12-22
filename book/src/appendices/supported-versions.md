@@ -3,7 +3,7 @@
 | What | Supported |
 |---|---|
 | Home Assistant | 2025.12 to 2026.12: the newest monthly release and the 12 before it |
-| Rust | 1.89 or newer (the `rust-version` of the crates) |
+| Rust | 1.96 or newer (the `rust-version` of the crates) |
 | MQTT | MQTT 3.1.1; CI runs against Mosquitto 2 |
 | crabode | 0.1 |
 
@@ -27,7 +27,7 @@ the Supervisor from 2026.11, and the older way, `SUPERVISOR_TOKEN` over TCP, sti
 
 ## Rust
 
-The minimum is Rust 1.89. It may rise in a minor release of the 0.x series (0.1 to 0.2), never in a patch release (0.1.0 to 0.1.1). CI builds and tests with the
+The minimum is Rust 1.96. It may rise in a minor release of the 0.x series (0.1 to 0.2), never in a patch release (0.1.0 to 0.1.1). CI builds and tests with the
 minimum on every pull request.
 
 ## The 0.x policy

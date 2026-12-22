@@ -13,7 +13,7 @@ If you know Rust but not Home Assistant, or the other way round, read the last p
 
 ## What you need
 
-- **Rust 1.89 or newer.** [Installation](installation.md) says how to get it.
+- **Rust 1.96 or newer.** [Installation](installation.md) says how to get it.
 - **A Home Assistant that you can reach from this machine,** release 2025.12 or newer. It can be on another machine; the program talks to it over the network.
 - **A long-lived access token** for it. You make one in your profile in Home Assistant.
 - **An MQTT broker,** but only if you later want entities that the program owns (the `mqtt` feature, in [Entities of your own](../mqtt.md)). You do not need one for anything in this chapter or in [the tutorial](../tutorial.md).
@@ -23,5 +23,5 @@ The tutorial that follows this chapter uses a porch with a light and a motion se
 ## Summary
 
 - Chapter 1 installs the tools, generates the code of your home and runs a read-only program.
-- You need Rust 1.89, a reachable Home Assistant 2025.12 or newer, and a long-lived access token.
+- You need Rust 1.96, a reachable Home Assistant 2025.12 or newer, and a long-lived access token.
 - Nothing in this chapter changes anything in your house.
