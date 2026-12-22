@@ -34,7 +34,7 @@
 //! let run = Scenario::new()
 //!     .state(HALL, off())
 //!     .devices_obey()
-//!     .automation("one_call", |ha: Ha| async move {
+//!     .automation("one_call", async |ha: Ha| {
 //!         ha.call(&ServiceCall::new("light", "turn_on").target(HALL)).await?;
 //!         Ok::<(), BoxError>(())
 //!     })
@@ -113,14 +113,14 @@
 //! use crabode_runtime::Ha;
 //! use crabode::testkit::Scenario;
 //!
-//! let _ = Scenario::new().automation("counts", |_ha: Ha| async { 1 });
+//! let _ = Scenario::new().automation("counts", async |_ha: Ha| { 1 });
 //! ```
 //!
 //! ```
 //! use crabode_runtime::{Ha, runtime::BoxError};
 //! use crabode::testkit::Scenario;
 //!
-//! let _ = Scenario::new().automation("counts", |_ha: Ha| async { Ok::<(), BoxError>(()) });
+//! let _ = Scenario::new().automation("counts", async |_ha: Ha| { Ok::<(), BoxError>(()) });
 //! ```
 #![expect(clippy::expect_used)]
 
@@ -572,7 +572,7 @@ impl Scenario {
     /// # tokio::runtime::Builder::new_current_thread().enable_time().start_paused(true).build().unwrap().block_on(async {
     /// let run = Scenario::new()
     ///     .queue_limit(NonZeroUsize::new(1).unwrap())
-    ///     .automation("doorbell", |ha: Ha| async move {
+    ///     .automation("doorbell", async |ha: Ha| {
     ///         let mut rings = ha
     ///             .client()
     ///             .subscribe("subscribe_events", json!({"event_type": "doorbell"}))
@@ -635,7 +635,7 @@ impl Scenario {
     ///     .state(MOTION, off())
     ///     .with_mqtt("porch-automations")
     ///     .mqtt_policy(MqttPolicy::Optional)
-    ///     .automation("porch", |ha: Ha| async move {
+    ///     .automation("porch", async |ha: Ha| {
     ///         ha.wait_until(MOTION.on()).await;
     ///         ha.call(&ServiceCall::new("light", "turn_on").target(PORCH)).await?;
     ///         Ok::<(), BoxError>(())

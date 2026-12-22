@@ -58,7 +58,7 @@
 //! # tokio::runtime::Builder::new_current_thread().enable_time().start_paused(true).build().unwrap().block_on(async {
 //! let run = Scenario::new()
 //!     .state(MOTION, off())
-//!     .automation("watcher", |ha: Ha| async move {
+//!     .automation("watcher", async |ha: Ha| {
 //!         ha.wait_until(MOTION.on()).await;
 //!         Ok::<(), BoxError>(())
 //!     })
@@ -112,7 +112,7 @@
 //!     .state(MOTION, off())
 //!     .state(PORCH, off())
 //!     .devices_obey()
-//!     .automation("porch", |ha: Ha| async move {
+//!     .automation("porch", async |ha: Ha| {
 //!         ha.wait_until(MOTION.on()).await;
 //!         if let Err(error) = ha.call(&ServiceCall::new("light", "turn_on").target(PORCH)).await {
 //!             tracing::warn!(%error, "the porch light did not turn on");
@@ -559,7 +559,7 @@ impl Run {
     /// # const GATE_LIGHT: Light = Light::new("light.garden_gate");
     /// # tokio::runtime::Builder::new_current_thread().enable_time().start_paused(true).build().unwrap().block_on(async {
     /// let run = Scenario::new()
-    ///     .automation("gate", |ha: Ha| async move {
+    ///     .automation("gate", async |ha: Ha| {
     ///         let mut opened = ha.triggers(WebhookTrigger::new("garden-gate-7c1e")).await?;
     ///         let firing = opened.next().await?;
     ///         if firing.webhook().and_then(|hook| hook.json()) == Some(&json!({"open": true})) {
@@ -647,7 +647,7 @@ impl Run {
     /// # const PORCH: Light = Light::new("light.porch");
     /// # tokio::runtime::Builder::new_current_thread().enable_time().start_paused(true).build().unwrap().block_on(async {
     /// let run = Scenario::new()
-    ///     .automation("doorbell", |ha: Ha| async move {
+    ///     .automation("doorbell", async |ha: Ha| {
     ///         let mut events = ha
     ///             .client()
     ///             .subscribe("subscribe_events", json!({"event_type": "porch_doorbell"}))
@@ -694,7 +694,7 @@ impl Run {
     /// # tokio::runtime::Builder::new_current_thread().enable_time().start_paused(true).build().unwrap().block_on(async {
     /// let run = Scenario::new()
     ///     .state(MOTION, off())
-    ///     .automation("porch", |ha: Ha| async move {
+    ///     .automation("porch", async |ha: Ha| {
     ///         ha.wait_until(MOTION.on()).await;
     ///         if let Err(error) = ha.call(&ServiceCall::new("light", "turn_on").target(PORCH)).await {
     ///             tracing::warn!(%error, "the porch light did not turn on");
@@ -777,7 +777,7 @@ impl Run {
     /// # tokio::runtime::Builder::new_current_thread().enable_time().start_paused(true).build().unwrap().block_on(async {
     /// let run = Scenario::new()
     ///     .state(MOTION, off())
-    ///     .automation("watcher", |ha: Ha| async move {
+    ///     .automation("watcher", async |ha: Ha| {
     ///         ha.wait_until(MOTION.on()).await;
     ///         Ok::<(), BoxError>(())
     ///     })

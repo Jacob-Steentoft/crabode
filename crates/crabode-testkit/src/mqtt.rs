@@ -32,7 +32,7 @@
 //! # tokio::runtime::Builder::new_current_thread().enable_time().start_paused(true).build().unwrap().block_on(async {
 //! let run = Scenario::new()
 //!     .with_mqtt("hall-automations")
-//!     .automation("hall_mode", |ha: Ha| async move {
+//!     .automation("hall_mode", async |ha: Ha| {
 //!         let select = ha.mqtt()?.select("hall_mode", ["Auto", "Off"]).declare().await?;
 //!         select.set("Auto").await?;
 //!         Ok::<(), BoxError>(())
@@ -203,7 +203,7 @@ owned! {
 /// # tokio::runtime::Builder::new_current_thread().enable_time().start_paused(true).build().unwrap().block_on(async {
 /// let run = Scenario::new()
 ///     .with_mqtt("hall-automations")
-///     .automation("hall_mode", |ha: Ha| async move {
+///     .automation("hall_mode", async |ha: Ha| {
 ///         let select = ha.mqtt()?.select("hall_mode", ["Auto", "Off"]).declare().await?;
 ///         select.set("Auto").await?;
 ///         let chosen = select.commands().next().await.ok_or("MQTT closed")??;
@@ -340,7 +340,7 @@ impl<'a> Mqtt<'a> {
     /// # tokio::runtime::Builder::new_current_thread().enable_time().start_paused(true).build().unwrap().block_on(async {
     /// let run = Scenario::new()
     ///     .with_mqtt("hall-automations")
-    ///     .automation("hall_mode", |ha: Ha| async move {
+    ///     .automation("hall_mode", async |ha: Ha| {
     ///         let select = ha.mqtt()?.select("hall_mode", ["Auto", "Off"]).declare().await?;
     ///         select.set("Auto").await?;
     ///         let chosen = select.commands().next().await.ok_or("MQTT closed")??;

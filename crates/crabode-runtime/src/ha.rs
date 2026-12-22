@@ -179,7 +179,7 @@ pub enum MqttUnavailable {
 /// let fake = FakeHa::new();
 /// fake.set_state(PORCH_MOTION, "on", json!({}));
 /// // In a program, this is the body of an automation given to `RuntimeBuilder::automation`.
-/// fake.run_automation(|ha| async move {
+/// fake.run_automation(async |ha| {
 ///     ha.wait_until(PORCH_MOTION.on()).await;
 ///     ha.call(&ServiceCall::new("light", "turn_on").target(PORCH)).await
 /// })
@@ -385,7 +385,7 @@ impl Ha {
     /// let fake = FakeHa::new();
     /// fake.set_state(PORCH_MOTION, "off", json!({}));
     /// let waited = fake
-    ///     .run_automation(|ha| async move {
+    ///     .run_automation(async |ha| {
     ///         // No motion for two minutes: it is off now, so this takes exactly that.
     ///         let began = tokio::time::Instant::now();
     ///         ha.wait_until(PORCH_MOTION.off())
@@ -429,7 +429,7 @@ impl Ha {
     /// let pressed = tokio::spawn({
     ///     let fake = fake.clone();
     ///     async move {
-    ///         fake.run_automation(|ha| async move {
+    ///         fake.run_automation(async |ha| {
     ///             // Not at once, even when the bell is already pressed: the next press.
     ///             ha.wait_until_next(DOORBELL.on()).await;
     ///             "ring"
@@ -544,7 +544,7 @@ impl Ha {
     /// use serde_json::json;
     ///
     /// let fake = FakeHa::new();
-    /// fake.run_automation(|ha| async move {
+    /// fake.run_automation(async |ha| {
     ///     let call = ServiceCall::new("light", "turn_on").data(json!({"brightness_pct": 50}));
     ///     ha.call(&call).await
     /// })
@@ -586,7 +586,7 @@ impl Ha {
     /// let fake = FakeHa::new();
     /// fake.respond_to_next_call(json!({"weather.home": {"forecast": []}}));
     /// let data = fake
-    ///     .run_automation(|ha| async move {
+    ///     .run_automation(async |ha| {
     ///         let call = ServiceCall::new("weather", "get_forecasts").data(json!({"type": "daily"}));
     ///         ha.call_for_response(&call.return_response(true)).await
     ///     })
@@ -638,7 +638,7 @@ impl Ha {
     /// use crabode::testing::FakeHa;
     ///
     /// FakeHa::new()
-    ///     .run_automation(|ha| async move { ha.command(&FireEvent::new("doorbell")).await.map(|_| ()) })
+    ///     .run_automation(async |ha| { ha.command(&FireEvent::new("doorbell")).await.map(|_| ()) })
     ///     .await
     ///     .ok();
     /// # }
@@ -652,7 +652,7 @@ impl Ha {
     /// use crabode::testing::FakeHa;
     ///
     /// FakeHa::new()
-    ///     .run_automation(|ha| async move { ha.act(&FireEvent::new("doorbell")).await.map(|_| ()) })
+    ///     .run_automation(async |ha| { ha.act(&FireEvent::new("doorbell")).await.map(|_| ()) })
     ///     .await
     ///     .expect("the fake accepts it");
     /// # }
@@ -684,7 +684,7 @@ impl Ha {
     /// use crabode::testing::FakeHa;
     ///
     /// let config = FakeHa::new()
-    ///     .run_automation(|ha| async move { ha.command(&GetConfig).await })
+    ///     .run_automation(async |ha| { ha.command(&GetConfig).await })
     ///     .await
     ///     .expect("the fake answers");
     /// assert!(config.version.is_some());
@@ -714,7 +714,7 @@ impl Ha {
     /// use crabode::testing::FakeHa;
     ///
     /// FakeHa::new()
-    ///     .run_automation(|ha| async move { ha.act(&GetConfig).await.map(|_| ()) })
+    ///     .run_automation(async |ha| { ha.act(&GetConfig).await.map(|_| ()) })
     ///     .await
     ///     .ok();
     /// # }
@@ -908,7 +908,7 @@ impl Ha {
     ///
     /// let fake = FakeHa::new();
     /// // A runtime without MQTT: say so, and go on.
-    /// let error = fake.run_automation(|ha| async move { ha.mqtt().map(|_| ()) }).await;
+    /// let error = fake.run_automation(async |ha| { ha.mqtt().map(|_| ()) }).await;
     /// assert_eq!(error, Err(MqttUnavailable::NotConfigured));
     /// # }
     /// ```
@@ -947,7 +947,7 @@ impl Ha {
     /// use crabode::testing::FakeHa;
     ///
     /// let fake = FakeHa::new();
-    /// let has_mqtt = fake.run_automation(|ha| async move { ha.mqtt_opt().is_some() }).await;
+    /// let has_mqtt = fake.run_automation(async |ha| { ha.mqtt_opt().is_some() }).await;
     /// assert!(!has_mqtt);
     /// # }
     /// ```
@@ -980,7 +980,7 @@ impl Ha {
     /// use crabode::testing::FakeHa;
     ///
     /// let fake = FakeHa::new();
-    /// let error = fake.run_automation(|ha| async move { ha.mqtt_settled().await.map(|_| ()) }).await;
+    /// let error = fake.run_automation(async |ha| { ha.mqtt_settled().await.map(|_| ()) }).await;
     /// assert_eq!(error, Err(MqttUnavailable::NotConfigured));
     /// # }
     /// ```
@@ -1194,7 +1194,7 @@ impl Ha {
     ///
     /// let fake = FakeHa::new();
     /// let answer = fake
-    ///     .run_automation(|ha| async move {
+    ///     .run_automation(async |ha| {
     ///         let task = ha.spawn({
     ///             let ha = ha.clone();
     ///             async move {
@@ -1275,9 +1275,9 @@ impl Ha {
     ///
     /// let fake = FakeHa::new();
     /// let result = fake
-    ///     .run_automation(|ha| async move {
+    ///     .run_automation(async |ha| {
     ///         // One task per room; here each one is done at once, and the second one fails.
-    ///         ha.spawn_each(["hall", "studio", "porch"], |ha, room| async move {
+    ///         ha.spawn_each(["hall", "studio", "porch"], async |ha, room| {
     ///             ha.sleep(std::time::Duration::from_secs(1)).await;
     ///             if room == "studio" {
     ///                 return Err(format!("the {room} lamp does not answer"));
@@ -1366,7 +1366,7 @@ impl<T> Task<T> {
     /// use crabode::testing::FakeHa;
     ///
     /// let fake = FakeHa::new();
-    /// fake.run_automation(|ha| async move {
+    /// fake.run_automation(async |ha| {
     ///     ha.spawn(std::future::pending::<()>()).detach();
     /// })
     /// .await;

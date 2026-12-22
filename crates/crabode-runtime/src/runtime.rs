@@ -490,7 +490,7 @@ struct Settings {
 /// let runtime = Runtime::builder()
 ///     .connector(fake.connector())
 ///     .dry_run(true)
-///     .automation("porch", |_ha| async { Ok::<(), crabode::runtime::BoxError>(()) })
+///     .automation("porch", async |_ha| { Ok::<(), crabode::runtime::BoxError>(()) })
 ///     .build()
 ///     .expect("one automation, and a connection");
 /// # drop(runtime);
@@ -814,6 +814,9 @@ impl RuntimeBuilder {
     /// returned an error or panicked. Returning `Ok(())` ends the automation until the
     /// next generation. The error can be of any type that converts into [`BoxError`]; the
     /// usual return type is [`AutomationResult`].
+    ///
+    /// A closure is written `async |ha: Ha| { … }`. One that uses a value from outside clones it
+    /// for every start: `move |ha: Ha| { let room = room.clone(); async move { … } }`.
     pub fn automation<F, Fut, E>(mut self, name: impl Into<String>, automation: F) -> Self
     where
         F: Fn(Ha) -> Fut + Send + Sync + 'static,
@@ -959,7 +962,7 @@ impl RuntimeBuilder {
     ///
     /// let error = Runtime::builder()
     ///     .connector(FakeHa::new().connector())
-    ///     .automation("porch_light", |_ha| async { Ok::<(), crabode::runtime::BoxError>(()) })
+    ///     .automation("porch_light", async |_ha| { Ok::<(), crabode::runtime::BoxError>(()) })
     ///     .dry_run_except(["porch_lite"])
     ///     .build()
     ///     .unwrap_err();

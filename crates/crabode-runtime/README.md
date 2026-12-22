@@ -27,7 +27,7 @@ fake.set_state(PORCH_MOTION, "on", json!({}));
 
 // An automation is an async function of `Ha`. In a program it is given to
 // `Runtime::builder().automation("porch", ...)`, and `.run().await` connects to Home Assistant.
-fake.run_automation(|ha| async move {
+fake.run_automation(async |ha| {
     // A condition is a level: this returns at once when there is motion already.
     ha.wait_until(PORCH_MOTION.on()).await;
     ha.call(&ServiceCall::new("light", "turn_on").target(PORCH)).await
