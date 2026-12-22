@@ -49,6 +49,11 @@ impl Serialize for Trigger {
 /// Text such as `"on"` fits any entity; the status of a domain that has one fits its handle:
 /// `AlarmControlPanelStatus::Triggered` an alarm control panel, `HvacMode::Heat` a climate
 /// entity.
+#[diagnostic::on_unimplemented(
+    message = "`{Self}` is not a state of a `{E}`",
+    label = "neither text nor the status type of a `{E}`",
+    note = "text fits any entity, as Home Assistant writes the state: `\"on\"`, `\"21.5\"`"
+)]
 pub trait StateWord<E> {
     /// The state as Home Assistant writes it.
     fn into_word(self) -> String;
