@@ -7,6 +7,7 @@
     clippy::manual_assert
 )]
 
+use std::assert_matches;
 use std::collections::BTreeMap;
 use std::future::{Future, pending};
 use std::sync::atomic::{AtomicBool, AtomicUsize, Ordering};
@@ -921,10 +922,10 @@ async fn a_token_that_is_rejected_on_a_reconnect_ends_the_run_too() {
         fake.set_token("a new token");
         fake.drop_connection();
         let ended = run.await.expect("the task of the runtime");
-        assert!(matches!(
+        assert_matches!(
             ended,
             Err(RunError::Connect(ConnectError::AuthInvalid { .. }))
-        ));
+        );
         tokio::time::sleep(seconds(600)).await;
         assert_eq!(fake.connection_attempts(), 2);
         assert_eq!(fake.rejected_logins(), 1);
@@ -944,12 +945,9 @@ async fn a_wrong_url_or_wrong_settings_end_the_run_after_one_attempt() {
             .expect("a runtime")
             .run_until(pending::<()>())
             .await;
-        assert!(
-            matches!(
-                ended,
-                Err(RunError::Connect(ConnectError::InvalidUrl { .. }))
-            ),
-            "{ended:?}"
+        assert_matches!(
+            ended,
+            Err(RunError::Connect(ConnectError::InvalidUrl { .. }))
         );
 
         let ended = Runtime::builder()
@@ -959,12 +957,9 @@ async fn a_wrong_url_or_wrong_settings_end_the_run_after_one_attempt() {
             .expect("a runtime")
             .run_until(pending::<()>())
             .await;
-        assert!(
-            matches!(
-                ended,
-                Err(RunError::Connect(ConnectError::InvalidOptions { .. }))
-            ),
-            "{ended:?}"
+        assert_matches!(
+            ended,
+            Err(RunError::Connect(ConnectError::InvalidOptions { .. }))
         );
         assert_eq!(began.elapsed(), Duration::ZERO);
     })
@@ -1506,10 +1501,7 @@ fn a_runtime_that_cannot_work_is_not_built() {
     ];
     for builder in hasty {
         let refused = builder.build();
-        assert!(
-            matches!(refused, Err(BuildError::InvalidSetting { .. })),
-            "{refused:?}"
-        );
+        assert_matches!(refused, Err(BuildError::InvalidSetting { .. }));
     }
 
     // No automation at all is allowed, and so is a connection that is set twice.

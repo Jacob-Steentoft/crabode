@@ -541,6 +541,8 @@ fn decode_publish(flags: u8, reader: &mut Reader<'_>) -> Result<PublishPacket, D
 
 #[cfg(test)]
 mod tests {
+    use std::assert_matches;
+
     use super::*;
 
     const LIMIT: usize = 1 << 20;
@@ -862,17 +864,15 @@ mod tests {
             &[0x82, 0x06, 0x00, 0x00, 0x00, 0x01, b'a', 0x00],
             &[0xB0, 0x02, 0x00, 0x00],
         ] {
-            assert!(matches!(
-                decode(bytes, LIMIT),
-                Err(DecodeError::Malformed(_))
-            ));
+            assert_matches!(decode(bytes, LIMIT), Err(DecodeError::Malformed(_)));
         }
         // A QoS 0 PUBLISH has no id: the two bytes after the topic are payload.
         let (packet, _) = decode(&[0x30, 0x05, 0x00, 0x01, b't', 0x00, 0x07], LIMIT)
             .unwrap()
             .unwrap();
-        assert!(
-            matches!(packet, Packet::Publish(PublishPacket { pkid: None, payload, .. }) if payload == [0, 7])
+        assert_matches!(
+            packet,
+            Packet::Publish(PublishPacket { pkid: None, payload, .. }) if payload == [0, 7],
         );
     }
 
@@ -882,7 +882,7 @@ mod tests {
         let (packet, _) = decode(&[0x30, 0x05, 0x00, 0x02, 0xC3, 0xA9, b'x'], LIMIT)
             .unwrap()
             .unwrap();
-        assert!(matches!(packet, Packet::Publish(PublishPacket { topic, .. }) if topic == "é"));
+        assert_matches!(packet, Packet::Publish(PublishPacket { topic, .. }) if topic == "é");
         // A lone continuation byte, an overlong NUL and a UTF-16 surrogate are not UTF-8.
         for bad in [&[0x80][..], &[0xC0, 0x80], &[0xED, 0xA0, 0x80]] {
             let mut bytes = vec![
@@ -892,10 +892,7 @@ mod tests {
                 u8::try_from(bad.len()).unwrap(),
             ];
             bytes.extend_from_slice(bad);
-            assert!(matches!(
-                decode(&bytes, LIMIT),
-                Err(DecodeError::Malformed(_))
-            ));
+            assert_matches!(decode(&bytes, LIMIT), Err(DecodeError::Malformed(_)));
         }
         // The longest string is 65535 bytes; one more cannot be written.
         let mut out = Vec::new();
@@ -918,17 +915,15 @@ mod tests {
             bytes
         };
         for flags in [0x03, 0x1C | 0x02, 0x42] {
-            assert!(
-                matches!(decode(&body(flags), LIMIT), Err(DecodeError::Malformed(_))),
+            assert_matches!(
+                decode(&body(flags), LIMIT),
+                Err(DecodeError::Malformed(_)),
                 "{flags:#X}"
             );
         }
         let mut wrong_name = body(0x02);
         wrong_name[7] = b'X';
-        assert!(matches!(
-            decode(&wrong_name, LIMIT),
-            Err(DecodeError::Malformed(_))
-        ));
+        assert_matches!(decode(&wrong_name, LIMIT), Err(DecodeError::Malformed(_)));
         for bytes in [
             &[0x41, 0x02, 0x00, 0x01][..],
             &[0x91, 0x03, 0x00, 0x01, 0x00],
@@ -937,8 +932,9 @@ mod tests {
             &[0x80, 0x06, 0x00, 0x01, 0x00, 0x01, b'a', 0x00],
             &[0xA0, 0x05, 0x00, 0x01, 0x00, 0x01, b'a'],
         ] {
-            assert!(
-                matches!(decode(bytes, LIMIT), Err(DecodeError::Malformed(_))),
+            assert_matches!(
+                decode(bytes, LIMIT),
+                Err(DecodeError::Malformed(_)),
                 "{bytes:02X?}"
             );
         }
@@ -1035,35 +1031,36 @@ mod tests {
             &[0x30, 0x02, 0x00, 0x00],                               // empty topic
         ];
         for bytes in malformed {
-            assert!(
-                matches!(decode(bytes, LIMIT), Err(DecodeError::Malformed(_))),
+            assert_matches!(
+                decode(bytes, LIMIT),
+                Err(DecodeError::Malformed(_)),
                 "{bytes:02X?}: {:?}",
                 decode(bytes, LIMIT)
             );
         }
         // A length that takes five bytes.
-        assert!(matches!(
+        assert_matches!(
             decode(&[0x30, 0x80, 0x80, 0x80, 0x80, 0x01], LIMIT),
             Err(DecodeError::Malformed(_))
-        ));
+        );
         // A topic that runs past the end of the packet.
-        assert!(matches!(
+        assert_matches!(
             decode(&[0x30, 0x04, 0x00, 0x09, b'a', b'b'], LIMIT),
             Err(DecodeError::Malformed(_))
-        ));
+        );
     }
 
     #[test]
     fn qos_2_is_unsupported_not_malformed() {
-        assert!(matches!(
+        assert_matches!(
             decode(&[0x34, 0x06, 0x00, 0x01, b'a', 0x00, 0x01, b'x'], LIMIT),
             Err(DecodeError::Unsupported(_))
-        ));
+        );
         for first in [0x50, 0x62, 0x70] {
-            assert!(matches!(
+            assert_matches!(
                 decode(&[first, 0x02, 0x00, 0x01], LIMIT),
                 Err(DecodeError::Unsupported(_))
-            ));
+            );
         }
     }
 
@@ -1094,10 +1091,7 @@ mod tests {
             0x10, 0x0D, 0x00, 0x04, b'M', b'Q', b'T', b'T', 0x04, 0x22, 0x00, 0x3C, 0x00, 0x01,
             b'c',
         ];
-        assert!(matches!(
-            decode(&bytes, LIMIT),
-            Err(DecodeError::Malformed(_))
-        ));
+        assert_matches!(decode(&bytes, LIMIT), Err(DecodeError::Malformed(_)));
     }
 
     /// Every prefix and every single-byte mutation of every packet decodes to a result and

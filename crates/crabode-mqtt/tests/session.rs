@@ -1,6 +1,7 @@
 //! The client against `FakeBroker`, on Tokio's paused clock.
 #![allow(clippy::unwrap_used, clippy::expect_used, clippy::panic)]
 
+use std::assert_matches;
 use std::future::Future;
 use std::num::NonZeroUsize;
 use std::time::Duration;
@@ -388,10 +389,7 @@ async fn wrong_credentials_end_the_client_after_one_try() {
         client.publish(Publish::text("a", "b")).await,
         Err(PublishError::Closed)
     );
-    assert!(matches!(
-        client.subscribe("a").await,
-        Err(SubscribeError::Closed)
-    ));
+    assert_matches!(client.subscribe("a").await, Err(SubscribeError::Closed));
 }
 
 #[tokio::test(start_paused = true)]
@@ -428,13 +426,13 @@ async fn a_broker_that_is_starting_is_tried_again() {
         matches!(state, ConnectionState::Reconnecting { attempt: 3, .. })
     })
     .await;
-    assert!(matches!(
+    assert_matches!(
         state,
         ConnectionState::Reconnecting {
             cause: LinkError::Refused(Refusal::ServerUnavailable),
             ..
         }
-    ));
+    );
     broker.refuse_logins_with(None);
     within(client.wait_connected()).await.unwrap();
 }
@@ -543,20 +541,20 @@ async fn bad_messages_are_refused_before_sending() {
                 .not_sent(),
             "{topic:?}"
         );
-        assert!(matches!(
+        assert_matches!(
             client.publish(Publish::text(topic, "x")).await,
             Err(PublishError::Invalid(_))
-        ));
+        );
     }
     let small = Client::start(
         broker.connector(),
         Options::new("small").max_packet_size(100),
     )
     .unwrap();
-    assert!(matches!(
+    assert_matches!(
         small.publish(Publish::new("a", vec![0; 200])).await,
         Err(PublishError::Invalid(_))
-    ));
+    );
     assert_eq!(broker.published(), [] as [Publish; 0]);
 }
 
@@ -851,18 +849,18 @@ async fn the_broker_can_refuse_a_subscription() {
     let broker = FakeBroker::new();
     broker.refuse_subscriptions_to("secret/#");
     let client = connected(&broker).await;
-    assert!(matches!(
+    assert_matches!(
         client.subscribe("secret/#").await,
         Err(SubscribeError::Refused)
-    ));
-    assert!(matches!(
+    );
+    assert_matches!(
         client.subscribe("a/#/b").await,
         Err(SubscribeError::InvalidFilter)
-    ));
-    assert!(matches!(
+    );
+    assert_matches!(
         client.subscribe("").await,
         Err(SubscribeError::InvalidFilter)
-    ));
+    );
     assert!(client.subscribe("fine/#").await.is_ok());
 }
 
@@ -1256,14 +1254,12 @@ async fn nonsense_from_the_broker_ends_the_connection_and_is_tried_again_later()
             matches!(state, ConnectionState::Reconnecting { .. })
         })
         .await;
-        assert!(
-            matches!(
-                state,
-                ConnectionState::Reconnecting {
-                    cause: LinkError::Protocol(_),
-                    ..
-                }
-            ),
+        assert_matches!(
+            state,
+            ConnectionState::Reconnecting {
+                cause: LinkError::Protocol(_),
+                ..
+            },
             "{after:02X?}: {state:?}"
         );
         // Not a tight loop: one try per backoff period, which doubles.
@@ -1448,6 +1444,7 @@ async fn a_live_message_that_beats_the_end_of_the_retained_ones_is_kept() {
 // ---- Wire level: the broker's side by hand ----
 
 mod wire {
+    use std::assert_matches;
     use std::time::Duration;
 
     use crabode_mqtt::entities::Entities;
@@ -1542,15 +1539,12 @@ mod wire {
             matches!(state, ConnectionState::Reconnecting { .. })
         })
         .await;
-        assert!(
-            matches!(
-                state,
-                ConnectionState::Reconnecting {
-                    cause: LinkError::Protocol(_),
-                    ..
-                }
-            ),
-            "{state:?}"
+        assert_matches!(
+            state,
+            ConnectionState::Reconnecting {
+                cause: LinkError::Protocol(_),
+                ..
+            }
         );
     }
 
@@ -1605,15 +1599,12 @@ mod wire {
             matches!(state, ConnectionState::Reconnecting { .. })
         })
         .await;
-        assert!(
-            matches!(
-                state,
-                ConnectionState::Reconnecting {
-                    cause: LinkError::Protocol(_),
-                    ..
-                }
-            ),
-            "{state:?}"
+        assert_matches!(
+            state,
+            ConnectionState::Reconnecting {
+                cause: LinkError::Protocol(_),
+                ..
+            }
         );
     }
 

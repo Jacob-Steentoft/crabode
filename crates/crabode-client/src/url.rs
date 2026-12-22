@@ -106,6 +106,8 @@ pub(crate) fn supervisor_token(
 
 #[cfg(test)]
 mod tests {
+    use std::assert_matches;
+
     use super::*;
 
     fn check(cases: &[(&str, &str)]) {
@@ -210,8 +212,9 @@ mod tests {
             "http:///api/websocket",
             "http://homeassistant.local:8123/?x=1",
         ] {
-            assert!(
-                matches!(websocket_url(given), Err(ConnectError::InvalidUrl { .. })),
+            assert_matches!(
+                websocket_url(given),
+                Err(ConnectError::InvalidUrl { .. }),
                 "{given}"
             );
         }
@@ -269,10 +272,10 @@ mod tests {
         });
         assert_eq!(token.unwrap(), "made-up-token");
         for missing in [None, Some(String::new()), Some("  ".to_owned())] {
-            assert!(matches!(
+            assert_matches!(
                 supervisor_token(|_| missing.clone()),
                 Err(ConnectError::NoSupervisorToken)
-            ));
+            );
         }
     }
 }

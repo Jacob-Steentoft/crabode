@@ -3,6 +3,7 @@
 #![cfg(feature = "rustls")]
 #![allow(clippy::unwrap_used, clippy::expect_used, clippy::panic)]
 
+use std::assert_matches;
 use std::sync::Arc;
 use std::time::Duration;
 
@@ -143,10 +144,7 @@ async fn a_certificate_of_another_authority_is_refused() {
     let connector = Tls::with_ca_pem(format!("127.0.0.1:{port}"), other.pem().as_bytes()).unwrap();
     let client = Client::start(connector, Options::new("tls-client")).unwrap();
     let failure = first_failure(&client).await;
-    assert!(
-        matches!(&failure, LinkError::Io(text) if text.contains("certificate")),
-        "{failure}"
-    );
+    assert_matches!(&failure, LinkError::Io(text) if text.contains("certificate"), "{failure}");
     assert_eq!(broker.connections(), 0);
 }
 
@@ -160,10 +158,7 @@ async fn a_certificate_for_another_name_is_refused_unless_that_name_is_given() {
     let connector = Tls::with_ca_pem(&address, authority.pem().as_bytes()).unwrap();
     let client = Client::start(connector.clone(), Options::new("tls-client")).unwrap();
     let failure = first_failure(&client).await;
-    assert!(
-        matches!(&failure, LinkError::Io(text) if text.contains("certificate")),
-        "{failure}"
-    );
+    assert_matches!(&failure, LinkError::Io(text) if text.contains("certificate"), "{failure}");
     drop(client);
 
     let named = connector.server_name("broker.example").unwrap();
@@ -192,8 +187,9 @@ async fn a_plain_broker_is_not_taken_for_a_tls_one() {
     .unwrap();
     let client = Client::start(connector, Options::new("tls-client")).unwrap();
     let failure = first_failure(&client).await;
-    assert!(
-        matches!(failure, LinkError::Io(_) | LinkError::PeerClosed),
+    assert_matches!(
+        failure,
+        LinkError::Io(_) | LinkError::PeerClosed,
         "{failure}"
     );
     assert_eq!(broker.connections(), 0);
@@ -202,8 +198,8 @@ async fn a_plain_broker_is_not_taken_for_a_tls_one() {
 #[test]
 fn an_address_without_a_port_is_refused_before_anything_is_tried() {
     let pem = Authority::new().pem();
-    assert!(matches!(
+    assert_matches!(
         Tls::with_ca_pem("broker.example", pem.as_bytes()),
         Err(TlsError::InvalidAddress { .. })
-    ));
+    );
 }

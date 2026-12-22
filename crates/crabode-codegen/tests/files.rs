@@ -2,6 +2,7 @@
 //! file. Every home here is made up.
 #![allow(clippy::unwrap_used, clippy::expect_used, clippy::panic)]
 
+use std::assert_matches;
 use std::collections::BTreeMap;
 use std::fs;
 use std::path::{Path, PathBuf};
@@ -282,10 +283,10 @@ fn a_folder_with_something_of_someone_else_is_refused_and_nothing_in_it_changes(
 fn a_rust_file_that_only_mentions_the_marker_is_someone_elses() {
     let dir = scratch("marker-lower");
     fs::write(dir.join("mine.rs"), format!("// see below\n{}", header())).unwrap();
-    assert!(matches!(
+    assert_matches!(
         write(&dir, &generated(), WriteMode::Write).unwrap_err(),
         WriteError::NotOurs { .. }
-    ));
+    );
 }
 
 // ---------------------------------------------------------------------------------------------
@@ -323,21 +324,15 @@ fn a_write_that_fails_names_the_file_and_leaves_nothing_behind() {
 
     let error = home().write(&path).unwrap_err();
 
-    assert!(
-        matches!(&error, Error::Io { path: named, .. } if named == &path),
-        "{error:?}"
-    );
+    assert_matches!(&error, Error::Io { path: named, .. } if named == &path);
     assert_eq!(names(&dir), ["snapshot.json"]);
     assert!(path.is_dir());
 
     // No folder at all.
     let path = dir.join("missing").join("snapshot.json");
-    assert!(matches!(home().write(&path).unwrap_err(), Error::Io { .. }));
+    assert_matches!(home().write(&path).unwrap_err(), Error::Io { .. });
     // Not the name of a file.
-    assert!(matches!(
-        home().write(Path::new("")).unwrap_err(),
-        Error::Io { .. }
-    ));
+    assert_matches!(home().write(Path::new("")).unwrap_err(), Error::Io { .. });
 }
 
 #[test]
@@ -345,24 +340,18 @@ fn reading_says_what_is_wrong_with_the_file() {
     let dir = scratch("snapshot-read");
     let path = dir.join("snapshot.json");
 
-    assert!(matches!(
-        Snapshot::read(&path).unwrap_err(),
-        Error::Io { .. }
-    ));
+    assert_matches!(Snapshot::read(&path).unwrap_err(), Error::Io { .. });
 
     fs::write(&path, "not json").unwrap();
-    assert!(matches!(
-        Snapshot::read(&path).unwrap_err(),
-        Error::Snapshot(_)
-    ));
+    assert_matches!(Snapshot::read(&path).unwrap_err(), Error::Snapshot(_));
 
     let mut text: serde_json::Value = serde_json::from_str(&home().to_json_string()).unwrap();
     text["schema_version"] = json!(SCHEMA_VERSION + 1);
     fs::write(&path, text.to_string()).unwrap();
-    assert!(matches!(
+    assert_matches!(
         Snapshot::read(&path).unwrap_err(),
         Error::UnsupportedSchemaVersion { .. }
-    ));
+    );
 }
 
 // ---------------------------------------------------------------------------------------------

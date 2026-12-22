@@ -25,6 +25,7 @@
 //! Without them it does nothing. Its guard: not port 8883.
 #![allow(clippy::unwrap_used, clippy::expect_used, clippy::panic)]
 
+use std::assert_matches;
 use std::io;
 use std::pin::Pin;
 use std::sync::atomic::{AtomicUsize, Ordering};
@@ -244,31 +245,25 @@ async fn a_wrong_password_is_fatal_and_tried_once() {
         .expect("it ends, it does not retry for ever");
     // Mosquitto 2 answers "not authorized" (5) to a wrong password, where the specification
     // has "bad user name or password" (4) for it. Both are fatal.
-    assert!(
-        matches!(
-            result,
-            Err(CloseReason::Fatal(LinkError::Refused(
-                Refusal::BadCredentials | Refusal::NotAuthorized
-            )))
-        ),
-        "{result:?}"
+    assert_matches!(
+        result,
+        Err(CloseReason::Fatal(LinkError::Refused(
+            Refusal::BadCredentials | Refusal::NotAuthorized
+        )))
     );
     // The first retry of an ordinary failure would come after 1 s: wait for three.
     sleep(Duration::from_secs(3)).await;
     assert_eq!(wire.opened.load(Ordering::SeqCst), 1);
-    assert!(matches!(
+    assert_matches!(
         client.state(),
         ConnectionState::Closed(CloseReason::Fatal(_))
-    ));
+    );
     // Without credentials at all it is refused as well (Mosquitto: not authorized).
     let (client, wire) = start(&env, Options::new(unique("crabode-mqtt-test-nocred")));
     let result = timeout(Duration::from_secs(10), client.wait_connected())
         .await
         .unwrap();
-    assert!(
-        matches!(result, Err(CloseReason::Fatal(LinkError::Refused(_)))),
-        "{result:?}"
-    );
+    assert_matches!(result, Err(CloseReason::Fatal(LinkError::Refused(_))));
     sleep(Duration::from_secs(2)).await;
     assert_eq!(wire.opened.load(Ordering::SeqCst), 1);
 }
@@ -767,8 +762,5 @@ async fn over_tls_a_session_works_and_a_wrong_name_is_refused() {
     })
     .await
     .unwrap();
-    assert!(
-        matches!(&cause, LinkError::Io(text) if text.contains("certificate")),
-        "{cause}"
-    );
+    assert_matches!(&cause, LinkError::Io(text) if text.contains("certificate"), "{cause}");
 }

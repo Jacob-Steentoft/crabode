@@ -1,6 +1,7 @@
 //! Entities that the program owns, against `FakeBroker`, on Tokio's paused clock.
 #![allow(clippy::unwrap_used, clippy::expect_used, clippy::panic)]
 
+use std::assert_matches;
 use std::future::Future;
 use std::num::NonZeroUsize;
 use std::time::Duration;
@@ -388,18 +389,15 @@ async fn nan_and_infinity_are_refused() {
     let sensor = entities.sensor("uptime").declare().await.unwrap();
     let number = entities.number("delay").declare().await.unwrap();
     broker.take_published();
-    assert!(matches!(
-        sensor.set(f64::NAN).await,
-        Err(PublishError::Invalid(_))
-    ));
-    assert!(matches!(
+    assert_matches!(sensor.set(f64::NAN).await, Err(PublishError::Invalid(_)));
+    assert_matches!(
         sensor.set(f64::INFINITY).await,
         Err(PublishError::Invalid(_))
-    ));
-    assert!(matches!(
+    );
+    assert_matches!(
         number.set(f64::NEG_INFINITY).await,
         Err(PublishError::Invalid(_))
-    ));
+    );
     within(broker.settle()).await;
     assert_eq!(broker.take_published(), [] as [Publish; 0]);
 }
@@ -1055,10 +1053,10 @@ async fn raw_config_keys_and_a_raw_declaration() {
             .retained("homeassistant/light/porch/config")
             .is_none()
     );
-    assert!(matches!(
+    assert_matches!(
         entities.declare_raw("light", "x", json!([1])).await,
         Err(DeclareError::Invalid(_))
-    ));
+    );
 }
 
 #[tokio::test(start_paused = true)]
@@ -1101,10 +1099,7 @@ async fn nonsense_is_refused_before_anything_is_published() {
             .await
             .map(drop),
     ] {
-        assert!(
-            matches!(result, Err(DeclareError::Invalid(_))),
-            "{result:?}"
-        );
+        assert_matches!(result, Err(DeclareError::Invalid(_)));
     }
     within(broker.settle()).await;
     assert_eq!(broker.take_published(), [] as [Publish; 0]);
@@ -1752,7 +1747,7 @@ async fn a_bad_origin_is_refused_when_it_is_given_to_the_builder() {
         Origin::new("porch").support_url("http://"),
     ] {
         let result = Entities::builder("porch-automations").origin(origin);
-        assert!(matches!(result, Err(DeclareError::Invalid(_))));
+        assert_matches!(result, Err(DeclareError::Invalid(_)));
     }
     for url in [
         "https://example.com/support",
@@ -1881,10 +1876,7 @@ async fn a_configuration_url_must_be_a_url_home_assistant_accepts() {
             .declare()
             .await
             .map(drop);
-        assert!(
-            matches!(result, Err(DeclareError::Invalid(_))),
-            "{url}: {result:?}"
-        );
+        assert_matches!(result, Err(DeclareError::Invalid(_)), "{url}: {result:?}");
     }
     assert_eq!(broker.retained("homeassistant/sensor/bad/config"), None);
 }
@@ -2015,20 +2007,14 @@ async fn an_empty_list_of_availability_topics_is_refused() {
         .declare()
         .await
         .map(drop);
-    assert!(
-        matches!(result, Err(DeclareError::Invalid(_))),
-        "{result:?}"
-    );
+    assert_matches!(result, Err(DeclareError::Invalid(_)));
     let result = entities
         .sensor("a")
         .availability_sources(AvailabilityMode::All, [AvailabilityTopic::new("a/#")])
         .declare()
         .await
         .map(drop);
-    assert!(
-        matches!(result, Err(DeclareError::Invalid(_))),
-        "{result:?}"
-    );
+    assert_matches!(result, Err(DeclareError::Invalid(_)));
     assert_eq!(broker.retained("homeassistant/sensor/a/config"), None);
 }
 
@@ -2161,10 +2147,10 @@ async fn a_thermostat_with_one_mode_has_no_mode_topics() {
     assert!(config.get("preset_mode_command_topic").is_some());
 
     climate.set_mode(HvacMode::Heat).await.unwrap();
-    assert!(matches!(
+    assert_matches!(
         climate.set_mode(HvacMode::Cool).await,
         Err(PublishError::Invalid(_))
-    ));
+    );
     assert!(
         broker
             .all_retained()

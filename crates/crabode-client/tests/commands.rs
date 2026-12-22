@@ -3,6 +3,7 @@
 //! is made up.
 #![allow(clippy::unwrap_used, clippy::expect_used, clippy::panic)]
 
+use std::assert_matches;
 use std::time::Duration;
 
 use crabode_client::command::{
@@ -877,10 +878,7 @@ async fn a_result_that_does_not_fit_is_reported_without_quoting_it() {
         ok(&json!([{"domain": "demo"}])),
     )
     .await;
-    assert!(
-        matches!(&result, Err(CallError::InvalidResult(reason)) if reason.contains("seconds")),
-        "{result:?}"
-    );
+    assert_matches!(&result, Err(CallError::InvalidResult(reason)) if reason.contains("seconds"));
 }
 
 #[tokio::test]

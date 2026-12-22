@@ -2324,6 +2324,7 @@ mod tests {
 
 #[cfg(all(test, feature = "mqtt"))]
 mod mqtt_setup_tests {
+    use std::assert_matches;
     use std::cell::Cell;
     use std::time::Duration;
 
@@ -2376,22 +2377,19 @@ mod mqtt_setup_tests {
         use std::ffi::OsString;
 
         assert_eq!(supervisor_token(Some(" app\n".into())).unwrap(), "app");
-        assert!(matches!(
-            supervisor_token(None),
-            Err(BuildError::NoSupervisorToken)
-        ));
-        assert!(matches!(
+        assert_matches!(supervisor_token(None), Err(BuildError::NoSupervisorToken));
+        assert_matches!(
             supervisor_token(Some("  ".into())),
             Err(BuildError::NoSupervisorToken)
-        ));
+        );
         #[cfg(unix)]
         let bad: OsString = std::os::unix::ffi::OsStringExt::from_vec(vec![0x66, 0xFF]);
         #[cfg(windows)]
         let bad: OsString = std::os::windows::ffi::OsStringExt::from_wide(&[0x66, 0xD800]);
-        assert!(matches!(
+        assert_matches!(
             supervisor_token(Some(bad)),
             Err(BuildError::SupervisorTokenNotUtf8)
-        ));
+        );
     }
 
     #[test]
@@ -2432,7 +2430,7 @@ mod mqtt_setup_tests {
             || waits.set(waits.get() + 1),
         )
         .await;
-        assert!(matches!(result, Err(SupervisorError::NoSupervisorToken)));
+        assert_matches!(result, Err(SupervisorError::NoSupervisorToken));
         assert_eq!(tries.get(), 3);
         assert_eq!(waits.get(), 2);
         // 1 s after the first failure, 2 s after the second.

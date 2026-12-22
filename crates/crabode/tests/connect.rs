@@ -4,6 +4,7 @@
 #[path = "../examples/connect.rs"]
 mod connect;
 
+use std::assert_matches;
 use std::time::Duration;
 
 use connect::{PORCH, lights_out, live_automations, runtime, turn_off};
@@ -25,11 +26,11 @@ fn live_automations_are_a_comma_separated_list() {
 fn a_live_automation_that_does_not_exist_is_refused_with_the_names_there_are() {
     let builder = Runtime::builder().connector(FakeHa::new().connector());
     let error = runtime(builder, vec!["lights_off".to_owned()]).unwrap_err();
-    assert!(matches!(
+    assert_matches!(
         error,
         BuildError::UnknownAutomation { name, known, .. }
-            if name == "lights_off" && known == ["lights_out"]
-    ));
+            if name == "lights_off" && known == ["lights_out"],
+    );
 
     let builder = Runtime::builder().connector(FakeHa::new().connector());
     assert!(runtime(builder, vec!["lights_out".to_owned()]).is_ok());

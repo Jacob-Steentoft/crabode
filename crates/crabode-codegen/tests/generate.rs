@@ -7,6 +7,7 @@
     clippy::needless_pass_by_value
 )]
 
+use std::assert_matches;
 use std::collections::{BTreeMap, BTreeSet};
 use std::fs;
 use std::path::Path;
@@ -1220,8 +1221,9 @@ fn the_runtime_crate_can_be_named_by_another_path() {
     ] {
         let options = Options::default().with_runtime_crate(path);
         let error = generate(&snapshot, &options).unwrap_err();
-        assert!(
-            matches!(&error, GenerateError::RuntimeCrate { path: refused } if refused == path),
+        assert_matches!(
+            &error,
+            GenerateError::RuntimeCrate { path: refused } if refused == path,
             "{path:?}: {error}"
         );
     }
@@ -2266,11 +2268,9 @@ fn the_command_of_the_header_is_one_line_of_plain_text() {
         "cargo\u{0}xtask",
     ] {
         let options = Options::default().with_regenerate_command(bad);
-        assert!(
-            matches!(
-                generate(&snapshot, &options),
-                Err(GenerateError::RegenerateCommand { .. })
-            ),
+        assert_matches!(
+            generate(&snapshot, &options),
+            Err(GenerateError::RegenerateCommand { .. }),
             "{bad:?}"
         );
     }
