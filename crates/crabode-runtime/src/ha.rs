@@ -114,42 +114,9 @@ pub(crate) enum Mqtt {
 type LateResult = Result<HashMap<Arc<str>, crabode_mqtt::entities::Entities>, Arc<str>>;
 
 /// What the setup of MQTT in the background has come to: nothing yet, then the entities of
-/// each automation or why it failed for good, and a signal for those who wait for it.
+/// each automation or why it failed for good.
 #[cfg(feature = "mqtt")]
-#[derive(Debug)]
-pub(crate) struct LateMqtt {
-    result: std::sync::OnceLock<LateResult>,
-    settled: tokio::sync::watch::Sender<bool>,
-}
-
-#[cfg(feature = "mqtt")]
-impl Default for LateMqtt {
-    fn default() -> Self {
-        Self {
-            result: std::sync::OnceLock::new(),
-            settled: tokio::sync::watch::channel(false).0,
-        }
-    }
-}
-
-#[cfg(feature = "mqtt")]
-impl LateMqtt {
-    pub(crate) fn get(&self) -> Option<&LateResult> {
-        self.result.get()
-    }
-
-    pub(crate) fn set(&self, result: LateResult) {
-        if self.result.set(result).is_ok() {
-            self.settled.send_replace(true);
-        }
-    }
-
-    /// Returns when the setup has succeeded or failed for good.
-    pub(crate) async fn wait(&self) {
-        let mut settled = self.settled.subscribe();
-        settled.wait_for(|done| *done).await.ok();
-    }
-}
+pub(crate) type LateMqtt = tokio::sync::SetOnce<LateResult>;
 
 /// Why [`Ha::mqtt`] has no MQTT to give.
 ///

@@ -443,13 +443,13 @@ macro_rules! entities_for_tuples {
                 type Readings = ($(Reading<$entity::State>,)+);
 
                 fn ids(&self) -> Vec<EntityId> {
-                    #[allow(non_snake_case)]
+                    #[expect(non_snake_case)]
                     let ($($entity,)+) = self;
                     vec![$($entity.id()),+]
                 }
 
                 fn read(&self, states: &dyn StateView) -> Self::Readings {
-                    #[allow(non_snake_case)]
+                    #[expect(non_snake_case)]
                     let ($($entity,)+) = self;
                     ($(read(*$entity, states),)+)
                 }

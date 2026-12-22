@@ -1471,13 +1471,14 @@ impl Runtime {
                 Ok(started) => {
                     tracing::info!("MQTT started");
                     owner.set(Arc::clone(&started)).ok();
-                    late.set(Ok(entities_by_name(&started, targets.iter().cloned())));
+                    late.set(Ok(entities_by_name(&started, targets.iter().cloned())))
+                        .ok();
                     let reason = closed(&started).await;
                     tracing::error!(%reason, "the MQTT connection ended; running on without it");
                 }
                 Err(error) => {
                     tracing::error!(%error, "MQTT could not be started; running without it");
-                    late.set(Err(error.to_string().into()));
+                    late.set(Err(error.to_string().into())).ok();
                 }
             }
             std::future::pending::<std::convert::Infallible>().await
@@ -2115,7 +2116,8 @@ async fn supervise(
         let wake = async {
             #[cfg(feature = "mqtt")]
             if starting && let Mqtt::Late(late) = &generation.mqtt {
-                return late.wait().await;
+                late.wait().await;
+                return;
             }
             std::future::pending::<()>().await;
         };
