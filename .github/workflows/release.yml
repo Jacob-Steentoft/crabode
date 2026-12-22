@@ -80,6 +80,7 @@ jobs:
           } >> "$GITHUB_OUTPUT"
           echo "$tag, version $version, dry run: $dry_run"
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        continue-on-error: ${{ github.event_name == 'pull_request' }}
         with:
           name: release-notes
           path: release-notes.md
@@ -106,8 +107,8 @@ jobs:
         include:
           - { target: x86_64-unknown-linux-musl, runner: ubuntu-latest, archive: tar.gz }
           - { target: aarch64-unknown-linux-musl, runner: ubuntu-24.04-arm, archive: tar.gz }
-          - { target: aarch64-apple-darwin, runner: macos-latest, archive: tar.gz }
-          - { target: x86_64-apple-darwin, runner: macos-latest, archive: tar.gz }
+          - { target: aarch64-apple-darwin, runner: macos-15-intel, archive: tar.gz }
+          - { target: x86_64-apple-darwin, runner: macos-15-intel, archive: tar.gz }
           - { target: x86_64-pc-windows-msvc, runner: windows-latest, archive: zip }
     env:
       AWS_LC_SYS_PREBUILT_NASM: "1"
@@ -144,7 +145,7 @@ jobs:
             shasum -a 256 "$name.$ARCHIVE" > "$name.$ARCHIVE.sha256"
           fi
           ls -l
-      - if: matrix.target != 'x86_64-apple-darwin'
+      - if: matrix.target != 'aarch64-apple-darwin'
         shell: bash
         env:
           TARGET: ${{ matrix.target }}
@@ -153,6 +154,7 @@ jobs:
           case "$TARGET" in *windows*) ext=.exe ;; esac
           "target/$TARGET/release/crabode-codegen$ext" --version
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        continue-on-error: ${{ github.event_name == 'pull_request' }}
         with:
           name: binary-${{ matrix.target }}
           path: dist/*
