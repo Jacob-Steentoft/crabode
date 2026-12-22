@@ -21,17 +21,17 @@ targets = ["x86_64-unknown-linux-gnu"]
 workspace = true
 
 [dependencies]
-crabode-queue = { version = "0.1.4", path = "../crabode-queue" }
-futures-core = { version = "0.3.34", default-features = false }
-jiff = { version = "1.1.1", default-features = false, features = ["std"] }
-rustls = { version = "0.23", default-features = false, features = ["aws_lc_rs", "prefer-post-quantum", "std", "tls12"], optional = true }
-rustls-native-certs = { version = "0.8", optional = true }
-serde_json = "1.0.157"
-thiserror = "2.0.21"
+crabode-queue.workspace = true
+futures-core.workspace = true
+jiff = { workspace = true, features = ["std"] }
+rustls = { workspace = true, features = ["aws_lc_rs", "prefer-post-quantum", "std", "tls12"], optional = true }
+rustls-native-certs = { workspace = true, optional = true }
+serde_json.workspace = true
+thiserror.workspace = true
 # `net`: the plain TCP connector. `io-util`: reading and writing the byte stream.
-tokio = { version = "1.54.2", default-features = false, features = ["rt", "sync", "macros", "time", "net", "io-util"] }
-tokio-rustls = { version = "0.26", default-features = false, optional = true }
-tracing = { version = "0.1.45", default-features = false, features = ["std"] }
+tokio = { workspace = true, features = ["rt", "sync", "macros", "time", "net", "io-util"] }
+tokio-rustls = { workspace = true, optional = true }
+tracing = { workspace = true, features = ["std"] }
 
 [features]
 # `crabode_mqtt::testing`: `FakeBroker`, an MQTT broker that speaks the real protocol over an
@@ -46,8 +46,8 @@ rustls = ["dep:rustls", "dep:rustls-native-certs", "dep:tokio-rustls"]
 # The crate's own tests and doctests use `FakeBroker`: this turns the `testing` feature on
 # for them, so that a plain `cargo test` runs them all.
 crabode-mqtt = { path = ".", features = ["testing"] }
-tokio = { version = "1.54.2", features = ["rt", "macros", "test-util", "io-util", "time", "net", "sync"] }
+tokio = { workspace = true, features = ["rt", "macros", "test-util", "io-util", "time", "net", "sync"] }
 # A certificate authority and a server certificate made in the TLS tests. `prebuilt-nasm` as with
 # rustls, or Windows builds aws-lc with NASM.
-aws-lc-rs = { version = "1.18", default-features = false, features = ["aws-lc-sys", "prebuilt-nasm"] }
-rcgen = { version = "0.14", default-features = false, features = ["aws_lc_rs", "crypto", "pem"] }
+aws-lc-rs = { workspace = true, features = ["aws-lc-sys", "prebuilt-nasm"] }
+rcgen = { workspace = true, features = ["aws_lc_rs", "crypto", "pem"] }

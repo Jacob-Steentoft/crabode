@@ -25,17 +25,17 @@ workspace = true
 mqtt = ["dep:crabode-mqtt", "crabode-runtime/mqtt"]
 
 [dependencies]
-crabode-client = { version = "0.1.4", path = "../crabode-client" }
-crabode-mqtt = { version = "0.1.4", path = "../crabode-mqtt", features = ["testing"], optional = true }
-crabode-runtime = { version = "0.1.4", path = "../crabode-runtime", features = ["testing"] }
-serde = "1.0.230"
-serde_json = "1.0.157"
-tokio = { version = "1.54.2", default-features = false, features = ["macros", "rt", "sync", "test-util", "time"] }
-tracing = { version = "0.1.45", default-features = false, features = ["std"] }
+crabode-client.workspace = true
+crabode-mqtt = { workspace = true, features = ["testing"], optional = true }
+crabode-runtime = { workspace = true, features = ["testing"] }
+serde.workspace = true
+serde_json.workspace = true
+tokio = { workspace = true, features = ["macros", "rt", "sync", "test-util", "time"] }
+tracing = { workspace = true, features = ["std"] }
 
 [dev-dependencies]
 crabode = { path = "../crabode", features = ["testing", "mqtt"] }
-tokio = { version = "1.54.2", features = ["rt-multi-thread"] }
+tokio = { workspace = true, features = ["rt-multi-thread"] }
 
 [[test]]
 name = "mqtt_side"
