@@ -733,18 +733,18 @@ impl Session {
         }
     }
 
-    /// Handles every whole packet in the input buffer.
+    /// Handles every whole packet in the input buffer, then takes them all out of it at once.
     fn process_input(&mut self, link: &mut Link) -> Result<(), LinkError> {
-        loop {
-            match packet::decode(&link.inbuf, self.options.max_packet_size) {
-                Ok(None) => return Ok(()),
-                Ok(Some((packet, used))) => {
-                    link.inbuf.drain(..used);
-                    self.handle_packet(link, packet)?;
-                }
-                Err(error) => return Err(LinkError::Protocol(error.to_string())),
-            }
+        let mut handled = 0;
+        while let Some((packet, used)) =
+            packet::decode(&link.inbuf[handled..], self.options.max_packet_size)
+                .map_err(|error| LinkError::Protocol(error.to_string()))?
+        {
+            handled += used;
+            self.handle_packet(link, packet)?;
         }
+        link.inbuf.drain(..handled);
+        Ok(())
     }
 
     /// The connection ended without being asked to.

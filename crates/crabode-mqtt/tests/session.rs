@@ -1572,6 +1572,26 @@ mod wire {
     }
 
     #[tokio::test(start_paused = true)]
+    async fn a_packet_cut_in_two_behind_a_burst_is_read_when_the_rest_comes() {
+        let (wires, mut incoming) = Wires::new();
+        let client = Client::start(wires, options()).unwrap();
+        let mut server = accept(&mut incoming).await;
+        within(client.wait_connected()).await.unwrap();
+        let packets: Vec<u8> = (1..=200)
+            .flat_map(|pkid| publish_packet(0x32, "nobody/listens", Some(pkid)))
+            .collect();
+        let (burst, rest) = packets.split_at(packets.len() - 5);
+        server.write_all(burst).await.unwrap();
+        for pkid in 1..=199u16 {
+            let (first, body) = within(read_packet(&mut server)).await;
+            assert_eq!((first, body), (0x40, pkid.to_be_bytes().to_vec()));
+        }
+        server.write_all(rest).await.unwrap();
+        let (first, body) = within(read_packet(&mut server)).await;
+        assert_eq!((first, body), (0x40, 200u16.to_be_bytes().to_vec()));
+    }
+
+    #[tokio::test(start_paused = true)]
     async fn a_qos_0_publish_with_the_dup_flag_ends_the_connection() {
         let (wires, mut incoming) = Wires::new();
         let client = Client::start(wires, options()).unwrap();

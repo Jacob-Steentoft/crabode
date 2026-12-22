@@ -7,6 +7,12 @@ adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
 ## [Unreleased]
 
+### Fixed
+
+- `crabode-mqtt`: a burst of messages from the broker, such as the retained ones after a subscription, is read in
+  time proportional to its size. Every message used to move all that came behind it, so the time grew with the
+  square of the burst.
+
 ## [0.1.4] - 2026-12-21
 
 The crabode book, a user guide from an empty project to a tested automation running live, published at
