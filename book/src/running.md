@@ -210,7 +210,7 @@ If Home Assistant or your broker is reached over TLS, turn on the `rustls` featu
 
 ```toml
 [dependencies]
-crabode = { version = "0.1", features = ["mqtt", "rustls"] }
+crabode = { version = "0.2", features = ["mqtt", "rustls"] }
 ```
 
 - `HASS_SERVER=https://...` (and `wss://`) then work. The certificate is checked against the certificate authorities of the operating system.
@@ -251,7 +251,7 @@ What the log tells you:
 
 ### crabode
 
-crabode is versioned as one: all its crates have the same version and are released together. Until 1.0, a new minor version (0.1, 0.2, ...) can change an API. Read the [CHANGELOG](https://github.com/Jacob-Steentoft/crabode/blob/main/CHANGELOG.md) before you upgrade: every release lists what was added, what changed and what was removed, crate by crate. Then:
+crabode is versioned as one: all its crates have the same version and are released together. Until 1.0, a new minor version (0.2, 0.3, ...) can change an API. Read the [CHANGELOG](https://github.com/Jacob-Steentoft/crabode/blob/main/CHANGELOG.md) before you upgrade: every release lists what was added, what changed and what was removed, crate by crate. Then:
 
 1. Raise the version of `crabode` in `Cargo.toml`, in both `[dependencies]` and `[dev-dependencies]`, and of `crabode-codegen` if you installed it.
 2. Run your tests. A change that touches your code shows up as a compile error, which is the point.

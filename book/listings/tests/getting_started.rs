@@ -301,7 +301,7 @@ fn a_changed_dependency_block_is_noticed() {
             "tracing-subscriber = \"0.3\"",
             "tracing-subscriber = \"0.4\"",
         ),
-        ("crabode = \"0.1\"", "crabode = \"0.2\""),
+        ("crabode = \"0.2\"", "crabode = \"0.3\""),
         ("features = [\"testing\"]", "features = [\"rustls\"]"),
         ("tracing-subscriber = \"0.3\"\n", ""),
         ("tokio = ", "tokyo = "),

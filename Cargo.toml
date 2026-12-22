@@ -4,7 +4,7 @@ members = ["crates/*", "book/listings"]
 
 [workspace.package]
 edition = "2024"
-version = "0.1.4"
+version = "0.2.0"
 license = "MIT"
 repository = "https://github.com/Jacob-Steentoft/crabode"
 rust-version = "1.96"
@@ -14,12 +14,12 @@ categories = ["asynchronous", "network-programming"]
 [workspace.dependencies]
 aws-lc-rs = { version = "1.18", default-features = false }
 clap = "4.6.10"
-crabode = { version = "0.1.4", path = "crates/crabode" }
-crabode-client = { version = "0.1.4", path = "crates/crabode-client" }
-crabode-mqtt = { version = "0.1.4", path = "crates/crabode-mqtt" }
-crabode-queue = { version = "0.1.4", path = "crates/crabode-queue" }
-crabode-runtime = { version = "0.1.4", path = "crates/crabode-runtime" }
-crabode-testkit = { version = "0.1.4", path = "crates/crabode-testkit", default-features = false }
+crabode = { version = "0.2.0", path = "crates/crabode" }
+crabode-client = { version = "0.2.0", path = "crates/crabode-client" }
+crabode-mqtt = { version = "0.2.0", path = "crates/crabode-mqtt" }
+crabode-queue = { version = "0.2.0", path = "crates/crabode-queue" }
+crabode-runtime = { version = "0.2.0", path = "crates/crabode-runtime" }
+crabode-testkit = { version = "0.2.0", path = "crates/crabode-testkit", default-features = false }
 futures-core = { version = "0.3.34", default-features = false }
 futures-util = { version = "0.3.34", default-features = false }
 insta = "1.49.0"

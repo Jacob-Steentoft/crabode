@@ -20,10 +20,10 @@ shows a first test in a project of its own.
 
 ```toml
 [dependencies]
-crabode = "0.1"
+crabode = "0.2"
 
 [dev-dependencies]
-crabode = { version = "0.1", features = ["testing"] }
+crabode = { version = "0.2", features = ["testing"] }
 ```
 
 ## Writing your first test
