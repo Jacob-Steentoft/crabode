@@ -26,16 +26,16 @@ const LIVING_ROOM_TEMPERATURE: Sensor<f64> = sensor::LIVING_ROOM_TEMPERATURE;
 async fn triggers(ha: Ha) -> AutomationResult {
     ha.wait_until_next(FRONT_DOOR.on()).await;
     ha.wait_until_next(FRONT_DOOR.on())
-        .for_at_least(Duration::from_secs(300))
+        .for_at_least(Duration::from_mins(5))
         .await;
     ha.wait_until_next(LIVING_ROOM_TEMPERATURE.above(28.0))
         .await;
     ha.wait_for_time(time(7, 0, 0, 0)).await;
     ha.wait_for_sunset()
-        .offset_before(Duration::from_secs(1800))
+        .offset_before(Duration::from_mins(30))
         .await;
     ha.wait_for_sunrise()
-        .offset_after(Duration::from_secs(1200))
+        .offset_after(Duration::from_mins(20))
         .await;
     ha.wait_until_next(person::ALEX.home()).await;
 
@@ -103,12 +103,12 @@ async fn actions(ha: Ha) -> AutomationResult {
         .await?;
     ha.call(&script::GOODNIGHT.turn_on()).await?;
 
-    ha.sleep(Duration::from_secs(300)).await;
+    ha.sleep(Duration::from_mins(5)).await;
 
     ha.wait_until(FRONT_DOOR.off()).await;
     tokio::select! {
         () = ha.wait_until(FRONT_DOOR.off()) => {}
-        () = ha.sleep(Duration::from_secs(60)) => {}
+        () = ha.sleep(Duration::from_mins(1)) => {}
     }
 
     if ha.holds(&cover::GARAGE_DOOR.open()) {
@@ -122,7 +122,7 @@ async fn actions(ha: Ha) -> AutomationResult {
         ha.sleep(Duration::from_secs(1)).await;
     }
     while ha.holds(&FRONT_DOOR.on()) {
-        ha.sleep(Duration::from_secs(60)).await;
+        ha.sleep(Duration::from_mins(1)).await;
     }
 
     let brightness = 40;
@@ -144,7 +144,7 @@ async fn mode_single(ha: Ha) -> AutomationResult {
     loop {
         ha.wait_until_next(PORCH_MOTION.on()).await;
         ha.call(&PORCH.turn_on()).await?;
-        ha.sleep(Duration::from_secs(60)).await;
+        ha.sleep(Duration::from_mins(1)).await;
         ha.call(&PORCH.turn_off()).await?;
     }
 }
@@ -166,7 +166,7 @@ async fn mode_restart(ha: Ha) -> AutomationResult {
 
 async fn porch_run(ha: &Ha) -> AutomationResult {
     ha.call(&PORCH.turn_on()).await?;
-    ha.sleep(Duration::from_secs(60)).await;
+    ha.sleep(Duration::from_mins(1)).await;
     ha.call(&PORCH.turn_off()).await?;
     Ok(())
 }
@@ -220,7 +220,7 @@ async fn porch_light(ha: Ha) -> AutomationResult {
 async fn lit_while_there_is_motion(ha: &Ha) -> AutomationResult {
     ha.call(&PORCH.turn_on()).await?;
     ha.wait_until(PORCH_MOTION.off())
-        .for_at_least(Duration::from_secs(120))
+        .for_at_least(Duration::from_mins(2))
         .await;
     ha.call(&PORCH.turn_off()).await?;
     Ok(())
@@ -235,7 +235,7 @@ fn notify(message: &str) -> ServiceCall {
 async fn hot_living_room(ha: Ha) -> AutomationResult {
     loop {
         ha.wait_until_next(LIVING_ROOM_TEMPERATURE.above(28.0))
-            .for_at_least(Duration::from_secs(600))
+            .for_at_least(Duration::from_mins(10))
             .await;
 
         let now = ha.now().time();
@@ -279,7 +279,7 @@ mod tests {
 
     use super::*;
 
-    const SHORT: Duration = Duration::from_secs(60);
+    const SHORT: Duration = Duration::from_mins(1);
 
     fn motion(automation: &'static str) -> Scenario {
         let scenario = Scenario::new()
@@ -307,7 +307,7 @@ mod tests {
 
         run.advance(Duration::from_secs(30)).await;
         run.expect_call(&PORCH.turn_off());
-        run.expect_nothing_for(Duration::from_secs(600)).await;
+        run.expect_nothing_for(Duration::from_mins(10)).await;
 
         run.finish().await;
     }
@@ -412,9 +412,9 @@ mod tests {
         run.expect_call(&notify("The living room is hot"));
 
         run.set(LIVING_ROOM_TEMPERATURE, reading(22.0)).await;
-        run.advance(Duration::from_secs(11 * 3600)).await;
+        run.advance(Duration::from_hours(11)).await;
         run.set(LIVING_ROOM_TEMPERATURE, reading(29.0)).await;
-        run.expect_nothing_for(Duration::from_secs(1200)).await;
+        run.expect_nothing_for(Duration::from_mins(20)).await;
 
         run.finish().await;
     }
@@ -439,7 +439,7 @@ mod tests {
         // Monday 2026-12-21.
         let run = evening(date(2026, 12, 21), false).start().await;
 
-        run.advance(Duration::from_secs(30 * 60)).await;
+        run.advance(Duration::from_mins(30)).await;
         run.expect_calls([
             call(&light::ALL.turn_off()),
             call(&cover::GARAGE_DOOR.close_cover()),
@@ -453,13 +453,13 @@ mod tests {
     async fn no_goodnight_with_guests_or_on_a_weekend() {
         let with_guests = evening(date(2026, 12, 21), true).start().await;
         with_guests
-            .expect_nothing_for(Duration::from_secs(3600))
+            .expect_nothing_for(Duration::from_hours(1))
             .await;
         with_guests.finish().await;
 
         // Saturday 2026-12-26.
         let weekend = evening(date(2026, 12, 26), false).start().await;
-        weekend.expect_nothing_for(Duration::from_secs(3600)).await;
+        weekend.expect_nothing_for(Duration::from_hours(1)).await;
         weekend.finish().await;
     }
     // ANCHOR_END: goodnight_test

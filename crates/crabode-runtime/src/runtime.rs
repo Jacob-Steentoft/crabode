@@ -190,12 +190,12 @@ impl Backoff {
     /// The backoff between connection attempts unless
     /// [`RuntimeBuilder::reconnect_backoff`] sets another: 1 s, doubling up to 60 s; a
     /// generation that lasted 60 s starts it over.
-    pub const RECONNECT: Self = Self::new(Duration::from_secs(1), Duration::from_secs(60));
+    pub const RECONNECT: Self = Self::new(Duration::from_secs(1), Duration::from_mins(1));
 
     /// The backoff before a failed automation is started again unless
     /// [`RuntimeBuilder::restart_backoff`] sets another: 1 s, doubling up to 5 minutes; an
     /// automation that ran for 5 minutes starts it over.
-    pub const RESTART: Self = Self::new(Duration::from_secs(1), Duration::from_secs(300));
+    pub const RESTART: Self = Self::new(Duration::from_secs(1), Duration::from_mins(5));
 
     /// From `initial`, doubling up to `max`, and starting over after things went well for
     /// `max`.
@@ -2267,7 +2267,7 @@ mod tests {
     #[test]
     fn a_failure_after_a_good_while_counts_as_the_first_again() {
         let backoff = Backoff::new(Duration::from_secs(1), Duration::from_secs(8))
-            .with_reset_after(Duration::from_secs(60));
+            .with_reset_after(Duration::from_mins(1));
         let mut failures = Failures::new(backoff);
         let secs = |failures: &mut Failures, went_well: u64| {
             failures
@@ -2414,7 +2414,7 @@ mod mqtt_setup_tests {
 
     #[tokio::test(start_paused = true)]
     async fn a_transient_failure_is_tried_again_with_the_backoff_and_a_final_one_ends_it() {
-        let backoff = Backoff::new(Duration::from_secs(1), Duration::from_secs(60));
+        let backoff = Backoff::new(Duration::from_secs(1), Duration::from_mins(1));
         let tries = Cell::new(0_u32);
         let waits = Cell::new(0_u32);
         let began = tokio::time::Instant::now();
@@ -2441,7 +2441,7 @@ mod mqtt_setup_tests {
 
     #[tokio::test(start_paused = true)]
     async fn a_broker_that_comes_up_ends_the_retries() {
-        let backoff = Backoff::new(Duration::from_secs(1), Duration::from_secs(60));
+        let backoff = Backoff::new(Duration::from_secs(1), Duration::from_mins(1));
         let tries = Cell::new(0_u32);
         let result: Result<u32, SupervisorError> = fetch_with_retry(
             backoff,
@@ -2475,7 +2475,7 @@ mod late_mqtt_tests {
     use crate::ha::MqttUnavailable;
     use crate::testing::{FakeHa, within};
 
-    const HOUR: Duration = Duration::from_secs(3600);
+    const HOUR: Duration = Duration::from_hours(1);
 
     /// What `ha.mqtt()` said, and when an automation without MQTT ran.
     #[derive(Debug, PartialEq, Eq)]
@@ -2559,7 +2559,7 @@ mod late_mqtt_tests {
     }
 
     async fn next(seen: &mut mpsc::UnboundedReceiver<Seen>) -> Seen {
-        tokio::time::timeout(Duration::from_secs(3600), seen.recv())
+        tokio::time::timeout(Duration::from_hours(1), seen.recv())
             .await
             .expect("something to be seen")
             .expect("the runtime to be running")
@@ -2567,7 +2567,7 @@ mod late_mqtt_tests {
 
     #[tokio::test(start_paused = true)]
     async fn an_optional_setup_that_keeps_waiting_does_not_hold_the_automations_back() {
-        within(Duration::from_secs(24 * 3600), async {
+        within(Duration::from_hours(24), async {
             let fake = FakeHa::new();
             let broker = FakeBroker::new();
             let (seen, mut rx) = mpsc::unbounded_channel();
@@ -2591,7 +2591,7 @@ mod late_mqtt_tests {
 
     #[tokio::test(start_paused = true)]
     async fn an_automation_that_asked_too_early_gets_the_entities_once_the_setup_has_succeeded() {
-        within(Duration::from_secs(24 * 3600), async {
+        within(Duration::from_hours(24), async {
             let fake = FakeHa::new();
             let broker = FakeBroker::new();
             let (seen, mut rx) = mpsc::unbounded_channel();
@@ -2616,7 +2616,7 @@ mod late_mqtt_tests {
 
     #[tokio::test(start_paused = true)]
     async fn an_optional_setup_that_fails_for_good_says_why() {
-        within(Duration::from_secs(24 * 3600), async {
+        within(Duration::from_hours(24), async {
             let fake = FakeHa::new();
             let broker = FakeBroker::new();
             let (seen, mut rx) = mpsc::unbounded_channel();
@@ -2647,7 +2647,7 @@ mod late_mqtt_tests {
 
     #[tokio::test(start_paused = true)]
     async fn a_required_setup_holds_every_automation_back_until_it_has_succeeded() {
-        within(Duration::from_secs(24 * 3600), async {
+        within(Duration::from_hours(24), async {
             let fake = FakeHa::new();
             let broker = FakeBroker::new();
             let (seen, mut rx) = mpsc::unbounded_channel();
@@ -2671,7 +2671,7 @@ mod late_mqtt_tests {
     #[tokio::test(start_paused = true)]
     async fn an_automation_that_got_starting_is_started_again_when_the_setup_succeeds_not_after_its_backoff()
      {
-        within(Duration::from_secs(24 * 3600), async {
+        within(Duration::from_hours(24), async {
             let fake = FakeHa::new();
             let broker = FakeBroker::new();
             let (seen, mut rx) = mpsc::unbounded_channel();
@@ -2686,7 +2686,7 @@ mod late_mqtt_tests {
                     }
                 }
                 assert!(
-                    began.elapsed() < Duration::from_secs(60),
+                    began.elapsed() < Duration::from_mins(1),
                     "{:?}",
                     began.elapsed()
                 );
@@ -2698,7 +2698,7 @@ mod late_mqtt_tests {
 
     #[tokio::test(start_paused = true)]
     async fn mqtt_settled_waits_for_the_setup_and_gives_the_entities() {
-        within(Duration::from_secs(24 * 3600), async {
+        within(Duration::from_hours(24), async {
             let fake = FakeHa::new();
             let broker = FakeBroker::new();
             let (seen, mut rx) = mpsc::unbounded_channel();
@@ -2730,7 +2730,7 @@ mod late_mqtt_tests {
 
     #[tokio::test(start_paused = true)]
     async fn after_a_late_success_shutdown_says_offline() {
-        within(Duration::from_secs(24 * 3600), async {
+        within(Duration::from_hours(24), async {
             let fake = FakeHa::new();
             let broker = FakeBroker::new();
             let (seen, mut rx) = mpsc::unbounded_channel();
@@ -2754,7 +2754,7 @@ mod late_mqtt_tests {
 
     #[tokio::test(start_paused = true)]
     async fn after_a_late_success_a_new_generation_gets_the_entities_too() {
-        within(Duration::from_secs(24 * 3600), async {
+        within(Duration::from_hours(24), async {
             let fake = FakeHa::new();
             let observer = fake.clone();
             let broker = FakeBroker::new();
@@ -2782,7 +2782,7 @@ mod late_mqtt_tests {
 
     #[tokio::test(start_paused = true)]
     async fn shutdown_while_the_setup_is_waiting_returns_at_once_and_publishes_nothing() {
-        within(Duration::from_secs(24 * 3600), async {
+        within(Duration::from_hours(24), async {
             let fake = FakeHa::new();
             let broker = FakeBroker::new();
             let (seen, mut rx) = mpsc::unbounded_channel();
@@ -2847,7 +2847,7 @@ mod late_mqtt_tests {
     async fn a_setup_that_fails_for_good_is_logged_once() {
         let errors = std::sync::Arc::new(std::sync::atomic::AtomicUsize::new(0));
         let _guard = tracing::subscriber::set_default(SetupErrors(std::sync::Arc::clone(&errors)));
-        within(Duration::from_secs(24 * 3600), async {
+        within(Duration::from_hours(24), async {
             let fake = FakeHa::new();
             let broker = FakeBroker::new();
             let (seen, mut rx) = mpsc::unbounded_channel();
@@ -2868,7 +2868,7 @@ mod late_mqtt_tests {
                     Seen::Mqtt(Err(MqttUnavailable::SetupFailed(_)))
                 ) {}
                 // Long enough for any second report.
-                tokio::time::sleep(Duration::from_secs(3 * 3600)).await;
+                tokio::time::sleep(Duration::from_hours(3)).await;
             })
             .await;
         })

@@ -578,7 +578,7 @@ impl Scenario {
     ///             .subscribe("subscribe_events", json!({"event_type": "doorbell"}))
     ///             .await?;
     ///         // Busy for a minute: the rings of that minute do not all fit.
-    ///         tokio::time::sleep(Duration::from_secs(60)).await;
+    ///         tokio::time::sleep(Duration::from_mins(1)).await;
     ///         while let Some(ring) = rings.next().await {
     ///             match ring {
     ///                 Ok(_) => tracing::info!("ring"),
@@ -592,7 +592,7 @@ impl Scenario {
     /// for _ in 0..3 {
     ///     run.fire_event("doorbell", json!({})).await;
     /// }
-    /// run.advance(Duration::from_secs(60)).await;
+    /// run.advance(Duration::from_mins(1)).await;
     /// run.expect_warning("rings missed");
     /// run.finish().await;
     /// # });

@@ -24,7 +24,7 @@ const STUDIO: Light = Light::new("light.studio");
 const PORCH_MOTION: BinarySensor = BinarySensor::new("binary_sensor.porch_motion");
 
 /// The time a test gets, on the paused clock: a test that hangs gets here at once.
-const LIMIT: Duration = Duration::from_secs(24 * 3600);
+const LIMIT: Duration = Duration::from_hours(24);
 
 async fn within<T>(test: impl Future<Output = T>) -> T {
     tokio::time::timeout(LIMIT, test)
@@ -87,7 +87,7 @@ async fn porch_light(ha: Ha) -> Result<(), BoxError> {
         ha.wait_until(PORCH_MOTION.on()).await;
         ha.call(&turn(PORCH, "turn_on")).await?;
         ha.wait_until(PORCH_MOTION.off())
-            .for_at_least(Duration::from_secs(120))
+            .for_at_least(Duration::from_mins(2))
             .await;
         ha.call(&turn(PORCH, "turn_off")).await?;
     }
@@ -121,7 +121,7 @@ async fn an_automation_waits_holds_and_calls_through_its_handle() {
         let still = Instant::now();
         fake.update_state(PORCH_MOTION, "off");
         fake.expect_call("light", "turn_off").await;
-        assert_eq!(still.elapsed(), Duration::from_secs(120));
+        assert_eq!(still.elapsed(), Duration::from_mins(2));
 
         running.shut_down().await;
     })

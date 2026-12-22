@@ -47,7 +47,7 @@ async fn half_past_two(ha: Ha) -> AutomationResult {
 async fn porch_at_dusk(ha: Ha) -> AutomationResult {
     loop {
         ha.wait_for_sunset()
-            .offset_before(Duration::from_secs(30 * 60))
+            .offset_before(Duration::from_mins(30))
             .await;
         ha.call(&light::PORCH.turn_on()).await?;
     }
@@ -95,7 +95,7 @@ mod tests {
         run.expect_no_calls();
         run.advance(Duration::from_secs(2)).await;
         run.expect_call(&light::PORCH.turn_off());
-        run.advance(Duration::from_secs(30 * 60)).await;
+        run.advance(Duration::from_mins(30)).await;
         run.expect_call(&light::PORCH.toggle());
         run.finish().await;
     }
@@ -109,15 +109,16 @@ mod tests {
             .automation("half_past_two", half_past_two)
             .start()
             .await;
-        run.advance(Duration::from_secs(8 * 3600 + 29 * 60)).await;
+        run.advance(Duration::from_hours(8) + Duration::from_mins(29))
+            .await;
         assert_eq!(run.log_count(Level::INFO, "half past two"), 0);
-        run.advance(Duration::from_secs(2 * 60)).await;
+        run.advance(Duration::from_mins(2)).await;
         run.expect_log(
             Level::INFO,
             ["it is half past two", "2026-03-29T03:30:00+02:00"],
         );
 
-        run.advance(Duration::from_secs(24 * 3600)).await;
+        run.advance(Duration::from_hours(24)).await;
         run.expect_log(
             Level::INFO,
             ["it is half past two", "2026-03-30T02:30:00+02:00"],
@@ -134,15 +135,16 @@ mod tests {
             .automation("half_past_two", half_past_two)
             .start()
             .await;
-        run.advance(Duration::from_secs(8 * 3600 + 31 * 60)).await;
+        run.advance(Duration::from_hours(8) + Duration::from_mins(31))
+            .await;
         run.expect_log(
             Level::INFO,
             ["it is half past two", "2026-10-25T02:30:00+02:00"],
         );
 
-        run.advance(Duration::from_secs(2 * 3600)).await;
+        run.advance(Duration::from_hours(2)).await;
         assert_eq!(run.log_count(Level::INFO, "half past two"), 1);
-        run.advance(Duration::from_secs(24 * 3600)).await;
+        run.advance(Duration::from_hours(24)).await;
         run.expect_log(
             Level::INFO,
             ["it is half past two", "2026-10-26T02:30:00+01:00"],
@@ -164,9 +166,10 @@ mod tests {
             .automation("porch_at_dusk", porch_at_dusk)
             .start()
             .await;
-        run.advance(Duration::from_secs(6 * 3600 + 29 * 60)).await;
+        run.advance(Duration::from_hours(6) + Duration::from_mins(29))
+            .await;
         run.expect_no_calls();
-        run.advance(Duration::from_secs(2 * 60)).await;
+        run.advance(Duration::from_mins(2)).await;
         run.expect_call(&light::PORCH.turn_on());
         run.finish().await;
     }

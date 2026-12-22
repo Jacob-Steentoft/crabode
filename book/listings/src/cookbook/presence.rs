@@ -7,7 +7,7 @@ use crabode::prelude::*;
 use crate::generated::entities::{device_tracker, input_select, light, person};
 use crate::generated::prelude::*;
 
-const NOBODY_HOME_FOR: Duration = Duration::from_secs(10 * 60);
+const NOBODY_HOME_FOR: Duration = Duration::from_mins(10);
 
 fn somebody_is_home() -> Condition {
     any([
@@ -73,8 +73,8 @@ mod tests {
         .await;
         run.set(device_tracker::ALEX_PHONE, raw_state("not_home"))
             .await;
-        run.expect_nothing_for(Duration::from_secs(9 * 60)).await;
-        run.advance(Duration::from_secs(60)).await;
+        run.expect_nothing_for(Duration::from_mins(9)).await;
+        run.advance(Duration::from_mins(1)).await;
         run.expect_calls([
             call(&light::ALL.turn_off()),
             call(&input_select::HOUSE_MODE.select_option("Away")),
@@ -100,9 +100,9 @@ mod tests {
         .await;
         run.set(device_tracker::ALEX_PHONE, raw_state("not_home"))
             .await;
-        run.advance(Duration::from_secs(9 * 60)).await;
+        run.advance(Duration::from_mins(9)).await;
         run.set(person::SAM, raw_state("home")).await;
-        run.expect_nothing_for(Duration::from_secs(3600)).await;
+        run.expect_nothing_for(Duration::from_hours(1)).await;
 
         run.finish().await;
     }
@@ -116,11 +116,11 @@ mod tests {
         ])
         .await;
         run.set(device_tracker::ALEX_PHONE, unavailable()).await;
-        run.expect_nothing_for(Duration::from_secs(3600)).await;
+        run.expect_nothing_for(Duration::from_hours(1)).await;
 
         run.set(device_tracker::ALEX_PHONE, raw_state("not_home"))
             .await;
-        run.advance(Duration::from_secs(10 * 60)).await;
+        run.advance(Duration::from_mins(10)).await;
         run.expect_calls([
             call(&light::ALL.turn_off()),
             call(&input_select::HOUSE_MODE.select_option("Away")),

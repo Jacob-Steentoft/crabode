@@ -16,7 +16,7 @@ pub(crate) const STUDIO_TEMPERATURE: Sensor<f64> = Sensor::new("sensor.studio_te
 pub(crate) const STUDIO_FAN: Switch = Switch::new("switch.studio_fan");
 
 pub(crate) const HOT: f64 = 26.0;
-pub(crate) const COOL_FOR: Duration = Duration::from_secs(300);
+pub(crate) const COOL_FOR: Duration = Duration::from_mins(5);
 
 pub(crate) fn turn_on() -> ServiceCall {
     ServiceCall::new("switch", "turn_on").target(STUDIO_FAN)

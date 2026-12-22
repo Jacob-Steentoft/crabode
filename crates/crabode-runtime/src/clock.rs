@@ -59,7 +59,7 @@ use jiff::{Timestamp, ZonedDateTime};
 use tokio::time::Instant;
 
 /// The longest a wait for a point in time sleeps before it looks at the wall clock again.
-pub(crate) const RECHECK: Duration = Duration::from_secs(60);
+pub(crate) const RECHECK: Duration = Duration::from_mins(1);
 
 /// A clock: what the date and time is.
 ///
@@ -78,7 +78,7 @@ pub(crate) const RECHECK: Duration = Duration::from_secs(60);
 /// let clock = Clock::simulated(start);
 /// assert_eq!(clock.now(), start);
 /// // It moves with Tokio's clock, which a test with `start_paused` moves by hand.
-/// tokio::time::advance(Duration::from_secs(3600)).await;
+/// tokio::time::advance(Duration::from_hours(1)).await;
 /// assert_eq!(clock.now().as_second() - start.as_second(), 3600);
 /// # Ok(())
 /// # }

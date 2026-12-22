@@ -35,8 +35,8 @@ const VERSION: &str = "2026.12.0";
 /// The time a test gets on the real clock.
 const REAL: Duration = Duration::from_secs(20);
 /// The time a test gets on the paused clock. A test that is stuck gets there at once.
-const VIRTUAL: Duration = Duration::from_secs(60 * 60);
-const YEAR: Duration = Duration::from_secs(60 * 60 * 24 * 365);
+const VIRTUAL: Duration = Duration::from_hours(1);
+const YEAR: Duration = Duration::from_hours(24 * 365);
 
 /// Runs a test with a time limit, so that a regression fails instead of hanging.
 async fn within<T>(limit: Duration, test: impl Future<Output = T>) -> T {

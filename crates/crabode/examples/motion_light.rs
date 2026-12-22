@@ -13,7 +13,7 @@ use crabode::prelude::*;
 pub(crate) const PORCH: Light = Light::new("light.porch");
 pub(crate) const PORCH_MOTION: BinarySensor = BinarySensor::new("binary_sensor.porch_motion");
 
-pub(crate) const HOLD: Duration = Duration::from_secs(120);
+pub(crate) const HOLD: Duration = Duration::from_mins(2);
 
 pub(crate) fn turn_on() -> ServiceCall {
     ServiceCall::new("light", "turn_on")

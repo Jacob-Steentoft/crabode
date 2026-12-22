@@ -1704,7 +1704,7 @@ async fn a_home_assistant_restart_is_answered_with_the_configs_and_states_again(
         String::from_utf8_lossy(&output.stderr)
     );
 
-    let restart_wait = Duration::from_secs(240);
+    let restart_wait = Duration::from_mins(4);
     let mut seen = Vec::new();
     timeout(restart_wait, async {
         loop {

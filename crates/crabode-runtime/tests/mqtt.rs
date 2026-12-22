@@ -16,7 +16,7 @@ use crabode_runtime::{Ha, Runtime};
 use tokio::sync::{mpsc, oneshot};
 use tokio::task::JoinHandle;
 
-const LIMIT: Duration = Duration::from_secs(24 * 3600);
+const LIMIT: Duration = Duration::from_hours(24);
 
 struct Running {
     stop: oneshot::Sender<()>,
@@ -342,7 +342,7 @@ async fn a_broker_that_is_down_at_startup_is_waited_for() {
         let running = start(runtime);
         // The automation waits at `declare`, the runtime goes on running, and nothing ends.
         assert!(
-            tokio::time::timeout(Duration::from_secs(300), seen.recv())
+            tokio::time::timeout(Duration::from_mins(5), seen.recv())
                 .await
                 .is_err()
         );
@@ -374,7 +374,7 @@ async fn shutting_down_says_offline_also_when_home_assistant_is_down() {
             .build()
             .unwrap();
         let running = start(runtime);
-        tokio::time::sleep(Duration::from_secs(120)).await;
+        tokio::time::sleep(Duration::from_mins(2)).await;
         broker.settle().await;
         // The automation never started, but the program is there, and says so.
         assert_eq!(
@@ -477,7 +477,7 @@ fn refused_login_runtime(
             let report = report.clone();
             async move {
                 // After the broker has given up on the login.
-                ha.sleep(Duration::from_secs(60)).await;
+                ha.sleep(Duration::from_mins(1)).await;
                 let mqtt = ha.mqtt().map(|_| ());
                 report.send(mqtt.clone()).ok();
                 mqtt?;

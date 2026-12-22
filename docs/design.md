@@ -14,7 +14,7 @@ async fn porch_light(ha: Ha) -> AutomationResult {
         ha.wait_until(binary_sensor::PORCH_MOTION.on()).await;
         ha.turn_on(light::PORCH).await?;
         ha.wait_until(binary_sensor::PORCH_MOTION.off())
-            .for_at_least(Duration::from_secs(120))
+            .for_at_least(Duration::from_mins(2))
             .await;
         ha.turn_off(light::PORCH).await?;
     }
@@ -449,7 +449,7 @@ clock in a test).
 ```rust
 // Garden lights, half an hour before sunset; off at 23:00. (Fictional home; `GARDEN` is `Light::new("light.garden")`.)
 loop {
-    ha.wait_for_sunset().offset_before(Duration::from_secs(30 * 60)).await;
+    ha.wait_for_sunset().offset_before(Duration::from_mins(30)).await;
     ha.call(&ServiceCall::new("light", "turn_on").target(GARDEN)).await?;
     ha.wait_for_time(crabode_runtime::jiff::civil::time(23, 0, 0, 0)).await;
     ha.call(&ServiceCall::new("light", "turn_off").target(GARDEN)).await?;

@@ -9,7 +9,7 @@ use crabode_runtime::testing::{within, within_real};
 
 #[tokio::test(start_paused = true)]
 async fn a_future_that_finishes_in_time_gives_its_output() {
-    let answer = within(Duration::from_secs(60), async {
+    let answer = within(Duration::from_mins(1), async {
         tokio::time::sleep(Duration::from_secs(30)).await;
         7
     })
@@ -21,7 +21,7 @@ async fn a_future_that_finishes_in_time_gives_its_output() {
 #[tokio::test(start_paused = true)]
 async fn a_future_that_waits_too_long_fails_the_test_and_names_the_place() {
     let result = tokio::spawn(within(
-        Duration::from_secs(60),
+        Duration::from_mins(1),
         tokio::time::sleep(Duration::from_secs(61)),
     ))
     .await;
@@ -44,7 +44,7 @@ async fn a_future_that_waits_too_long_fails_the_test_and_names_the_place() {
 async fn a_future_that_waits_for_ever_fails_at_once_on_the_paused_clock() {
     let began = Instant::now();
     let result = tokio::spawn(within(
-        Duration::from_secs(3600),
+        Duration::from_hours(1),
         std::future::pending::<()>(),
     ))
     .await;
@@ -56,12 +56,10 @@ async fn a_future_that_waits_for_ever_fails_at_once_on_the_paused_clock() {
 /// of a second does not end this process half a second later.
 #[tokio::test]
 async fn the_guard_is_disarmed_when_the_future_completes_or_is_dropped() {
-    within_real(Duration::from_secs(60), Duration::from_millis(100), async {
-    })
-    .await;
+    within_real(Duration::from_mins(1), Duration::from_millis(100), async {}).await;
     {
         let dropped = within_real(
-            Duration::from_secs(60),
+            Duration::from_mins(1),
             Duration::from_millis(100),
             std::future::pending::<()>(),
         );
@@ -78,16 +76,12 @@ async fn hangs_for_real_child_only() {
     if std::env::var_os("CRABODE_RUNTIME_WITHIN_CHILD").is_none() {
         return;
     }
-    within_real(
-        Duration::from_secs(3600),
-        Duration::from_millis(500),
-        async {
-            // Never really waits: the paused clock cannot move, and no timeout can fire.
-            loop {
-                tokio::task::yield_now().await;
-            }
-        },
-    )
+    within_real(Duration::from_hours(1), Duration::from_millis(500), async {
+        // Never really waits: the paused clock cannot move, and no timeout can fire.
+        loop {
+            tokio::task::yield_now().await;
+        }
+    })
     .await;
 }
 
@@ -121,7 +115,7 @@ async fn hangs_for_real_with_a_long_limit_child_only() {
     if std::env::var_os("CRABODE_RUNTIME_WITHIN_CHILD").is_none() {
         return;
     }
-    within(Duration::from_secs(3600), async {
+    within(Duration::from_hours(1), async {
         loop {
             tokio::task::yield_now().await;
         }
@@ -162,16 +156,12 @@ async fn waits_for_real_child_only() {
     if std::env::var_os("CRABODE_RUNTIME_WITHIN_CHILD").is_none() {
         return;
     }
-    within_real(
-        Duration::from_secs(3600),
-        Duration::from_millis(100),
-        async {
-            let began = Instant::now();
-            while began.elapsed() < Duration::from_millis(800) {
-                tokio::task::yield_now().await;
-            }
-        },
-    )
+    within_real(Duration::from_hours(1), Duration::from_millis(100), async {
+        let began = Instant::now();
+        while began.elapsed() < Duration::from_millis(800) {
+            tokio::task::yield_now().await;
+        }
+    })
     .await;
 }
 

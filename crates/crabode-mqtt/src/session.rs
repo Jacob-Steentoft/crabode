@@ -22,9 +22,9 @@ use crate::{
 
 /// The first wait before a new try, and what it doubles to.
 const BACKOFF_START: Duration = Duration::from_secs(1);
-const BACKOFF_MAX: Duration = Duration::from_secs(60);
+const BACKOFF_MAX: Duration = Duration::from_mins(1);
 /// A connection that lasted this long was a good one: the next loss starts the backoff over.
-const STABLE: Duration = Duration::from_secs(60);
+const STABLE: Duration = Duration::from_mins(1);
 /// How long [`Client::shutdown`](crate::Client::shutdown) waits for its farewell.
 const FAREWELL_TIMEOUT: Duration = Duration::from_secs(5);
 /// How long a fence marker may take to come back before the session marks with pings.

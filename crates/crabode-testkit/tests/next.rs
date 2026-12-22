@@ -317,7 +317,7 @@ fn the_connection_stays_broken_while_time_passes() {
         let attempts = fake.connection_attempts();
         run.break_connection().await;
         assert_eq!(fake.connections(), 0);
-        run.advance(Duration::from_secs(3600)).await;
+        run.advance(Duration::from_hours(1)).await;
         // Home Assistant is away: the program tried again and again, and got nowhere.
         assert_eq!(fake.connections(), 0);
         assert!(
@@ -349,7 +349,7 @@ fn what_happens_while_home_assistant_is_away_is_seen_afterwards_as_a_level() {
             .start()
             .await;
         run.break_connection().await;
-        run.advance(Duration::from_secs(60)).await;
+        run.advance(Duration::from_mins(1)).await;
         run.expect_no_calls();
         // Motion while away: the fake home has it; the program learns it on reconnecting.
         run.set(MOTION, on()).await;
@@ -369,7 +369,7 @@ fn triggers_are_subscribed_again_after_restoring() {
             .start()
             .await;
         run.break_connection().await;
-        run.advance(Duration::from_secs(120)).await;
+        run.advance(Duration::from_mins(2)).await;
         run.restore_connection().await;
         run.fire_trigger(bell_config(), json!({"platform": "device"}))
             .await;

@@ -6,8 +6,8 @@ use crabode::prelude::*;
 use crate::generated::entities::binary_sensor;
 
 const FRONT_DOOR: BinarySensor = binary_sensor::FRONT_DOOR;
-const OPEN_FOR: Duration = Duration::from_secs(5 * 60);
-const REPEAT_AFTER: Duration = Duration::from_secs(10 * 60);
+const OPEN_FOR: Duration = Duration::from_mins(5);
+const REPEAT_AFTER: Duration = Duration::from_mins(10);
 
 fn notify(message: &str) -> ServiceCall {
     ServiceCall::new("notify", "mobile_app_alex_phone").field("message", message)
@@ -50,8 +50,8 @@ mod tests {
         let run = scenario().start().await;
 
         run.set(FRONT_DOOR, on()).await;
-        run.expect_nothing_for(Duration::from_secs(4 * 60)).await;
-        run.advance(Duration::from_secs(60)).await;
+        run.expect_nothing_for(Duration::from_mins(4)).await;
+        run.advance(Duration::from_mins(1)).await;
         run.expect_call(&notify("The front door has been open for 5 minutes"));
 
         run.advance(REPEAT_AFTER).await;
@@ -59,7 +59,7 @@ mod tests {
 
         run.set(FRONT_DOOR, off()).await;
         run.expect_call(&notify("The front door is closed"));
-        run.expect_nothing_for(Duration::from_secs(3600)).await;
+        run.expect_nothing_for(Duration::from_hours(1)).await;
 
         run.finish().await;
     }
@@ -69,9 +69,9 @@ mod tests {
         let run = scenario().start().await;
 
         run.set(FRONT_DOOR, on()).await;
-        run.advance(Duration::from_secs(4 * 60)).await;
+        run.advance(Duration::from_mins(4)).await;
         run.set(FRONT_DOOR, off()).await;
-        run.expect_nothing_for(Duration::from_secs(3600)).await;
+        run.expect_nothing_for(Duration::from_hours(1)).await;
 
         run.finish().await;
     }

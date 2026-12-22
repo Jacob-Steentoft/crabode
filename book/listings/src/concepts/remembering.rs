@@ -22,7 +22,7 @@ async fn garage_reminder(ha: Ha) -> AutomationResult {
             ha.store().remove("told_at").await?;
         }
         ha.wait_until(GARAGE_DOOR.open())
-            .for_at_least(Duration::from_secs(30 * 60))
+            .for_at_least(Duration::from_mins(30))
             .await;
         if ha.store().get::<Timestamp>("told_at")?.is_none() {
             ha.call(&notify::MobileAppAlexPhone::new(
@@ -78,7 +78,7 @@ mod tests {
 
     use super::*;
 
-    const HALF_AN_HOUR: Duration = Duration::from_secs(30 * 60);
+    const HALF_AN_HOUR: Duration = Duration::from_mins(30);
 
     fn told() -> ServiceCall {
         call(&notify::MobileAppAlexPhone::new(
@@ -158,7 +158,7 @@ mod tests {
             .await;
 
         run.set(HOUSE_MODE, raw_state("night")).await;
-        run.advance(Duration::from_secs(8 * 3600)).await;
+        run.advance(Duration::from_hours(8)).await;
         run.set(HOUSE_MODE, raw_state("day")).await;
         run.expect_log(Level::INFO, ["the night is over", "slept=8h"]);
 

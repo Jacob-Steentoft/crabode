@@ -11,7 +11,7 @@ use crabode_runtime::testing::{FakeHa, within};
 use crabode_runtime::{Ha, Runtime};
 use tokio::sync::{mpsc, oneshot};
 
-const LIMIT: Duration = Duration::from_secs(24 * 3600);
+const LIMIT: Duration = Duration::from_hours(24);
 
 /// Counts how many of these are alive: one more when made, one fewer when dropped.
 struct Alive(Arc<AtomicUsize>);

@@ -8,7 +8,7 @@ use crate::generated::entities::light;
 use crate::generated::prelude::*;
 
 const EVENING_LIGHTS: [Light; 2] = [light::PORCH, light::HALL];
-const BEFORE_SUNSET: Duration = Duration::from_secs(30 * 60);
+const BEFORE_SUNSET: Duration = Duration::from_mins(30);
 
 async fn lights_on_at_sunset(ha: Ha) -> AutomationResult {
     loop {

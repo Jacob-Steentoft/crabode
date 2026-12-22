@@ -24,7 +24,7 @@ const TEMPERATURE: Sensor<f64> = sensor::ATTIC_TEMPERATURE;
 const WARNING_LIGHT: crabode_runtime::entity::Light = light::STUDIO_CEILING;
 const PHONE: notify::Notify = notify::Notify::new("notify.phone");
 const LIMIT: f64 = 30.0;
-const HOLD: Duration = Duration::from_secs(120);
+const HOLD: Duration = Duration::from_mins(2);
 const TOLD: &str = "told";
 
 async fn attic_hot(ha: Ha) -> Result<(), BoxError> {
@@ -54,7 +54,7 @@ async fn attic_hot(ha: Ha) -> Result<(), BoxError> {
 }
 
 fn minutes(n: u64) -> Duration {
-    Duration::from_secs(60 * n)
+    Duration::from_mins(n)
 }
 
 fn hot_message(degrees: &str) -> SendMessage {

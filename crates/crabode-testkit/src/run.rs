@@ -132,7 +132,7 @@ pub(crate) const DRY_RUN_MESSAGE: &str = "dry run: service call not sent";
 
 /// How long, in scenario time, the kit waits for something it waits for itself (the program
 /// connecting, Home Assistant starting) before it calls the scenario stuck.
-pub(crate) const WAIT_LIMIT: Duration = Duration::from_secs(600);
+pub(crate) const WAIT_LIMIT: Duration = Duration::from_mins(10);
 
 thread_local! {
     /// Whether a [`Run`] is alive on this thread. The log capture is per thread, so there can

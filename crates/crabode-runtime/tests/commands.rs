@@ -30,7 +30,7 @@ const GARDEN: Light = Light::new("light.garden");
 const DOOR: BinarySensor = BinarySensor::new("binary_sensor.front_door");
 const STUDIO_TEMPERATURE: Sensor<f64> = Sensor::new("sensor.studio_temperature");
 
-const LIMIT: Duration = Duration::from_secs(24 * 3600);
+const LIMIT: Duration = Duration::from_hours(24);
 
 async fn within<T>(test: impl Future<Output = T>) -> T {
     tokio::time::timeout(LIMIT, test)

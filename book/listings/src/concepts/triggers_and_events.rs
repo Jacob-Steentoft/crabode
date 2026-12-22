@@ -56,7 +56,7 @@ async fn front_door(ha: Ha) -> AutomationResult {
             Trigger::from(
                 StateTrigger::of(FRONT_DOOR)
                     .to("on")
-                    .for_at_least(Duration::from_secs(60))
+                    .for_at_least(Duration::from_mins(1))
                     .id("left_open"),
             ),
         ])
@@ -94,7 +94,7 @@ async fn switched_by_hand(ha: &Ha, lamp: &mut Watch) {
 }
 
 async fn porch_light(ha: Ha) -> AutomationResult {
-    const QUIET: Duration = Duration::from_secs(120);
+    const QUIET: Duration = Duration::from_mins(2);
     loop {
         ha.wait_until_next(PORCH_MOTION.on()).await;
         ha.call(&PORCH.turn_on().brightness_pct(30)).await?;
@@ -153,7 +153,7 @@ mod tests {
         run.expect_call(&HALL.turn_on());
 
         run.set(FRONT_DOOR, on()).await;
-        run.advance(Duration::from_secs(60)).await;
+        run.advance(Duration::from_mins(1)).await;
         run.expect_log(Level::INFO, "the front door was left open");
         run.expect_fired_event("front_door_left_open", json!({"minutes": 1}));
 
@@ -199,7 +199,7 @@ mod tests {
         run.expect_call(&PORCH.turn_off());
 
         run.set(PORCH_MOTION, off()).await;
-        run.advance(Duration::from_secs(120)).await;
+        run.advance(Duration::from_mins(2)).await;
         run.expect_call(&PORCH.turn_off());
 
         run.finish().await;
@@ -222,7 +222,7 @@ mod tests {
         run.expect_log(Level::INFO, "switched by hand");
 
         run.set(PORCH_MOTION, off()).await;
-        run.advance(Duration::from_secs(300)).await;
+        run.advance(Duration::from_mins(5)).await;
         run.expect_no_calls();
 
         run.finish().await;

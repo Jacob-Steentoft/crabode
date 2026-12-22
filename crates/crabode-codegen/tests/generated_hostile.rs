@@ -321,7 +321,7 @@ fn every_kind_as_a_required_field_is_an_argument_of_new() {
         Date::constant(2026, 12, 31).at(23, 59, 59, 0), // datetime
         "device",                                       // device
         ["one", "two"],                                 // device_list
-        Duration::from_secs(60),                        // duration
+        Duration::from_mins(1),                         // duration
         SignedDuration::from_secs(-90),                 // duration_signed
         PORCH,                                          // entity
         [PORCH],                                        // entity_list

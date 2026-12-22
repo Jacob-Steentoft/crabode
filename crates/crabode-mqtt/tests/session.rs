@@ -16,7 +16,7 @@ use tokio::time::{Instant, sleep};
 /// forever is virtual time passing (the keep-alive pings go on), not a hang, so the limit is
 /// in virtual time.
 async fn within<F: Future>(future: F) -> F::Output {
-    tokio::time::timeout(Duration::from_secs(3600), future)
+    tokio::time::timeout(Duration::from_hours(1), future)
         .await
         .expect("did not happen within an hour of virtual time")
 }
@@ -149,7 +149,7 @@ async fn backoff_doubles_to_a_minute_with_no_random_part() {
         panic!("{state:?}");
     };
     assert_eq!(attempt, 9);
-    assert_eq!(retry_in, Duration::from_secs(60));
+    assert_eq!(retry_in, Duration::from_mins(1));
 }
 
 #[tokio::test(start_paused = true)]
@@ -361,7 +361,7 @@ async fn the_keep_alive_is_off_when_zero() {
     let client = Client::start(broker.connector(), options().keep_alive(Duration::ZERO)).unwrap();
     within(client.wait_connected()).await.unwrap();
     broker.stop_answering();
-    sleep(Duration::from_secs(24 * 3600)).await;
+    sleep(Duration::from_hours(24)).await;
     assert_eq!(
         client.state(),
         ConnectionState::Connected { connections: 1 }
@@ -381,7 +381,7 @@ async fn wrong_credentials_end_the_client_after_one_try() {
         CloseReason::Fatal(LinkError::Refused(Refusal::NotAuthorized))
     );
     // Not tried again, however long it waits.
-    sleep(Duration::from_secs(3600)).await;
+    sleep(Duration::from_hours(1)).await;
     assert_eq!(broker.connection_attempts(), 1);
     assert_eq!(client.state(), ConnectionState::Closed(reason));
     assert_eq!(
@@ -1122,7 +1122,7 @@ async fn shutdown_publishes_the_farewell_and_the_will_is_discarded() {
     );
     assert_eq!(client.shutdown(None).await, Err(PublishError::Closed));
     // No reconnect.
-    sleep(Duration::from_secs(600)).await;
+    sleep(Duration::from_mins(10)).await;
     assert_eq!(broker.connection_attempts(), 1);
 }
 
@@ -1149,7 +1149,7 @@ async fn shutdown_without_a_connection_ends_the_session_and_says_the_farewell_wa
         ConnectionState::Closed(CloseReason::Requested)
     );
     let attempts = broker.connection_attempts();
-    sleep(Duration::from_secs(600)).await;
+    sleep(Duration::from_mins(10)).await;
     assert_eq!(broker.connection_attempts(), attempts);
 }
 
@@ -1806,7 +1806,7 @@ mod wire {
                 .await,
             Err(PublishError::Closed)
         );
-        tokio::time::sleep(Duration::from_secs(120)).await;
+        tokio::time::sleep(Duration::from_mins(2)).await;
         let rest = within(reader).await.unwrap();
         assert_eq!(rest, [0xE0, 0x00]);
     }

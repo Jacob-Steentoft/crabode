@@ -62,7 +62,7 @@ fuzz_target!(|input: &[u8]| {
                             drop(to_client);
                             drop(from_client);
                         }
-                        tokio::time::sleep(Duration::from_secs(120)).await;
+                        tokio::time::sleep(Duration::from_mins(2)).await;
                         return;
                     }
                 }

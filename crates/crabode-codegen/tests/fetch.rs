@@ -27,7 +27,7 @@ const TOKEN: &str = "invented_token_5f1c9a7e_not_a_real_one";
 const SERVER_TEXT: &str = "SENTINEL_SERVER_TEXT";
 
 /// The time a test gets, so that a regression fails instead of hanging.
-const LIMIT: Duration = Duration::from_secs(60);
+const LIMIT: Duration = Duration::from_mins(1);
 
 async fn within<T>(test: impl Future<Output = T>) -> T {
     tokio::time::timeout(LIMIT, test)

@@ -127,7 +127,7 @@ fuzz_target!(|input: Input| {
                 }
             };
             tokio::join!(calls, subscription, async {
-                tokio::time::timeout(Duration::from_secs(3600), client.closed())
+                tokio::time::timeout(Duration::from_hours(1), client.closed())
                     .await
                     .expect("the client noticed that the connection was dead");
             });

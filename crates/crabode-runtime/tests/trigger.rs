@@ -22,7 +22,7 @@ use tokio::task::JoinHandle;
 const PORCH: Light = Light::new("light.porch");
 
 /// The time a test gets, on the paused clock: a test that hangs gets here at once.
-const LIMIT: Duration = Duration::from_secs(24 * 3600);
+const LIMIT: Duration = Duration::from_hours(24);
 
 async fn within<T>(test: impl Future<Output = T>) -> T {
     tokio::time::timeout(LIMIT, test)
@@ -719,7 +719,7 @@ async fn a_stream_kept_past_its_connection_ends_and_next_never_returns() {
         assert!(triggers.next_or_end().await.is_none());
         assert!(triggers.next_or_end().await.is_none());
         // `next` waits for good, as the waits of `Ha` do.
-        let waited = tokio::time::timeout(Duration::from_secs(3600), triggers.next()).await;
+        let waited = tokio::time::timeout(Duration::from_hours(1), triggers.next()).await;
         assert!(waited.is_err(), "next returned after the end");
 
         running.shut_down().await;

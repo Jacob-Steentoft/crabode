@@ -90,7 +90,7 @@ mod tests {
     async fn the_routine_starts_at_seven_on_an_ordinary_day() -> Result<(), crabode::jiff::Error> {
         let run = scenario(vec![]).start().await;
 
-        run.advance(Duration::from_secs(10 * 60)).await;
+        run.advance(Duration::from_mins(10)).await;
         run.expect_call(&asked_for_the_day());
         run.advance(Duration::from_secs(2 * 3600 - 1)).await;
         run.expect_no_calls();
@@ -113,12 +113,12 @@ mod tests {
         )];
         let run = scenario(events).start().await;
 
-        run.advance(Duration::from_secs(10 * 60)).await;
+        run.advance(Duration::from_mins(10)).await;
         run.expect_call(&asked_for_the_day());
         // 06:00 is ninety minutes before 07:30.
-        run.advance(Duration::from_secs(60 * 60)).await;
+        run.advance(Duration::from_hours(1)).await;
         let at = run.expect_calls(routine());
-        assert_eq!(at, Duration::from_secs(70 * 60));
+        assert_eq!(at, Duration::from_mins(70));
 
         run.finish().await;
         Ok(())
@@ -135,9 +135,9 @@ mod tests {
         )];
         let run = scenario(events).start().await;
 
-        run.advance(Duration::from_secs(10 * 60)).await;
+        run.advance(Duration::from_mins(10)).await;
         run.expect_call(&asked_for_the_day());
-        run.advance(Duration::from_secs(2 * 3600)).await;
+        run.advance(Duration::from_hours(2)).await;
         run.expect_calls(routine());
 
         run.finish().await;
@@ -149,9 +149,9 @@ mod tests {
         let day_off = CalendarEvent::new("Day off", date(2026, 12, 22), date(2026, 12, 23));
         let run = scenario(vec![day_off]).start().await;
 
-        run.advance(Duration::from_secs(10 * 60)).await;
+        run.advance(Duration::from_mins(10)).await;
         run.expect_call(&asked_for_the_day());
-        run.expect_nothing_for(Duration::from_secs(20 * 3600)).await;
+        run.expect_nothing_for(Duration::from_hours(20)).await;
 
         run.finish().await;
     }
