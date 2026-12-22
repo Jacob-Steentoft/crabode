@@ -256,6 +256,7 @@ impl fmt::Debug for Broker {
 
 #[cfg(test)]
 mod tests {
+    use std::assert_matches;
     use std::collections::HashMap;
 
     use super::*;
@@ -278,7 +279,7 @@ mod tests {
     #[test]
     fn a_missing_host_is_named() {
         let error = Broker::from_lookup("MQTT", lookup(&[("MQTT_HOST", "  ")])).unwrap_err();
-        assert!(matches!(error, EnvError::Missing { name } if name == "MQTT_HOST"));
+        assert_matches!(error, EnvError::Missing { name } if name == "MQTT_HOST");
     }
 
     #[test]
@@ -301,26 +302,23 @@ mod tests {
             let error =
                 Broker::from_lookup("A", lookup(&[("A_HOST", "h"), (name.as_str(), value)]))
                     .unwrap_err();
-            assert!(
-                matches!(&error, EnvError::Invalid { name: n, .. } if *n == name),
-                "{error}"
-            );
+            assert_matches!(&error, EnvError::Invalid { name: n, .. } if *n == name, "{error}");
         }
         let lonely = lookup(&[("A_HOST", "h"), ("A_PASSWORD", "p")]);
-        assert!(matches!(
+        assert_matches!(
             Broker::from_lookup("A", lonely),
             Err(EnvError::Invalid { .. })
-        ));
+        );
         let twice = lookup(&[
             ("A_HOST", "h"),
             ("A_USER", "u"),
             ("A_PASSWORD", "p"),
             ("A_PASSWORD_FILE", "f"),
         ]);
-        assert!(matches!(
+        assert_matches!(
             Broker::from_lookup("A", twice),
             Err(EnvError::Invalid { .. })
-        ));
+        );
     }
 
     #[test]
@@ -348,7 +346,7 @@ mod tests {
                 ("A_PASSWORD_FILE", path_text),
             ]),
         );
-        assert!(matches!(gone, Err(EnvError::PasswordFile { .. })));
+        assert_matches!(gone, Err(EnvError::PasswordFile { .. }));
     }
 
     #[test]
@@ -374,7 +372,7 @@ mod tests {
     #[test]
     fn a_host_with_a_port_in_it_is_refused() {
         let error = Broker::from_lookup("A", lookup(&[("A_HOST", "broker:1883")])).unwrap_err();
-        assert!(matches!(error, EnvError::Invalid { name, .. } if name == "A_HOST"));
+        assert_matches!(error, EnvError::Invalid { name, .. } if name == "A_HOST");
     }
 
     #[test]
@@ -392,8 +390,9 @@ mod tests {
                 ]),
             );
             std::fs::remove_file(&path).unwrap();
-            assert!(
-                matches!(result, Err(EnvError::Invalid { ref name, .. }) if name == "A_PASSWORD_FILE"),
+            assert_matches!(
+                result,
+                Err(EnvError::Invalid { ref name, .. }) if name == "A_PASSWORD_FILE",
                 "{content:?}: {result:?}"
             );
         }
@@ -419,6 +418,6 @@ mod tests {
             _ => None,
         })
         .unwrap_err();
-        assert!(matches!(error, EnvError::Invalid { name, .. } if name == "A_PASSWORD"));
+        assert_matches!(error, EnvError::Invalid { name, .. } if name == "A_PASSWORD");
     }
 }

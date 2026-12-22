@@ -214,6 +214,8 @@ fn server_name(name: &str) -> Result<ServerName<'static>, TlsError> {
 
 #[cfg(test)]
 mod tests {
+    use std::assert_matches;
+
     use super::*;
 
     #[test]
@@ -231,8 +233,9 @@ mod tests {
             "2001:db8::7:8883",
             "[2001:db8::7:8883",
         ] {
-            assert!(
-                matches!(host(address), Err(TlsError::InvalidAddress { .. })),
+            assert_matches!(
+                host(address),
+                Err(TlsError::InvalidAddress { .. }),
                 "{address}"
             );
         }
@@ -240,36 +243,36 @@ mod tests {
 
     #[test]
     fn a_name_or_an_ip_address_can_be_checked_and_nothing_else() {
-        assert!(matches!(
+        assert_matches!(
             server_name("broker.example").unwrap(),
             ServerName::DnsName(_)
-        ));
-        assert!(matches!(
+        );
+        assert_matches!(
             server_name("2001:db8::7").unwrap(),
             ServerName::IpAddress(_)
-        ));
-        assert!(matches!(
+        );
+        assert_matches!(
             server_name("not a name"),
             Err(TlsError::InvalidServerName { .. })
-        ));
+        );
     }
 
     #[test]
     fn pem_text_without_a_certificate_or_with_a_broken_one_is_refused() {
-        assert!(matches!(
+        assert_matches!(
             Tls::with_ca_pem("broker.example:8883", b"no pem here"),
             Err(TlsError::NoCertificate)
-        ));
+        );
         let broken = b"-----BEGIN CERTIFICATE-----\nAAAA\n-----END CERTIFICATE-----\n";
-        assert!(matches!(
+        assert_matches!(
             Tls::with_ca_pem("broker.example:8883", broken),
             Err(TlsError::InvalidAuthority(_))
-        ));
+        );
         let not_base64 = b"-----BEGIN CERTIFICATE-----\n!!!!\n-----END CERTIFICATE-----\n";
-        assert!(matches!(
+        assert_matches!(
             Tls::with_ca_pem("broker.example:8883", not_base64),
             Err(TlsError::InvalidAuthority(_))
-        ));
+        );
     }
 
     #[test]

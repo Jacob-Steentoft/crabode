@@ -8,6 +8,7 @@
     clippy::float_cmp
 )]
 
+use std::assert_matches;
 use std::future::Future;
 use std::time::Duration;
 
@@ -155,19 +156,16 @@ async fn color_modes_home_assistant_refuses_are_refused() {
         vec![ColorMode::Rgb, ColorMode::Rgb],
     ] {
         let result = entities.light("lamp").color_modes(modes).declare().await;
-        assert!(
-            matches!(result, Err(DeclareError::Invalid(_))),
-            "{result:?}"
-        );
+        assert_matches!(result, Err(DeclareError::Invalid(_)));
     }
     let result = entities.light("lamp").brightness_scale(0).declare().await;
-    assert!(matches!(result, Err(DeclareError::Invalid(_))));
+    assert_matches!(result, Err(DeclareError::Invalid(_)));
     let result = entities
         .light("lamp")
         .kelvin_range(6500, 2700)
         .declare()
         .await;
-    assert!(matches!(result, Err(DeclareError::Invalid(_))));
+    assert_matches!(result, Err(DeclareError::Invalid(_)));
     within(broker.settle()).await;
     assert!(broker.retained("homeassistant/light/lamp/config").is_none());
 }
@@ -236,18 +234,18 @@ async fn the_state_of_a_light_is_one_json_object() {
     );
 
     // A mode the light does not have, and a color that is not finite, are refused.
-    assert!(matches!(
+    assert_matches!(
         light
             .set(&LightState::on().color(LightColor::Rgb(1, 2, 3)))
             .await,
         Err(PublishError::Invalid(_))
-    ));
-    assert!(matches!(
+    );
+    assert_matches!(
         light
             .set(&LightState::on().color(LightColor::Hs(f64::NAN, 1.0)))
             .await,
         Err(PublishError::Invalid(_))
-    ));
+    );
 }
 
 #[tokio::test(start_paused = true)]
@@ -439,10 +437,7 @@ async fn the_config_state_and_commands_of_a_cover() {
     assert_eq!(state(&broker, "porch-automations/blind/state"), "opening");
     assert_eq!(state(&broker, "porch-automations/blind/position"), "40");
     assert_eq!(state(&broker, "porch-automations/blind/tilt"), "100");
-    assert!(matches!(
-        cover.set_position(101).await,
-        Err(PublishError::Invalid(_))
-    ));
+    assert_matches!(cover.set_position(101).await, Err(PublishError::Invalid(_)));
 
     let commands = cover.commands();
     for (topic, payload) in [
@@ -478,10 +473,7 @@ async fn the_config_state_and_commands_of_a_cover() {
             "payload_stop": null,
         })
     );
-    assert!(matches!(
-        plain.set_tilt(3).await,
-        Err(PublishError::Invalid(_))
-    ));
+    assert_matches!(plain.set_tilt(3).await, Err(PublishError::Invalid(_)));
     let commands = plain.commands();
     send(&broker, "porch-automations/door/set", "STOP");
     send(&broker, "porch-automations/door/set", "CLOSE");
@@ -553,10 +545,10 @@ async fn the_config_state_and_commands_of_a_valve() {
     );
     valve.set_state(ValveState::Closing).await.unwrap();
     assert_eq!(state(&broker, "porch-automations/tap/state"), "closing");
-    assert!(matches!(
+    assert_matches!(
         valve.set_position(3, None).await,
         Err(PublishError::Invalid(_))
-    ));
+    );
     let commands = valve.commands();
     for payload in ["STOP", "50", "OPEN"] {
         send(&broker, "porch-automations/tap/set", payload);
@@ -594,14 +586,14 @@ async fn the_config_state_and_commands_of_a_valve() {
         state(&broker, "porch-automations/main/state"),
         r#"{"position":80}"#
     );
-    assert!(matches!(
+    assert_matches!(
         valve.set_position(80, Some(ValveState::Open)).await,
         Err(PublishError::Invalid(_))
-    ));
-    assert!(matches!(
+    );
+    assert_matches!(
         valve.set_state(ValveState::Open).await,
         Err(PublishError::Invalid(_))
-    ));
+    );
     let commands = valve.commands();
     for payload in ["OPEN", "CLOSE", "STOP", "45", "abc"] {
         send(&broker, "porch-automations/main/set", payload);
@@ -693,10 +685,10 @@ async fn the_config_state_and_commands_of_a_fan() {
         state(&broker, "porch-automations/ceiling/percentage"),
         "None"
     );
-    assert!(matches!(
+    assert_matches!(
         fan.set_preset(Some("storm")).await,
         Err(PublishError::Invalid(_))
-    ));
+    );
 
     let commands = fan.commands();
     for (topic, payload) in [
@@ -736,12 +728,12 @@ async fn the_config_state_and_commands_of_a_fan() {
             "command_topic": "porch-automations/plain/set",
         })
     );
-    assert!(matches!(
+    assert_matches!(
         plain.set_percentage(Some(1)).await,
         Err(PublishError::Invalid(_))
-    ));
+    );
     let result = entities.fan("odd").preset_modes(["None"]).declare().await;
-    assert!(matches!(result, Err(DeclareError::Invalid(_))));
+    assert_matches!(result, Err(DeclareError::Invalid(_)));
 }
 
 #[tokio::test(start_paused = true)]
@@ -856,10 +848,7 @@ async fn an_event_is_published_every_time_and_not_retained() {
         .trigger_with("double_press", attributes)
         .await
         .unwrap();
-    assert!(matches!(
-        event.trigger("hold").await,
-        Err(PublishError::Invalid(_))
-    ));
+    assert_matches!(event.trigger("hold").await, Err(PublishError::Invalid(_)));
     within(broker.settle()).await;
     let published: Vec<(String, bool, QoS)> = broker
         .take_published()
@@ -891,12 +880,12 @@ async fn an_event_is_published_every_time_and_not_retained() {
         .device_class("doorbell")
         .declare()
         .await;
-    assert!(matches!(result, Err(DeclareError::Invalid(_))));
+    assert_matches!(result, Err(DeclareError::Invalid(_)));
     let result = entities
         .event("empty", Vec::<String>::new())
         .declare()
         .await;
-    assert!(matches!(result, Err(DeclareError::Invalid(_))));
+    assert_matches!(result, Err(DeclareError::Invalid(_)));
 
     // Not sent again after a reconnect.
     broker.drop_connection();
@@ -917,7 +906,7 @@ async fn a_device_trigger_on_its_own_and_on_a_device() {
         .device_trigger("button", "button_short_press", "button_1")
         .declare()
         .await;
-    assert!(matches!(result, Err(DeclareError::Invalid(_))));
+    assert_matches!(result, Err(DeclareError::Invalid(_)));
 
     let trigger = entities
         .device_trigger("button", "button_short_press", "button_1")
@@ -977,7 +966,7 @@ async fn a_device_trigger_on_its_own_and_on_a_device() {
         .retained_json("homeassistant/device/porch/config")
         .unwrap();
     assert!(config["components"].get("long").is_none());
-    assert!(matches!(long.fire().await, Err(PublishError::Invalid(_))));
+    assert_matches!(long.fire().await, Err(PublishError::Invalid(_)));
     trigger.remove().await.unwrap();
     assert_eq!(
         broker
@@ -1017,10 +1006,10 @@ async fn the_config_state_and_commands_of_a_siren() {
         state(&broker, "porch-automations/alarm/state"),
         r#"{"duration":10,"state":"ON","tone":"bell","volume_level":0.5}"#
     );
-    assert!(matches!(
+    assert_matches!(
         siren.set(&SirenState::on().tone("horn")).await,
         Err(PublishError::Invalid(_))
-    ));
+    );
     let commands = siren.commands();
     for payload in [
         "ON",
@@ -1176,7 +1165,7 @@ async fn the_config_state_and_commands_of_a_humidifier() {
         dryer.set_current_humidity(Some(101.0)).await,
         dryer.set_mode(Some("eco")).await,
     ] {
-        assert!(matches!(result, Err(PublishError::Invalid(_))));
+        assert_matches!(result, Err(PublishError::Invalid(_)));
     }
 
     let commands = dryer.commands();
@@ -1214,19 +1203,16 @@ async fn the_config_state_and_commands_of_a_humidifier() {
             "target_humidity_command_topic": "porch-automations/plain/target_humidity/set",
         })
     );
-    assert!(matches!(
+    assert_matches!(
         plain.set_mode(Some("normal")).await,
         Err(PublishError::Invalid(_))
-    ));
+    );
     for builder in [
         entities.humidifier("a").modes(["None"]),
         entities.humidifier("b").max_humidity(101),
         entities.humidifier("c").min_humidity(60).max_humidity(60),
     ] {
-        assert!(matches!(
-            builder.declare().await,
-            Err(DeclareError::Invalid(_))
-        ));
+        assert_matches!(builder.declare().await, Err(DeclareError::Invalid(_)));
     }
 }
 
@@ -1316,10 +1302,10 @@ async fn the_config_state_and_commands_of_a_water_heater() {
         "55"
     );
     assert_eq!(state(&broker, "porch-automations/boiler/mode"), "eco");
-    assert!(matches!(
+    assert_matches!(
         boiler.set_mode(WaterHeaterMode::Gas).await,
         Err(PublishError::Invalid(_))
-    ));
+    );
 
     let commands = boiler.commands();
     for (topic, payload) in [
@@ -1365,10 +1351,7 @@ async fn the_config_state_and_commands_of_a_water_heater() {
         entities.water_heater("b").precision(0.2),
         entities.water_heater("c").max_temp(f64::NAN),
     ] {
-        assert!(matches!(
-            builder.declare().await,
-            Err(DeclareError::Invalid(_))
-        ));
+        assert_matches!(builder.declare().await, Err(DeclareError::Invalid(_)));
     }
 }
 
@@ -1436,10 +1419,10 @@ async fn a_scene_is_activated() {
     next(&others).await;
     nothing_more(&activations).await;
     nothing_more(&others).await;
-    assert!(matches!(
+    assert_matches!(
         entities.scene("empty").payload_on("").declare().await,
         Err(DeclareError::Invalid(_))
-    ));
+    );
 }
 
 // ---------------------------------------------------------------------------------------
@@ -1500,12 +1483,12 @@ async fn the_config_state_and_install_of_an_update() {
         .unwrap();
     assert_eq!(state["in_progress"], true);
     assert_eq!(state["update_percentage"], 42.5);
-    assert!(matches!(
+    assert_matches!(
         update
             .set(&UpdateState::current("1").installing(Some(120.0)))
             .await,
         Err(PublishError::Invalid(_))
-    ));
+    );
 
     let commands = update.commands();
     send(&broker, "porch-automations/firmware/install", "now");
@@ -1590,10 +1573,7 @@ async fn a_tag_scanner_on_its_own_and_on_a_device() {
     assert_eq!(sent.len(), 2);
     assert!(!sent[0].retain);
     assert_eq!(sent[0].payload, b"04-a1-b2");
-    assert!(matches!(
-        scanner.scanned(" ").await,
-        Err(PublishError::Invalid(_))
-    ));
+    assert_matches!(scanner.scanned(" ").await, Err(PublishError::Invalid(_)));
 
     let on_device = porch(&entities)
         .tag_scanner("door")
@@ -1755,7 +1735,7 @@ async fn the_config_and_state_of_a_device_tracker() {
             .set_location(Some(TrackerLocation::Zone(" ".into())))
             .await,
     ] {
-        assert!(matches!(result, Err(PublishError::Invalid(_))));
+        assert_matches!(result, Err(PublishError::Invalid(_)));
     }
 }
 
@@ -1900,12 +1880,12 @@ async fn the_config_state_and_commands_of_a_vacuum() {
             .unwrap(),
         json!({"state": "cleaning", "fan_speed": "quiet", "segments": {"1": "Kitchen", "2": "Hall"}})
     );
-    assert!(matches!(
+    assert_matches!(
         vacuum
             .set(&VacuumState::new(VacuumActivity::Idle).fan_speed("turbo"))
             .await,
         Err(PublishError::Invalid(_))
-    ));
+    );
     vacuum.set(&VacuumState::default()).await.unwrap();
     within(broker.settle()).await;
     assert_eq!(
@@ -2015,10 +1995,10 @@ async fn a_camera_and_an_image_publish_raw_bytes() {
     let retained = broker.retained("porch-automations/door/image").unwrap();
     assert_eq!(retained.payload, picture);
     assert!(retained.retain);
-    assert!(matches!(
+    assert_matches!(
         camera.set_image(Vec::new()).await,
         Err(PublishError::Invalid(_))
-    ));
+    );
 
     let image = entities
         .image("chart")
@@ -2039,10 +2019,10 @@ async fn a_camera_and_an_image_publish_raw_bytes() {
             .payload,
         picture
     );
-    assert!(matches!(
+    assert_matches!(
         image.set_url("https://example.org/a.png").await,
         Err(PublishError::Invalid(_))
-    ));
+    );
 
     let link = porch(&entities)
         .image("link")
@@ -2068,9 +2048,9 @@ async fn a_camera_and_an_image_publish_raw_bytes() {
         link.set_url("ftp://example.org/a.png").await,
         link.set_image(picture.clone()).await,
     ] {
-        assert!(matches!(result, Err(PublishError::Invalid(_))));
+        assert_matches!(result, Err(PublishError::Invalid(_)));
     }
-    assert!(matches!(
+    assert_matches!(
         entities
             .image("odd")
             .url(true)
@@ -2078,7 +2058,7 @@ async fn a_camera_and_an_image_publish_raw_bytes() {
             .declare()
             .await,
         Err(DeclareError::Invalid(_))
-    ));
+    );
 }
 
 #[tokio::test(start_paused = true)]
@@ -2182,8 +2162,8 @@ async fn an_infrared_receiver_publishes_signals_once() {
         serde_json::from_slice::<Value>(&sent[2].payload).unwrap(),
         json!({"timings": [560]})
     );
-    assert!(matches!(
+    assert_matches!(
         receiver.received(&InfraredSignal::new(Vec::new())).await,
         Err(PublishError::Invalid(_))
-    ));
+    );
 }

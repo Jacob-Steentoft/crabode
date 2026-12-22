@@ -220,6 +220,7 @@ impl fmt::Debug for HomeAssistant {
 
 #[cfg(test)]
 mod tests {
+    use std::assert_matches;
     use std::collections::HashMap;
 
     use super::*;
@@ -256,7 +257,7 @@ mod tests {
             ("HASS_SERVER", "http://porch.example:8123"),
         ]))
         .unwrap_err();
-        assert!(matches!(error, EnvError::Missing { name: "HASS_TOKEN" }));
+        assert_matches!(error, EnvError::Missing { name: "HASS_TOKEN" });
     }
 
     #[test]
@@ -296,15 +297,15 @@ mod tests {
             ("HASS_SERVER", "http://porch.example:8123"),
             ("HASS_TOKEN", "long"),
         ];
-        assert!(matches!(
+        assert_matches!(
             HomeAssistant::from_lookup(lookup(&terminal)).unwrap(),
             HomeAssistant::Url { .. }
-        ));
+        );
         let empty = [("SUPERVISOR_SOCKET", "  "), ("SUPERVISOR_TOKEN", "app")];
-        assert!(matches!(
+        assert_matches!(
             HomeAssistant::from_lookup(lookup(&empty)).unwrap(),
             HomeAssistant::Supervisor { .. }
-        ));
+        );
     }
 
     #[test]
@@ -315,7 +316,7 @@ mod tests {
             ("HASS_TOKEN", "long"),
         ]))
         .unwrap();
-        assert!(matches!(found, HomeAssistant::Url { .. }));
+        assert_matches!(found, HomeAssistant::Url { .. });
     }
 
     #[test]
@@ -367,15 +368,15 @@ mod tests {
     #[test]
     fn what_is_missing_is_named() {
         let error = HomeAssistant::from_lookup(lookup(&[("HASS_TOKEN", "long")])).unwrap_err();
-        assert!(matches!(
+        assert_matches!(
             error,
             EnvError::Missing {
                 name: "HASS_SERVER"
             }
-        ));
+        );
         let error = HomeAssistant::from_lookup(lookup(&[("HASS_SERVER", "http://porch.example")]))
             .unwrap_err();
-        assert!(matches!(error, EnvError::Missing { name: "HASS_TOKEN" }));
+        assert_matches!(error, EnvError::Missing { name: "HASS_TOKEN" });
     }
 
     #[test]
@@ -386,7 +387,7 @@ mod tests {
             ("HASS_TOKEN_FILE", "token"),
         ]))
         .unwrap_err();
-        assert!(matches!(error, EnvError::Invalid { .. }), "{error}");
+        assert_matches!(error, EnvError::Invalid { .. }, "{error}");
     }
 
     #[test]
@@ -416,14 +417,14 @@ mod tests {
                 token: "from-a-file".to_owned()
             }
         );
-        assert!(matches!(
+        assert_matches!(
             empty,
             Err(EnvError::Invalid {
                 name: "HASS_TOKEN_FILE",
                 ..
             })
-        ));
-        assert!(matches!(gone, Err(EnvError::TokenFile { .. })));
+        );
+        assert_matches!(gone, Err(EnvError::TokenFile { .. }));
     }
 
     #[test]

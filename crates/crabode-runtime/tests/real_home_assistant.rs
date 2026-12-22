@@ -33,6 +33,7 @@
     clippy::float_cmp
 )]
 
+use std::assert_matches;
 use std::future::Future;
 use std::io;
 use std::net::Shutdown;
@@ -1113,10 +1114,7 @@ async fn supported_features_and_colour_modes_of_real_entities() {
             CoverFeatures::SET_POSITION,
         ]));
     let error = caller.call(&position).await.expect_err("refused here");
-    assert!(
-        matches!(error.kind(), ServiceErrorKind::Unsupported(_)),
-        "{error}"
-    );
+    assert_matches!(error.kind(), ServiceErrorKind::Unsupported(_), "{error}");
     // Home Assistant refuses it too, for the same reason.
     let error = caller
         .call(&position.unchecked())
@@ -1141,10 +1139,7 @@ async fn supported_features_and_colour_modes_of_real_entities() {
             &["hs", "xy", "rgb", "rgbw", "rgbww"],
         ));
     let error = caller.call(&red).await.expect_err("refused here");
-    assert!(
-        matches!(error.kind(), ServiceErrorKind::Unsupported(_)),
-        "{error}"
-    );
+    assert_matches!(error.kind(), ServiceErrorKind::Unsupported(_), "{error}");
 
     cover.remove().await.expect("remove");
     light.remove().await.expect("remove");

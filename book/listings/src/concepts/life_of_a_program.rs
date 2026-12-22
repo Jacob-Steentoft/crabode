@@ -43,6 +43,8 @@ async fn flaky(ha: Ha) -> AutomationResult {
 
 #[cfg(test)]
 mod tests {
+    use std::assert_matches;
+
     use crabode::runtime::BuildError;
     use crabode::testing::FakeHa;
     use crabode::testkit::{Level, Scenario, call, off, on};
@@ -141,7 +143,7 @@ mod tests {
             .build()
             .unwrap_err();
 
-        assert!(matches!(error, BuildError::UnknownAutomation { .. }));
+        assert_matches!(error, BuildError::UnknownAutomation { .. });
         assert_eq!(
             error.to_string(),
             "`dry_run_except` names `porch_lite`, which no automation is registered under \

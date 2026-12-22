@@ -2,6 +2,7 @@
 //! as Home Assistant does. Every entity, area and value is made up.
 #![allow(clippy::unwrap_used, clippy::expect_used, clippy::panic)]
 
+use std::assert_matches;
 use std::future::Future;
 use std::time::Duration;
 
@@ -478,15 +479,15 @@ async fn conditions_are_tested_and_followed() {
             .subscribe_to(&SubscribeCondition::new(porch_on))
             .await
             .expect("subscribed");
-        assert!(matches!(
+        assert_matches!(
             followed.next().await.transpose().expect("not lagged"),
             Some(ConditionEvent::Result { holds: false, .. })
-        ));
+        );
         fake.update_state(PORCH, "on");
-        assert!(matches!(
+        assert_matches!(
             followed.next().await.transpose().expect("not lagged"),
             Some(ConditionEvent::Result { holds: true, .. })
-        ));
+        );
     })
     .await;
 }
@@ -624,7 +625,7 @@ async fn states_can_be_limited_to_some_entities_or_a_filter() {
         let refused = client
             .subscribe("subscribe_entities", json!({"entity_ids": 5}))
             .await;
-        assert!(matches!(refused, Err(CallError::Refused(_))));
+        assert_matches!(refused, Err(CallError::Refused(_)));
     })
     .await;
 }

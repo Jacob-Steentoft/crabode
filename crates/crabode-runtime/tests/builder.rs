@@ -2,6 +2,7 @@
 //! pieces. On the paused clock, against `FakeHa`. Every name is made up.
 #![allow(clippy::unwrap_used, clippy::expect_used, clippy::panic)]
 
+use std::assert_matches;
 use std::time::Duration;
 
 use crabode_client::ConnectError;
@@ -211,10 +212,10 @@ async fn a_missing_supervisor_token_ends_the_run_at_once_and_is_not_tried_again(
             .build()
             .expect("a runtime");
         let ended = runtime.run_until(std::future::pending::<()>()).await;
-        assert!(matches!(
+        assert_matches!(
             ended,
             Err(RunError::Connect(ConnectError::NoSupervisorToken))
-        ));
+        );
     })
     .await;
 }

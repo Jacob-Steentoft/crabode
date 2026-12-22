@@ -18,6 +18,7 @@
     clippy::print_stderr
 )]
 
+use std::assert_matches;
 use std::time::Duration;
 
 use crabode_client::command::{
@@ -427,9 +428,9 @@ async fn a_condition_is_followed_as_the_helper_changes() {
         .expect("the first answer")
         .transpose()
         .expect("not lagged");
-    assert!(
-        matches!(first, Some(ConditionEvent::Result { holds, .. }) if holds == (initial == "on")),
-        "{first:?}"
+    assert_matches!(
+        first,
+        Some(ConditionEvent::Result { holds, .. }) if holds == (initial == "on"),
     );
     let toggle = || {
         client.call(
@@ -443,9 +444,9 @@ async fn a_condition_is_followed_as_the_helper_changes() {
         .expect("the change")
         .transpose()
         .expect("not lagged");
-    assert!(
-        matches!(second, Some(ConditionEvent::Result { holds, .. }) if holds != (initial == "on")),
-        "{second:?}"
+    assert_matches!(
+        second,
+        Some(ConditionEvent::Result { holds, .. }) if holds != (initial == "on"),
     );
     toggle().await.expect("toggled back");
     timeout(WAIT, followed.next()).await.expect("back again");

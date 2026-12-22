@@ -2,6 +2,7 @@
 
 #![cfg(test)]
 
+use std::assert_matches;
 use std::path::Path;
 
 use crabode::env::{EnvError, HomeAssistant};
@@ -18,7 +19,7 @@ fn an_address_and_a_token_say_where_home_assistant_is() {
         _ => None,
     })
     .unwrap();
-    assert!(matches!(found, HomeAssistant::Url { .. }));
+    assert_matches!(found, HomeAssistant::Url { .. });
 }
 
 #[test]
@@ -28,7 +29,7 @@ fn without_an_address_the_supervisor_is_next() {
         _ => None,
     })
     .unwrap();
-    assert!(matches!(found, HomeAssistant::Supervisor { .. }));
+    assert_matches!(found, HomeAssistant::Supervisor { .. });
 }
 
 #[test]
@@ -37,10 +38,7 @@ fn an_address_without_a_token_is_refused() {
         "HASS_SERVER" => Some("http://homeassistant.local:8123".into()),
         _ => None,
     });
-    assert!(matches!(
-        refused,
-        Err(EnvError::Missing { name: "HASS_TOKEN" })
-    ));
+    assert_matches!(refused, Err(EnvError::Missing { name: "HASS_TOKEN" }));
 }
 // ANCHOR_END: home_assistant_env
 

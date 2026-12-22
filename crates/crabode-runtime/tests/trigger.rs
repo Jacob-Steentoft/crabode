@@ -2,6 +2,7 @@
 //! and a `FakeHa`, on the paused clock. Every entity and value is made up.
 #![allow(clippy::unwrap_used, clippy::expect_used, clippy::panic)]
 
+use std::assert_matches;
 use std::future::Future;
 use std::sync::Arc;
 use std::sync::atomic::{AtomicUsize, Ordering};
@@ -486,7 +487,7 @@ async fn something_that_is_not_a_trigger_is_not_sent() {
             .await
             .expect("an outcome")
             .expect_err("nothing to subscribe to");
-        assert!(matches!(error, TriggerError::InvalidConfig(_)), "{error:?}");
+        assert_matches!(error, TriggerError::InvalidConfig(_));
         assert_eq!(fake.received("subscribe_trigger"), 0);
 
         running.shut_down().await;
@@ -505,10 +506,10 @@ async fn the_fake_refuses_what_home_assistant_would_refuse_first() {
             .subscribe("subscribe_trigger", json!({"trigger": "samsungtv.turn_on"}))
             .await
             .expect_err("refused");
-        assert!(matches!(
+        assert_matches!(
             error,
-            crabode_client::CallError::Refused(ref refusal) if refusal.code == "invalid_format"
-        ));
+            crabode_client::CallError::Refused(ref refusal) if refusal.code == "invalid_format",
+        );
         assert_eq!(fake.trigger_subscriptions(), []);
     })
     .await;

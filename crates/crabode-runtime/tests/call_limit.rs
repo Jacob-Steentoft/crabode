@@ -2,6 +2,7 @@
 //! `FakeHa`, on the paused clock. Every entity and value is made up.
 #![allow(clippy::unwrap_used, clippy::expect_used, clippy::panic)]
 
+use std::assert_matches;
 use std::sync::Arc;
 use std::sync::atomic::{AtomicUsize, Ordering};
 use std::time::Duration;
@@ -348,12 +349,9 @@ async fn calls_that_were_turned_away_before_sending_do_not_count() {
         let empty = ServiceCall::new("light", "turn_on").target(Vec::<Light>::new());
         let null = turn_on().field("brightness_pct", f64::NAN);
         for _ in 0..10 {
-            assert!(matches!(
-                caller.call(&empty).await,
-                Ok(Outcome::EmptyTarget)
-            ));
+            assert_matches!(caller.call(&empty).await, Ok(Outcome::EmptyTarget));
             let error = caller.call(&null).await.expect_err("a NaN");
-            assert!(matches!(error.kind(), ServiceErrorKind::NullFields { .. }));
+            assert_matches!(error.kind(), ServiceErrorKind::NullFields { .. });
         }
         // The one call of the bucket is still there.
         assert_eq!(short(caller.call(&turn_on()).await), Came::Sent);

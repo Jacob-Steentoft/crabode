@@ -2,6 +2,7 @@
 //! runtime, a `FakeHa` and a `FakeBroker`, on the paused clock. Every name is made up.
 #![allow(clippy::unwrap_used, clippy::expect_used, clippy::panic)]
 
+use std::assert_matches;
 use std::sync::Arc;
 use std::sync::atomic::{AtomicUsize, Ordering};
 use std::time::Duration;
@@ -413,10 +414,7 @@ async fn a_refused_login_ends_run_with_an_error() {
         let result = runtime.run_until(stopped).await;
         match result {
             Err(RunError::Mqtt(reason)) => {
-                assert!(
-                    matches!(reason, crabode_mqtt::CloseReason::Fatal(_)),
-                    "{reason:?}"
-                );
+                assert_matches!(reason, crabode_mqtt::CloseReason::Fatal(_));
             }
             other => panic!("expected an MQTT error, got {other:?}"),
         }
@@ -503,10 +501,7 @@ async fn when_mqtt_is_optional_a_refused_login_leaves_the_other_automations_runn
         // The automation that needs MQTT is told why there is none, and the run goes on.
         match seen.recv().await.unwrap() {
             Err(MqttUnavailable::Closed(reason)) => {
-                assert!(
-                    matches!(reason, crabode_mqtt::CloseReason::Fatal(_)),
-                    "{reason:?}"
-                );
+                assert_matches!(reason, crabode_mqtt::CloseReason::Fatal(_));
             }
             other => panic!("expected the closed connection, got {other:?}"),
         }
@@ -523,7 +518,7 @@ async fn when_mqtt_is_required_a_refused_login_ends_the_run_whatever_the_automat
     within(LIMIT, async {
         let (_fake, running, _seen) = refused_login_runtime(MqttPolicy::Required);
         let ended = running.run.await.unwrap();
-        assert!(matches!(ended, Err(RunError::Mqtt(_))), "{ended:?}");
+        assert_matches!(ended, Err(RunError::Mqtt(_)));
     })
     .await;
 }
@@ -547,12 +542,9 @@ async fn mqtt_that_cannot_be_started_ends_the_run_or_is_done_without() {
             .unwrap();
         let (_stop, stopped) = oneshot::channel::<()>();
         let ended = required.run_until(stopped).await;
-        assert!(
-            matches!(
-                ended,
-                Err(RunError::MqttSetup(MqttSetupError::Supervisor(_)))
-            ),
-            "{ended:?}"
+        assert_matches!(
+            ended,
+            Err(RunError::MqttSetup(MqttSetupError::Supervisor(_)))
         );
 
         let (report, mut seen) = mpsc::unbounded_channel();
@@ -595,10 +587,7 @@ async fn mqtt_from_an_environment_without_a_broker_is_refused_by_name() {
             .unwrap();
         let (_stop, stopped) = oneshot::channel::<()>();
         let ended = runtime.run_until(stopped).await;
-        assert!(
-            matches!(&ended, Err(RunError::MqttSetup(MqttSetupError::Env(_)))),
-            "{ended:?}"
-        );
+        assert_matches!(&ended, Err(RunError::MqttSetup(MqttSetupError::Env(_))));
         assert!(ended.unwrap_err().to_string().contains("MQTT_HOST"));
     })
     .await;

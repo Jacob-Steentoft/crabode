@@ -7,6 +7,7 @@
     clippy::float_cmp
 )]
 
+use std::assert_matches;
 use std::collections::BTreeMap;
 use std::fs;
 use std::future::Future;
@@ -427,13 +428,13 @@ async fn a_missing_directory_is_an_error_that_says_so() {
         // A file where the directory should be.
         fs::write(scratch.0.join("a_file"), "x").expect("written");
         let error = Store::open(scratch.0.join("a_file").join("store.json")).expect_err("a file");
-        assert!(matches!(error, StoreError::MissingDirectory { .. }));
+        assert_matches!(error, StoreError::MissingDirectory { .. });
 
         // A path that names no file.
         let error = Store::open(scratch.0.join("..")).expect_err("no file name");
-        assert!(
-            matches!(&error, StoreError::Io { kind, .. } if *kind == io::ErrorKind::InvalidInput),
-            "{error:?}"
+        assert_matches!(
+            &error,
+            StoreError::Io { kind, .. } if *kind == io::ErrorKind::InvalidInput,
         );
     })
     .await;
@@ -526,10 +527,7 @@ async fn a_value_of_another_type_is_an_error_for_its_key_only() {
 
         // A number that JSON cannot hold is stored as `null`.
         porch.set("level", &f64::NAN).await.expect("set");
-        assert!(matches!(
-            porch.get::<f64>("level"),
-            Err(StoreError::Decode { .. })
-        ));
+        assert_matches!(porch.get::<f64>("level"), Err(StoreError::Decode { .. }));
         assert_eq!(porch.get::<Option<f64>>("level").expect("get"), Some(None));
     })
     .await;
@@ -765,10 +763,7 @@ async fn one_file_is_one_store_at_a_time() {
         // Every handle counts: a view keeps the store, and the file, open.
         let view = store.scoped("porch_light");
         drop(store);
-        assert!(matches!(
-            Store::open(scratch.file()),
-            Err(StoreError::Locked { .. })
-        ));
+        assert_matches!(Store::open(scratch.file()), Err(StoreError::Locked { .. }));
         drop(view);
         let store = scratch.open();
         assert_eq!(store.get::<i64>("count").expect("get"), Some(1));
@@ -872,6 +867,6 @@ fn a_store_error_is_a_runtime_error() {
     let mut context = Context::from_waker(Waker::noop());
     assert!(pin!(store.set("flag", "yes")).poll(&mut context).is_ready());
     let error = read(&store).expect_err("not a bool");
-    assert!(matches!(&error, Error::Store(StoreError::Decode { key, .. }) if key == "flag"));
+    assert_matches!(&error, Error::Store(StoreError::Decode { key, .. }) if key == "flag");
     assert!(error.to_string().contains("`flag`"), "{error}");
 }

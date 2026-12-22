@@ -2,6 +2,7 @@
 //! Tokio's paused clock.
 #![allow(clippy::unwrap_used, clippy::expect_used, clippy::panic)]
 
+use std::assert_matches;
 use std::future::Future;
 use std::time::Duration;
 
@@ -581,10 +582,7 @@ async fn the_same_component_twice_is_refused_while_its_handle_is_used() {
     let porch = porch(&entities);
     let _fan = porch.switch("fan").declare().await.unwrap();
     let error = porch.switch("fan").declare().await.unwrap_err();
-    assert!(
-        matches!(error, DeclareError::AlreadyDeclared { .. }),
-        "{error}"
-    );
+    assert_matches!(error, DeclareError::AlreadyDeclared { .. }, "{error}");
 }
 
 #[tokio::test(start_paused = true)]
@@ -594,7 +592,7 @@ async fn another_platform_with_the_id_of_a_component_is_refused_until_it_is_remo
     let fan = porch.switch("fan").declare().await.unwrap();
     drop(fan);
     let error = porch.sensor("fan").declare().await.unwrap_err();
-    assert!(matches!(error, DeclareError::Invalid(_)), "{error}");
+    assert_matches!(error, DeclareError::Invalid(_), "{error}");
     assert_eq!(
         broker.retained_json(PORCH).unwrap()["components"]["fan"]["platform"],
         "switch"
@@ -609,7 +607,7 @@ async fn another_platform_with_the_id_of_a_component_is_refused_until_it_is_remo
 async fn nonsense_is_refused_before_anything_is_published() {
     let (broker, entities) = start().await;
     let invalid = |result: Result<DeviceEntities, DeclareError>| {
-        assert!(matches!(result, Err(DeclareError::Invalid(_))));
+        assert_matches!(result, Err(DeclareError::Invalid(_)));
     };
     invalid(entities.device("the porch", Device::new("x")));
     invalid(entities.device("", Device::new("x")));
@@ -651,7 +649,7 @@ async fn nonsense_is_refused_before_anything_is_published() {
             .unwrap_err(),
     ];
     for error in refused {
-        assert!(matches!(error, DeclareError::Invalid(_)), "{error}");
+        assert_matches!(error, DeclareError::Invalid(_), "{error}");
     }
     within(broker.settle()).await;
     assert_eq!(broker.take_published(), [] as [Publish; 0]);
@@ -761,10 +759,7 @@ async fn two_flat_devices_cannot_both_have_the_same_component() {
     let first = hall.select("mode", ["a"]).declare().await.unwrap();
     let porch = entities.device_flat("porch", Device::new("porch")).unwrap();
     let second = porch.select("mode", ["a"]).declare().await;
-    assert!(
-        matches!(second, Err(DeclareError::Invalid(_))),
-        "{second:?}"
-    );
+    assert_matches!(second, Err(DeclareError::Invalid(_)));
     // The same unique id on another platform is another entity for Home Assistant.
     porch.switch("mode").declare().await.unwrap();
     drop(first);
@@ -778,10 +773,7 @@ async fn a_flat_component_and_a_standalone_entity_cannot_share_a_unique_id() {
     let alone = entities.select("mode", ["a"]).declare().await.unwrap();
     let flat = entities.device_flat("porch", Device::new("porch")).unwrap();
     let refused = flat.select("mode", ["a"]).declare().await;
-    assert!(
-        matches!(refused, Err(DeclareError::Invalid(_))),
-        "{refused:?}"
-    );
+    assert_matches!(refused, Err(DeclareError::Invalid(_)));
     assert!(
         broker
             .retained("homeassistant/device/porch/config")

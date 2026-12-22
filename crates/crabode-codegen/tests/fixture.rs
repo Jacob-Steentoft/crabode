@@ -4,6 +4,7 @@
 //! data (see `NEEDLES`). `tests/privacy.rs` is the thorough check; the one here is the plain one.
 #![allow(clippy::unwrap_used, clippy::expect_used, clippy::panic)]
 
+use std::assert_matches;
 use std::collections::{BTreeMap, BTreeSet};
 use std::fmt::Write as _;
 use std::fs;
@@ -870,30 +871,24 @@ fn a_snapshot_of_another_version_is_refused() {
         snapshot
             .to_json_string()
             .replacen("\"schema_version\": 1", "\"schema_version\": 2", 1);
-    assert!(matches!(
+    assert_matches!(
         Snapshot::from_json_str(&text),
         Err(Error::UnsupportedSchemaVersion {
             found: 2,
             expected: 1
         })
-    ));
+    );
     // Even when nothing else in it is recognisable.
-    assert!(matches!(
+    assert_matches!(
         Snapshot::from_json_str(r#"{"schema_version": 7, "something": "else"}"#),
         Err(Error::UnsupportedSchemaVersion { found: 7, .. })
-    ));
-    assert!(matches!(
-        Snapshot::from_json_str("[]"),
-        Err(Error::Snapshot(_))
-    ));
+    );
+    assert_matches!(Snapshot::from_json_str("[]"), Err(Error::Snapshot(_)));
     // An entity id that is not one is not accepted from a file either.
     let text = snapshot
         .to_json_string()
         .replacen("\"light.porch\"", "\"Light Porch\"", 1);
-    assert!(matches!(
-        Snapshot::from_json_str(&text),
-        Err(Error::Snapshot(_))
-    ));
+    assert_matches!(Snapshot::from_json_str(&text), Err(Error::Snapshot(_)));
 }
 
 // ---------------------------------------------------------------------------------------------------
@@ -925,7 +920,7 @@ fn a_dump_taken_while_home_assistant_starts_is_refused() {
         let mut raw = fixture_raw();
         raw.config["state"] = json!(state);
         let error = Snapshot::from_raw(&raw).unwrap_err();
-        assert!(matches!(error, Error::NotRunning), "{state}");
+        assert_matches!(error, Error::NotRunning, "{state}");
         assert!(error.to_string().contains("had not finished starting"));
         assert!(!error.to_string().contains("anything else"));
     }
@@ -949,13 +944,13 @@ fn a_response_of_the_wrong_overall_shape_is_an_error() {
         config: json!({"unit_system": {}}),
         ..empty_raw()
     };
-    assert!(matches!(
+    assert_matches!(
         Snapshot::from_raw(&raw),
         Err(Error::UnexpectedShape {
             found: "nothing",
             ..
         })
-    ));
+    );
 }
 
 #[test]
@@ -1108,7 +1103,7 @@ fn odd_entries_are_reported_and_the_rest_still_converts() {
 #[test]
 fn a_missing_file_is_named_and_the_translations_are_optional() {
     let error = RawDump::from_dir(fixture_dir().join("no-such-directory")).unwrap_err();
-    assert!(matches!(error, Error::Io { .. }));
+    assert_matches!(error, Error::Io { .. });
     assert!(error.to_string().contains("config.json"));
 
     let dir = Path::new(env!("CARGO_TARGET_TMPDIR")).join("raw-without-translations");

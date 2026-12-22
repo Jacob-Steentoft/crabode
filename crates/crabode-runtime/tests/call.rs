@@ -7,6 +7,7 @@
     clippy::needless_pass_by_value
 )]
 
+use std::assert_matches;
 use std::future::Future;
 use std::pin::{Pin, pin};
 use std::sync::Arc;
@@ -938,10 +939,10 @@ async fn a_number_that_is_not_one_is_an_error_and_nothing_is_sent() {
                 );
             }
             let nowhere = TurnOn::new(Target::new()).brightness_pct(f64::NAN);
-            assert!(matches!(
+            assert_matches!(
                 kind(caller.call(&nowhere).await),
                 ServiceErrorKind::NullFields { .. }
-            ));
+            );
             nothing_was_sent(&client, &mut ha).await;
         }
     })
@@ -1305,10 +1306,10 @@ async fn a_call_that_fails_in_flight_is_not_waited_for_any_longer() {
         ))
         .await;
         assert!(!settled.await);
-        assert!(matches!(
+        assert_matches!(
             kind(call.await.expect("the task")),
             ServiceErrorKind::Refused(_)
-        ));
+        );
 
         // The connection ends.
         let (caller, mut ha, _client) = live().await;
@@ -1548,10 +1549,7 @@ async fn a_service_error_is_a_runtime_error() {
     within(async {
         let (caller, _ha, _client) = live().await;
         let error = turn_on(&caller).await.expect_err("a NaN");
-        assert!(
-            matches!(&error, crabode_runtime::Error::Call(error) if error.not_sent()),
-            "{error:?}"
-        );
+        assert_matches!(&error, crabode_runtime::Error::Call(error) if error.not_sent());
         assert_eq!(
             error.to_string(),
             "light.turn_on: not sent: the field `brightness_pct` is not a number (NaN or \

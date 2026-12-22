@@ -7,6 +7,7 @@
 // are only used by them.
 #![cfg_attr(not(feature = "cli"), allow(dead_code))]
 
+use std::assert_matches;
 use std::future::Future;
 use std::path::{Path, PathBuf};
 use std::time::Duration;
@@ -349,15 +350,12 @@ async fn only_an_unknown_command_makes_an_optional_command_empty() {
     // And a command every Home Assistant has is never optional.
     let script = Script::fixture().with("get_services", Reply::Refuse("unknown_command"));
     let (fetched, _) = fetch(script).await;
-    assert!(
-        matches!(
-            fetched,
-            Err(FetchError::Refused {
-                command: "get_services",
-                ..
-            })
-        ),
-        "{fetched:?}"
+    assert_matches!(
+        fetched,
+        Err(FetchError::Refused {
+            command: "get_services",
+            ..
+        })
     );
 }
 
@@ -397,10 +395,7 @@ async fn a_server_that_hangs_up_during_the_fetch_is_an_error() {
     let (fetched, _) = fetch(script).await;
     let error = fetched.expect_err("the fetch fails");
 
-    assert!(
-        matches!(error, FetchError::ConnectionLost { .. }),
-        "{error:?}"
-    );
+    assert_matches!(error, FetchError::ConnectionLost { .. });
     assert!(
         error
             .to_string()
@@ -417,7 +412,7 @@ async fn a_home_assistant_that_is_still_starting_is_refused_by_the_snapshot() {
     let (fetched, _) = fetch(script).await;
     let (raw, _) = fetched.expect("the fetch itself works");
 
-    assert!(matches!(Snapshot::from_raw(&raw), Err(Error::NotRunning)));
+    assert_matches!(Snapshot::from_raw(&raw), Err(Error::NotRunning));
 }
 
 /// Runs `fetch_snapshot` against the script over an in-memory pipe, with `token` to look for.
@@ -572,10 +567,10 @@ fn a_dump_that_was_taken_too_early_is_refused_with_a_typed_error() {
 
     let mut raw = fixture_raw();
     raw.states = json!({"not": "a list"});
-    assert!(matches!(
+    assert_matches!(
         snapshot_from_dump(&raw, Vec::new(), TOKEN, None).unwrap_err(),
         FetchError::UnexpectedShape { .. }
-    ));
+    );
 }
 
 // ---------------------------------------------------------------------------------------------------

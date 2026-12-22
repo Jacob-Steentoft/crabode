@@ -8,6 +8,7 @@
     clippy::large_futures
 )]
 
+use std::assert_matches;
 use std::collections::HashSet;
 use std::future::{Future, poll_fn};
 use std::num::NonZeroUsize;
@@ -275,10 +276,7 @@ async fn a_peer_that_is_not_home_assistant_is_a_protocol_error() {
             ha
         };
         let (client, _ha) = tokio::join!(Client::connect_over(client_end, TOKEN), server);
-        assert!(
-            matches!(client, Err(ConnectError::Protocol(_))),
-            "{client:?}"
-        );
+        assert_matches!(client, Err(ConnectError::Protocol(_)));
     })
     .await;
 }
@@ -358,7 +356,7 @@ async fn a_connection_that_closes_during_authentication_is_reported() {
             ha.ws.close(None).await.expect("closing");
         };
         let (client, ()) = tokio::join!(Client::connect_over(client_end, TOKEN), server);
-        assert!(matches!(client, Err(ConnectError::Closed)), "{client:?}");
+        assert_matches!(client, Err(ConnectError::Closed));
     })
     .await;
 }
@@ -432,10 +430,10 @@ async fn fields_must_be_an_object_or_null() {
             client.call("get_config", json!(["no"])).await,
             Err(CallError::InvalidFields)
         );
-        assert!(matches!(
+        assert_matches!(
             client.subscribe("subscribe_events", json!(7)).await,
             Err(CallError::InvalidFields)
-        ));
+        );
         // Nothing went out: the next command is the first one after `supported_features`.
         let (result, ()) = tokio::join!(client.call("get_config", Value::Null), async {
             assert_eq!(ha.receive().await, json!({"id": 2, "type": "get_config"}));
@@ -924,10 +922,10 @@ async fn invalid_json_is_a_protocol_error() {
     within(REAL, async {
         let (client, mut ha) = connect().await;
         ha.send_text("{\"id\": 2, \"type\": ").await;
-        assert!(matches!(
+        assert_matches!(
             client.closed().await,
-            CloseReason::Protocol(reason) if reason.contains("JSON")
-        ));
+            CloseReason::Protocol(reason) if reason.contains("JSON"),
+        );
         ha.expect_close_frame().await;
     })
     .await;
@@ -1014,10 +1012,7 @@ async fn answered_pings_keep_the_connection_open() {
 async fn a_url_that_is_not_http_or_websocket_is_rejected() {
     within(REAL, async {
         let result = Client::connect("mqtt://127.0.0.1:1883", TOKEN).await;
-        assert!(
-            matches!(result, Err(ConnectError::InvalidUrl { .. })),
-            "{result:?}"
-        );
+        assert_matches!(result, Err(ConnectError::InvalidUrl { .. }));
     })
     .await;
 }
@@ -1031,10 +1026,7 @@ async fn tls_urls_need_the_rustls_feature() {
             "wss://ha.example.org/api/websocket",
         ] {
             let result = Client::connect(url, TOKEN).await;
-            assert!(
-                matches!(result, Err(ConnectError::TlsNotEnabled { .. })),
-                "{result:?}"
-            );
+            assert_matches!(result, Err(ConnectError::TlsNotEnabled { .. }));
             let message = result.unwrap_err().to_string();
             assert!(message.contains("rustls"), "{message}");
         }
@@ -1085,10 +1077,7 @@ async fn an_https_url_opens_with_a_tls_client_hello() {
         });
 
         let result = Client::connect(&format!("https://127.0.0.1:{port}"), TOKEN).await;
-        assert!(
-            matches!(result, Err(ConnectError::Transport(_))),
-            "{result:?}"
-        );
+        assert_matches!(result, Err(ConnectError::Transport(_)));
         let record = server.await.expect("the server task");
         // A TLS handshake record (22), TLS 1.x, carrying a ClientHello (1).
         assert_eq!((record[0], record[1], record[5]), (22, 3, 1), "{record:?}");
@@ -1317,10 +1306,10 @@ async fn a_result_that_does_not_say_whether_it_succeeded_is_a_protocol_error() {
             });
             // Not `Refused`: that would say that Home Assistant did nothing.
             assert_eq!(result, Err(CallError::OutcomeUnknown));
-            assert!(matches!(
+            assert_matches!(
                 client.closed().await,
-                CloseReason::Protocol(reason) if reason.contains("success")
-            ));
+                CloseReason::Protocol(reason) if reason.contains("success"),
+            );
             ha.expect_close_frame().await;
         }
     })
@@ -1379,15 +1368,9 @@ async fn options_that_make_no_sense_are_refused_before_connecting() {
             // Nobody listens on either: the options are checked first.
             let (client_end, _server_end) = tokio::io::duplex(1024);
             let over = Client::connect_over_with(client_end, TOKEN, options.clone()).await;
-            assert!(
-                matches!(over, Err(ConnectError::InvalidOptions { .. })),
-                "{over:?}"
-            );
+            assert_matches!(over, Err(ConnectError::InvalidOptions { .. }));
             let by_url = Client::connect_with("http://127.0.0.1:1", TOKEN, options).await;
-            assert!(
-                matches!(by_url, Err(ConnectError::InvalidOptions { .. })),
-                "{by_url:?}"
-            );
+            assert_matches!(by_url, Err(ConnectError::InvalidOptions { .. }));
         }
     })
     .await;
@@ -1423,7 +1406,7 @@ async fn a_message_over_the_size_limit_ends_the_connection() {
             ha.send(success(2, json!("x".repeat(5000)))).await;
         });
         assert_eq!(result, Err(CallError::OutcomeUnknown));
-        assert!(matches!(client.closed().await, CloseReason::Protocol(_)));
+        assert_matches!(client.closed().await, CloseReason::Protocol(_));
     })
     .await;
 }
@@ -1451,7 +1434,7 @@ async fn the_size_limit_applies_over_tcp_as_well() {
             ha.send(success(3, json!("x".repeat(5000)))).await;
         });
         assert_eq!(result, Err(CallError::OutcomeUnknown));
-        assert!(matches!(client.closed().await, CloseReason::Protocol(_)));
+        assert_matches!(client.closed().await, CloseReason::Protocol(_));
     })
     .await;
 }

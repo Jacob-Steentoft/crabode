@@ -7,6 +7,7 @@
     clippy::float_cmp
 )]
 
+use std::assert_matches;
 use std::collections::BTreeMap;
 use std::future::Future;
 use std::time::Duration;
@@ -561,10 +562,7 @@ async fn a_wrong_token_is_rejected() {
         // The token can be changed; a connector keeps the one it was made with.
         let old = fake.connector();
         fake.set_token("another token");
-        assert!(matches!(
-            old.connect().await,
-            Err(ConnectError::AuthInvalid { .. })
-        ));
+        assert_matches!(old.connect().await, Err(ConnectError::AuthInvalid { .. }));
         fake.connector().connect().await.expect("the new token");
         fake.connect().await.expect("the new token");
         assert_eq!(fake.rejected_logins(), 2);
@@ -705,7 +703,7 @@ async fn events_reach_those_who_subscribed_to_them() {
         let unknown = client
             .call("unsubscribe_events", json!({"subscription": 999}))
             .await;
-        assert!(matches!(unknown, Err(CallError::Refused(refusal)) if refusal.code == "not_found"));
+        assert_matches!(unknown, Err(CallError::Refused(refusal)) if refusal.code == "not_found");
     })
     .await;
 }
@@ -796,8 +794,9 @@ async fn service_calls_are_recorded_as_they_were_sent() {
         let nameless = client
             .call("call_service", json!({"domain": "light"}))
             .await;
-        assert!(
-            matches!(nameless, Err(CallError::Refused(refusal)) if refusal.code == "invalid_format")
+        assert_matches!(
+            nameless,
+            Err(CallError::Refused(refusal)) if refusal.code == "invalid_format",
         );
         assert_eq!(fake.calls(), [] as [RecordedCall; 0]);
     })
@@ -915,8 +914,9 @@ async fn a_handler_lets_a_call_change_states_with_the_context_of_the_call() {
         let refused = client
             .call("call_service", call_service("light", "dance"))
             .await;
-        assert!(
-            matches!(refused, Err(CallError::Refused(refusal)) if refusal.code == "service_not_found")
+        assert_matches!(
+            refused,
+            Err(CallError::Refused(refusal)) if refusal.code == "service_not_found",
         );
         assert_eq!(fake.calls().len(), 3);
     })
@@ -965,7 +965,7 @@ async fn an_unknown_command_gets_an_error_and_so_does_a_refused_one() {
             )))
         );
         let subscription = client.subscribe("porch/subscribe", Value::Null).await;
-        assert!(matches!(subscription, Err(CallError::Refused(_))));
+        assert_matches!(subscription, Err(CallError::Refused(_)));
 
         fake.refuse_command("subscribe_entities", "unauthorized", "Unauthorized");
         match LiveStates::start(&client).await {
@@ -1058,10 +1058,10 @@ async fn the_connection_can_be_dropped_and_refused() {
         assert_eq!(fake.connections(), 0);
 
         fake.refuse_connections(true);
-        assert!(matches!(
+        assert_matches!(
             fake.connect().await,
             Err(ConnectError::Transport(_) | ConnectError::Closed)
-        ));
+        );
         fake.refuse_connections(false);
         fake.connect().await.expect("connecting once more");
         assert_eq!(fake.connection_attempts(), 4);
@@ -1170,7 +1170,7 @@ async fn an_event_that_cannot_be_applied_can_be_sent() {
         let client: Client = fake.connect().await.expect("connecting");
         let states = LiveStates::start(&client).await.expect("the snapshot");
         fake.send_entities_event(json!({"c": {"light.porch": {"+": {"s": 5}}}}));
-        assert!(matches!(states.ended().await, FeedEnd::Malformed(_)));
+        assert_matches!(states.ended().await, FeedEnd::Malformed(_));
         // The fake itself still has the state it had.
         assert_eq!(fake.state(PORCH).expect("the porch light").state, "on");
     })
