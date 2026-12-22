@@ -10,6 +10,10 @@ adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 ### Changed
 
 - All crates need **Rust 1.96 or newer** (1.89 before).
+- `crabode-runtime`: the compiler says what to use instead when something that is not a `Connector`, an
+  `AsTimestamp`, a `StateWord` or `Entities` is given where one is needed: `.connector("http://…")` points to
+  `connect_to`, and `ha.sleep_until("07:00")` to `wait_for_time`.
+- The documentation and the book write whole minutes and hours as `Duration::from_mins` and `from_hours`.
 
 ### Fixed
 

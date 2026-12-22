@@ -107,6 +107,11 @@ pub type ConnectFuture<'a> =
 /// [`ConnectError::InvalidUrl`], [`ConnectError::InvalidOptions`] or
 /// [`ConnectError::TlsNotEnabled`] ends the runtime:
 /// see [`Runtime::run_until`].
+#[diagnostic::on_unimplemented(
+    message = "`{Self}` is not a connector to Home Assistant",
+    label = "neither a `Connector` nor a closure that returns the future of a `Client`",
+    note = "for an address and a token use `.connect_to(url, token)`"
+)]
 pub trait Connector: Send + Sync + 'static {
     /// Connects and authenticates. Called once per attempt; the runtime does the waiting
     /// between attempts and gives up on an attempt after

@@ -248,6 +248,12 @@ mod sealed {
 
 /// A point in time that [`Ha::sleep_until`](crate::Ha::sleep_until) accepts: a
 /// [`Timestamp`], or a [`ZonedDateTime`] (also by reference).
+#[diagnostic::on_unimplemented(
+    message = "`{Self}` is not a point in time",
+    label = "neither a `Timestamp` nor a `ZonedDateTime`",
+    note = "for the next time a clock shows a time of day use `ha.wait_for_time(time)`, and for \
+            a length of time `ha.sleep(duration)`"
+)]
 pub trait AsTimestamp: sealed::Sealed {
     /// The point in time.
     fn as_timestamp(&self) -> Timestamp;

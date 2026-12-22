@@ -401,6 +401,13 @@ pub fn not(condition: Condition) -> Condition {
 
 /// The entities a [`when`] condition reads: one handle, a tuple of up to eight handles (of
 /// any types), or an array, a `Vec` or a `&'static` slice of handles of one type.
+#[diagnostic::on_unimplemented(
+    message = "`{Self}` is not something a condition can read",
+    label = "not an entity handle, or a tuple, an array, a `Vec` or a slice of them",
+    note = "a handle is `Copy`: pass it as it is, not by reference (`(PORCH, HALL)`, not \
+            `(&PORCH, &HALL)`)",
+    note = "a tuple holds two to eight handles"
+)]
 pub trait Entities {
     /// What the closure is given: the [`Reading`] of each entity, in the same shape (a
     /// tuple for a tuple, an array for an array, a `Vec` for a `Vec` and for a slice).
