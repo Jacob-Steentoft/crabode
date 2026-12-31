@@ -57,7 +57,7 @@ crabode-client = { workspace = true, optional = true }
 # `generate` builds the code as tokens (proc-macro2, quote), checks that they are Rust (syn) and lays
 # them out (prettyplease). The layout is part of the output, byte for byte, so prettyplease is pinned
 # to one exact version: raise it on purpose, with the golden files, never through `cargo update`.
-prettyplease = "=0.3.0"
+prettyplease = "=0.3.2"
 proc-macro2.workspace = true
 quote.workspace = true
 serde = { workspace = true, features = ["derive"] }
